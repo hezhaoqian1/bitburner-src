@@ -6,10 +6,7 @@ import { calculateIntelligenceBonus } from "./intelligence";
 import { Player } from "@player";
 
 function mult(favor: number): number {
-  let favorMult = 1 + favor / 100;
-  if (isNaN(favorMult)) {
-    favorMult = 1;
-  }
+  const favorMult = !Number.isFinite(favor) ? 1 : Math.max(0, 1 + favor / 100);
   return favorMult * currentNodeMults.FactionWorkRepGain;
 }
 

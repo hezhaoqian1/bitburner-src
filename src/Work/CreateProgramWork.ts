@@ -48,7 +48,7 @@ export class CreateProgramWork extends PlayerBaseWork {
   }
 
   unitNeeded(): number {
-    return this.getProgram().create?.time ?? 0;
+    return this.getProgram()?.create?.time ?? 0;
   }
 
   getProgram(): Program {
@@ -56,11 +56,18 @@ export class CreateProgramWork extends PlayerBaseWork {
   }
 
   process(cycles: number): boolean {
+    if (!Number.isFinite(cycles) || cycles <= 0) {
+      return false;
+    }
     const focusBonus = Player.focusPenalty();
     //Higher hacking skill will allow you to create programs faster
-    const reqLvl = this.getProgram().create?.level ?? 0;
+    const rawReqLvl = this.getProgram()?.create?.level;
+    const reqLvl = typeof rawReqLvl === "number" && Number.isFinite(rawReqLvl) && rawReqLvl > 0 ? rawReqLvl : 1;
     let skillMult = (Player.skills.hacking / reqLvl) * calculateIntelligenceBonus(Player.skills.intelligence, 3); //This should always be greater than 1;
     skillMult = 1 + (skillMult - 1) / 5; //The divider constant can be adjusted as necessary
+    if (!Number.isFinite(skillMult) || skillMult < 0) {
+      skillMult = 1;
+    }
     skillMult *= focusBonus;
     //Skill multiplier directly applied to "time worked"
     this.cyclesWorked += cycles;
@@ -90,7 +97,10 @@ export class CreateProgramWork extends PlayerBaseWork {
       Player.getHomeComputer().pushProgram(programName);
     } else if (!Player.getHomeComputer().programs.includes(programName)) {
       //Incomplete case
-      const perc = ((100 * this.unitCompleted) / this.unitNeeded()).toFixed(2);
+      const needed = this.unitNeeded();
+      const rawPerc = Number.isFinite(needed) && needed > 0 ? (100 * this.unitCompleted) / needed : 0;
+      const clampedPerc = Number.isFinite(rawPerc) ? Math.min(Math.max(rawPerc, 0), 99.99) : 0;
+      const perc = clampedPerc.toFixed(2);
       const incompleteName = asProgramFilePath(programName + "-" + perc + "%-INC");
       Player.getHomeComputer().pushProgram(incompleteName);
     }

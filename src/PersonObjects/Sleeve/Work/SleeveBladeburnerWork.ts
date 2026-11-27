@@ -51,13 +51,18 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
 
   process(sleeve: Sleeve, cycles: number) {
     if (!Player.bladeburner) return sleeve.stopWork();
+    if (!Number.isFinite(cycles) || cycles <= 0) return;
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
     this.cyclesWorked += cycles;
     if (this.actionId.type === BladeburnerActionType.Contract) {
       const action = Player.bladeburner.getActionObject(this.actionId);
       if (action.count < 1) return sleeve.stopWork();
     }
 
-    while (this.cyclesWorked >= this.cyclesNeeded(sleeve)) {
+    let needed = this.cyclesNeeded(sleeve);
+    while (Number.isFinite(needed) && needed > 0 && this.cyclesWorked >= needed) {
       if (this.actionId.type === BladeburnerActionType.Contract) {
         const action = Player.bladeburner.getActionObject(this.actionId);
         if (action.count < 1) return sleeve.stopWork();
@@ -66,8 +71,9 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
       applySleeveGains(sleeve, scaleWorkStats(retValue, sleeve.shockBonus(), false));
 
       this.tasksCompleted++;
-      this.cyclesWorked -= this.cyclesNeeded(sleeve);
+      this.cyclesWorked -= needed;
       this.resolveNextCompletion();
+      needed = this.cyclesNeeded(sleeve);
     }
   }
 

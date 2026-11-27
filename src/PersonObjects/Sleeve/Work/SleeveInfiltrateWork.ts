@@ -19,9 +19,15 @@ export class SleeveInfiltrateWork extends SleeveBaseWork {
 
   process(sleeve: Sleeve, cycles: number) {
     if (!Player.bladeburner) return sleeve.stopWork();
+    if (!Number.isFinite(cycles) || cycles <= 0) return;
+    const needed = this.cyclesNeeded();
+    if (!Number.isFinite(needed) || needed <= 0) return;
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
     this.cyclesWorked += cycles;
-    if (this.cyclesWorked > this.cyclesNeeded()) {
-      this.cyclesWorked -= this.cyclesNeeded();
+    while (this.cyclesWorked >= needed) {
+      this.cyclesWorked -= needed;
       Player.bladeburner.infiltrateSynthoidCommunities();
       this.resolveNextCompletion();
     }

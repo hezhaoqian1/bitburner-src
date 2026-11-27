@@ -32,15 +32,24 @@ export class SleeveCrimeWork extends SleeveBaseWork {
   }
 
   cyclesNeeded(): number {
-    return this.getCrime().time / CONSTANTS.MilliPerCycle;
+    const crime = this.getCrime();
+    return crime ? crime.time / CONSTANTS.MilliPerCycle : Infinity;
   }
 
   process(sleeve: Sleeve, cycles: number) {
+    if (!Number.isFinite(cycles) || cycles <= 0) return;
+    cycles = Math.min(cycles, 12960000);
+    const needed = this.cyclesNeeded();
+    if (!Number.isFinite(needed) || needed <= 0) return;
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
     this.cyclesWorked += cycles;
-    if (this.cyclesWorked < this.cyclesNeeded()) return;
+    if (this.cyclesWorked < needed) return;
 
-    while (this.cyclesWorked > this.cyclesNeeded()) {
+    while (this.cyclesWorked >= needed) {
       const crime = this.getCrime();
+      if (!crime) return;
       const gains = this.getExp(sleeve);
       const success = Math.random() < crime.successRate(sleeve);
       if (success) {
@@ -49,7 +58,7 @@ export class SleeveCrimeWork extends SleeveBaseWork {
       } else gains.money = 0;
       applySleeveGains(sleeve, gains, success ? 1 : 0.25);
       this.tasksCompleted++;
-      this.cyclesWorked -= this.cyclesNeeded();
+      this.cyclesWorked -= needed;
       this.resolveNextCompletion();
     }
   }
