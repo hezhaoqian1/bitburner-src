@@ -2,13 +2,14 @@
  * Root React Component for the "Active Scripts" UI page. This page displays
  * and provides information about all of the player's scripts that are currently running
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button, Tab, Tabs } from "@mui/material";
 
 import { ActiveScriptsPage } from "./ActiveScriptsPage";
 import { RecentScriptsPage } from "./RecentScriptsPage";
 import { RecentErrorsPage } from "../../ErrorHandling/RecentErrorsPage";
 import { useRerender } from "../React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import { errorModalsAreSuppressed, ErrorState, toggleSuppressErrorModals } from "../../ErrorHandling/ErrorState";
 import { OptionSwitch } from "../React/OptionSwitch";
 import { killAllScripts } from "../../Netscript/killWorkerScript";
@@ -23,15 +24,58 @@ export type ComponentProps = {
   serverName?: string;
 };
 
+function getHeaderFingerprint(): string {
+  const suppressSetting = Settings.SuppressErrorModals ? 1 : 0;
+  const suppressed = !Settings.SuppressErrorModals && errorModalsAreSuppressed() ? 1 : 0;
+  const preventUntilMs = ErrorState.PreventModalsUntil.getTime();
+  return `${ErrorState.UnreadErrors}|${suppressSetting}|${suppressed}|${preventUntilMs}`;
+}
+
 export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.ReactElement {
   const [tab, setTab] = useState<ActiveScriptsTab>(page);
-  useRerender(400);
+  const rerender = useRerender();
+
+  const suppressed = !Settings.SuppressErrorModals && errorModalsAreSuppressed();
+  const preventUntilMs = suppressed ? ErrorState.PreventModalsUntil.getTime() : 0;
+  const headerFingerprint = getHeaderFingerprint();
+  const lastFingerprintRef = useRef(headerFingerprint);
+  lastFingerprintRef.current = headerFingerprint;
 
   useEffect(() => {
     if (ErrorState.UnreadErrors > 0) {
-      handleChange(null, SimplePage.RecentErrors);
+      setTab(SimplePage.RecentErrors);
+      Router.toPage(SimplePage.RecentErrors);
     }
   }, []);
+
+  useEffect(() => {
+    const checkForUpdate = (): void => {
+      const nextFingerprint = getHeaderFingerprint();
+      if (nextFingerprint !== lastFingerprintRef.current) {
+        lastFingerprintRef.current = nextFingerprint;
+        rerender();
+      }
+    };
+    const unsubscribeError = ErrorState.ErrorUpdate.subscribe(rerender);
+    const unsubscribeCycle = GameCycleEvents.subscribe(checkForUpdate);
+    checkForUpdate();
+    return () => {
+      unsubscribeError();
+      unsubscribeCycle();
+    };
+  }, [rerender]);
+
+  useEffect(() => {
+    if (!suppressed) return;
+    const remainingMs = preventUntilMs - Date.now();
+    if (remainingMs <= 0) {
+      rerender();
+      return;
+    }
+    if (remainingMs > 0x7fffffff) return;
+    const timeoutId = setTimeout(rerender, remainingMs + 50);
+    return () => clearTimeout(timeoutId);
+  }, [suppressed, preventUntilMs, rerender]);
 
   function handleChange(
     __event: React.SyntheticEvent | null,
@@ -76,8 +120,11 @@ export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.R
           <div style={{ width: "15%" }}></div>
         ) : (
           <OptionSwitch
-            checked={errorModalsAreSuppressed()}
-            onChange={(newValue) => toggleSuppressErrorModals(newValue)}
+            checked={suppressed}
+            onChange={(newValue) => {
+              toggleSuppressErrorModals(newValue);
+              rerender();
+            }}
             text="Suppress error modals (5 min)"
             tooltip={
               <>

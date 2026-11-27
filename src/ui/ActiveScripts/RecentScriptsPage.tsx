@@ -7,8 +7,10 @@ import Typography from "@mui/material/Typography";
 
 import { recentScripts } from "../../Netscript/RecentScripts";
 import { RecentScriptAccordion } from "./RecentScriptAccordion";
+import { useRerender } from "../React/hooks";
 
 export function RecentScriptsPage(): React.ReactElement {
+  useRerender(400);
   return (
     <>
       <Typography>List of all recently killed scripts.</Typography>

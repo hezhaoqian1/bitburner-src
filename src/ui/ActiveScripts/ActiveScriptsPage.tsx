@@ -1,7 +1,6 @@
-import type { WorkerScript } from "../../Netscript/WorkerScript";
 import type { BaseServer } from "../../Server/BaseServer";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { MenuItem, Typography, Select, SelectChangeEvent, TextField, IconButton, List } from "@mui/material";
 import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage, Search } from "@mui/icons-material";
@@ -10,115 +9,152 @@ import { ScriptProduction } from "./ScriptProduction";
 import { ServerAccordion } from "./ServerAccordion";
 
 import { workerScripts } from "../../Netscript/WorkerScripts";
+import { GetAllServers, GetServer } from "../../Server/AllServers";
 import { Settings } from "../../Settings/Settings";
 import { isPositiveInteger } from "../../types";
 import { SpecialServers } from "../../Server/data/SpecialServers";
+import { useRerender } from "../React/hooks";
 
 interface IProps {
   serverName?: string;
 }
 
+interface PaginationControlsProps {
+  firstServerNumber: number;
+  lastServerNumber: number;
+  totalServers: number;
+  page: number;
+  lastPage: number;
+  onChangePage: (n: number) => void;
+}
+
+const PaginationControls = React.memo(function PaginationControls({
+  firstServerNumber,
+  lastServerNumber,
+  totalServers,
+  page,
+  lastPage,
+  onChangePage,
+}: PaginationControlsProps): React.ReactElement {
+  return (
+    <>
+      <Typography marginRight="1em">{`${firstServerNumber}-${lastServerNumber} of ${totalServers}`}</Typography>
+      <IconButton onClick={() => onChangePage(0)} disabled={page === 0}>
+        <FirstPage />
+      </IconButton>
+      <IconButton onClick={() => onChangePage(page - 1)} disabled={page === 0}>
+        <KeyboardArrowLeft />
+      </IconButton>
+      <IconButton onClick={() => onChangePage(page + 1)} disabled={page === lastPage}>
+        <KeyboardArrowRight />
+      </IconButton>
+      <IconButton onClick={() => onChangePage(lastPage)} disabled={page === lastPage}>
+        <LastPage />
+      </IconButton>
+    </>
+  );
+});
+
+function compareServers(serverA: BaseServer, serverB: BaseServer): number {
+  if (serverA === serverB) return 0;
+  // Servers not owned by the player are equal for sorting. Earliest return because it is the most common comparison.
+  if (!serverA.purchasedByPlayer && !serverB.purchasedByPlayer) return 0;
+  // Servers owned by the player come earlier in the sorting
+  if (serverA.purchasedByPlayer && !serverB.purchasedByPlayer) return -1;
+  if (!serverA.purchasedByPlayer && serverB.purchasedByPlayer) return 1;
+  // If we have reached this point, then both servers are player owned
+  // Home is at the top
+  if (serverA.hostname === SpecialServers.Home) return -1;
+  if (serverB.hostname === SpecialServers.Home) return 1;
+  // Hacknet servers shown after home
+  if (serverA.isHacknetServer && !serverB.isHacknetServer) return -1;
+  if (!serverA.isHacknetServer && serverB.isHacknetServer) return 1;
+  // Sorting for hacknet servers is based on the numbered suffix
+  if (serverA.isHacknetServer) {
+    if (serverA.hostname.length < serverB.hostname.length) return -1;
+    if (serverA.hostname.length > serverB.hostname.length) return 1;
+    // Get the numbered suffix from the end of the server names
+    const numA = Math.abs(parseInt(serverA.hostname.slice(-2)));
+    const numB = Math.abs(parseInt(serverB.hostname.slice(-2)));
+    if (numA < numB) return -1;
+    if (numA > numB) return 1;
+    return 0;
+  }
+  // Sorting for other cloud servers is lexicographical (same order as Array.prototype.sort without allocating).
+  if (serverA.hostname < serverB.hostname) return -1;
+  if (serverA.hostname > serverB.hostname) return 1;
+  return 0;
+}
+
 export function ActiveScriptsPage(props: IProps): React.ReactElement {
+  useRerender(400);
   const [scriptsPerPage, setScriptsPerPage] = useState(Settings.ActiveScriptsScriptPageSize);
   const [serversPerPage, setServersPerPage] = useState(Settings.ActiveScriptsServerPageSize);
   const [filter, setFilter] = useState(props.serverName ?? "");
   const [page, setPage] = useState(0);
 
-  function changeScriptsPerPage(e: SelectChangeEvent<number>) {
+  const changeScriptsPerPage = useCallback((e: SelectChangeEvent<number>) => {
     const n = parseInt(e.target.value as string);
     if (!isPositiveInteger(n)) return;
     Settings.ActiveScriptsScriptPageSize = n;
     setScriptsPerPage(n);
-  }
-  function changeServersPerPage(e: SelectChangeEvent<number>) {
+  }, []);
+
+  const changeServersPerPage = useCallback((e: SelectChangeEvent<number>) => {
     const n = parseInt(e.target.value as string);
     if (!isPositiveInteger(n)) return;
     Settings.ActiveScriptsServerPageSize = n;
     setServersPerPage(n);
-  }
+  }, []);
 
-  // Creating and sorting the server data array is done here
-  const serverData: [BaseServer, WorkerScript[]][] = (() => {
-    const tempData: Map<BaseServer, WorkerScript[]> = new Map();
+  // Build sorted list of servers with active scripts without scanning all workers when unfiltered
+  // and without allocating per-server script arrays for collapsed or off-page servers.
+  const serverData: BaseServer[] = (() => {
+    const servers: BaseServer[] = [];
     if (filter) {
-      // Only check filtering if a filter exists (performance)
+      const matchedHostnames = new Set<string>();
       for (const ws of workerScripts.values()) {
-        if (!ws.hostname.includes(filter) && !ws.scriptRef.filename.includes(filter)) continue;
-        const server = ws.getServer();
-        const serverScripts = tempData.get(server);
-        if (serverScripts) serverScripts.push(ws);
-        else tempData.set(server, [ws]);
+        if (matchedHostnames.has(ws.hostname)) continue;
+        if (ws.hostname.includes(filter) || ws.scriptRef.filename.includes(filter)) {
+          matchedHostnames.add(ws.hostname);
+        }
+      }
+      for (const hostname of matchedHostnames) {
+        const server = GetServer(hostname);
+        if (server !== null) {
+          servers.push(server);
+        }
       }
     } else {
-      for (const ws of workerScripts.values()) {
-        const server = ws.getServer();
-        const serverScripts = tempData.get(server);
-        if (serverScripts) serverScripts.push(ws);
-        else tempData.set(server, [ws]);
+      for (const server of GetAllServers(true)) {
+        if (server.runningScriptMap.size > 0) {
+          servers.push(server);
+        }
       }
     }
-    // serverData will be based on a sorted array from the temporary Map
-    return [...tempData].sort(([serverA], [serverB]) => {
-      // Servers not owned by the player are equal for sorting. Earliest return because it is the most common comparison.
-      if (!serverA.purchasedByPlayer && !serverB.purchasedByPlayer) return 0;
-      // Servers owned by the player come earlier in the sorting
-      if (serverA.purchasedByPlayer && !serverB.purchasedByPlayer) return -1;
-      if (!serverA.purchasedByPlayer && serverB.purchasedByPlayer) return 1;
-      // If we have reached this point, then both servers are player owned
-      // Home is at the top
-      if (serverA.hostname === SpecialServers.Home) return -1;
-      if (serverB.hostname === SpecialServers.Home) return 1;
-      // Hacknet servers shown after home
-      if (serverA.isHacknetServer && !serverB.isHacknetServer) return -1;
-      if (!serverA.isHacknetServer && serverB.isHacknetServer) return 1;
-      // Sorting for hacknet servers is based on the numbered suffix
-      if (serverA.isHacknetServer) {
-        if (serverA.hostname.length < serverB.hostname.length) return -1;
-        if (serverA.hostname.length > serverB.hostname.length) return 1;
-        // Get the numbered suffix from the end of the server names
-        const numA = Math.abs(parseInt(serverA.hostname.slice(-2)));
-        const numB = Math.abs(parseInt(serverB.hostname.slice(-2)));
-        if (numA < numB) return -1;
-        return 1;
-      }
-      // Sorting for other cloud servers is alphabetical. There's probably a better way to do this.
-      const fakeArray = [serverA.hostname, serverB.hostname].sort();
-      if (serverA.hostname === fakeArray[0]) return -1;
-      return 1;
-    });
+    return servers.sort(compareServers);
   })();
 
   const lastPage = Math.max(Math.ceil(serverData.length / serversPerPage) - 1, 0);
-  function changePage(n: number) {
-    if (!Number.isInteger(n) || n > lastPage || n < 0) return;
-    setPage(n);
-  }
-  if (page > lastPage) changePage(lastPage);
+  const lastPageRef = useRef(lastPage);
+  lastPageRef.current = lastPage;
 
-  const adjustedIndex = page * serversPerPage;
+  const changePage = useCallback((n: number) => {
+    if (!Number.isInteger(n) || n > lastPageRef.current || n < 0) return;
+    setPage(n);
+  }, []);
+
+  const safePage = Math.min(page, lastPage);
+  useEffect(() => {
+    if (page > lastPage) {
+      setPage(lastPage);
+    }
+  }, [page, lastPage]);
+
+  const adjustedIndex = safePage * serversPerPage;
   const dataToShow = serverData.slice(adjustedIndex, adjustedIndex + serversPerPage);
   const firstServerNumber = serverData.length === 0 ? 0 : adjustedIndex + 1;
   const lastServerNumber = serverData.length === 0 ? 0 : adjustedIndex + dataToShow.length;
-
-  function PaginationControls() {
-    return (
-      <>
-        <Typography marginRight="1em">{`${firstServerNumber}-${lastServerNumber} of ${serverData.length}`}</Typography>
-        <IconButton onClick={() => changePage(0)} disabled={page === 0}>
-          <FirstPage />
-        </IconButton>
-        <IconButton onClick={() => changePage(page - 1)} disabled={page === 0}>
-          <KeyboardArrowLeft />
-        </IconButton>
-        <IconButton onClick={() => changePage(page + 1)} disabled={page === lastPage}>
-          <KeyboardArrowRight />
-        </IconButton>
-        <IconButton onClick={() => changePage(lastPage)} disabled={page === lastPage}>
-          <LastPage />
-        </IconButton>
-      </>
-    );
-  }
 
   return (
     <>
@@ -130,7 +166,14 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
 
       <ScriptProduction />
       <div style={{ width: "100%", display: "flex", alignItems: "center" }}>
-        <PaginationControls />
+        <PaginationControls
+          firstServerNumber={firstServerNumber}
+          lastServerNumber={lastServerNumber}
+          totalServers={serverData.length}
+          page={safePage}
+          lastPage={lastPage}
+          onChangePage={changePage}
+        />
         <Typography marginLeft="2em">Servers/page:</Typography>
         <Select value={serversPerPage} onChange={changeServersPerPage}>
           <MenuItem value={10}>10</MenuItem>
@@ -155,12 +198,29 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
         />
       </div>
       <List dense={true}>
-        {dataToShow.map(([server, scripts]) => (
-          <ServerAccordion key={server.hostname} server={server} scripts={scripts} startOpen={!!props.serverName} />
+        {dataToShow.map((server) => (
+          <ServerAccordion
+            key={server.hostname}
+            server={server}
+            ramUsed={server.ramUsed}
+            maxRam={server.maxRam}
+            filter={filter}
+            scriptsPerPage={scriptsPerPage}
+            startOpen={!!props.serverName}
+          />
         ))}
       </List>
       <div style={{ display: "flex", alignItems: "center" }}>
-        {serversPerPage <= serverData.length && <PaginationControls />}
+        {serversPerPage <= serverData.length && (
+          <PaginationControls
+            firstServerNumber={firstServerNumber}
+            lastServerNumber={lastServerNumber}
+            totalServers={serverData.length}
+            page={safePage}
+            lastPage={lastPage}
+            onChangePage={changePage}
+          />
+        )}
       </div>
     </>
   );

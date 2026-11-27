@@ -25,7 +25,9 @@ import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 
 import { killWorkerScriptByPid } from "../../Netscript/killWorkerScript";
-import { WorkerScript } from "../../Netscript/WorkerScript";
+import type { WorkerScript } from "../../Netscript/WorkerScript";
+import type { ScriptFilePath } from "../../Paths/ScriptFilePath";
+import type { ScriptArg } from "@nsdefs";
 
 import { dialogBoxCreate } from "../React/DialogBox";
 import { LogBoxEvents } from "../React/LogBoxManager";
@@ -33,143 +35,168 @@ import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFuncti
 import { arrayToString } from "../../utils/helpers/ArrayHelpers";
 import { Money } from "../React/Money";
 import { MoneyRate } from "../React/MoneyRate";
+import { useRerender } from "../React/hooks";
 
 const useStyles = makeStyles()({
   noborder: {
     borderBottom: "none",
   },
+  breakWord: {
+    overflowWrap: "break-word",
+  },
+  anywhere: {
+    overflowWrap: "anywhere",
+  },
 });
 
 interface IProps {
   workerScript: WorkerScript;
+  filename: ScriptFilePath;
+  ramUsage: number;
+  threads: number;
+  args: ScriptArg[];
 }
 
-export function WorkerScriptAccordion(props: IProps): React.ReactElement {
+function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): React.ReactElement {
+  // Poll live script stats ONLY while this script accordion is expanded
+  useRerender(400);
   const { classes } = useStyles();
-  const [open, setOpen] = React.useState(false);
-  const workerScript = props.workerScript;
   const scriptRef = workerScript.scriptRef;
 
   function logClickHandler(): void {
     LogBoxEvents.emit(scriptRef);
   }
-  const killScript = killWorkerScriptByPid.bind(null, scriptRef.pid);
 
   function killScriptClickHandler(): void {
-    if (killScript()) dialogBoxCreate("Killing script");
+    if (killWorkerScriptByPid(scriptRef.pid)) dialogBoxCreate("Killing script");
   }
 
   // Calculations for script stats
-  const onlineMps = scriptRef.onlineMoneyMade / scriptRef.onlineRunningTime;
-  const onlineEps = scriptRef.onlineExpGained / scriptRef.onlineRunningTime;
+  const hasOnlineTime = scriptRef.onlineRunningTime > 0 && Number.isFinite(scriptRef.onlineRunningTime);
+  const onlineMps = hasOnlineTime ? scriptRef.onlineMoneyMade / scriptRef.onlineRunningTime : 0;
+  const onlineEps = hasOnlineTime ? scriptRef.onlineExpGained / scriptRef.onlineRunningTime : 0;
+
+  return (
+    <Box mx={6}>
+      <Table padding="none" size="small">
+        <TableBody>
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ Threads:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder}>
+              <Typography>
+                {formatThreads(scriptRef.threads)} {`(${formatRam(scriptRef.ramUsage)} each)`}
+              </Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder} colSpan={2}>
+              <Typography className={classes.anywhere}>└ Args: {arrayToString(scriptRef.args)}</Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ Online Time:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder}>
+              <Typography>{convertTimeMsToTimeElapsedString(scriptRef.onlineRunningTime * 1e3)}</Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ Offline Time:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder}>
+              <Typography>{convertTimeMsToTimeElapsedString(scriptRef.offlineRunningTime * 1e3)}</Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ Total online production:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder} align="left">
+              <Typography>
+                <Money money={scriptRef.onlineMoneyMade} />
+              </Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder} colSpan={1} />
+            <TableCell className={classes.noborder} align="left">
+              <Typography>&nbsp;{formatExp(scriptRef.onlineExpGained) + " hacking exp"}</Typography>
+            </TableCell>
+          </TableRow>
+
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ Online production rate:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder} align="left">
+              <Typography>
+                <MoneyRate money={onlineMps} />
+              </Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder} colSpan={1} />
+            <TableCell className={classes.noborder} align="left">
+              <Typography>&nbsp;{formatExp(onlineEps) + " hacking exp / sec"}</Typography>
+            </TableCell>
+          </TableRow>
+
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ Total offline production:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder} align="left">
+              <Typography>
+                <Money money={scriptRef.offlineMoneyMade} />
+              </Typography>
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className={classes.noborder} colSpan={1} />
+            <TableCell className={classes.noborder} align="left">
+              <Typography>&nbsp;{formatExp(scriptRef.offlineExpGained) + " hacking exp"}</Typography>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+
+      <Button onClick={logClickHandler}>LOG</Button>
+      <IconButton onClick={killScriptClickHandler}>
+        <DeleteIcon color="error" />
+      </IconButton>
+    </Box>
+  );
+}
+
+export const WorkerScriptAccordion = React.memo(function WorkerScriptAccordion({
+  workerScript,
+  filename,
+  ramUsage,
+  threads,
+  args,
+}: IProps): React.ReactElement {
+  const { classes } = useStyles();
+  const [open, setOpen] = React.useState(false);
+
+  const toggleOpen = React.useCallback(() => setOpen((old) => !old), []);
+  const headerText = React.useMemo(
+    () => `└ ${filename} (${formatRam(ramUsage * threads)}) ${JSON.stringify(args)}`,
+    [filename, ramUsage, threads, args],
+  );
 
   return (
     <>
-      <ListItemButton onClick={() => setOpen((old) => !old)} component={Paper}>
-        <ListItemText
-          primary={
-            <Typography sx={{ overflowWrap: "break-word" }}>
-              └ {props.workerScript.name} ({formatRam(scriptRef.ramUsage * scriptRef.threads)}){" "}
-              {JSON.stringify(scriptRef.args)}
-            </Typography>
-          }
-        />
+      <ListItemButton onClick={toggleOpen} component={Paper}>
+        <ListItemText primary={<Typography className={classes.breakWord}>{headerText}</Typography>} />
         {open ? <ExpandLess color="primary" /> : <ExpandMore color="primary" />}
       </ListItemButton>
       <Collapse in={open} timeout={0} unmountOnExit>
-        <Box mx={6}>
-          <Table padding="none" size="small">
-            <TableBody>
-              <TableRow>
-                <TableCell className={classes.noborder}>
-                  <Typography>└ Threads:</Typography>
-                </TableCell>
-                <TableCell className={classes.noborder}>
-                  <Typography>
-                    {formatThreads(scriptRef.threads)} {`(${formatRam(scriptRef.ramUsage)} each)`}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder} colSpan={2}>
-                  <Typography sx={{ overflowWrap: "anywhere" }}>└ Args: {arrayToString(scriptRef.args)}</Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder}>
-                  <Typography>└ Online Time:</Typography>
-                </TableCell>
-                <TableCell className={classes.noborder}>
-                  <Typography>{convertTimeMsToTimeElapsedString(scriptRef.onlineRunningTime * 1e3)}</Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder}>
-                  <Typography>└ Offline Time:</Typography>
-                </TableCell>
-                <TableCell className={classes.noborder}>
-                  <Typography>{convertTimeMsToTimeElapsedString(scriptRef.offlineRunningTime * 1e3)}</Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder}>
-                  <Typography>└ Total online production:</Typography>
-                </TableCell>
-                <TableCell className={classes.noborder} align="left">
-                  <Typography>
-                    <Money money={scriptRef.onlineMoneyMade} />
-                  </Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder} colSpan={1} />
-                <TableCell className={classes.noborder} align="left">
-                  <Typography>&nbsp;{formatExp(scriptRef.onlineExpGained) + " hacking exp"}</Typography>
-                </TableCell>
-              </TableRow>
-
-              <TableRow>
-                <TableCell className={classes.noborder}>
-                  <Typography>└ Online production rate:</Typography>
-                </TableCell>
-                <TableCell className={classes.noborder} align="left">
-                  <Typography>
-                    <MoneyRate money={onlineMps} />
-                  </Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder} colSpan={1} />
-                <TableCell className={classes.noborder} align="left">
-                  <Typography>&nbsp;{formatExp(onlineEps) + " hacking exp / sec"}</Typography>
-                </TableCell>
-              </TableRow>
-
-              <TableRow>
-                <TableCell className={classes.noborder}>
-                  <Typography>└ Total offline production:</Typography>
-                </TableCell>
-                <TableCell className={classes.noborder} align="left">
-                  <Typography>
-                    <Money money={scriptRef.offlineMoneyMade} />
-                  </Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell className={classes.noborder} colSpan={1} />
-                <TableCell className={classes.noborder} align="left">
-                  <Typography>&nbsp;{formatExp(scriptRef.offlineExpGained) + " hacking exp"}</Typography>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-
-          <Button onClick={logClickHandler}>LOG</Button>
-          <IconButton onClick={killScriptClickHandler}>
-            <DeleteIcon color="error" />
-          </IconButton>
-        </Box>
+        {open && <WorkerScriptDetails workerScript={workerScript} />}
       </Collapse>
     </>
   );
-}
+});

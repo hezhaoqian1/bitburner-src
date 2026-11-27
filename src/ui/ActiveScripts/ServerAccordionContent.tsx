@@ -1,32 +1,63 @@
 // TODO: Probably roll this into the ServerAccordion component, no real need for a separate component
 
-import React, { useState } from "react";
-import { WorkerScript } from "../../Netscript/WorkerScript";
+import React, { useEffect, useState } from "react";
+import type { BaseServer } from "../../Server/BaseServer";
+import type { WorkerScript } from "../../Netscript/WorkerScript";
+import { workerScripts } from "../../Netscript/WorkerScripts";
 import { WorkerScriptAccordion } from "./WorkerScriptAccordion";
 import { IconButton, List, Typography } from "@mui/material";
-import { Settings } from "../../Settings/Settings";
 import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage } from "@mui/icons-material";
+import { useRerender } from "../React/hooks";
 
 interface ServerActiveScriptsProps {
-  scripts: WorkerScript[];
+  server: BaseServer;
+  filter: string;
+  scriptsPerPage: number;
 }
 
-export function ServerAccordionContent({ scripts }: ServerActiveScriptsProps): React.ReactElement {
+export function ServerAccordionContent({
+  server,
+  filter,
+  scriptsPerPage,
+}: ServerActiveScriptsProps): React.ReactElement {
+  // Poll active scripts ONLY while this server accordion is expanded
+  useRerender(400);
   const [page, setPage] = useState(0);
+
+  // Lazily collect live WorkerScripts for THIS open server only
+  const scripts: WorkerScript[] = [];
+  const hostnameMatches = !filter || server.hostname.includes(filter);
+  for (const byPid of server.runningScriptMap.values()) {
+    for (const rs of byPid.values()) {
+      if (!hostnameMatches && !rs.filename.includes(filter)) continue;
+      const ws = workerScripts.get(rs.pid);
+      if (ws) {
+        scripts.push(ws);
+      }
+    }
+  }
+
+  const lastPage = Math.max(Math.ceil(scripts.length / scriptsPerPage) - 1, 0);
+  const safePage = Math.min(page, lastPage);
+
+  useEffect(() => {
+    if (page > lastPage) {
+      setPage(lastPage);
+    }
+  }, [page, lastPage]);
+
   if (scripts.length === 0) {
-    console.error(`Attempted to display a server in active scripts when there were no matching scripts to show`);
     return <></>;
   }
-  const scriptsPerPage = Settings.ActiveScriptsScriptPageSize;
-  const lastPage = Math.ceil(scripts.length / scriptsPerPage) - 1;
+
   function changePage(n: number) {
     if (!Number.isInteger(n) || n > lastPage || n < 0) return;
     setPage(n);
   }
-  if (page > lastPage) changePage(lastPage);
 
-  const firstScriptNumber = page * scriptsPerPage + 1;
-  const lastScriptNumber = Math.min((page + 1) * scriptsPerPage, scripts.length);
+  const firstScriptNumber = safePage * scriptsPerPage + 1;
+  const lastScriptNumber = Math.min((safePage + 1) * scriptsPerPage, scripts.length);
+  const pageScripts = scripts.slice(safePage * scriptsPerPage, safePage * scriptsPerPage + scriptsPerPage);
 
   return (
     <>
@@ -35,22 +66,29 @@ export function ServerAccordionContent({ scripts }: ServerActiveScriptsProps): R
           component="span"
           marginRight="auto"
         >{`Displaying scripts ${firstScriptNumber}-${lastScriptNumber} of ${scripts.length}`}</Typography>
-        <IconButton onClick={() => changePage(0)} disabled={page === 0}>
+        <IconButton onClick={() => changePage(0)} disabled={safePage === 0}>
           <FirstPage />
         </IconButton>
-        <IconButton onClick={() => changePage(page - 1)} disabled={page === 0}>
+        <IconButton onClick={() => changePage(safePage - 1)} disabled={safePage === 0}>
           <KeyboardArrowLeft />
         </IconButton>
-        <IconButton onClick={() => changePage(page + 1)} disabled={page === lastPage}>
+        <IconButton onClick={() => changePage(safePage + 1)} disabled={safePage === lastPage}>
           <KeyboardArrowRight />
         </IconButton>
-        <IconButton onClick={() => changePage(lastPage)} disabled={page === lastPage}>
+        <IconButton onClick={() => changePage(lastPage)} disabled={safePage === lastPage}>
           <LastPage />
         </IconButton>
       </div>
       <List dense disablePadding>
-        {scripts.slice(page * scriptsPerPage, page * scriptsPerPage + scriptsPerPage).map((ws) => (
-          <WorkerScriptAccordion key={ws.pid} workerScript={ws} />
+        {pageScripts.map((ws) => (
+          <WorkerScriptAccordion
+            key={ws.pid}
+            workerScript={ws}
+            filename={ws.name}
+            ramUsage={ws.scriptRef.ramUsage}
+            threads={ws.scriptRef.threads}
+            args={ws.scriptRef.args}
+          />
         ))}
       </List>
     </>

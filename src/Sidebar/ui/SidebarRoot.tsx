@@ -55,7 +55,8 @@ import { AugmentationName } from "@enums";
 import { ProgramsSeen } from "../../Programs/ui/ProgramsRoot";
 import { InvitationsSeen } from "../../Faction/ui/FactionsRoot";
 import { commitHash } from "../../utils/helpers/commitHash";
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import { playerHasDiscoveredGo } from "../../Go/effects/effect";
 import { knowAboutBitverse } from "../../BitNode/BitNodeUtils";
 import {
@@ -122,10 +123,28 @@ const useStyles = makeStyles()((theme: Theme) => ({
   listitem: {},
 }));
 
-export function SidebarRoot(props: { page: Page }): React.ReactElement {
-  const isSettingUpKeyBindings = useRef(false);
-  useCycleRerender();
+interface SidebarState {
+  flash: Page | null;
+  augmentationCount: number;
+  invitationsCount: number;
+  programCount: number;
+  errorCount: number;
+  canOpenFactions: boolean;
+  canOpenAugmentations: boolean;
+  canOpenSleeves: boolean;
+  canOpenGrafting: boolean;
+  canCorporation: boolean;
+  canGang: boolean;
+  canJob: boolean;
+  canStockMarket: boolean;
+  canBladeburner: boolean;
+  canStaneksGift: boolean;
+  canIPvGO: boolean;
+  canDarkNet: boolean;
+  fingerprint: string;
+}
 
+function computeSidebarState(): SidebarState {
   let flash: Page | null = null;
   switch (ITutorial.currStep) {
     case iTutorialSteps.CharacterGoToTerminalPage:
@@ -150,7 +169,12 @@ export function SidebarRoot(props: { page: Page }): React.ReactElement {
   }
 
   const augmentationCount = Player.queuedAugmentations.length;
-  const invitationsCount = Player.factionInvitations.filter((f) => !InvitationsSeen.has(f)).length;
+  let invitationsCount = 0;
+  for (let i = 0; i < Player.factionInvitations.length; i++) {
+    if (!InvitationsSeen.has(Player.factionInvitations[i])) {
+      invitationsCount++;
+    }
+  }
   const programCount = getAvailableCreatePrograms().length - ProgramsSeen.size;
   const errorCount = ErrorState.UnreadErrors;
 
@@ -173,12 +197,107 @@ export function SidebarRoot(props: { page: Page }): React.ReactElement {
 
   const canCorporation = !!Player.corporation;
   const canGang = !!Player.gang;
-  const canJob = Object.values(Player.jobs).length > 0;
+  let canJob = false;
+  for (const key in Player.jobs) {
+    if (Object.hasOwn(Player.jobs, key)) {
+      canJob = true;
+      break;
+    }
+  }
   const canStockMarket = Player.hasWseAccount;
   const canBladeburner = !!Player.bladeburner;
-  const canStaneksGift = Player.augmentations.some((aug) => aug.name === AugmentationName.StaneksGift1);
+  let canStaneksGift = false;
+  for (let i = 0; i < Player.augmentations.length; i++) {
+    if (Player.augmentations[i].name === AugmentationName.StaneksGift1) {
+      canStaneksGift = true;
+      break;
+    }
+  }
   const canIPvGO = playerHasDiscoveredGo();
   const canDarkNet = hasDarknetAccess();
+
+  const flags =
+    (canOpenFactions ? 1 : 0) |
+    (canOpenAugmentations ? 2 : 0) |
+    (canOpenSleeves ? 4 : 0) |
+    (canOpenGrafting ? 8 : 0) |
+    (canCorporation ? 16 : 0) |
+    (canGang ? 32 : 0) |
+    (canJob ? 64 : 0) |
+    (canStockMarket ? 128 : 0) |
+    (canBladeburner ? 256 : 0) |
+    (canStaneksGift ? 512 : 0) |
+    (canIPvGO ? 1024 : 0) |
+    (canDarkNet ? 2048 : 0);
+
+  const fingerprint = `${flash ?? ""}|${augmentationCount}|${invitationsCount}|${programCount}|${errorCount}|${flags}`;
+
+  return {
+    flash,
+    augmentationCount,
+    invitationsCount,
+    programCount,
+    errorCount,
+    canOpenFactions,
+    canOpenAugmentations,
+    canOpenSleeves,
+    canOpenGrafting,
+    canCorporation,
+    canGang,
+    canJob,
+    canStockMarket,
+    canBladeburner,
+    canStaneksGift,
+    canIPvGO,
+    canDarkNet,
+    fingerprint,
+  };
+}
+
+export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }): React.ReactElement {
+  const isSettingUpKeyBindings = useRef(false);
+  const rerender = useRerender();
+
+  const state = computeSidebarState();
+  const lastFingerprintRef = useRef(state.fingerprint);
+  lastFingerprintRef.current = state.fingerprint;
+
+  useEffect(() => {
+    const checkForUpdate = (): void => {
+      const nextFingerprint = computeSidebarState().fingerprint;
+      if (nextFingerprint !== lastFingerprintRef.current) {
+        lastFingerprintRef.current = nextFingerprint;
+        rerender();
+      }
+    };
+    const unsubscribeCycle = GameCycleEvents.subscribe(checkForUpdate);
+    const unsubscribeError = ErrorState.ErrorUpdate.subscribe(checkForUpdate);
+    checkForUpdate();
+    return () => {
+      unsubscribeCycle();
+      unsubscribeError();
+    };
+  }, [rerender]);
+
+  const {
+    flash,
+    augmentationCount,
+    invitationsCount,
+    programCount,
+    errorCount,
+    canOpenFactions,
+    canOpenAugmentations,
+    canOpenSleeves,
+    canOpenGrafting,
+    canCorporation,
+    canGang,
+    canJob,
+    canStockMarket,
+    canBladeburner,
+    canStaneksGift,
+    canIPvGO,
+    canDarkNet,
+  } = state;
 
   const clickPage = useCallback(
     (page: Page) => {
@@ -311,11 +430,12 @@ export function SidebarRoot(props: { page: Page }): React.ReactElement {
 
   const { classes } = useStyles();
   const [open, setOpen] = useState(Settings.IsSidebarOpened);
-  const toggleDrawer = (): void =>
+  const toggleDrawer = useCallback((): void => {
     setOpen((old) => {
       Settings.IsSidebarOpened = !old;
       return !old;
     });
+  }, []);
   const li_classes = useMemo(() => ({ root: classes.listitem }), [classes.listitem]);
   const ChevronOpenClose = open ? ChevronLeftIcon : ChevronRightIcon;
 
@@ -341,7 +461,7 @@ export function SidebarRoot(props: { page: Page }): React.ReactElement {
             </ListItemButton>
           </ListItem>
         ),
-        [ChevronOpenClose, li_classes],
+        [ChevronOpenClose, li_classes, toggleDrawer],
       )}
       <Divider />
       <List>
@@ -442,4 +562,4 @@ export function SidebarRoot(props: { page: Page }): React.ReactElement {
       </List>
     </Drawer>
   );
-}
+});
