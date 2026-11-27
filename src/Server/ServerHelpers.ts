@@ -75,8 +75,15 @@ export function safelyCreateUniqueServer(params: StandardServerConstructorParams
  * @returns Number of "growth cycles" needed
  */
 export function numCycleForGrowth(server: IServer, growth: number, cores = 1): number {
-  if (!server.serverGrowth) return Infinity;
-  return Math.log(growth) / calculateServerGrowthLog(server, 1, Player, cores);
+  if (typeof server.serverGrowth !== "number" || !Number.isFinite(server.serverGrowth) || server.serverGrowth <= 0) {
+    return Infinity;
+  }
+  if (!Number.isFinite(growth) || growth <= 1) {
+    return growth === Infinity ? Infinity : 0;
+  }
+  const k = calculateServerGrowthLog(server, 1, Player, cores);
+  if (!Number.isFinite(k) || k <= 0) return Infinity;
+  return Math.log(growth) / k;
 }
 
 /**
@@ -96,14 +103,22 @@ export function numCycleForGrowthCorrected(
   cores = 1,
   person: IPerson = Player,
 ): number {
-  if (!server.serverGrowth) return Infinity;
+  if (typeof server.serverGrowth !== "number" || !Number.isFinite(server.serverGrowth) || server.serverGrowth <= 0) {
+    return Infinity;
+  }
   const moneyMax = server.moneyMax ?? 1;
+  if (!Number.isFinite(moneyMax) || moneyMax < 0 || Number.isNaN(targetMoney) || Number.isNaN(startMoney)) {
+    return Infinity;
+  }
 
   if (startMoney < 0) startMoney = 0; // servers "can't" have less than 0 dollars on them
   if (targetMoney > moneyMax) targetMoney = moneyMax; // can't grow a server to more than its moneyMax
   if (targetMoney <= startMoney) return 0; // no growth --> no threads
 
   const k = calculateServerGrowthLog(server, 1, person, cores);
+  if (Number.isNaN(k) || k === -Infinity) return Infinity;
+  if (k === Infinity) return 1;
+  if (k <= 0) return Math.ceil(targetMoney - startMoney);
   /* To understand what is done below we need to do some math. I hope the explanation is clear enough.
    * First of, the names will be shortened for ease of manipulation:
    * n:= targetMoney (n for new), o:= startMoney (o for old), k:= calculateServerGrowthLog, x:= threads
@@ -161,16 +176,36 @@ export function numCycleForGrowthCorrected(
    * possibly one exp, 5 divisions, and a handful of basic arithmetic.
    */
   const guess = (targetMoney - startMoney) / (1 + (targetMoney * (1 / 16) + startMoney * (15 / 16)) * k);
-  let x = guess;
-  let diff;
-  do {
+  const fallbackGuess = Math.min(1, targetMoney - startMoney);
+  let x = Number.isFinite(guess) && guess > 0 ? guess : fallbackGuess;
+  let diff = 0;
+  const maxIterations = 100;
+  for (let iter = 0; iter < maxIterations; ++iter) {
     const ox = startMoney + x;
+    if (!Number.isFinite(ox) || ox <= 0) {
+      return Infinity;
+    }
     // Have to use division instead of multiplication by inverse, because
     // if targetMoney is MIN_VALUE then inverting gives Infinity
-    const newx = (x - ox * Math.log(ox / targetMoney)) / (1 + ox * k);
+    const denom = 1 + ox * k;
+    let newx: number;
+    if (Number.isFinite(denom) && denom > 0) {
+      newx = (x - ox * Math.log(ox / targetMoney)) / denom;
+    } else if (denom === Infinity) {
+      newx = (x / ox - Math.log(ox / targetMoney)) / (1 / ox + k);
+    } else {
+      return Infinity;
+    }
+    if (!Number.isFinite(newx)) {
+      return Infinity;
+    }
     diff = newx - x;
     x = newx;
-  } while (diff < -1 || diff > 1);
+    const tol = Math.max(1, Math.abs(x) * Number.EPSILON * 2);
+    if (diff >= -tol && diff <= tol) {
+      break;
+    }
+  }
   /* If we see a diff of 1 or less we know all future diffs will be smaller, and the rate of
    * convergence means the *sum* of the diffs will be less than 1.
 
@@ -301,11 +336,17 @@ export function isBackdoorInstalledInCompanyServer(companyName: string): boolean
 }
 
 export function getCoreBonus(cores = 1): number {
+  if (!Number.isFinite(cores) || cores < 1) {
+    return 1;
+  }
   const coreBonus = 1 + (cores - 1) / 16;
   return coreBonus;
 }
 
 export function getWeakenEffect(threads: number, cores: number): number {
+  if (!Number.isFinite(threads) || threads <= 0) {
+    return 0;
+  }
   const coreBonus = getCoreBonus(cores);
   return ServerConstants.ServerWeakenAmount * threads * coreBonus * currentNodeMults.ServerWeakenRate;
 }

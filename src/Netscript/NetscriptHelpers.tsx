@@ -716,6 +716,7 @@ function portHandle(ctx: NetscriptContext, _n: unknown): PortHandle {
 function person(ctx: NetscriptContext, p: unknown): IPerson {
   const fakePerson = {
     hp: undefined,
+    skills: undefined,
     exp: undefined,
     mults: undefined,
     city: undefined,

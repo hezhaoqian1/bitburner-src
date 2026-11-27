@@ -10,7 +10,16 @@ export function calculateHackingChance(server: IServer, person: IPerson): number
   const hackDifficulty = server.hackDifficulty ?? 100;
   const requiredHackingSkill = server.requiredHackingSkill ?? 1e9;
   // Unrooted or unhackable server
-  if (!server.hasAdminRights || hackDifficulty >= 100) return 0;
+  if (
+    !server.hasAdminRights ||
+    !Number.isFinite(hackDifficulty) ||
+    hackDifficulty >= 100 ||
+    !Number.isFinite(requiredHackingSkill) ||
+    typeof person.skills.hacking !== "number" ||
+    Number.isNaN(person.skills.hacking)
+  ) {
+    return 0;
+  }
   const hackFactor = 1.75;
   const difficultyMult = (100 - hackDifficulty) / 100;
   const skillMult = clampNumber(hackFactor * person.skills.hacking, 1);
@@ -20,6 +29,7 @@ export function calculateHackingChance(server: IServer, person: IPerson): number
     difficultyMult *
     person.mults.hacking_chance *
     calculateIntelligenceBonus(person.skills.intelligence, 1);
+  if (Number.isNaN(chance)) return 0;
   return clampNumber(chance, 0, 1);
 }
 
@@ -29,12 +39,14 @@ export function calculateHackingChance(server: IServer, person: IPerson): number
  */
 export function calculateHackingExpGain(server: IServer, person: IPerson): number {
   const baseDifficulty = server.baseDifficulty;
-  if (!baseDifficulty) return 0;
+  if (typeof baseDifficulty !== "number" || !Number.isFinite(baseDifficulty) || baseDifficulty <= 0) return 0;
   const baseExpGain = 3;
   const diffFactor = 0.3;
   let expGain = baseExpGain;
   expGain += baseDifficulty * diffFactor;
-  return expGain * person.mults.hacking_exp * currentNodeMults.HackExpGain;
+  const result = expGain * person.mults.hacking_exp * currentNodeMults.HackExpGain;
+  if (!Number.isFinite(result) || result < 0) return 0;
+  return result;
 }
 
 /**
@@ -43,8 +55,11 @@ export function calculateHackingExpGain(server: IServer, person: IPerson): numbe
  */
 export function calculatePercentMoneyHacked(server: IServer, person: IPerson): number {
   const hackDifficulty = server.hackDifficulty ?? 100;
-  if (hackDifficulty >= 100) return 0;
+  if (!Number.isFinite(hackDifficulty) || hackDifficulty >= 100) return 0;
   const requiredHackingSkill = server.requiredHackingSkill ?? 1e9;
+  if (!Number.isFinite(requiredHackingSkill) || !Number.isFinite(person.skills.hacking) || person.skills.hacking <= 0) {
+    return 0;
+  }
   // Adjust if needed for balancing. This is the divisor for the final calculation
   const balanceFactor = 240;
 
@@ -52,6 +67,7 @@ export function calculatePercentMoneyHacked(server: IServer, person: IPerson): n
   const skillMult = (person.skills.hacking - (requiredHackingSkill - 1)) / person.skills.hacking;
   const percentMoneyHacked =
     (difficultyMult * skillMult * person.mults.hacking_money * currentNodeMults.ScriptHackMoney) / balanceFactor;
+  if (Number.isNaN(percentMoneyHacked)) return 0;
 
   return Math.min(1, Math.max(percentMoneyHacked, 0));
 }
@@ -60,21 +76,32 @@ export function calculatePercentMoneyHacked(server: IServer, person: IPerson): n
 export function calculateHackingTime(server: IServer, person: IPerson): number {
   if (server instanceof DarknetServer) return 16;
   const { hackDifficulty, requiredHackingSkill } = server;
-  if (typeof hackDifficulty !== "number" || typeof requiredHackingSkill !== "number") return Infinity;
-  const difficultyMult = requiredHackingSkill * hackDifficulty;
-
+  if (
+    typeof hackDifficulty !== "number" ||
+    typeof requiredHackingSkill !== "number" ||
+    !Number.isFinite(hackDifficulty) ||
+    !Number.isFinite(requiredHackingSkill)
+  ) {
+    return Infinity;
+  }
   const baseDiff = 500;
   const baseSkill = 50;
   const diffFactor = 2.5;
+  if (!Number.isFinite(person.skills.hacking) || person.skills.hacking + baseSkill <= 0) return Infinity;
+  const difficultyMult = requiredHackingSkill * hackDifficulty;
+
   let skillFactor = diffFactor * difficultyMult + baseDiff;
   skillFactor /= person.skills.hacking + baseSkill;
 
+  const speedMult =
+    person.mults.hacking_speed *
+    currentNodeMults.HackingSpeedMultiplier *
+    calculateIntelligenceBonus(person.skills.intelligence, 1);
+  if (!Number.isFinite(speedMult) || speedMult <= 0) return Infinity;
+
   const hackTimeMultiplier = 5;
-  const hackingTime =
-    (hackTimeMultiplier * skillFactor) /
-    (person.mults.hacking_speed *
-      currentNodeMults.HackingSpeedMultiplier *
-      calculateIntelligenceBonus(person.skills.intelligence, 1));
+  const hackingTime = (hackTimeMultiplier * skillFactor) / speedMult;
+  if (!Number.isFinite(hackingTime) || hackingTime < 0) return Infinity;
 
   return hackingTime;
 }

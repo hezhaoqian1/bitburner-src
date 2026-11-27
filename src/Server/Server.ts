@@ -126,13 +126,22 @@ export class Server extends BaseServer {
    * @param n - Value by which to change the server's maximum money
    */
   changeMaximumMoney(n: number): void {
+    if (!Number.isFinite(n) || n <= 0) {
+      return;
+    }
     const softCap = 10e12;
     if (this.moneyMax > softCap) {
       const aboveCap = this.moneyMax - softCap;
-      n = 1 + (n - 1) / Math.log(aboveCap) / Math.log(8);
+      const divisor = Math.log(aboveCap) * Math.log(8);
+      if (divisor > 1) {
+        n = 1 + (n - 1) / Math.log(aboveCap) / Math.log(8);
+      }
     }
 
-    this.moneyMax *= n;
+    const nextMoneyMax = this.moneyMax * n;
+    if (Number.isFinite(nextMoneyMax) && nextMoneyMax >= 0) {
+      this.moneyMax = nextMoneyMax;
+    }
   }
 
   /** Strengthens a server's security level (difficulty) by the specified amount */
