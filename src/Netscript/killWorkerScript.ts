@@ -3,6 +3,7 @@
  * and removes it from the global pool of active scripts.
  */
 import { ScriptDeath } from "./ScriptDeath";
+import { cancelAllPendingSpawns, cancelPendingSpawnsForServer } from "./SafeTimeout";
 import { WorkerScript } from "./WorkerScript";
 import { workerScripts } from "./WorkerScripts";
 
@@ -54,6 +55,9 @@ export const killAllScripts = (): void => {
     ws.log("", () => "Script killed.");
     forceStopWorkerScript(ws);
   }
+
+  // Cancel any pending delayed ns.spawn() callbacks so no ghost script launches afterward
+  cancelAllPendingSpawns();
 };
 
 export const killServerScripts = (server: BaseServer, message: string): void => {
@@ -71,6 +75,9 @@ export const killServerScripts = (server: BaseServer, message: string): void => 
       forceStopWorkerScript(ws);
     }
   }
+
+  // Cancel any pending delayed ns.spawn() callbacks targeting this server
+  cancelPendingSpawnsForServer(server.hostname);
 };
 
 function snapshotServerPids(server: BaseServer): number[] {
@@ -104,8 +111,11 @@ function killWorkerScriptWithMessage(pid: number, message: string): boolean {
 }
 
 function clearWorkerDelay(ws: WorkerScript): void {
-  if (ws.delay !== null) {
-    clearTimeout(ws.delay);
+  const delayCancel = ws.delayCancel;
+  ws.delayCancel = null;
+  delayCancel?.();
+  if (ws.delay !== null && ws.delay !== undefined) {
+    window.clearTimeout(ws.delay);
     ws.delay = null;
   }
   const delayReject = ws.delayReject;
@@ -114,9 +124,20 @@ function clearWorkerDelay(ws: WorkerScript): void {
   delayReject?.(new ScriptDeath(ws));
 }
 
+function clearWorkerTimers(ws: WorkerScript): void {
+  const timers = ws.activeTimers;
+  if (!timers || timers.size === 0) return;
+  const cancels = Array.from(timers);
+  timers.clear();
+  for (const cancel of cancels) {
+    cancel();
+  }
+}
+
 export function forceStopWorkerScript(ws: WorkerScript): void {
   if (ws.stopFlag) return;
   clearWorkerDelay(ws);
+  clearWorkerTimers(ws);
   ws.exiting = true;
   ws.atExit = null;
   ws.stopFlag = true;
@@ -128,8 +149,9 @@ function stopAndCleanUpWorkerScript(ws: WorkerScript): void {
   // Important: Only this function (and forceStopWorkerScript) can set stopFlag!
   if (ws.stopFlag) return;
 
-  // Clean up any ongoing netscriptDelay
+  // Clean up any ongoing netscriptDelay and concurrent ns.asleep timers
   clearWorkerDelay(ws);
+  clearWorkerTimers(ws);
 
   // Re-entrancy guard: if we are already executing atExit callbacks for this script,
   // the outer invocation's finally block will finalize stopFlag and removeWorkerScript.
@@ -158,8 +180,9 @@ function stopAndCleanUpWorkerScript(ws: WorkerScript): void {
       }
     }
   } finally {
-    // Clean up any unawaited netscriptDelay started during atExit callbacks and guarantee teardown.
+    // Clean up any unawaited netscriptDelay / ns.asleep timers started during atExit callbacks and guarantee teardown.
     clearWorkerDelay(ws);
+    clearWorkerTimers(ws);
     if (!ws.stopFlag) {
       ws.stopFlag = true;
       removeWorkerScript(ws);

@@ -5,6 +5,7 @@ import { deprecationWarning } from "./utils/DeprecationHelper";
 
 type Resolver = () => void;
 const emptyPortData = "NULL PORT DATA";
+const DEFAULT_MAX_PORT_CAPACITY = 50;
 /** The object property is for typechecking and is not present at runtime */
 export type PortNumber = PositiveInteger & { __PortNumber: true };
 
@@ -18,8 +19,35 @@ function isSymbol(value: unknown): value is symbol {
   return typeof value === "symbol";
 }
 
+function getMaxPortCapacity(): number {
+  const raw = Settings.MaxPortCapacity;
+  if (typeof raw !== "number" || Number.isNaN(raw)) {
+    return DEFAULT_MAX_PORT_CAPACITY;
+  }
+  if (raw <= 0) {
+    return 0;
+  }
+  if (!Number.isFinite(raw)) {
+    return Infinity;
+  }
+  return Math.floor(raw);
+}
+
+function clonePortData(data: unknown): unknown {
+  if (isObjectLike(data) || isSymbol(data)) {
+    try {
+      return structuredClone(data);
+    } catch (ex) {
+      throw new Error("You can't send Functions, Promises, NS, or other unserializable data through ports!", {
+        cause: ex,
+      });
+    }
+  }
+  return data;
+}
+
 /** Gets the numbered port, initializing it if it doesn't already exist.
- * Only using for functions that write data/resolvers. Use NetscriptPorts.get(n) for */
+ * Only using for functions that write data/resolvers. Use NetscriptPorts.get(n) for read-only lookups. */
 export function getPort(n: PortNumber) {
   let port = NetscriptPorts.get(n);
   if (port) return port;
@@ -32,22 +60,23 @@ export class Port {
   data: unknown[] = [];
   resolver: Resolver | null = null;
   promise: Promise<void> | null = null;
-  add(data: unknown) {
-    let value = data;
-    if (isObjectLike(data) || isSymbol(data)) {
-      try {
-        value = structuredClone(data);
-      } catch (ex) {
-        throw new Error("You can't send Functions, Promises, NS, or other unserializable data through ports!", {
-          cause: ex,
-        });
-      }
-    }
+
+  add(data: unknown): void {
+    const value = clonePortData(data);
+    this.pushCloned(value);
+  }
+
+  pushCloned(value: unknown): void {
     this.data.push(value);
+    this.resolveWaiter();
+  }
+
+  resolveWaiter(): void {
     if (!this.resolver) return;
-    this.resolver();
+    const resolve = this.resolver;
     this.resolver = null;
     this.promise = null;
+    resolve();
   }
 }
 
@@ -59,16 +88,46 @@ export class PortHandle implements NetscriptPort {
   }
 
   write(value: unknown): unknown {
+    // Clone/validate before creating a port entry so unserializable values never leak empty ports
+    // or disturb existing waiters.
+    const cloned = clonePortData(value);
+    const cap = getMaxPortCapacity();
+
+    if (cap <= 0) {
+      const existing = NetscriptPorts.get(this.n);
+      if (existing) {
+        const overflow = existing.data.length > 0 ? existing.data.shift() : cloned;
+        existing.data.length = 0;
+        existing.resolveWaiter();
+        if (!existing.data.length && !existing.resolver) {
+          NetscriptPorts.delete(this.n);
+        }
+        return overflow;
+      }
+      return cloned;
+    }
+
     const port = getPort(this.n);
-    port.add(value);
-    if (port.data.length > Settings.MaxPortCapacity) return port.data.shift();
+    port.pushCloned(cloned);
+    if (port.data.length > cap) {
+      const overflow = port.data.shift();
+      if (port.data.length > cap) {
+        port.data.splice(0, port.data.length - cap);
+      }
+      return overflow;
+    }
     return null;
   }
 
   tryWrite(value: unknown): boolean {
-    const port = getPort(this.n);
-    if (port.data.length >= Settings.MaxPortCapacity) return false;
-    port.add(value);
+    const cap = getMaxPortCapacity();
+    if (cap <= 0) return false;
+    const existing = NetscriptPorts.get(this.n);
+    if (existing && existing.data.length >= cap) return false;
+    // Clone/validate before creating a port entry so unserializable values never leak empty ports.
+    const cloned = clonePortData(value);
+    const port = existing ?? getPort(this.n);
+    port.pushCloned(cloned);
     return true;
   }
 
@@ -99,9 +158,11 @@ export class PortHandle implements NetscriptPort {
   }
 
   isFull(): boolean {
+    const cap = getMaxPortCapacity();
+    if (cap <= 0) return true;
     const port = NetscriptPorts.get(this.n);
     if (!port) return false;
-    return port.data.length >= Settings.MaxPortCapacity;
+    return port.data.length >= cap;
   }
 
   empty(): boolean {
@@ -118,7 +179,7 @@ export class PortHandle implements NetscriptPort {
   clear(): void {
     const port = NetscriptPorts.get(this.n);
     if (!port) return;
-    if (!port.resolver) NetscriptPorts.delete(this.n);
     port.data.length = 0;
+    if (!port.resolver) NetscriptPorts.delete(this.n);
   }
 }

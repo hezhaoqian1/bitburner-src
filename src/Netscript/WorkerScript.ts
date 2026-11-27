@@ -24,8 +24,17 @@ export class WorkerScript {
    */
   delay: number | null = null;
 
+  /** Cancel callback for the active netscriptDelay (handles chunked >32-bit delays and Infinity). */
+  delayCancel: (() => void) | null = null;
+
   /** Holds the Promise reject() function while the script is "blocked" by an async op */
   delayReject: ((reason?: ScriptDeath) => void) | undefined = undefined;
+
+  /**
+   * Active concurrent timer cancel callbacks (e.g., ns.asleep), lazily allocated.
+   * Each entry cancels its timeout and rejects its promise with ScriptDeath on script death.
+   */
+  activeTimers: Set<() => void> | null = null;
 
   /** Stores names of all functions that have logging disabled */
   disableLogs: Record<string, boolean> = {};

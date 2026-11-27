@@ -11,6 +11,7 @@ import type { WorkerScript } from "./WorkerScript";
 
 import React from "react";
 import { killWorkerScript } from "./killWorkerScript";
+import { scheduleSafeTimeout } from "./SafeTimeout";
 import { GetServer } from "../Server/AllServers";
 import { Player } from "@player";
 import { ScriptDeath } from "./ScriptDeath";
@@ -481,15 +482,27 @@ function checkEnvFlags(ctx: NetscriptContext): void {
 function netscriptDelay(ctx: NetscriptContext, time: number): Promise<void> {
   const ws = ctx.workerScript;
   return new Promise(function (resolve, reject) {
-    ws.delay = window.setTimeout(() => {
-      ws.delay = null;
-      ws.delayReject = undefined;
-      ws.runningFn = "";
-      if (ws.stopFlag) reject(new ScriptDeath(ws));
-      else resolve();
-    }, time);
+    if (ws.stopFlag) {
+      reject(new ScriptDeath(ws));
+      return;
+    }
     ws.delayReject = reject;
     ws.runningFn = ctx.function;
+    const handle = scheduleSafeTimeout(
+      () => {
+        ws.delay = null;
+        ws.delayCancel = null;
+        ws.delayReject = undefined;
+        ws.runningFn = "";
+        if (ws.stopFlag) reject(new ScriptDeath(ws));
+        else resolve();
+      },
+      time,
+      (id) => {
+        ws.delay = id;
+      },
+    );
+    ws.delayCancel = handle.cancel;
   });
 }
 

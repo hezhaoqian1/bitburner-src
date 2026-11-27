@@ -3,6 +3,7 @@
  * that allows for scripts to run
  */
 import { forceStopWorkerScript, killWorkerScript } from "./Netscript/killWorkerScript";
+import { cancelAllPendingSpawns } from "./Netscript/SafeTimeout";
 import { ScriptDeath } from "./Netscript/ScriptDeath";
 import { WorkerScript } from "./Netscript/WorkerScript";
 import { workerScripts } from "./Netscript/WorkerScripts";
@@ -49,6 +50,7 @@ export function prestigeWorkerScripts(): void {
     forceStopWorkerScript(ws);
   }
 
+  cancelAllPendingSpawns();
   NetscriptPorts.clear();
 }
 

@@ -47,6 +47,12 @@ import {
 import { influenceStockThroughServerGrow } from "./StockMarket/PlayerInfluencing";
 import { runScriptFromScript } from "./NetscriptWorker";
 import { killWorkerScript, killWorkerScriptByPid } from "./Netscript/killWorkerScript";
+import {
+  registerPendingSpawn,
+  scheduleSafeTimeout,
+  unregisterPendingSpawn,
+  type SafeTimeoutHandle,
+} from "./Netscript/SafeTimeout";
 import { workerScripts } from "./Netscript/WorkerScripts";
 import { WorkerScript } from "./Netscript/WorkerScript";
 import { helpers, wrapUserNode } from "./Netscript/NetscriptHelpers";
@@ -268,7 +274,34 @@ export const ns: InternalAPI<NSFull> = {
   asleep: (ctx, _time = 0) => {
     const time = helpers.number(ctx, "time", _time);
     helpers.log(ctx, () => `Sleeping for ${convertTimeMsToTimeElapsedString(time, true)}.`);
-    return new Promise((resolve) => setTimeout(() => resolve(true), time));
+    const ws = ctx.workerScript;
+    return new Promise((resolve, reject) => {
+      if (ws.stopFlag) {
+        reject(new ScriptDeath(ws));
+        return;
+      }
+      const timers = (ws.activeTimers ??= new Set());
+      let settled = false;
+      let handle: SafeTimeoutHandle | null = null;
+      const cancelAndReject = (): void => {
+        if (settled) return;
+        settled = true;
+        timers.delete(cancelAndReject);
+        handle?.cancel();
+        reject(new ScriptDeath(ws));
+      };
+      timers.add(cancelAndReject);
+      handle = scheduleSafeTimeout(() => {
+        if (settled) return;
+        settled = true;
+        timers.delete(cancelAndReject);
+        if (ws.stopFlag) {
+          reject(new ScriptDeath(ws));
+        } else {
+          resolve(true);
+        }
+      }, time);
+    });
   },
   grow: (ctx, _host, opts?) => {
     const { threads, stock, additionalMsec } = helpers.validateHGWOptions(ctx, opts);
@@ -641,14 +674,28 @@ export const ns: InternalAPI<NSFull> = {
       }
       const scriptServer = GetServer(ctx.workerScript.hostname);
       if (scriptServer == null) {
-        throw helpers.errorMessage(ctx, `Cannot find server ${ctx.workerScript.hostname}`);
+        helpers.log(ctx, () => `Spawn canceled: server '${ctx.workerScript.hostname}' no longer exists.`);
+        return;
       }
 
       return runScriptFromScript("spawn", scriptServer, path, args, ctx.workerScript, runOpts);
     };
 
     if (runOpts.spawnDelay !== 0) {
-      setTimeout(spawnCb, runOpts.spawnDelay);
+      let handle: SafeTimeoutHandle | null = null;
+      const cancelSpawn = (): void => {
+        unregisterPendingSpawn(cancelSpawn);
+        handle?.cancel();
+      };
+      handle = scheduleSafeTimeout(() => {
+        unregisterPendingSpawn(cancelSpawn);
+        spawnCb();
+      }, runOpts.spawnDelay);
+      // Only track spawns that actually scheduled a timer (delays >= FOREVER_TIMEOUT_MS
+      // have no active timeout and must not retain closures in the pending-spawn map).
+      if (handle.getTimeoutId() !== null) {
+        registerPendingSpawn(cancelSpawn, ctx.workerScript.hostname);
+      }
       helpers.log(ctx, () => `Will execute '${path}' in ${runOpts.spawnDelay} milliseconds`);
     }
 
