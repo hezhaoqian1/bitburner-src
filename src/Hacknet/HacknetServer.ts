@@ -81,34 +81,52 @@ export class HacknetServer extends BaseServer implements IHacknetNode {
 
   // Process this Hacknet Server in the game loop. Returns the number of hashes generated
   process(numCycles = 1): number {
+    if (!Number.isFinite(numCycles) || numCycles <= 0) {
+      return 0;
+    }
     const seconds = (numCycles * CONSTANTS.MilliPerCycle) / 1000;
     this.onlineTimeSeconds += seconds;
 
-    const hashes = this.hashRate * seconds;
+    let hashes = this.hashRate * seconds;
+    if (!Number.isFinite(hashes)) {
+      console.error(`Hacknet Server ${this.hostname} calculated earnings of NaN`);
+      hashes = 0;
+    }
     this.totalHashesGenerated += hashes;
 
     return hashes;
   }
 
   upgradeCache(levels: number): void {
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return;
+    }
     this.cache = Math.min(HacknetServerConstants.MaxCache, Math.round(this.cache + levels));
     this.updateHashCapacity();
   }
 
   upgradeCore(levels: number, prodMult: number): void {
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return;
+    }
     this.cores = Math.min(HacknetServerConstants.MaxCores, Math.round(this.cores + levels));
     this.updateHashRate(prodMult);
     this.cpuCores = this.cores;
   }
 
   upgradeLevel(levels: number, prodMult: number): void {
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return;
+    }
     this.level = Math.min(HacknetServerConstants.MaxLevel, Math.round(this.level + levels));
     this.updateHashRate(prodMult);
   }
 
   upgradeRam(levels: number, prodMult: number): boolean {
-    this.maxRam *= Math.pow(2, levels);
-    this.maxRam = Math.min(HacknetServerConstants.MaxRam, Math.round(this.maxRam));
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return false;
+    }
+    this.maxRam = Math.min(HacknetServerConstants.MaxRam, Math.round(this.maxRam * Math.pow(2, levels)));
     this.updateHashRate(prodMult);
 
     return true;
@@ -126,7 +144,7 @@ export class HacknetServer extends BaseServer implements IHacknetNode {
   updateHashRate(prodMult: number): void {
     this.hashRate = calculateHashGainRate(this.level, this.ramUsed, this.maxRam, this.cores, prodMult);
 
-    if (isNaN(this.hashRate)) {
+    if (!Number.isFinite(this.hashRate)) {
       this.hashRate = 0;
       console.error(
         `Error calculating Hacknet Server hash production. This is a bug. Please report to game dev`,

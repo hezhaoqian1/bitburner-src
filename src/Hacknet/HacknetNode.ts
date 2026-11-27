@@ -74,9 +74,12 @@ export class HacknetNode implements IHacknetNode {
   // Process this Hacknet Node in the game loop.
   // Returns the amount of money generated
   process(numCycles = 1): number {
+    if (!Number.isFinite(numCycles) || numCycles <= 0) {
+      return 0;
+    }
     const seconds = (numCycles * CONSTANTS.MilliPerCycle) / 1000;
     let gain = this.moneyGainRatePerSecond * seconds;
-    if (isNaN(gain)) {
+    if (!Number.isFinite(gain)) {
       console.error(`Hacknet Node ${this.name} calculated earnings of NaN`);
       gain = 0;
     }
@@ -90,6 +93,9 @@ export class HacknetNode implements IHacknetNode {
   // Upgrade this Node's number of cores, if possible
   // Returns a boolean indicating whether new cores were successfully bought
   upgradeCore(levels = 1, prodMult: number): void {
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return;
+    }
     this.cores = Math.min(HacknetNodeConstants.MaxCores, Math.round(this.cores + levels));
     this.updateMoneyGainRate(prodMult);
   }
@@ -97,6 +103,9 @@ export class HacknetNode implements IHacknetNode {
   // Upgrade this Node's level, if possible
   // Returns a boolean indicating whether the level was successfully updated
   upgradeLevel(levels = 1, prodMult: number): void {
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return;
+    }
     this.level = Math.min(HacknetNodeConstants.MaxLevel, Math.round(this.level + levels));
     this.updateMoneyGainRate(prodMult);
   }
@@ -104,17 +113,17 @@ export class HacknetNode implements IHacknetNode {
   // Upgrade this Node's RAM, if possible
   // Returns a boolean indicating whether the RAM was successfully upgraded
   upgradeRam(levels = 1, prodMult: number): void {
-    for (let i = 0; i < levels; ++i) {
-      this.ram *= 2; // Ram is always doubled
+    if (!Number.isFinite(levels) || levels <= 0) {
+      return;
     }
-    this.ram = Math.round(this.ram); // Handle any floating point precision issues
+    this.ram = Math.min(HacknetNodeConstants.MaxRam, Math.round(this.ram * Math.pow(2, levels)));
     this.updateMoneyGainRate(prodMult);
   }
 
   // Re-calculate this Node's production and update the moneyGainRatePerSecond prop
   updateMoneyGainRate(prodMult: number): void {
     this.moneyGainRatePerSecond = calculateMoneyGainRate(this.level, this.ram, this.cores, prodMult);
-    if (isNaN(this.moneyGainRatePerSecond)) {
+    if (!Number.isFinite(this.moneyGainRatePerSecond)) {
       this.moneyGainRatePerSecond = 0;
       dialogBoxCreate("Error in calculating Hacknet Node production. Please report to game developer");
     }

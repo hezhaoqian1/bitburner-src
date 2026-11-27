@@ -2,6 +2,18 @@ import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { HacknetNodeConstants } from "../data/Constants";
 
 export function calculateMoneyGainRate(level: number, ram: number, cores: number, mult: number): number {
+  if (
+    !Number.isFinite(level) ||
+    !Number.isFinite(ram) ||
+    !Number.isFinite(cores) ||
+    !Number.isFinite(mult) ||
+    level <= 0 ||
+    ram <= 0 ||
+    cores <= 0 ||
+    mult <= 0
+  ) {
+    return 0;
+  }
   const gainPerLevel = HacknetNodeConstants.MoneyGainPerLevel;
 
   const levelMult = level * gainPerLevel;
@@ -12,8 +24,14 @@ export function calculateMoneyGainRate(level: number, ram: number, cores: number
 
 export function calculateLevelUpgradeCost(startingLevel: number, extraLevels = 1, costMult = 1): number {
   const sanitizedLevels = Math.round(extraLevels);
-  if (isNaN(sanitizedLevels) || sanitizedLevels < 1) {
+  if (Number.isNaN(sanitizedLevels) || sanitizedLevels < 1) {
     return 0;
+  }
+  if (!Number.isFinite(sanitizedLevels) || !Number.isFinite(startingLevel) || startingLevel < 1) {
+    return Infinity;
+  }
+  if (!Number.isFinite(costMult) || costMult < 0) {
+    return Infinity;
   }
 
   if (startingLevel + sanitizedLevels > HacknetNodeConstants.MaxLevel) {
@@ -33,8 +51,14 @@ export function calculateLevelUpgradeCost(startingLevel: number, extraLevels = 1
 
 export function calculateRamUpgradeCost(startingRam: number, extraLevels = 1, costMult = 1): number {
   const sanitizedLevels = Math.round(extraLevels);
-  if (isNaN(sanitizedLevels) || sanitizedLevels < 1) {
+  if (Number.isNaN(sanitizedLevels) || sanitizedLevels < 1) {
     return 0;
+  }
+  if (!Number.isFinite(sanitizedLevels) || !Number.isFinite(startingRam) || startingRam < 1) {
+    return Infinity;
+  }
+  if (!Number.isFinite(costMult) || costMult < 0) {
+    return Infinity;
   }
 
   if (startingRam * Math.pow(2, sanitizedLevels) > HacknetNodeConstants.MaxRam) {
@@ -62,8 +86,14 @@ export function calculateRamUpgradeCost(startingRam: number, extraLevels = 1, co
 
 export function calculateCoreUpgradeCost(startingCores: number, extraLevels = 1, costMult = 1): number {
   const sanitizedCores = Math.round(extraLevels);
-  if (isNaN(sanitizedCores) || sanitizedCores < 1) {
+  if (Number.isNaN(sanitizedCores) || sanitizedCores < 1) {
     return 0;
+  }
+  if (!Number.isFinite(sanitizedCores) || !Number.isFinite(startingCores) || startingCores < 1) {
+    return Infinity;
+  }
+  if (!Number.isFinite(costMult) || costMult < 0) {
+    return Infinity;
   }
 
   if (startingCores + sanitizedCores > HacknetNodeConstants.MaxCores) {
@@ -85,6 +115,9 @@ export function calculateCoreUpgradeCost(startingCores: number, extraLevels = 1,
 }
 
 export function calculateNodeCost(n: number, mult = 1): number {
+  if (!Number.isFinite(n) || !Number.isFinite(mult) || mult < 0) {
+    return Infinity;
+  }
   if (n <= 0) {
     return 0;
   }

@@ -253,6 +253,9 @@ export function purchaseLevelUpgrade(node: HacknetNode | HacknetServer, levels =
   // the maximum number of upgrades and use that
   if (node.level + sanitizedLevels > (isServer ? HacknetServerConstants.MaxLevel : HacknetNodeConstants.MaxLevel)) {
     const diff = Math.max(0, (isServer ? HacknetServerConstants.MaxLevel : HacknetNodeConstants.MaxLevel) - node.level);
+    if (diff <= 0 || diff >= sanitizedLevels) {
+      return false;
+    }
     return purchaseLevelUpgrade(node, diff);
   }
 
@@ -284,13 +287,25 @@ export function purchaseRamUpgrade(node: HacknetNode | HacknetServer, levels = 1
   // If the number of specified upgrades would exceed the max RAM, calculate the
   // max possible number of upgrades and use that
   if (node instanceof HacknetServer) {
+    if (!Number.isFinite(node.maxRam) || node.maxRam <= 0) {
+      return false;
+    }
     if (node.maxRam * Math.pow(2, sanitizedLevels) > HacknetServerConstants.MaxRam) {
-      const diff = Math.max(0, Math.log2(Math.round(HacknetServerConstants.MaxRam / node.maxRam)));
+      const diff = Math.max(0, Math.floor(Math.log2(HacknetServerConstants.MaxRam / node.maxRam)));
+      if (diff <= 0 || diff >= sanitizedLevels) {
+        return false;
+      }
       return purchaseRamUpgrade(node, diff);
     }
   } else if (node instanceof HacknetNode) {
+    if (!Number.isFinite(node.ram) || node.ram <= 0) {
+      return false;
+    }
     if (node.ram * Math.pow(2, sanitizedLevels) > HacknetNodeConstants.MaxRam) {
-      const diff = Math.max(0, Math.log2(Math.round(HacknetNodeConstants.MaxRam / node.ram)));
+      const diff = Math.max(0, Math.floor(Math.log2(HacknetNodeConstants.MaxRam / node.ram)));
+      if (diff <= 0 || diff >= sanitizedLevels) {
+        return false;
+      }
       return purchaseRamUpgrade(node, diff);
     }
   }
@@ -323,6 +338,9 @@ export function purchaseCoreUpgrade(node: HacknetNode | HacknetServer, levels = 
   // the max possible number of upgrades and use that
   if (node.cores + sanitizedLevels > (isServer ? HacknetServerConstants.MaxCores : HacknetNodeConstants.MaxCores)) {
     const diff = Math.max(0, (isServer ? HacknetServerConstants.MaxCores : HacknetNodeConstants.MaxCores) - node.cores);
+    if (diff <= 0 || diff >= sanitizedLevels) {
+      return false;
+    }
     return purchaseCoreUpgrade(node, diff);
   }
 
@@ -351,6 +369,9 @@ export function purchaseCacheUpgrade(node: HacknetServer, levels = 1): boolean {
   // Fail if we're already at max
   if (node.cache + sanitizedLevels > HacknetServerConstants.MaxCache) {
     const diff = Math.max(0, HacknetServerConstants.MaxCache - node.cache);
+    if (diff <= 0 || diff >= sanitizedLevels) {
+      return false;
+    }
     return purchaseCacheUpgrade(node, diff);
   }
 

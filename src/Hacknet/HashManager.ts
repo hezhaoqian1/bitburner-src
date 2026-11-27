@@ -90,17 +90,26 @@ export class HashManager {
   /** Reverts an upgrade and refunds the hashes used to buy it */
   refundUpgrade(upgName: HacknetServerHashUpgrade, count = 1): void {
     const upg = HashUpgrades[upgName];
-
-    // Reduce the level first, so we get the right cost
-    this.upgrades[upgName] -= count;
-
-    const currLevel = this.upgrades[upgName];
-    if (upg == null || currLevel == null || currLevel < 0) {
-      console.error(`Invalid Upgrade Name given to HashManager.upgrade(): ${upgName}`);
+    const prevLevel = this.upgrades[upgName];
+    if (
+      upg == null ||
+      prevLevel == null ||
+      !Number.isFinite(prevLevel) ||
+      !Number.isFinite(count) ||
+      count <= 0 ||
+      prevLevel < count
+    ) {
+      console.error(`Invalid Upgrade Name or count given to HashManager.refundUpgrade(): ${upgName}, count=${count}`);
       return;
     }
 
-    const cost = upg.getCost(currLevel, count);
+    const newLevel = prevLevel - count;
+    const cost = upg.getCost(newLevel, count);
+    if (!Number.isFinite(cost) || cost < 0) {
+      return;
+    }
+
+    this.upgrades[upgName] = newLevel;
     this.hashes += cost;
   }
 
@@ -110,18 +119,26 @@ export class HashManager {
    * @returns The number of wasted hashes (over capacity)
    */
   storeHashes(numHashes: number): number {
-    this.hashes += numHashes;
-    let wastedHashes = this.hashes;
-    this.hashes = Math.min(this.hashes, this.capacity);
-    wastedHashes -= this.hashes;
-    return wastedHashes;
+    if (!Number.isFinite(this.hashes) || this.hashes < 0) {
+      this.hashes = 0;
+    }
+    if (!Number.isFinite(this.capacity) || this.capacity < 0) {
+      this.capacity = 0;
+    }
+    if (!Number.isFinite(numHashes) || numHashes < 0) {
+      return 0;
+    }
+    const total = this.hashes + numHashes;
+    if (!Number.isFinite(total)) {
+      this.hashes = this.capacity;
+      return numHashes;
+    }
+    this.hashes = Math.min(total, this.capacity);
+    return Math.max(0, total - this.hashes);
   }
 
   updateCapacity(newCap: number): void {
-    if (newCap < 0) {
-      this.capacity = 0;
-    }
-    this.capacity = Math.max(newCap, 0);
+    this.capacity = Number.isFinite(newCap) ? Math.max(newCap, 0) : 0;
   }
 
   /**
@@ -133,10 +150,13 @@ export class HashManager {
     if (upg == null) {
       return { success: false, message: `Invalid Upgrade Name given to HashManager.upgrade(): ${upgName}` };
     }
+    if (!Number.isFinite(count) || count <= 0) {
+      return { success: false, message: `Invalid upgrade count: ${count}` };
+    }
 
     const cost = this.getUpgradeCost(upgName, count);
 
-    if (this.hashes < cost) {
+    if (!Number.isFinite(cost) || !(this.hashes >= cost)) {
       return { success: false, message: "Not enough hashes" };
     }
 
