@@ -157,8 +157,8 @@ export class Server extends BaseServer {
   }
 
   /** Custom save handling */
-  jsonReplacer(): IReviverValue {
-    return this.toJSONBase("Server", Server.includedKeys);
+  jsonReplacer(excludeRunningScripts?: boolean): IReviverValue {
+    return this.toJSONBase("Server", Server.includedKeys, excludeRunningScripts);
   }
 
   /** Custom load handling */

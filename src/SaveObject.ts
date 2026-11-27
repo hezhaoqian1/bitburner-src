@@ -169,28 +169,24 @@ export async function getSaveData(forceExcludeRunningScripts = false): Promise<S
   const save = new BitburnerSaveObject();
   save.PlayerSave = JSON.stringify(Player, Replacer);
 
-  // For the servers save, overwrite the ExcludeRunningScripts setting if forced
-  const originalExcludeSetting = Settings.ExcludeRunningScriptsFromSave;
-  if (forceExcludeRunningScripts) Settings.ExcludeRunningScriptsFromSave = true;
-  save.AllServersSave = saveAllServers();
-  Settings.ExcludeRunningScriptsFromSave = originalExcludeSetting;
+  save.AllServersSave = saveAllServers(forceExcludeRunningScripts || Settings.ExcludeRunningScriptsFromSave);
 
-  save.CompaniesSave = JSON.stringify(getCompaniesSave(), Replacer);
-  save.FactionsSave = JSON.stringify(getFactionsSave(), Replacer);
-  save.AliasesSave = JSON.stringify(Object.fromEntries(Aliases.entries()), Replacer);
-  save.GlobalAliasesSave = JSON.stringify(Object.fromEntries(GlobalAliases.entries()), Replacer);
+  save.CompaniesSave = JSON.stringify(getCompaniesSave());
+  save.FactionsSave = JSON.stringify(getFactionsSave());
+  save.AliasesSave = JSON.stringify(Object.fromEntries(Aliases.entries()));
+  save.GlobalAliasesSave = JSON.stringify(Object.fromEntries(GlobalAliases.entries()));
   save.StockMarketSave = JSON.stringify(StockMarket, Replacer);
-  save.SettingsSave = JSON.stringify(Settings, Replacer);
-  save.VersionSave = JSON.stringify(CONSTANTS.VersionNumber, Replacer);
-  save.LastExportBonus = JSON.stringify(ExportBonus.LastExportBonus, Replacer);
+  save.SettingsSave = JSON.stringify(Settings);
+  save.VersionSave = JSON.stringify(CONSTANTS.VersionNumber);
+  save.LastExportBonus = JSON.stringify(ExportBonus.LastExportBonus);
   save.StaneksGiftSave = JSON.stringify(staneksGift, Replacer);
-  save.GoSave = JSON.stringify(getGoSave(), Replacer);
-  save.DarknetSave = JSON.stringify(getDarkNetSave(), Replacer);
-  save.InfiltrationsSave = JSON.stringify(InfiltrationState, Replacer);
+  save.GoSave = JSON.stringify(getGoSave());
+  save.DarknetSave = JSON.stringify(getDarkNetSave());
+  save.InfiltrationsSave = JSON.stringify(InfiltrationState);
 
-  if (Player.gang) save.AllGangsSave = JSON.stringify(AllGangs, Replacer);
+  if (Player.gang) save.AllGangsSave = JSON.stringify(AllGangs);
 
-  return await encodeJsonSaveString(JSON.stringify(save, Replacer));
+  return await encodeJsonSaveString(JSON.stringify({ ctor: "BitburnerSaveObject", data: save }));
 }
 
 export async function saveGame(emitToastEvent = true): Promise<void> {

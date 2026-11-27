@@ -124,25 +124,25 @@ export function Reviver(_key: string, value: unknown): any {
  * to a specialized `jsonReplacer` function.
  */
 export function Replacer(_key: string, value: unknown): unknown {
-  if (value == null) {
+  if (typeof value !== "object" || value === null) {
     return value;
   }
-  // For any non-null/non-undefined value, it is at least valid to try this
-  // property access, so we don't need a typeof. It's even valid for numbers.
-  // If there's no such property, we'll get undefined, which won't be found in
-  // the map.
+  const ctor = value.constructor;
+  if (ctor === Object || ctor === Array) {
+    return value;
+  }
   // It's important that we don't ever overwrite `constructor` for our serializable classes.
   // (Data objects are fine, since they would end up finding a value that fails the map lookup.)
-  const ctorName = reverseMap.get(value.constructor);
+  const ctorName = reverseMap.get(ctor);
   if (ctorName === undefined) {
     return value;
   }
   // It being in the map asserts that it is the correct type.
-  const ctor = value.constructor as JsonableClass;
+  const jsonableCtor = ctor as JsonableClass;
   // The constructor is registered as a JsonableClass, so this value may have a jsonReplacer method.
   const maybeReplacer = value as JsonableInstance;
   if (maybeReplacer.jsonReplacer === undefined) {
-    return Generic_toJSON(ctorName, value, ctor.includedKeys);
+    return Generic_toJSON(ctorName, value, jsonableCtor.includedKeys);
   }
   return maybeReplacer.jsonReplacer();
 }

@@ -8,7 +8,7 @@ import { ScriptURL } from "./LoadedModule";
 import { Settings } from "../Settings/Settings";
 import { Terminal } from "../Terminal";
 
-import { Generic_fromJSON, Generic_toJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { formatTime } from "../utils/helpers/formatTime";
 import { ScriptArg } from "@nsdefs";
@@ -172,18 +172,66 @@ export class RunningScript {
 
   // Custom save handling
   jsonReplacer(): IReviverValue {
+    // Build a monomorphic object in the exact RunningScript.includedKeys order without cloning all 21 fields.
     // Save the title under its canonical name, reading the raw backing field so we don't
     // generate a default. Omit it when it's the default (null) or a ReactElement; both are
     // restored on load.
-    return Generic_toJSON(
-      "RunningScript",
-      {
-        ...this,
-        dataMap: Object.fromEntries(this.dataMap.entries()),
-        title: this.title_,
+    const dataMap: Record<string, number[]> = {};
+    if (this.dataMap.size > 0) {
+      for (const [k, v] of this.dataMap) {
+        if (k === "__proto__") {
+          Object.defineProperty(dataMap, k, {
+            value: v,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        } else {
+          dataMap[k] = v;
+        }
+      }
+    }
+
+    if (typeof this.title_ === "string") {
+      return {
+        ctor: "RunningScript",
+        data: {
+          args: this.args,
+          dataMap,
+          filename: this.filename,
+          offlineExpGained: this.offlineExpGained,
+          offlineMoneyMade: this.offlineMoneyMade,
+          offlineRunningTime: this.offlineRunningTime,
+          onlineExpGained: this.onlineExpGained,
+          onlineMoneyMade: this.onlineMoneyMade,
+          onlineRunningTime: this.onlineRunningTime,
+          ramUsage: this.ramUsage,
+          server: this.server,
+          title: this.title_,
+          threads: this.threads,
+          temporary: this.temporary,
+        },
+      };
+    }
+
+    return {
+      ctor: "RunningScript",
+      data: {
+        args: this.args,
+        dataMap,
+        filename: this.filename,
+        offlineExpGained: this.offlineExpGained,
+        offlineMoneyMade: this.offlineMoneyMade,
+        offlineRunningTime: this.offlineRunningTime,
+        onlineExpGained: this.onlineExpGained,
+        onlineMoneyMade: this.onlineMoneyMade,
+        onlineRunningTime: this.onlineRunningTime,
+        ramUsage: this.ramUsage,
+        server: this.server,
+        threads: this.threads,
+        temporary: this.temporary,
       },
-      typeof this.title_ === "string" ? RunningScript.includedKeys : RunningScript.includedKeysNoTitle,
-    );
+    };
   }
 
   // Custom load handling

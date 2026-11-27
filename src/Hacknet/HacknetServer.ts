@@ -154,8 +154,8 @@ export class HacknetServer extends BaseServer implements IHacknetNode {
   }
 
   // Custom save handling
-  jsonReplacer(): IReviverValue {
-    return this.toJSONBase("HacknetServer", HacknetServer.includedKeys);
+  jsonReplacer(excludeRunningScripts?: boolean): IReviverValue {
+    return this.toJSONBase("HacknetServer", HacknetServer.includedKeys, excludeRunningScripts);
   }
 
   // Custom load handling

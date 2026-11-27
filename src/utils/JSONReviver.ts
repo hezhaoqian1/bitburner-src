@@ -25,7 +25,8 @@ export function Generic_toJSON<T extends Record<string, any>>(
   }
   // keys provided: only save data for the provided keys
   const data = {} as Record<string, unknown>;
-  for (const key of keys) {
+  for (let i = 0; i < keys.length; ++i) {
+    const key = keys[i];
     data[key] = obj[key];
   }
   return { ctor: ctorName, data: data };

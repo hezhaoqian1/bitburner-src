@@ -4,7 +4,8 @@ import { BaseServer } from "./BaseServer";
 import { HacknetServer } from "../Hacknet/HacknetServer";
 
 import { createRandomIp } from "../utils/IPAddress";
-import { Replacer, Reviver } from "../utils/GenericReviver";
+import { Reviver } from "../utils/GenericReviver";
+import type { IReviverValue } from "../utils/JSONReviver";
 import { IPAddress, isIPAddress } from "../Types/strings";
 
 import "../Script/RunningScript"; // For reviver side-effect
@@ -175,6 +176,21 @@ export function loadAllServers(saveString: string): void {
   applyRamBlocks();
 }
 
-export function saveAllServers(): string {
-  return JSON.stringify(Object.fromEntries(GetAllServers(true).map((s) => [s.hostname, s])), Replacer);
+export function saveAllServers(excludeRunningScripts?: boolean): string {
+  const servers: Record<string, IReviverValue> = {};
+  for (const [host, server] of AllServers) {
+    if (isIPAddress(host)) continue;
+    const serialized = server.jsonReplacer(excludeRunningScripts);
+    if (server.hostname === "__proto__") {
+      Object.defineProperty(servers, "__proto__", {
+        value: serialized,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    } else {
+      servers[server.hostname] = serialized;
+    }
+  }
+  return JSON.stringify(servers);
 }

@@ -2,6 +2,7 @@ import type { Server as IServer } from "@nsdefs";
 import type { CompletedProgramName, LiteratureName, MessageFilename } from "@enums";
 import type { IPAddress, ServerName } from "../Types/strings";
 import type { FilePath } from "../Paths/FilePath";
+import type { FileMetadata } from "../Paths/FileMetadata";
 
 import { CodingContract } from "../CodingContract/Contract";
 import { RunningScript } from "../Script/RunningScript";
@@ -39,6 +40,17 @@ export interface BaseServerConstructorParams {
 
 interface writeResult {
   overwritten: boolean;
+}
+
+function serializeFileMetadata(metadata: FileMetadata): IReviverValue {
+  return {
+    ctor: "FileMetadata",
+    data: {
+      atime: metadata.atime,
+      mtime: metadata.mtime,
+      btime: metadata.btime,
+    },
+  };
 }
 
 /** Abstract Base Class for any Server object */
@@ -291,23 +303,82 @@ export abstract class BaseServer implements IServer {
     return this.writeToScriptFile(path, content);
   }
 
+  abstract jsonReplacer(excludeRunningScripts?: boolean): IReviverValue;
+
   // Serialize the current object to a JSON save state
   // Called by subclasses, not stringify.
-  toJSONBase(ctorName: string, keys: readonly string[]): IReviverValue {
-    // RunningScripts are stored as a simple array, both for backward compatibility,
-    // compactness, and ease of filtering them here.
+  toJSONBase(
+    ctorName: string,
+    keys: readonly string[],
+    excludeRunningScripts = Settings.ExcludeRunningScriptsFromSave,
+  ): IReviverValue {
+    // Pre-serialize all nested JsonableClass containers (contracts, scripts, textFiles,
+    // runningScripts) so saveAllServers() can call JSON.stringify without a custom Replacer.
     const result = Generic_toJSON(ctorName, this, keys);
     assertObject(result.data);
-    if (Settings.ExcludeRunningScriptsFromSave) {
+
+    if (this.contracts.length === 0) {
+      result.data.contracts = [];
+    } else {
+      const contracts: IReviverValue[] = [];
+      for (let i = 0; i < this.contracts.length; ++i) {
+        contracts.push({ ctor: "CodingContract", data: { ...this.contracts[i] } });
+      }
+      result.data.contracts = contracts;
+    }
+
+    if (this.scripts.size === 0) {
+      result.data.scripts = { ctor: "JSONMap", data: [] };
+    } else {
+      const scriptEntries: [ScriptFilePath, IReviverValue][] = [];
+      for (const [path, script] of this.scripts) {
+        scriptEntries.push([
+          path,
+          {
+            ctor: "Script",
+            data: {
+              code: script.code,
+              filename: script.filename,
+              server: script.server,
+              metadata: serializeFileMetadata(script.metadata),
+            },
+          },
+        ]);
+      }
+      result.data.scripts = { ctor: "JSONMap", data: scriptEntries };
+    }
+
+    if (this.textFiles.size === 0) {
+      result.data.textFiles = { ctor: "JSONMap", data: [] };
+    } else {
+      const textFileEntries: [TextFilePath, IReviverValue][] = [];
+      for (const [path, textFile] of this.textFiles) {
+        textFileEntries.push([
+          path,
+          {
+            ctor: "TextFile",
+            data: {
+              ...textFile,
+              metadata: serializeFileMetadata(textFile.metadata),
+            },
+          },
+        ]);
+      }
+      result.data.textFiles = { ctor: "JSONMap", data: textFileEntries };
+    }
+
+    // RunningScripts are stored as a simple array, both for backward compatibility,
+    // compactness, and ease of filtering them here.
+    if (excludeRunningScripts) {
       result.data.runningScripts = [];
       return result;
     }
 
-    const rsArray: RunningScript[] = [];
+    const rsArray: IReviverValue[] = [];
     for (const byPid of this.runningScriptMap.values()) {
       for (const rs of byPid.values()) {
         if (!rs.temporary) {
-          rsArray.push(rs);
+          rsArray.push(rs.jsonReplacer());
         }
       }
     }

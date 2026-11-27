@@ -85,8 +85,8 @@ export class DarknetServer extends BaseServer implements DarknetServerData {
     this.isStationary = params.isStationary;
   }
 
-  jsonReplacer(): IReviverValue {
-    return this.toJSONBase("DarknetServer", DarknetServer.includedKeys);
+  jsonReplacer(excludeRunningScripts?: boolean): IReviverValue {
+    return this.toJSONBase("DarknetServer", DarknetServer.includedKeys, excludeRunningScripts);
   }
 
   static jsonReviver(value: IReviverValue): DarknetServer {
