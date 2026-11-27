@@ -40,70 +40,40 @@ export const config = {
 // to keep from making more than we need.
 const moduleCache = new Map<string, LoadedModule>();
 
-export function compile(script: Script, scripts: Map<ScriptFilePath, Script>): Promise<ScriptModule> {
-  // Return the module if it already exists
-  if (script.mod) return script.mod.module;
-
-  try {
-    script.mod = generateLoadedModule(script, scripts, [], new Set());
-  } catch (error) {
-    script.invalidateModule();
-    throw new Error(`Cannot generate module ${script.filename}`, { cause: error });
-  }
-  return script.mod.module;
+interface ImportNode {
+  readonly filename: string;
+  readonly start: number;
+  readonly end: number;
 }
 
-/** Add the necessary dependency relationships for a script.
- * Dependents are used only for passing invalidation up an import tree, so only direct dependents need to be stored.
- * Direct and indirect dependents need to have the current url/script added to their dependency map for error text.
- *
- * This should only be called once the script has a LoadedModule. */
-function addDependencyInfo(script: Script, seenStack: Script[]) {
-  if (!script.mod) throw new Error(`addDependencyInfo called without a LoadedModule (${script.filename})`);
-  if (seenStack.length) {
-    script.dependents.add(seenStack[seenStack.length - 1]);
-    for (const dependent of seenStack) dependent.dependencies.set(script.mod.url, script);
-  }
-  // Add self to dependencies (it's not part of the stack, since we don't want
-  // it in dependents.)
-  script.dependencies.set(script.mod.url, script);
+interface ParsedScriptEntry {
+  readonly scriptCode: string;
+  readonly sourceMap: string | undefined;
+  readonly importNodes: readonly ImportNode[];
 }
 
-/**
- * @param script the script that needs a URL assigned
- * @param scripts array of other scripts on the server
- * @param seenStack A stack of scripts that were higher up in the import tree in a recursive call.
- * @param seenFilenames O(1) lookup set mirroring filenames currently in seenStack.
- */
-function generateLoadedModule(
-  script: Script,
-  scripts: Map<ScriptFilePath, Script>,
-  seenStack: Script[],
-  seenFilenames: Set<ScriptFilePath>,
-): LoadedModule {
-  // Early return for recursive calls where the script already has a URL
-  if (script.mod) {
-    addDependencyInfo(script, seenStack);
-    return script.mod;
+// Bounded LRU cache of pre-parsed script transforms + import offsets keyed by
+// `${fileType}\0${script.code}` so identical script copies across servers do not
+// re-run SWC/Acorn parsing on load while still resolving imports per server.
+const MAX_PARSE_CACHE_SIZE = 512;
+const parseCache = new Map<string, ParsedScriptEntry>();
+
+function getParsedScript(script: Script, fileType: FileType): ParsedScriptEntry {
+  const cacheKey = `${fileType}\0${script.code}`;
+  const cached = parseCache.get(cacheKey);
+  if (cached !== undefined) {
+    // Refresh LRU recency
+    parseCache.delete(cacheKey);
+    parseCache.set(cacheKey, cached);
+    return cached;
   }
 
-  if (script.code === "") {
-    throw new Error(`Script content is an empty string. Filename: ${script.filename}, server: ${script.server}.`);
-  }
-  let scriptCode;
-  let sourceMap;
-  const fileType = getFileType(script.filename);
-  switch (fileType) {
-    case FileType.JS:
-      scriptCode = script.code;
-      break;
-    case FileType.JSX:
-    case FileType.TS:
-    case FileType.TSX:
-      ({ scriptCode, sourceMap } = transformScript(script.code, fileType));
-      break;
-    default:
-      throw new Error(`Invalid file type: ${fileType}. Filename: ${script.filename}, server: ${script.server}.`);
+  let scriptCode: string;
+  let sourceMap: string | undefined;
+  if (fileType === FileType.JS) {
+    scriptCode = script.code;
+  } else {
+    ({ scriptCode, sourceMap } = transformScript(script.code, fileType));
   }
   if (!scriptCode) {
     throw new Error(`Cannot transform script. Filename: ${script.filename}, server: ${script.server}.`);
@@ -111,11 +81,6 @@ function generateLoadedModule(
 
   // Inspired by: https://stackoverflow.com/a/43834063/91401
   const ast = parse(scriptCode, { sourceType: "module", ecmaVersion: "latest", ranges: true });
-  interface ImportNode {
-    filename: string;
-    start: number;
-    end: number;
-  }
   const importNodes: ImportNode[] = [];
   // Walk the nodes of this tree and find any import declaration statements.
   walk.simple(ast, {
@@ -166,25 +131,95 @@ function generateLoadedModule(
   // Sort the nodes from last start index to first. This replaces the last import with a blob first,
   // preventing the ranges for other imports from being shifted.
   importNodes.sort((a, b) => b.start - a.start);
-  let newCode = scriptCode;
-  // Loop through each node and replace the script name with a blob url.
-  seenStack.push(script);
-  seenFilenames.add(script.filename);
-  try {
-    for (const node of importNodes) {
-      const importedScript = getModuleScript(node.filename, script.filename, scripts);
-      if (seenFilenames.has(importedScript.filename)) {
-        throw new Error(
-          `Circular dependencies detected. ${script.filename} imports ${importedScript.filename}, but ` +
-            `${importedScript.filename} or its dependencies import ${script.filename}.`,
-        );
-      }
-      importedScript.mod = generateLoadedModule(importedScript, scripts, seenStack, seenFilenames);
-      newCode = newCode.substring(0, node.start) + importedScript.mod.url + newCode.substring(node.end);
+
+  const entry: ParsedScriptEntry = { scriptCode, sourceMap, importNodes };
+  if (parseCache.size >= MAX_PARSE_CACHE_SIZE) {
+    const oldestKey = parseCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      parseCache.delete(oldestKey);
     }
-  } finally {
-    seenStack.pop();
-    seenFilenames.delete(script.filename);
+  }
+  parseCache.set(cacheKey, entry);
+  return entry;
+}
+
+export function compile(script: Script, scripts: Map<ScriptFilePath, Script>): Promise<ScriptModule> {
+  // Return the module if it already exists
+  if (script.mod) return script.mod.module;
+
+  try {
+    script.mod = generateLoadedModule(script, scripts, [], new Set());
+  } catch (error) {
+    script.invalidateModule();
+    throw new Error(`Cannot generate module ${script.filename}`, { cause: error });
+  }
+  return script.mod.module;
+}
+
+/** Add the necessary dependency relationships for a script.
+ * Dependents are used only for passing invalidation up an import tree, so only direct dependents need to be stored.
+ * Direct and indirect dependents need to have the current url/script added to their dependency map for error text.
+ *
+ * This should only be called once the script has a LoadedModule. */
+function addDependencyInfo(script: Script, seenStack: Script[]) {
+  if (!script.mod) throw new Error(`addDependencyInfo called without a LoadedModule (${script.filename})`);
+  if (seenStack.length) {
+    script.dependents.add(seenStack[seenStack.length - 1]);
+    for (const dependent of seenStack) dependent.dependencies.set(script.mod.url, script);
+  }
+  // Add self to dependencies (it's not part of the stack, since we don't want
+  // it in dependents.)
+  script.dependencies.set(script.mod.url, script);
+}
+
+/**
+ * @param script the script that needs a URL assigned
+ * @param scripts array of other scripts on the server
+ * @param seenStack A stack of scripts that were higher up in the import tree in a recursive call.
+ * @param seenFilenames O(1) lookup set mirroring filenames currently in seenStack.
+ */
+function generateLoadedModule(
+  script: Script,
+  scripts: Map<ScriptFilePath, Script>,
+  seenStack: Script[],
+  seenFilenames: Set<ScriptFilePath>,
+): LoadedModule {
+  // Early return for recursive calls where the script already has a URL
+  if (script.mod) {
+    addDependencyInfo(script, seenStack);
+    return script.mod;
+  }
+
+  if (script.code === "") {
+    throw new Error(`Script content is an empty string. Filename: ${script.filename}, server: ${script.server}.`);
+  }
+  const fileType = getFileType(script.filename);
+  if (fileType !== FileType.JS && fileType !== FileType.JSX && fileType !== FileType.TS && fileType !== FileType.TSX) {
+    throw new Error(`Invalid file type: ${fileType}. Filename: ${script.filename}, server: ${script.server}.`);
+  }
+
+  const { scriptCode, sourceMap, importNodes } = getParsedScript(script, fileType);
+  let newCode = scriptCode;
+  if (importNodes.length > 0) {
+    // Loop through each node and replace the script name with a blob url.
+    seenStack.push(script);
+    seenFilenames.add(script.filename);
+    try {
+      for (const node of importNodes) {
+        const importedScript = getModuleScript(node.filename, script.filename, scripts);
+        if (seenFilenames.has(importedScript.filename)) {
+          throw new Error(
+            `Circular dependencies detected. ${script.filename} imports ${importedScript.filename}, but ` +
+              `${importedScript.filename} or its dependencies import ${script.filename}.`,
+          );
+        }
+        importedScript.mod = generateLoadedModule(importedScript, scripts, seenStack, seenFilenames);
+        newCode = newCode.substring(0, node.start) + importedScript.mod.url + newCode.substring(node.end);
+      }
+    } finally {
+      seenStack.pop();
+      seenFilenames.delete(script.filename);
+    }
   }
 
   const cachedMod = moduleCache.get(newCode);
