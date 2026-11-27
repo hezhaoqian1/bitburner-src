@@ -142,10 +142,10 @@ export class Corporation {
         this.revenue = 0;
         this.expenses = 0;
         this.divisions.forEach((ind) => {
-          if (ind.lastCycleRevenue === -Infinity || ind.lastCycleRevenue === Infinity) {
+          if (!Number.isFinite(ind.lastCycleRevenue)) {
             return;
           }
-          if (ind.lastCycleExpenses === -Infinity || ind.lastCycleExpenses === Infinity) {
+          if (!Number.isFinite(ind.lastCycleExpenses)) {
             return;
           }
           this.revenue = this.revenue + ind.lastCycleRevenue;
@@ -210,8 +210,13 @@ export class Corporation {
   determineCycleValuation(): number {
     let val,
       assetDelta = (this.totalAssets - this.previousTotalAssets) / corpConstants.secondsPerMarketCycle;
-    // Handle pre-totalAssets saves
-    assetDelta ??= this.revenue - this.expenses;
+    // Handle pre-totalAssets saves or non-finite asset deltas
+    if (!Number.isFinite(assetDelta)) {
+      assetDelta = this.revenue - this.expenses;
+      if (!Number.isFinite(assetDelta)) {
+        assetDelta = 0;
+      }
+    }
     if (this.public) {
       // Account for dividends
       if (this.dividendRate > 0) {
@@ -231,8 +236,9 @@ export class Corporation {
       val *= Math.pow(1.0079741404289038, this.numberOfOfficesAndWarehouses);
       val -= val % 1e6; //Round down to nearest million
     }
-    if (val < 10e9) val = 10e9; // Base valuation
-    return val * currentNodeMults.CorporationValuation;
+    if (!Number.isFinite(val) || val < 10e9) val = 10e9; // Base valuation
+    const result = val * currentNodeMults.CorporationValuation;
+    return Number.isFinite(result) ? result : 10e9 * currentNodeMults.CorporationValuation;
   }
 
   determineValuation(): void {
@@ -265,12 +271,16 @@ export class Corporation {
     // When the CEO owns 0% of the company, market cap is 0.5x valuation.
     // When the CEO owns 25% of the company, market cap is 1.0x valuation.
     // When the CEO owns 100% of shares, market cap is 1.5x valuation.
+    if (!Number.isFinite(this.totalShares) || this.totalShares <= 0) {
+      return 0;
+    }
     if (ceoOwnership === null) {
       ceoOwnership = this.numShares / this.totalShares;
     }
     const ceoConfidence = 0.5 + Math.sqrt(Math.max(0, ceoOwnership));
     const marketCap = this.valuation * ceoConfidence;
-    return marketCap / this.totalShares;
+    const targetPrice = marketCap / this.totalShares;
+    return Number.isFinite(targetPrice) ? targetPrice : 0;
   }
 
   updateSharePrice(): void {
@@ -295,6 +305,9 @@ export class Corporation {
   // will be when the player sells their shares
   // @return - [Player profit, final stock price, end shareSalesUntilPriceUpdate property]
   calculateShareSale(numShares: number): [profit: number, sharePrice: number, sharesUntilUpdate: number] {
+    if (!Number.isFinite(this.totalShares) || this.totalShares <= 0) {
+      return [0, 0, 0];
+    }
     let sharesRemaining = numShares;
     let sharesUntilUpdate = this.shareSalesUntilPriceUpdate;
     let sharePrice = this.sharePrice;

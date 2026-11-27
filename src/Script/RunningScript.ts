@@ -243,6 +243,9 @@ export class RunningScript {
         ? Object.entries(rawDataMap).filter(isValidDataMapEntry)
         : [];
     runningScript.dataMap = new Map(validEntries);
+    if (!Number.isFinite(runningScript.onlineRunningTime) || runningScript.onlineRunningTime <= 0) {
+      runningScript.onlineRunningTime = 0.01;
+    }
 
     return runningScript;
   }

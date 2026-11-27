@@ -2,10 +2,12 @@ import type { BaseServer } from "../Server/BaseServer";
 import { calculateRamUsage, type RamUsageEntry } from "./RamCalculations";
 import type { LoadedModule, ScriptURL } from "./LoadedModule";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 import { roundToTwo } from "../utils/helpers/roundToTwo";
 import { RamCostConstants } from "../Netscript/RamCostGenerator";
 import type { ScriptFilePath } from "../Paths/ScriptFilePath";
 import { ContentFile } from "../Paths/ContentFile";
+import { FileMetadata } from "../Paths/FileMetadata";
 
 /** A script file as a file on a server.
  * For the execution of a script, see RunningScript and WorkerScript */
@@ -31,10 +33,16 @@ export class Script extends ContentFile {
   dependencies = new Map<ScriptURL, Script>();
 
   get content() {
+    if (!(this.metadata instanceof FileMetadata)) {
+      this.metadata = new FileMetadata();
+    }
     this.metadata.read();
     return this.code;
   }
   set content(newCode: string) {
+    if (!(this.metadata instanceof FileMetadata)) {
+      this.metadata = new FileMetadata();
+    }
     this.metadata.edit();
     if (this.code === newCode) return;
     this.code = newCode;
@@ -97,6 +105,14 @@ export class Script extends ContentFile {
     this.invalidateModule();
     server.scripts.delete(this.filename);
     return true;
+  }
+
+  static jsonReviver(value: IReviverValue): Script {
+    const script = Generic_fromJSON(Script, value.data, Script.includedKeys);
+    if (!(script.metadata instanceof FileMetadata)) {
+      script.metadata = new FileMetadata();
+    }
+    return script;
   }
 
   /** The keys that are relevant in a save file */

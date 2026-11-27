@@ -169,9 +169,11 @@ export const loadDarknet = () => {
   balanceDarknetServers();
 
   const updatedServers = getAllMovableDarknetServers();
-  for (let i = 0; i < getNetDepth(); i++) {
-    const server = updatedServers[Math.floor(Math.random() * updatedServers.length)];
-    addGuaranteedConnection(server);
+  if (updatedServers.length > 0) {
+    for (let i = 0; i < getNetDepth(); i++) {
+      const server = updatedServers[Math.floor(Math.random() * updatedServers.length)];
+      addGuaranteedConnection(server);
+    }
   }
 };
 
@@ -200,13 +202,24 @@ export const addRandomConnections = (server: DarknetServer) => {
   });
 };
 
-export const addServerToNetwork = (server: DarknetServer, x: number, y: number) => {
+export const addServerToNetwork = (server: DarknetServer, x: number, y: number): boolean => {
+  if (
+    !Number.isInteger(x) ||
+    x < 0 ||
+    x >= DarknetState.Network.length ||
+    !Number.isInteger(y) ||
+    y < 0 ||
+    y >= DarknetState.Network[x].length
+  ) {
+    console.error(`Invalid Darknet network coordinate for server '${server.hostname}': (${x}, ${y})`);
+    return false;
+  }
   if (DarknetState.Network[x][y]?.hostname) {
     exceptionAlert(
       `Server already exists at this coordinate. Hostname: ${DarknetState.Network[x][y].hostname}. Coordinate: ${x}-${y}`,
       true,
     );
-    return;
+    return false;
   }
 
   DarknetState.Network[x][y] = server;
@@ -229,6 +242,7 @@ export const addServerToNetwork = (server: DarknetServer, x: number, y: number) 
       connectServers(server, labyrinth);
     }
   }
+  return true;
 };
 
 // Creates all the special servers for use at the bottom of the dark net

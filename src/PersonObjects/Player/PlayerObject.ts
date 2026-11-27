@@ -31,6 +31,21 @@ import { Person } from "../Person";
 import { isMember } from "../../utils/EnumHelper";
 import { PartialRecord } from "../../Types/Record";
 import { isSleeveSupportWork } from "../Sleeve/Work/SleeveSupportWork";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+
+function defaultBitNodeOptions(): BitNodeOptions {
+  return {
+    sourceFileOverrides: new JSONMap<number, number>(),
+    intelligenceOverride: undefined,
+    restrictHomePCUpgrade: false,
+    disableGang: false,
+    disableCorporation: false,
+    disableBladeburner: false,
+    disable4SData: false,
+    disableHacknetServer: false,
+    disableSleeveExpAndAugmentation: false,
+  };
+}
 
 export class PlayerObject extends Person implements IPlayer {
   // Player-specific properties
@@ -78,20 +93,13 @@ export class PlayerObject extends Person implements IPlayer {
 
   entropy = 0;
 
-  bitNodeOptions: BitNodeOptions = {
-    sourceFileOverrides: new JSONMap<number, number>(),
-    intelligenceOverride: undefined,
-    restrictHomePCUpgrade: false,
-    disableGang: false,
-    disableCorporation: false,
-    disableBladeburner: false,
-    disable4SData: false,
-    disableHacknetServer: false,
-    disableSleeveExpAndAugmentation: false,
-  };
+  bitNodeOptions: BitNodeOptions = defaultBitNodeOptions();
 
   get activeSourceFiles(): JSONMap<number, number> {
-    return new JSONMap([...this.sourceFiles, ...this.bitNodeOptions.sourceFileOverrides]);
+    const baseEntries = this.sourceFiles instanceof Map ? this.sourceFiles : [];
+    const overrideEntries =
+      this.bitNodeOptions?.sourceFileOverrides instanceof Map ? this.bitNodeOptions.sourceFileOverrides : [];
+    return new JSONMap([...baseEntries, ...overrideEntries]);
   }
 
   // Player-specific methods
@@ -186,11 +194,27 @@ export class PlayerObject extends Person implements IPlayer {
     // Any statistics that could be infinite would be serialized as null (JSON.stringify(Infinity) is "null")
     player.hp = { current: player.hp?.current ?? 10, max: player.hp?.max ?? 10 };
     player.money ??= 0;
+
+    // Ensure bitNodeOptions and sourceFileOverrides are always well-formed even for legacy or corrupt saves
+    const loadedOptions: unknown = player.bitNodeOptions;
+    const defaults = defaultBitNodeOptions();
+    if (loadedOptions != null && typeof loadedOptions === "object" && !Array.isArray(loadedOptions)) {
+      const mergedOptions: BitNodeOptions = { ...defaults, ...(loadedOptions as Partial<BitNodeOptions>) };
+      if (!(mergedOptions.sourceFileOverrides instanceof JSONMap)) {
+        mergedOptions.sourceFileOverrides = new JSONMap<number, number>();
+      }
+      player.bitNodeOptions = mergedOptions;
+    } else {
+      player.bitNodeOptions = defaults;
+    }
+
     // Just remove from the save file any augs that have invalid name
-    player.augmentations = player.augmentations.filter((ownedAug) => isMember("AugmentationName", ownedAug.name));
-    player.queuedAugmentations = player.queuedAugmentations.filter((ownedAug) =>
-      isMember("AugmentationName", ownedAug.name),
-    );
+    player.augmentations = Array.isArray(player.augmentations)
+      ? player.augmentations.filter((ownedAug) => ownedAug != null && isMember("AugmentationName", ownedAug.name))
+      : [];
+    player.queuedAugmentations = Array.isArray(player.queuedAugmentations)
+      ? player.queuedAugmentations.filter((ownedAug) => ownedAug != null && isMember("AugmentationName", ownedAug.name))
+      : [];
     player.updateSkillLevels();
     // Conversion code for Player.sourceFiles is here instead of normal save conversion area because it needs
     // to happen earlier for use in the savegame comparison tool.
@@ -198,18 +222,26 @@ export class PlayerObject extends Person implements IPlayer {
       // Expect pre-2.3 sourcefile format here.
       type OldSourceFiles = { n: number; lvl: number }[];
       player.sourceFiles = new JSONMap((player.sourceFiles as OldSourceFiles).map(({ n, lvl }) => [n, lvl]));
+    } else if (!(player.sourceFiles instanceof JSONMap)) {
+      player.sourceFiles = new JSONMap<number, number>();
     }
     // Remove any invalid jobs
-    for (const [loadedCompanyName, loadedJobName] of Object.entries(player.jobs)) {
-      if (!isMember("CompanyName", loadedCompanyName) || !isMember("JobName", loadedJobName)) {
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        delete player.jobs[loadedCompanyName as CompanyName];
+    const loadedJobs: unknown = player.jobs;
+    if (loadedJobs != null && typeof loadedJobs === "object" && !Array.isArray(loadedJobs)) {
+      for (const [loadedCompanyName, loadedJobName] of Object.entries(player.jobs)) {
+        if (!isMember("CompanyName", loadedCompanyName) || !isMember("JobName", loadedJobName)) {
+          Reflect.deleteProperty(player.jobs, loadedCompanyName);
+        }
       }
+    } else {
+      player.jobs = {};
     }
     // A bug created ill-formed UTF-16 darknet hostnames that caused the in-game editor to crash. Player.currentServer
     // may point to one of these invalid hostnames. This code migrates the invalid hostnames and protects against
     // similar issues in the future.
-    if (!player.currentServer.isWellFormed()) {
+    if (typeof player.currentServer !== "string") {
+      player.currentServer = SpecialServers.Home;
+    } else if (!player.currentServer.isWellFormed()) {
       player.currentServer = player.currentServer.toWellFormed();
     }
     return player;

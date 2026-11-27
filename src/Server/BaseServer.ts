@@ -42,7 +42,10 @@ interface writeResult {
   overwritten: boolean;
 }
 
-function serializeFileMetadata(metadata: FileMetadata): IReviverValue {
+function serializeFileMetadata(metadata: FileMetadata | null | undefined): IReviverValue | null | undefined {
+  if (metadata == null) {
+    return metadata;
+  }
   return {
     ctor: "FileMetadata",
     data: {

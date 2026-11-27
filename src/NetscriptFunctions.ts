@@ -1302,7 +1302,13 @@ export const ns: InternalAPI<NSFull> = {
     // First element is total income of all currently running scripts
     let total = 0;
     for (const script of workerScripts.values()) {
-      total += script.scriptRef.onlineMoneyMade / script.scriptRef.onlineRunningTime;
+      const runtime = script.scriptRef.onlineRunningTime;
+      if (Number.isFinite(runtime) && runtime > 0) {
+        const rate = script.scriptRef.onlineMoneyMade / runtime;
+        if (Number.isFinite(rate)) {
+          total += rate;
+        }
+      }
     }
 
     let incomeFromScriptsSinceLastAug = Player.scriptProdSinceLastAug / (Player.playtimeSinceLastAug / 1000);
@@ -1318,12 +1324,23 @@ export const ns: InternalAPI<NSFull> = {
       helpers.log(ctx, () => helpers.getCannotFindRunningScriptErrorMessage(ident));
       return -1;
     }
-    return runningScript.onlineMoneyMade / runningScript.onlineRunningTime;
+    const runtime = runningScript.onlineRunningTime;
+    if (!Number.isFinite(runtime) || runtime <= 0) {
+      return 0;
+    }
+    const rate = runningScript.onlineMoneyMade / runtime;
+    return Number.isFinite(rate) ? rate : 0;
   },
   getTotalScriptExpGain: () => {
     let total = 0;
     for (const ws of workerScripts.values()) {
-      total += ws.scriptRef.onlineExpGained / ws.scriptRef.onlineRunningTime;
+      const runtime = ws.scriptRef.onlineRunningTime;
+      if (Number.isFinite(runtime) && runtime > 0) {
+        const rate = ws.scriptRef.onlineExpGained / runtime;
+        if (Number.isFinite(rate)) {
+          total += rate;
+        }
+      }
     }
     return total;
   },
@@ -1334,7 +1351,12 @@ export const ns: InternalAPI<NSFull> = {
       helpers.log(ctx, () => helpers.getCannotFindRunningScriptErrorMessage(ident));
       return -1;
     }
-    return runningScript.onlineExpGained / runningScript.onlineRunningTime;
+    const runtime = runningScript.onlineRunningTime;
+    if (!Number.isFinite(runtime) || runtime <= 0) {
+      return 0;
+    }
+    const rate = runningScript.onlineExpGained / runtime;
+    return Number.isFinite(rate) ? rate : 0;
   },
   alert: (ctx, ...args) => {
     if (args.length === 0) {

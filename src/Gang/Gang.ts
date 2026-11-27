@@ -182,9 +182,14 @@ export class Gang {
    * @param numCycles The number of cycles to process. */
   processTerritoryAndPowerGains(numCycles: number): void {
     function calculateTerritoryGain(winGang: string, loseGang: string): number {
-      const powerBonus = Math.max(1, 1 + Math.log(AllGangs[winGang].power / AllGangs[loseGang].power) / Math.log(50));
+      const winPower = AllGangs[winGang].power;
+      const losePower = AllGangs[loseGang].power;
+      let powerBonus = 1;
+      if (Number.isFinite(winPower) && Number.isFinite(losePower) && winPower > 0 && losePower > 0) {
+        powerBonus = Math.max(1, 1 + Math.log(winPower / losePower) / Math.log(50));
+      }
       const gains = Math.min(AllGangs[loseGang].territory, powerBonus * 0.0001 * (Math.random() + 0.5));
-      return gains;
+      return Number.isFinite(gains) && gains > 0 ? gains : 0;
     }
 
     this.storedTerritoryAndPowerCycles += numCycles;
