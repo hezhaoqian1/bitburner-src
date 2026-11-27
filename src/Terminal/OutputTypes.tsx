@@ -2,7 +2,10 @@ import React from "react";
 import { Settings } from "../Settings/Settings";
 import { formatTime } from "../utils/helpers/formatTime";
 
+let nextOutputId = 1;
+
 export class Output {
+  readonly id: number = nextOutputId++;
   text: string;
   color: "primary" | "error" | "success" | "info" | "warn";
   constructor(text: string, color: "primary" | "error" | "success" | "info" | "warn") {
@@ -13,6 +16,7 @@ export class Output {
 }
 
 export class RawOutput {
+  readonly id: number = nextOutputId++;
   raw: React.ReactNode;
   constructor(node: React.ReactNode) {
     if (Settings.TimestampsFormat)
@@ -26,6 +30,7 @@ export class RawOutput {
 }
 
 export class Link {
+  readonly id: number = nextOutputId++;
   dashes: string;
   path: string[];
   text: string;

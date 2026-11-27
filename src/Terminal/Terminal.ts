@@ -174,8 +174,10 @@ export class Terminal {
   }
 
   timedAction(durationSec: number, name: string, onDone: () => void): TerminalAction {
+    const safeDurationSec = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
+    const durationMs = safeDurationSec * 1000;
     const start = performance.now();
-    const progress = (p = (performance.now() - start) / (durationSec * 1000)) =>
+    const progress = (p = durationMs > 0 ? (performance.now() - start) / durationMs : 1) =>
       createProgressBarText({
         progress: p,
         totalTicks: 50,
@@ -184,10 +186,16 @@ export class Terminal {
     let cancel = () => {};
     const p = (async () => {
       let cancelled = false;
+      let settled = false;
       try {
         await new Promise<void>((resolve, reject) => {
-          setTimeout(resolve, durationSec * 1000);
+          const timeoutId = setTimeout(() => {
+            settled = true;
+            resolve();
+          }, durationMs);
           cancel = () => {
+            if (cancelled || settled) return;
+            clearTimeout(timeoutId);
             cancelled = true;
             reject(new Cancellation(name));
           };

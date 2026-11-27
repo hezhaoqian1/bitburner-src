@@ -47,14 +47,98 @@ const useStyles = makeStyles()((theme: Theme) => ({
   },
 }));
 
-const lineClass = (classes: Record<string, string>, s: string): string => {
-  const lineClassMap: Record<string, string> = {
-    error: classes.error,
-    success: classes.success,
-    info: classes.info,
-    warn: classes.warning,
-  };
-  return lineClassMap[s] || classes.primary;
+// The ANSI colors actually have the dark color set as default and require extra work to get
+//  bright colors.  But these are rarely used or, if they are, are often re-mapped by the
+//  terminal emulator to brighter colors.  So for foreground colors we use the bright color set
+//  and for background colors we use the dark color set.  Of course, all colors are available
+//  via the longer ESC[n8;5;c] sequence (n={3,4}, c=color).  Ideally, these 8-bit maps could
+//  be managed in the user preferences/theme.
+// Later note: The above justification is a bit suspect, and I doubt that the compatibility break
+//  vs standard ANSI codes is worth it. But, it's the system that's been baked in to BB for years
+//  now, so too late to change.
+const COLOR_MAP_BRIGHT: readonly string[] = [
+  "#404040",
+  "#ff0000",
+  "#00ff00",
+  "#ffff00",
+  "#0000ff",
+  "#ff00ff",
+  "#00ffff",
+  "#ffffff",
+];
+const COLOR_MAP_DARK: readonly string[] = [
+  "#000000",
+  "#800000",
+  "#008000",
+  "#808000",
+  "#000080",
+  "#800080",
+  "#008080",
+  "#c0c0c0",
+];
+
+// Returns [parts_consumed, style_string].
+// [-1, _] signals an error in parsing.
+function ansi2rgb(codeParts: number[], startIdx: number): [number, string] {
+  if (codeParts[startIdx] === 5) {
+    if (codeParts.length <= startIdx + 1) {
+      // Don't have enough data, but we have to consume what we've seen so far
+      return [codeParts.length - startIdx, "inherit"];
+    }
+    const code = codeParts[startIdx + 1];
+    if (0 <= code && code < 8) {
+      // x8 RGB
+      return [2, COLOR_MAP_DARK[code]];
+    }
+    if (8 <= code && code < 16) {
+      // x8 RGB - "High Intensity"
+      return [2, COLOR_MAP_BRIGHT[code - 8]];
+    }
+    if (16 <= code && code < 232) {
+      // x216 RGB
+      const base = code - 16;
+      const ir = Math.floor(base / 36);
+      const ig = Math.floor((base % 36) / 6);
+      const ib = Math.floor((base % 6) / 1);
+      const r = ir <= 0 ? 0 : 55 + ir * 40;
+      const g = ig <= 0 ? 0 : 55 + ig * 40;
+      const b = ib <= 0 ? 0 : 55 + ib * 40;
+      return [2, `rgb(${r}, ${g}, ${b})`];
+    }
+    if (232 <= code && code < 256) {
+      // x32 greyscale
+      const base = code - 232;
+      const grey = base * 10 + 8;
+      return [2, `rgb(${grey}, ${grey}, ${grey})`];
+    }
+    // Value out of range, but the escape sequence is still well-formed
+    return [2, "inherit"];
+  } else if (codeParts[startIdx] === 2) {
+    if (codeParts.length <= startIdx + 3) {
+      // Don't have enough data, but we have to consume what we've seen so far
+      return [codeParts.length - startIdx, "inherit"];
+    }
+    return [4, `rgb(${codeParts[startIdx + 1]}, ${codeParts[startIdx + 2]}, ${codeParts[startIdx + 3]})`];
+  }
+  return [-1, ""];
+}
+
+const lineClass = (
+  classes: Record<"primary" | "error" | "success" | "info" | "warning", string>,
+  s: string,
+): string => {
+  switch (s) {
+    case "error":
+      return classes.error;
+    case "success":
+      return classes.success;
+    case "info":
+      return classes.info;
+    case "warn":
+      return classes.warning;
+    default:
+      return classes.primary;
+  }
 };
 
 type ANSIITypographyProps = {
@@ -66,6 +150,18 @@ type ANSIITypographyProps = {
 export const ANSIITypography = React.memo(function ANSIITypography(props: ANSIITypographyProps): React.ReactElement {
   const text = String(props.text);
   const { classes } = useStyles();
+  const rootClass = lineClass(classes, props.color);
+
+  // Fast path: ~99% of terminal/log lines contain no ANSI escape sequences.
+  // Preserves exact `div > span` DOM structure and computed styles without regex/object allocations.
+  if (!text.includes("\u001b")) {
+    return (
+      <Typography component={"div"} classes={{ root: rootClass }} paragraph={false} sx={props.styles}>
+        <span style={props.styles}>{text}</span>
+      </Typography>
+    );
+  }
+
   const parts = [];
 
   // Build a look-alike regex match to place at the front of the matches list
@@ -95,106 +191,22 @@ export const ANSIITypography = React.memo(function ANSIITypography(props: ANSIIT
     parts.push({ code: null, text: text });
   }
   return (
-    <Typography
-      component={"div"}
-      classes={{ root: lineClass(classes, props.color) }}
-      paragraph={false}
-      sx={{ ...(props.styles ?? {}) }}
-    >
-      {parts.map((part, i) => (
-        <span key={i} style={{ ...ansiCodeStyle(part.code), ...(props.styles ?? {}) }}>
-          {part.text}
-        </span>
-      ))}
+    <Typography component={"div"} classes={{ root: rootClass }} paragraph={false} sx={props.styles}>
+      {parts.map((part, i) => {
+        const partStyle = ansiCodeStyle(part.code);
+        const spanStyle = props.styles ? { ...partStyle, ...props.styles } : partStyle;
+        return (
+          <span key={i} style={spanStyle}>
+            {part.text}
+          </span>
+        );
+      })}
     </Typography>
   );
 });
 
-function ansiCodeStyle(code: string | null): Record<string, any> {
-  // The ANSI colors actually have the dark color set as default and require extra work to get
-  //  bright colors.  But these are rarely used or, if they are, are often re-mapped by the
-  //  terminal emulator to brighter colors.  So for foreground colors we use the bright color set
-  //  and for background colors we use the dark color set.  Of course, all colors are available
-  //  via the longer ESC[n8;5;c] sequence (n={3,4}, c=color).  Ideally, these 8-bit maps could
-  //  be managed in the user preferences/theme.
-  // Later note: The above justification is a bit suspect, and I doubt that the compatibility break
-  //  vs standard ANSI codes is worth it. But, it's the system that's been baked in to BB for years
-  //  now, so too late to change.
-  const COLOR_MAP_BRIGHT: string[] = [
-    "#404040",
-    "#ff0000",
-    "#00ff00",
-    "#ffff00",
-    "#0000ff",
-    "#ff00ff",
-    "#00ffff",
-    "#ffffff",
-  ];
-  const COLOR_MAP_DARK: string[] = [
-    "#000000",
-    "#800000",
-    "#008000",
-    "#808000",
-    "#000080",
-    "#800080",
-    "#008080",
-    "#c0c0c0",
-  ];
-
-  // Returns [parts_consumed, style_string].
-  // [-1, _] signals an error in parsing.
-  const ansi2rgb = (codeParts: number[], startIdx: number): [number, string] => {
-    if (codeParts[startIdx] === 5) {
-      if (codeParts.length <= startIdx + 1) {
-        // Don't have enough data, but we have to consume what we've seen so far
-        return [codeParts.length - startIdx, "inherit"];
-      }
-      const code = codeParts[startIdx + 1];
-      if (0 <= code && code < 8) {
-        // x8 RGB
-        return [2, COLOR_MAP_DARK[code]];
-      }
-      if (8 <= code && code < 16) {
-        // x8 RGB - "High Intensity"
-        return [2, COLOR_MAP_BRIGHT[code - 8]];
-      }
-      if (16 <= code && code < 232) {
-        // x216 RGB
-        const base = code - 16;
-        const ir = Math.floor(base / 36);
-        const ig = Math.floor((base % 36) / 6);
-        const ib = Math.floor((base % 6) / 1);
-        const r = ir <= 0 ? 0 : 55 + ir * 40;
-        const g = ig <= 0 ? 0 : 55 + ig * 40;
-        const b = ib <= 0 ? 0 : 55 + ib * 40;
-        return [2, `rgb(${r}, ${g}, ${b})`];
-      }
-      if (232 <= code && code < 256) {
-        // x32 greyscale
-        const base = code - 232;
-        const grey = base * 10 + 8;
-        return [2, `rgb(${grey}, ${grey}, ${grey})`];
-      }
-      // Value out of range, but the escape sequence is still well-formed
-      return [2, "inherit"];
-    } else if (codeParts[startIdx] === 2) {
-      if (codeParts.length <= startIdx + 3) {
-        // Don't have enough data, but we have to consume what we've seen so far
-        return [codeParts.length - startIdx, "inherit"];
-      }
-      return [4, `rgb(${codeParts[startIdx + 1]}, ${codeParts[startIdx + 2]}, ${codeParts[startIdx + 3]})`];
-    }
-    return [-1, ""];
-  };
-
-  const style: {
-    fontWeight?: string;
-    fontStyle?: string;
-    textDecoration?: string;
-    color?: string;
-    backgroundColor?: string;
-    padding?: string;
-  } = {};
+function ansiCodeStyle(code: string | null): React.CSSProperties {
+  const style: React.CSSProperties = {};
 
   if (code === null || code === "0") {
     return style;

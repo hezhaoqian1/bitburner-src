@@ -36,7 +36,14 @@ const useStyles = makeStyles()((theme: Theme) => ({
 // Save command in case we de-load this screen.
 let command = "";
 
-export function TerminalInput(): React.ReactElement {
+interface TerminalInputProps {
+  hostname?: string;
+  cwd?: string;
+  actionActive?: boolean;
+  onCommandSubmit?: () => void;
+}
+
+export const TerminalInput = React.memo(function TerminalInput(props: TerminalInputProps): React.ReactElement {
   const terminalInput = useRef<HTMLInputElement>(null);
 
   const [value, setValue] = useState(command);
@@ -47,9 +54,13 @@ export function TerminalInput(): React.ReactElement {
   const [autofilledValue, setAutofilledValue] = useState(false);
   const { classes } = useStyles();
 
+  const currentHostname = props.hostname ?? Player.getCurrentServer().hostname;
+  const currentCwd = props.cwd ?? Terminal.cwd();
+  const isActionActive = props.actionActive ?? Terminal.action !== null;
+
   // If we have no data in the current terminal history, let's initialize it from the player save
   if (Terminal.commandHistory.length === 0 && Player.terminalCommandHistory.length > 0) {
-    Terminal.commandHistory = Player.terminalCommandHistory;
+    Terminal.commandHistory = Player.terminalCommandHistory.filter((cmd): cmd is string => typeof cmd === "string");
     Terminal.commandHistoryIndex = Terminal.commandHistory.length;
   }
 
@@ -102,7 +113,7 @@ export function TerminalInput(): React.ReactElement {
   }
 
   function getSearchSuggestionPrespace() {
-    const currentPrefix = `[${Player.getCurrentServer().hostname} /${Terminal.cwd()}]> `;
+    const currentPrefix = `[${currentHostname} /${currentCwd}]> `;
     const prefixLength = `${currentPrefix}${value}`.length;
     return Array<string>(prefixLength).fill(" ");
   }
@@ -243,7 +254,8 @@ export function TerminalInput(): React.ReactElement {
     // Run command or insert newline
     if (event.key === KEY.ENTER) {
       event.preventDefault();
-      const command = searchResults.length ? searchResults[searchResultsIndex] : value;
+      const command = searchResults.length ? searchResults[searchResultsIndex] ?? value : value;
+      props.onCommandSubmit?.();
       Terminal.print(`[${Player.getCurrentServer().hostname} /${Terminal.cwd()}]> ${command}`);
       if (command) {
         void Terminal.executeCommands(command); // Async function, errors will hit the uncaught handler
@@ -260,7 +272,10 @@ export function TerminalInput(): React.ReactElement {
       }
       event.preventDefault();
       if (searchResults.length) {
-        saveValue(searchResults[searchResultsIndex]);
+        const selected = searchResults[searchResultsIndex];
+        if (selected !== undefined) {
+          saveValue(selected);
+        }
         resetSearch(true);
         return;
       }
@@ -292,7 +307,7 @@ export function TerminalInput(): React.ReactElement {
       if (Settings.EnableBashHotkeys || (Settings.EnableHistorySearch && value)) {
         event.preventDefault();
       }
-      const i = Terminal.commandHistoryIndex;
+      let i = Terminal.commandHistoryIndex;
       const len = Terminal.commandHistory.length;
 
       if (len == 0) {
@@ -316,14 +331,16 @@ export function TerminalInput(): React.ReactElement {
       }
 
       if (i < 0 || i > len) {
-        Terminal.commandHistoryIndex = len;
+        i = Terminal.commandHistoryIndex = len;
       }
 
       if (i != 0) {
-        --Terminal.commandHistoryIndex;
+        i = --Terminal.commandHistoryIndex;
       }
-      const prevCommand = Terminal.commandHistory[Terminal.commandHistoryIndex];
-      saveValue(prevCommand);
+      const prevCommand = Terminal.commandHistory[i];
+      if (prevCommand !== undefined) {
+        saveValue(prevCommand);
+      }
       resetSearch(true);
       if (ref) {
         setTimeout(function () {
@@ -342,14 +359,14 @@ export function TerminalInput(): React.ReactElement {
         return;
       }
 
-      const i = Terminal.commandHistoryIndex;
+      let i = Terminal.commandHistoryIndex;
       const len = Terminal.commandHistory.length;
 
       if (len == 0) {
         return;
       }
       if (i < 0 || i > len) {
-        Terminal.commandHistoryIndex = len;
+        i = Terminal.commandHistoryIndex = len;
       }
 
       // Latest command, put nothing
@@ -358,10 +375,14 @@ export function TerminalInput(): React.ReactElement {
         saveValue("");
         resetSearch();
       } else {
-        ++Terminal.commandHistoryIndex;
-        const prevCommand = Terminal.commandHistory[Terminal.commandHistoryIndex];
+        i = ++Terminal.commandHistoryIndex;
+        const prevCommand = Terminal.commandHistory[i];
 
-        saveValue(prevCommand);
+        if (prevCommand !== undefined) {
+          saveValue(prevCommand);
+        } else {
+          saveValue("");
+        }
         resetSearch(true);
       }
     }
@@ -439,9 +460,9 @@ export function TerminalInput(): React.ReactElement {
     <>
       <TextField
         fullWidth
-        color={Terminal.action === null ? "primary" : "secondary"}
+        color={!isActionActive ? "primary" : "secondary"}
         autoFocus
-        disabled={Terminal.action !== null}
+        disabled={isActionActive}
         autoComplete="off"
         value={value}
         classes={{ root: classes.preformatted }}
@@ -452,8 +473,8 @@ export function TerminalInput(): React.ReactElement {
           id: "terminal-input",
           className: classes.input,
           startAdornment: (
-            <Typography color={Terminal.action === null ? "primary" : "secondary"} flexShrink={0}>
-              [{Player.getCurrentServer().hostname}&nbsp;/{Terminal.cwd()}]&gt;&nbsp;
+            <Typography color={!isActionActive ? "primary" : "secondary"} flexShrink={0}>
+              [{currentHostname}&nbsp;/{currentCwd}]&gt;&nbsp;
             </Typography>
           ),
           spellCheck: false,
@@ -489,7 +510,7 @@ export function TerminalInput(): React.ReactElement {
       </Typography>
     </>
   );
-}
+});
 
 type Modification =
   | "clearall"
