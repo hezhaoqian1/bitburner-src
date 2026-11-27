@@ -19,17 +19,26 @@ export function scriptCalculateOfflineProduction(
   //The Player object stores the last update time from when we were online
   const thisUpdate = new Date().getTime();
   const lastUpdate = playerLastUpdate;
-  const timePassed = Math.max((thisUpdate - lastUpdate) / 1000, 0); //Seconds
+  const rawTimePassed = (thisUpdate - lastUpdate) / 1000;
+  const timePassed = Number.isFinite(rawTimePassed) && rawTimePassed > 0 ? rawTimePassed : 0; //Seconds
+
+  const hasValidOnlineTime = Number.isFinite(runningScript.onlineRunningTime) && runningScript.onlineRunningTime > 0;
 
   // EXP GAIN
   //Calculate the "confidence" rating of the script's true exp production. This is based
   //entirely off of time. We will arbitrarily say that if a script has been running for
   //4 hours (14400 sec) then we are completely confident in its ability
-  let confidence = runningScript.onlineRunningTime / 14400;
-  if (confidence >= 1) {
-    confidence = 1;
+  let expGain = 0;
+  if (hasValidOnlineTime) {
+    let confidence = runningScript.onlineRunningTime / 14400;
+    if (confidence >= 1) {
+      confidence = 1;
+    }
+    const rawExpGain = confidence * (runningScript.onlineExpGained / runningScript.onlineRunningTime) * timePassed;
+    if (Number.isFinite(rawExpGain) && rawExpGain > 0) {
+      expGain = rawExpGain;
+    }
   }
-  const expGain = confidence * (runningScript.onlineExpGained / runningScript.onlineRunningTime) * timePassed;
   Player.gainHackingExp(expGain);
 
   // MONEY GAIN
@@ -37,8 +46,10 @@ export function scriptCalculateOfflineProduction(
   // this script we just update production records both of running scripts and in the
   // player data.
   let moneyGain =
-    (runningScript.onlineMoneyMade / playerPlaytimeSinceLastAug) * timePassed * CONSTANTS.OfflineHackingIncome;
-  if (!Number.isFinite(moneyGain)) {
+    Number.isFinite(playerPlaytimeSinceLastAug) && playerPlaytimeSinceLastAug > 0
+      ? (runningScript.onlineMoneyMade / playerPlaytimeSinceLastAug) * timePassed * CONSTANTS.OfflineHackingIncome
+      : 0;
+  if (!Number.isFinite(moneyGain) || moneyGain < 0) {
     moneyGain = 0;
   }
   Player.scriptProdSinceLastAug += moneyGain;
@@ -48,17 +59,22 @@ export function scriptCalculateOfflineProduction(
   runningScript.offlineExpGained += expGain;
   runningScript.offlineMoneyMade += moneyGain;
 
+  if (!hasValidOnlineTime) {
+    return;
+  }
+
   // dataMap entry schema: [MoneyStolen, NumTimesHacked, NumTimesGrown, NumTimesWeaken]
   // GROW
   for (const [hostname, [, , growCount]] of runningScript.dataMap.entries()) {
-    if (growCount == 0 || growCount == null) {
+    if (!Number.isFinite(growCount) || growCount <= 0) {
       continue;
     }
     const server = GetServer(hostname);
     if (server == null) {
       continue;
     }
-    const timesGrown = Math.round(((0.5 * growCount) / runningScript.onlineRunningTime) * timePassed);
+    const rawTimesGrown = Math.round(((0.5 * growCount) / runningScript.onlineRunningTime) * timePassed);
+    const timesGrown = Number.isFinite(rawTimesGrown) && rawTimesGrown >= 0 ? rawTimesGrown : 0;
     runningScript.log(`Called on ${server.hostname} ${timesGrown} times while offline`);
     const host = GetServer(runningScript.server);
     if (host === null) {
@@ -73,7 +89,7 @@ export function scriptCalculateOfflineProduction(
 
   // WEAKEN
   for (const [hostname, [, , , weakenCount]] of runningScript.dataMap.entries()) {
-    if (weakenCount == 0 || weakenCount == null) {
+    if (!Number.isFinite(weakenCount) || weakenCount <= 0) {
       continue;
     }
     const serv = GetServer(hostname);
@@ -84,7 +100,8 @@ export function scriptCalculateOfflineProduction(
     if (!(serv instanceof Server)) throw new Error("trying to weaken a non-normal server");
     const host = GetServer(runningScript.server);
     if (host === null) throw new Error("getServer of null key?");
-    const timesWeakened = Math.round(((0.5 * weakenCount) / runningScript.onlineRunningTime) * timePassed);
+    const rawTimesWeakened = Math.round(((0.5 * weakenCount) / runningScript.onlineRunningTime) * timePassed);
+    const timesWeakened = Number.isFinite(rawTimesWeakened) && rawTimesWeakened >= 0 ? rawTimesWeakened : 0;
     runningScript.log(`Called weaken() on ${serv.hostname} ${timesWeakened} times while offline`);
     const weakenAmount = getWeakenEffect(runningScript.threads, host.cpuCores);
     serv.weaken(weakenAmount * timesWeakened);

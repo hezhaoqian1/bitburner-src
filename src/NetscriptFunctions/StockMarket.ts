@@ -207,9 +207,12 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       const orders: Record<string, StockOrder[]> = {};
 
       const stockMarketOrders = StockMarket.Orders;
+      if (stockMarketOrders == null) {
+        return orders;
+      }
       for (const symbol of Object.keys(stockMarketOrders)) {
         const orderBook = stockMarketOrders[symbol];
-        if (orderBook.constructor === Array && orderBook.length > 0) {
+        if (Array.isArray(orderBook) && orderBook.length > 0) {
           orders[symbol] = [];
           for (let i = 0; i < orderBook.length; ++i) {
             orders[symbol].push({

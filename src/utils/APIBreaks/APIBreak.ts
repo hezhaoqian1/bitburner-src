@@ -65,8 +65,12 @@ export interface APIBreakInfo {
 }
 
 function detectImpactAndMigrateLines(script: Script, brokenFunctions: APIBreakInfo["brokenAPIs"]): number[] | null {
+  if (brokenFunctions.length === 0) {
+    return null;
+  }
   const impactedLines: number[] = [];
   const lines = script.content.split("\n");
+  let modified = false;
   for (let i = 0; i < lines.length; ++i) {
     for (const brokenFunction of brokenFunctions) {
       if (
@@ -79,15 +83,22 @@ function detectImpactAndMigrateLines(script: Script, brokenFunctions: APIBreakIn
       if (!brokenFunction.migration) {
         continue;
       }
-      if (!brokenFunction.migration.migrator) {
-        lines[i] = lines[i].replaceAll(brokenFunction.migration.searchValue, brokenFunction.migration.replaceValue);
-      } else {
-        lines[i] = brokenFunction.migration.migrator(lines[i]);
+      const updatedLine = !brokenFunction.migration.migrator
+        ? lines[i].replaceAll(brokenFunction.migration.searchValue, brokenFunction.migration.replaceValue)
+        : brokenFunction.migration.migrator(lines[i]);
+      if (updatedLine !== lines[i]) {
+        lines[i] = updatedLine;
+        modified = true;
       }
     }
   }
-  script.content = lines.join("\n");
-  return impactedLines.length ? impactedLines : null;
+  if (impactedLines.length === 0) {
+    return null;
+  }
+  if (modified) {
+    script.content = lines.join("\n");
+  }
+  return impactedLines;
 }
 
 /** Returns a map keyed by hostname */

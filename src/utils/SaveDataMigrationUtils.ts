@@ -434,7 +434,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     if (!anyPlayer.lastAugReset || anyPlayer.lastAugReset === -1) {
       anyPlayer.lastAugReset = anyPlayer.lastUpdate - anyPlayer.playtimeSinceLastAug;
     }
-    if (!anyPlayer.lastNodeRest || anyPlayer.lastNodeReset === -1) {
+    if (!anyPlayer.lastNodeReset || anyPlayer.lastNodeReset === -1) {
       anyPlayer.lastNodeReset = anyPlayer.lastUpdate - anyPlayer.playtimeSinceLastBitnode;
     }
 
@@ -604,7 +604,7 @@ Error: ${e}`,
           // Remove export routes
           for (const warehouse of Object.values(division.warehouses)) {
             for (const material of Object.values(warehouse.materials)) {
-              for (let i = 0; i < material.exports.length; ++i) {
+              for (let i = material.exports.length - 1; i >= 0; --i) {
                 const exportRoute = material.exports[i];
                 const targetDivision = Player.corporation.divisions.get(exportRoute.division);
                 if (targetDivision && (targetDivision.industry as string) !== "Spring Water") {

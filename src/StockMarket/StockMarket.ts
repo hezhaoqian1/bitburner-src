@@ -140,7 +140,20 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
   return false;
 }
 
+function clearSymbolToStockMap(): void {
+  for (const key of Object.keys(SymbolToStockMap)) {
+    Reflect.deleteProperty(SymbolToStockMap, key);
+  }
+}
+
 export function loadStockMarket(saveString: string): void {
+  if (saveString.trim() === "") {
+    deleteStockMarket();
+    if (canAccessStockMarket()) {
+      initStockMarket();
+    }
+    return;
+  }
   let stockMarketData: unknown;
   let validate;
   try {
@@ -167,6 +180,10 @@ export function loadStockMarket(saveString: string): void {
   // Typecasting here is fine because we validated the loaded data.
   resetStockMarketPromise();
   StockMarket = stockMarketData as IStockMarket;
+  clearSymbolToStockMap();
+  if (isStockMarketInitialized()) {
+    initSymbolToStockMap();
+  }
 }
 
 export function canAccessStockMarket(): boolean {
@@ -184,10 +201,7 @@ export function isStockMarketInitialized(): boolean {
 export function deleteStockMarket(): void {
   resetStockMarketPromise();
   StockMarket = getDefaultEmptyStockMarket();
-  for (const key of Object.keys(SymbolToStockMap)) {
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-    delete SymbolToStockMap[key];
-  }
+  clearSymbolToStockMap();
 }
 
 export function initStockMarket(): void {

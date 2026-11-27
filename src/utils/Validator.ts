@@ -26,14 +26,15 @@ export function validateObject<Type extends Record<string, unknown>, Key extends
         paramValidator.func(obj, validator, key);
       } else {
         const objVal = obj[key];
-        if (typeof objVal !== typeof paramValidator.default) {
+        if (typeof objVal !== typeof paramValidator.default || (typeof objVal === "number" && Number.isNaN(objVal))) {
           obj[key] = paramValidator.default as Type[Key];
-        }
-        if (typeof objVal === "number" && paramValidator.min !== undefined && objVal < paramValidator.min) {
-          obj[key] = paramValidator.min as Type[Key];
-        }
-        if (typeof objVal === "number" && paramValidator.max !== undefined && objVal > paramValidator.max) {
-          obj[key] = paramValidator.max as Type[Key];
+        } else {
+          if (typeof objVal === "number" && paramValidator.min !== undefined && objVal < paramValidator.min) {
+            obj[key] = paramValidator.min as Type[Key];
+          }
+          if (typeof objVal === "number" && paramValidator.max !== undefined && objVal > paramValidator.max) {
+            obj[key] = paramValidator.max as Type[Key];
+          }
         }
       }
     }
@@ -46,14 +47,14 @@ export function minMax<Type, Key extends keyof Type>(
   max: number,
 ): (obj: Type, key: Key & keyof Type) => void {
   return (obj, key) => {
-    if (typeof obj[key] !== "number") {
+    const val = obj[key];
+    if (typeof val !== "number" || Number.isNaN(val)) {
       obj[key] = def as unknown as Type[Key];
       return;
     }
-    if ((obj[key] as unknown as number) < min) {
+    if (val < min) {
       obj[key] = min as unknown as Type[Key];
-    }
-    if ((obj[key] as unknown as number) > max) {
+    } else if (val > max) {
       obj[key] = max as unknown as Type[Key];
     }
   };
