@@ -166,7 +166,11 @@ const GOLDEN_HASHES: GoldenRecord = {
   },
   legacyV301Save100Ticks: {
     PlayerSave: "a165ba2ebf47fd31ea6bb19b0925fe98352b96a2015c226e238b2d038c34dbe5",
-    AllServersSave: "f9b878798b14e0515a743d15444fc4aab287609294e030488e57902d0825a0ea",
+    // Updated at Commit #24 (`a2f30a8`, PR #5A `APIBreak.ts`): the sole script `home/foo.js` in
+    // `v3.0.1.gz` now preserves its genuine saved `metadata.mtime` (1788791715740) instead of being
+    // rewritten to `startTimeMs` (1712100000000); all 7 other subsystem hashes + `hotPathDigest`
+    // remained 100% bit-identical at `a2f30a8` (prior hash: `f9b878798b14e0515a743d15444fc4aab287609294e030488e57902d0825a0ea`).
+    AllServersSave: "c4889be2b99bdc977ef339e2d6f418752fb309f256c40b9944b608bbecc910b5",
     FactionsSave: "1d7055b83b0e0554180977c34f30e80308b834775c38ce547c12020eeedaba71",
     CompaniesSave: "d2a52a77916bf179788a6126a011e3fa85749e073a8221943e859b7082e40c32",
     AllGangsSave: "64b526c59b91b39f925ecb9f5b2fc4a87c2eeddad5907178a450769e7507200b",
@@ -174,7 +178,7 @@ const GOLDEN_HASHES: GoldenRecord = {
     DarknetSave: "8735fbf26db357e9d733e0d9a6d03496a3a3a808fbae11994732e4de5f3b2961",
     StaneksGiftSave: "0041a2763f9e1a8093ec54f358c95a0e8a835a7ef3f52b64cd261a169938eaec",
     hotPathDigest: "2048c1482a80e74b80ef76b8a71fe0d112551e0558ca9ab3f2183573eac56a69",
-    overallStateHash: "e83b493b902817dc029269575770a9b8473fc39cfe6a6ddb27757cd81c2a229f",
+    overallStateHash: "a35e81039aa0148411dda0c9dca71e6a4b60f512c40b5e2f34a1cd0828e41c21",
   },
 };
 
