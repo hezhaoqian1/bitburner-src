@@ -25,6 +25,64 @@ export interface IProcessOrderRefs {
 }
 
 /**
+ * Create an empty order book with an empty array for each Stock in the given StockMarket.
+ */
+export function createEmptyOrderBook(stockMarket: IStockMarket): IOrderBook {
+  const orders: IOrderBook = {};
+  for (const name of Object.keys(stockMarket)) {
+    const stock = stockMarket[name];
+    if (!(stock instanceof Stock)) {
+      continue;
+    }
+    orders[stock.symbol] = [];
+  }
+  return orders;
+}
+
+function shouldExecuteOrder(order: Order, stockPrice: number): boolean {
+  if (!Number.isFinite(stockPrice) || !Number.isFinite(order.price)) {
+    return false;
+  }
+  switch (order.type) {
+    case OrderType.LimitBuy:
+      if (order.pos === PositionType.Long) {
+        return stockPrice <= order.price;
+      }
+      if (order.pos === PositionType.Short) {
+        return stockPrice >= order.price;
+      }
+      return false;
+    case OrderType.LimitSell:
+      if (order.pos === PositionType.Long) {
+        return stockPrice >= order.price;
+      }
+      if (order.pos === PositionType.Short) {
+        return stockPrice <= order.price;
+      }
+      return false;
+    case OrderType.StopBuy:
+      if (order.pos === PositionType.Long) {
+        return stockPrice >= order.price;
+      }
+      if (order.pos === PositionType.Short) {
+        return stockPrice <= order.price;
+      }
+      return false;
+    case OrderType.StopSell:
+      if (order.pos === PositionType.Long) {
+        return stockPrice <= order.price;
+      }
+      if (order.pos === PositionType.Short) {
+        return stockPrice >= order.price;
+      }
+      return false;
+    default:
+      throwIfReachable(order.type);
+      return false;
+  }
+}
+
+/**
  * Search for all orders of a specific type and execute them if appropriate
  * @param {Stock} stock - Stock for which orders should be processed
  * @param {OrderType} orderType - Type of order to check (Limit/Stop buy/sell)
@@ -39,58 +97,26 @@ export function processOrders(
 ): void {
   const orderBook = refs.stockMarket.Orders;
   if (orderBook == null) {
-    const orders: IOrderBook = {};
-    for (const name of Object.keys(refs.stockMarket)) {
-      const stock = refs.stockMarket[name];
-      if (!(stock instanceof Stock)) {
-        continue;
-      }
-      orders[stock.symbol] = [];
-    }
-    refs.stockMarket.Orders = orders;
+    refs.stockMarket.Orders = createEmptyOrderBook(refs.stockMarket);
     return; // Newly created, so no orders to process
   }
-  let stockOrders = orderBook[stock.symbol];
-  if (stockOrders == null || !Array.isArray(stockOrders)) {
+  const stockOrders = orderBook[stock.symbol];
+  if (!Array.isArray(stockOrders)) {
     console.error(`Invalid Order book for ${stock.symbol} in processOrders(). stockOrders: ${stockOrders}`);
-    stockOrders = [];
+    orderBook[stock.symbol] = [];
     return;
   }
 
-  for (const order of stockOrders) {
-    if (order.type === orderType && order.pos === posType) {
-      switch (order.type) {
-        case OrderType.LimitBuy:
-          if (order.pos === PositionType.Long && stock.price <= order.price) {
-            executeOrder(/*66*/ order, refs);
-          } else if (order.pos === PositionType.Short && stock.price >= order.price) {
-            executeOrder(/*66*/ order, refs);
-          }
-          break;
-        case OrderType.LimitSell:
-          if (order.pos === PositionType.Long && stock.price >= order.price) {
-            executeOrder(/*66*/ order, refs);
-          } else if (order.pos === PositionType.Short && stock.price <= order.price) {
-            executeOrder(/*66*/ order, refs);
-          }
-          break;
-        case OrderType.StopBuy:
-          if (order.pos === PositionType.Long && stock.price >= order.price) {
-            executeOrder(/*66*/ order, refs);
-          } else if (order.pos === PositionType.Short && stock.price <= order.price) {
-            executeOrder(/*66*/ order, refs);
-          }
-          break;
-        case OrderType.StopSell:
-          if (order.pos === PositionType.Long && stock.price <= order.price) {
-            executeOrder(/*66*/ order, refs);
-          } else if (order.pos === PositionType.Short && stock.price >= order.price) {
-            executeOrder(/*66*/ order, refs);
-          }
-          break;
-        default:
-          throwIfReachable(order.type);
-      }
+  // Iterate over a snapshot so splicing filled orders from stockOrders
+  // preserves exact FIFO order without skipping subsequent orders.
+  const processedOrders = new Set<Order>();
+  for (const order of [...stockOrders]) {
+    if (processedOrders.has(order)) {
+      continue;
+    }
+    if (order.type === orderType && order.pos === posType && shouldExecuteOrder(order, stock.price)) {
+      processedOrders.add(order);
+      executeOrder(/*66*/ order, refs);
     }
   }
 }
@@ -108,7 +134,12 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
   }
   const stockMarket = refs.stockMarket;
   const orderBook = stockMarket.Orders;
-  const stockOrders = orderBook[stock.symbol];
+  const stockOrders = orderBook?.[stock.symbol];
+  if (!Array.isArray(stockOrders) || !stockOrders.includes(order)) {
+    console.error("Could not find the following Order in Order Book: ");
+    console.error(order);
+    return;
+  }
 
   // When orders are executed, the buying and selling functions shouldn't
   // emit popup dialog boxes. This options object configures the functions for that
@@ -116,24 +147,24 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
     suppressDialog: true,
   };
 
-  let res = true;
+  let res = false;
   let isBuy = false;
   switch (order.type) {
     case OrderType.LimitBuy:
     case OrderType.StopBuy:
       isBuy = true;
       if (order.pos === PositionType.Long) {
-        res = buyStock(stock, order.shares, null, opts) && res;
+        res = buyStock(stock, order.shares, null, opts);
       } else if (order.pos === PositionType.Short) {
-        res = shortStock(stock, order.shares, null, opts) && res;
+        res = shortStock(stock, order.shares, null, opts);
       }
       break;
     case OrderType.LimitSell:
     case OrderType.StopSell:
       if (order.pos === PositionType.Long) {
-        res = sellStock(stock, order.shares, null, opts) && res;
+        res = sellStock(stock, order.shares, null, opts);
       } else if (order.pos === PositionType.Short) {
-        res = sellShort(stock, order.shares, null, opts) && res;
+        res = sellShort(stock, order.shares, null, opts);
       }
       break;
     default:
@@ -144,19 +175,18 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
   const pos = order.pos === PositionType.Long ? "Long" : "Short";
 
   if (res) {
-    for (let i = 0; i < stockOrders.length; ++i) {
-      if (order == stockOrders[i]) {
-        stockOrders.splice(i, 1);
-        if (!Settings.SuppressTIXPopup) {
-          dialogBoxCreate(
-            <>
-              {order.type} for {stock.symbol} @ <Money money={order.price} /> ({pos}) was filled (
-              {formatShares(Math.round(order.shares))} shares)
-            </>,
-          );
-        }
-        return;
+    const orderIdx = stockOrders.indexOf(order);
+    if (orderIdx !== -1) {
+      stockOrders.splice(orderIdx, 1);
+      if (!Settings.SuppressTIXPopup) {
+        dialogBoxCreate(
+          <>
+            {order.type} for {stock.symbol} @ <Money money={order.price} /> ({pos}) was filled (
+            {formatShares(Math.round(order.shares))} shares)
+          </>,
+        );
       }
+      return;
     }
 
     console.error("Could not find the following Order in Order Book: ");

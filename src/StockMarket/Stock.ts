@@ -156,17 +156,27 @@ export class Stock {
 
   /** Safely set the stock's second-order forecast to a new value */
   changeForecastForecast(newff: number): void {
-    this.otlkMagForecast = newff;
-    if (this.otlkMagForecast > 100) {
+    if (!Number.isFinite(newff)) {
+      if (!Number.isFinite(this.otlkMagForecast)) {
+        this.otlkMagForecast = 50;
+      }
+      return;
+    }
+    if (newff > 100) {
       this.otlkMagForecast = 100;
-    } else if (this.otlkMagForecast < 0) {
+    } else if (newff < 0) {
       this.otlkMagForecast = 0;
+    } else {
+      this.otlkMagForecast = newff;
     }
   }
 
   /** Set the stock to a new price. Also updates the stock's previous price tracker */
   changePrice(newPrice: number): void {
-    this.lastPrice = this.price;
+    if (!Number.isFinite(newPrice) || newPrice <= 0) {
+      return;
+    }
+    this.lastPrice = Number.isFinite(this.price) && this.price > 0 ? this.price : newPrice;
     this.price = newPrice;
   }
 
@@ -176,6 +186,12 @@ export class Stock {
    * but is ultimately determined by RNG
    */
   cycleForecast(changeAmt = 0.1): void {
+    if (!Number.isFinite(this.otlkMag)) {
+      this.otlkMag = 0;
+    }
+    if (!Number.isFinite(changeAmt)) {
+      return;
+    }
     const increaseChance = this.getForecastIncreaseChance();
 
     if (Math.random() < increaseChance) {
@@ -204,6 +220,12 @@ export class Stock {
    * The change for the second-order forecast to increase is 50/50
    */
   cycleForecastForecast(changeAmt = 0.1): void {
+    if (!Number.isFinite(this.otlkMagForecast)) {
+      this.otlkMagForecast = 50;
+    }
+    if (!Number.isFinite(changeAmt)) {
+      return;
+    }
     if (Math.random() < 0.5) {
       this.changeForecastForecast(this.otlkMagForecast + changeAmt);
     } else {
@@ -217,12 +239,17 @@ export class Stock {
    * RL stock market cycles and introduce volatility
    */
   flipForecastForecast(): void {
+    if (!Number.isFinite(this.otlkMagForecast)) {
+      this.otlkMagForecast = 50;
+      return;
+    }
     this.otlkMagForecast = 100 - this.otlkMagForecast;
   }
 
   /** Returns the stock's absolute forecast, which is a number between 0-100 */
   getAbsoluteForecast(): number {
-    return this.b ? 50 + this.otlkMag : 50 - this.otlkMag;
+    const mag = Number.isFinite(this.otlkMag) ? this.otlkMag : 0;
+    return this.b ? 50 + mag : 50 - mag;
   }
 
   /** Return the price at which YOUR stock is bought (market ask price). Accounts for spread */
@@ -237,7 +264,8 @@ export class Stock {
 
   /** Returns the chance (0-1 decimal) that a stock has of having its forecast increase */
   getForecastIncreaseChance(): number {
-    const diff = this.otlkMagForecast - this.getAbsoluteForecast();
+    const forecastForecast = Number.isFinite(this.otlkMagForecast) ? this.otlkMagForecast : 50;
+    const diff = forecastForecast - this.getAbsoluteForecast();
 
     return (50 + Math.min(Math.max(diff, -45), 45)) / 100;
   }
@@ -248,6 +276,13 @@ export class Stock {
    * movement is capped by a certain threshold/limit
    */
   influenceForecast(change: number): void {
+    if (!Number.isFinite(this.otlkMag)) {
+      this.otlkMag = 0;
+      return;
+    }
+    if (!Number.isFinite(change) || change <= 0) {
+      return;
+    }
     if (this.otlkMag > StockForecastInfluenceLimit) {
       this.otlkMag = Math.max(StockForecastInfluenceLimit, this.otlkMag - change);
     }
@@ -259,6 +294,13 @@ export class Stock {
    * goes towards 50.
    */
   influenceForecastForecast(change: number): void {
+    if (!Number.isFinite(this.otlkMagForecast)) {
+      this.otlkMagForecast = 50;
+      return;
+    }
+    if (!Number.isFinite(change) || change <= 0) {
+      return;
+    }
     if (this.otlkMagForecast > 50) {
       this.otlkMagForecast -= change;
       this.otlkMagForecast = Math.max(50, this.otlkMagForecast);

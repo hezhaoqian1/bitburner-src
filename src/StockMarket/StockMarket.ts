@@ -1,9 +1,8 @@
 import type { PromisePair } from "../Types/Promises";
-import type { IOrderBook } from "./IOrderBook";
 import type { IStockMarket } from "./IStockMarket";
 import { Order } from "./Order";
 import { StockMarketConstants } from "./data/Constants";
-import { processOrders } from "./OrderProcessing";
+import { createEmptyOrderBook, processOrders } from "./OrderProcessing";
 import { Stock } from "./Stock";
 import { InitStockMetadata } from "./data/InitStockMetadata";
 import { PositionType, OrderType, StockSymbol } from "@enums";
@@ -35,6 +34,11 @@ export const SymbolToStockMap: Record<string, Stock> = {}; // Maps symbol -> Sto
 
 export const StockMarketPromise: PromisePair<number> = { promise: null, resolve: null };
 
+function resetStockMarketPromise(): void {
+  StockMarketPromise.promise = null;
+  StockMarketPromise.resolve = null;
+}
+
 export function placeOrder(
   stock: Stock,
   shares: number,
@@ -51,7 +55,7 @@ export function placeOrder(
     }
     return false;
   }
-  if (typeof shares !== "number" || typeof price !== "number") {
+  if (!Number.isFinite(shares) || !Number.isFinite(price) || Math.round(shares) <= 0 || price <= 0) {
     if (ctx) {
       helpers.log(ctx, () => `Invalid arguments: shares='${shares}' price='${price}'`);
     } else {
@@ -62,15 +66,10 @@ export function placeOrder(
 
   const order = new Order(stock.symbol, shares, price, type, position);
   if (StockMarket.Orders == null) {
-    const orders: IOrderBook = {};
-    for (const name of Object.keys(StockMarket)) {
-      const stk = StockMarket[name];
-      if (!(stk instanceof Stock)) {
-        continue;
-      }
-      orders[stk.symbol] = [];
-    }
-    StockMarket.Orders = orders;
+    StockMarket.Orders = createEmptyOrderBook(StockMarket);
+  }
+  if (!Array.isArray(StockMarket.Orders[stock.symbol])) {
+    StockMarket.Orders[stock.symbol] = [];
   }
   StockMarket.Orders[stock.symbol].push(order);
 
@@ -99,8 +98,9 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
     const order = params.order;
     // An 'Order' object is passed in
     const stockOrders = StockMarket.Orders[order.stockSymbol];
+    if (!Array.isArray(stockOrders)) return false;
     for (let i = 0; i < stockOrders.length; ++i) {
-      if (order == stockOrders[i]) {
+      if (order === stockOrders[i]) {
         stockOrders.splice(i, 1);
         return true;
       }
@@ -117,6 +117,10 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
     // Order properties are passed in. Need to look for the order
     const stockOrders = StockMarket.Orders[params.stock.symbol];
     const orderTxt = params.stock.symbol + " - " + params.shares + " @ " + formatMoney(params.price);
+    if (!Array.isArray(stockOrders)) {
+      if (ctx) helpers.log(ctx, () => "Failed to cancel order: " + orderTxt);
+      return false;
+    }
     for (let i = 0; i < stockOrders.length; ++i) {
       const order = stockOrders[i];
       if (
@@ -161,6 +165,7 @@ export function loadStockMarket(saveString: string): void {
     return;
   }
   // Typecasting here is fine because we validated the loaded data.
+  resetStockMarketPromise();
   StockMarket = stockMarketData as IStockMarket;
 }
 
@@ -177,6 +182,7 @@ export function isStockMarketInitialized(): boolean {
  * isStockMarketInitialized() returns false).
  */
 export function deleteStockMarket(): void {
+  resetStockMarketPromise();
   StockMarket = getDefaultEmptyStockMarket();
   for (const key of Object.keys(SymbolToStockMap)) {
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
@@ -185,6 +191,7 @@ export function deleteStockMarket(): void {
 }
 
 export function initStockMarket(): void {
+  resetStockMarketPromise();
   for (const stockName of Object.getOwnPropertyNames(StockMarket)) {
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete StockMarket[stockName];
@@ -195,13 +202,7 @@ export function initStockMarket(): void {
     StockMarket[name] = new Stock(metadata);
   }
 
-  const orders: IOrderBook = {};
-  for (const name of Object.keys(StockMarket)) {
-    const stock = StockMarket[name];
-    if (!(stock instanceof Stock)) continue;
-    orders[stock.symbol] = [];
-  }
-  StockMarket.Orders = orders;
+  StockMarket.Orders = createEmptyOrderBook(StockMarket);
 
   StockMarket.storedCycles = 0;
   StockMarket.lastUpdate = Date.now();
@@ -230,17 +231,22 @@ function stockMarketCycle(): void {
       stock.b = !stock.b;
       stock.flipForecastForecast();
     }
-    StockMarket.ticksUntilCycle = StockMarketConstants.TicksPerCycle;
   }
+  StockMarket.ticksUntilCycle = StockMarketConstants.TicksPerCycle;
   scaleDarknetVolatilityIncreases(0.4);
 }
 
 const cyclesPerStockUpdate = StockMarketConstants.msPerStockUpdate / CONSTANTS.MilliPerCycle;
 export function processStockPrices(numCycles = 1): void {
-  if (StockMarket.storedCycles == null || isNaN(StockMarket.storedCycles)) {
+  if (!Number.isFinite(StockMarket.storedCycles) || StockMarket.storedCycles < 0) {
     StockMarket.storedCycles = 0;
   }
-  StockMarket.storedCycles += numCycles;
+  if (Number.isFinite(numCycles) && numCycles > 0) {
+    StockMarket.storedCycles += numCycles;
+  }
+  if (!Number.isFinite(StockMarket.storedCycles)) {
+    StockMarket.storedCycles = Number.MAX_SAFE_INTEGER;
+  }
 
   if (StockMarket.storedCycles < cyclesPerStockUpdate) {
     return;
@@ -249,26 +255,46 @@ export function processStockPrices(numCycles = 1): void {
   // We can process the update every 4 seconds as long as there are enough
   // stored cycles. This lets us account for offline time
   const timeNow = new Date().getTime();
+  if (!Number.isFinite(StockMarket.lastUpdate)) {
+    StockMarket.lastUpdate = 0;
+  } else if (StockMarket.lastUpdate > timeNow) {
+    StockMarket.lastUpdate = timeNow;
+  }
   if (timeNow - StockMarket.lastUpdate < StockMarketConstants.msPerStockUpdateMin) return;
 
   StockMarket.lastUpdate = timeNow;
   StockMarket.storedCycles -= cyclesPerStockUpdate;
 
   // Cycle
-  if (StockMarket.ticksUntilCycle == null || typeof StockMarket.ticksUntilCycle !== "number") {
+  if (!Number.isFinite(StockMarket.ticksUntilCycle)) {
     StockMarket.ticksUntilCycle = StockMarketConstants.TicksPerCycle;
   }
   --StockMarket.ticksUntilCycle;
   if (StockMarket.ticksUntilCycle <= 0) stockMarketCycle();
 
+  const processOrderRefs = {
+    stockMarket: StockMarket,
+    symbolToStockMap: SymbolToStockMap,
+  };
   const v = Math.random();
   for (const name of Object.keys(StockMarket)) {
     const stock = StockMarket[name];
     if (!(stock instanceof Stock)) continue;
+
+    if (!Number.isFinite(stock.price) || stock.price <= 0) {
+      stock.price = Number.isFinite(stock.lastPrice) && stock.lastPrice > 0 ? stock.lastPrice : 1;
+    }
+
     const volatility = stock.mv * getDarknetVolatilityMult(stock.symbol);
     let av = (v * volatility) / 100;
-    if (isNaN(av)) {
+    if (!Number.isFinite(av) || av < 0) {
       av = 0.02;
+    }
+
+    if (!Number.isFinite(stock.otlkMag)) {
+      stock.otlkMag = 0;
+    } else {
+      stock.otlkMag = Math.min(Math.max(stock.otlkMag, 0), 50);
     }
 
     let chc = 50;
@@ -281,15 +307,13 @@ export function processStockPrices(numCycles = 1): void {
       chc = 0.1; // "Soft Limit" on stock price. It could still go up but its unlikely
       stock.b = false;
     }
-    if (isNaN(chc)) {
+    if (!Number.isFinite(chc)) {
       chc = 0.5;
+    } else {
+      chc = Math.min(Math.max(chc, 0), 1);
     }
 
     const c = Math.random();
-    const processOrderRefs = {
-      stockMarket: StockMarket,
-      symbolToStockMap: SymbolToStockMap,
-    };
     if (c < chc) {
       stock.changePrice(stock.price * (1 + av));
       processOrders(stock, OrderType.LimitBuy, PositionType.Short, processOrderRefs);
@@ -316,7 +340,11 @@ export function processStockPrices(numCycles = 1): void {
     stock.cycleForecastForecast(otlkMagChange / 2);
 
     // Shares required for price movement gradually approaches max over time
-    stock.shareTxUntilMovement = Math.min(stock.shareTxUntilMovement + 10, stock.shareTxForMovement);
+    if (!Number.isFinite(stock.shareTxUntilMovement)) {
+      stock.shareTxUntilMovement = stock.shareTxForMovement;
+    } else {
+      stock.shareTxUntilMovement = Math.min(stock.shareTxUntilMovement + 10, stock.shareTxForMovement);
+    }
 
     stock.priceHistory.push({ timeMs: Date.now(), price: stock.price });
     if (stock.priceHistory.length > 10) {

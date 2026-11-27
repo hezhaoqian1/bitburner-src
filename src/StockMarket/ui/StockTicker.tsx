@@ -64,7 +64,7 @@ export function StockTicker(props: IProps): React.ReactElement {
   function getBuyTransactionCostContent(): JSX.Element | null {
     const stock = props.stock;
     const qty: number = getQuantity();
-    if (isNaN(qty)) {
+    if (!Number.isFinite(qty)) {
       return null;
     }
 
@@ -88,7 +88,7 @@ export function StockTicker(props: IProps): React.ReactElement {
   function getSellTransactionCostContent(): JSX.Element | null {
     const stock = props.stock;
     const qty: number = getQuantity();
-    if (isNaN(qty)) {
+    if (!Number.isFinite(qty)) {
       return null;
     }
 
@@ -115,7 +115,7 @@ export function StockTicker(props: IProps): React.ReactElement {
 
   function handleBuyButtonClick(): void {
     const shares = getQuantity();
-    if (isNaN(shares)) {
+    if (!Number.isFinite(shares)) {
       dialogBoxCreate(`Invalid input for quantity (number of shares): ${qty}`);
       return;
     }
@@ -211,7 +211,7 @@ export function StockTicker(props: IProps): React.ReactElement {
 
   function handleSellButtonClick(): void {
     const shares = getQuantity();
-    if (isNaN(shares)) {
+    if (!Number.isFinite(shares)) {
       dialogBoxCreate(`Invalid input for quantity (number of shares): ${qty}`);
       return;
     }

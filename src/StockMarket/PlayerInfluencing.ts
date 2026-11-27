@@ -22,6 +22,9 @@ export const forecastForecastChangeFromCompanyWork = 0.001;
  * @param {number} moneyHacked - Amount of money stolen from the server
  */
 export function influenceStockThroughServerHack(server: Server, moneyHacked: number): void {
+  if (!Number.isFinite(moneyHacked) || moneyHacked <= 0 || !Number.isFinite(server.moneyMax) || server.moneyMax <= 0) {
+    return;
+  }
   const orgName = server.organizationName;
   let stock: Stock | null = null;
   if (typeof orgName === "string" && orgName !== "") {
@@ -45,6 +48,9 @@ export function influenceStockThroughServerHack(server: Server, moneyHacked: num
  * @param {number} moneyGrown - Amount of money added to the server
  */
 export function influenceStockThroughServerGrow(server: Server, moneyGrown: number): void {
+  if (!Number.isFinite(moneyGrown) || moneyGrown <= 0 || !Number.isFinite(server.moneyMax) || server.moneyMax <= 0) {
+    return;
+  }
   const orgName = server.organizationName;
   let stock: Stock | null = null;
   if (typeof orgName === "string" && orgName !== "") {
@@ -72,9 +78,16 @@ export function influenceStockThroughCompanyWork(
   performanceMult: number,
   cyclesOfWork: number,
 ): void {
+  if (
+    !Number.isFinite(performanceMult) ||
+    performanceMult <= 0 ||
+    !Number.isFinite(cyclesOfWork) ||
+    cyclesOfWork <= 0
+  ) {
+    return;
+  }
   const compName = company.name;
-  let stock: Stock | null = null;
-  stock = StockMarket[compName];
+  const stock = StockMarket[compName];
   if (!(stock instanceof Stock)) {
     return;
   }

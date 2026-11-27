@@ -17,7 +17,7 @@ export function PlaceOrderModal(props: IProps): React.ReactElement {
   const [price, setPrice] = useState<number | null>(null);
   function onClick(): void {
     if (price === null) return;
-    if (isNaN(price)) return;
+    if (!Number.isFinite(price) || price <= 0) return;
     props.place(price);
     props.onClose();
   }

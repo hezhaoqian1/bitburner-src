@@ -44,11 +44,7 @@ export function buyStock(
   opts: IOptions = {},
 ): boolean {
   // Validate arguments
-  shares = Math.round(shares);
-  if (shares <= 0) {
-    return false;
-  }
-  if (stock == null || isNaN(shares)) {
+  if (!(stock instanceof Stock) || !Number.isFinite(shares)) {
     if (ctx) {
       helpers.log(ctx, () => `Invalid arguments: stock='${stock?.name}' shares='${shares}'`);
     } else if (opts.suppressDialog !== true) {
@@ -57,13 +53,17 @@ export function buyStock(
 
     return false;
   }
+  shares = Math.round(shares);
+  if (shares <= 0) {
+    return false;
+  }
 
   // Does player have enough money?
   const totalPrice = getBuyTransactionCost(stock, shares, PositionType.Long);
   if (totalPrice == null) {
     return false;
   }
-  if (Player.money < totalPrice) {
+  if (!(Player.money >= totalPrice)) {
     if (ctx) {
       helpers.log(
         ctx,
@@ -81,14 +81,13 @@ export function buyStock(
   }
 
   // Would this purchase exceed the maximum number of shares?
-  if (shares + stock.playerShares + stock.playerShortShares > stock.maxShares) {
+  const newTotalShares = shares + stock.playerShares + stock.playerShortShares;
+  if (!Number.isFinite(newTotalShares) || newTotalShares > stock.maxShares) {
     if (ctx) {
       helpers.log(
         ctx,
         () =>
-          `Purchasing '${shares + stock.playerShares + stock.playerShortShares}' shares would exceed ${
-            stock.symbol
-          }'s maximum (${stock.maxShares}) number of shares`,
+          `Purchasing '${newTotalShares}' shares would exceed ${stock.symbol}'s maximum (${stock.maxShares}) number of shares`,
       );
     } else if (opts.suppressDialog !== true) {
       dialogBoxCreate(
@@ -101,11 +100,12 @@ export function buyStock(
     return false;
   }
 
-  const origTotal = stock.playerShares * stock.playerAvgPx;
+  const origTotalRaw = stock.playerShares * stock.playerAvgPx;
+  const origTotal = Number.isFinite(origTotalRaw) ? origTotalRaw : 0;
   Player.loseMoney(totalPrice, "stock");
   const newTotal = origTotal + totalPrice - StockMarketConstants.StockMarketCommission;
   stock.playerShares = Math.round(stock.playerShares + shares);
-  stock.playerAvgPx = newTotal / stock.playerShares;
+  stock.playerAvgPx = stock.playerShares > 0 ? newTotal / stock.playerShares : 0;
   processTransactionForecastMovement(stock, shares);
   if (opts.rerenderFn != null && typeof opts.rerenderFn === "function") {
     opts.rerenderFn();
@@ -143,7 +143,7 @@ export function sellStock(
   opts: IOptions = {},
 ): boolean {
   // Sanitize/Validate arguments
-  if (stock == null || shares < 0 || isNaN(shares)) {
+  if (!(stock instanceof Stock) || typeof shares !== "number" || Number.isNaN(shares) || shares < 0) {
     if (ctx) {
       helpers.log(ctx, () => `Invalid arguments: stock='${stock?.name}' shares='${shares}'`);
     } else if (opts.suppressDialog !== true) {
@@ -155,10 +155,13 @@ export function sellStock(
     return false;
   }
   shares = Math.round(shares);
+  if (!Number.isFinite(stock.playerShares) || stock.playerShares <= 0) {
+    return false;
+  }
   if (shares > stock.playerShares) {
     shares = stock.playerShares;
   }
-  if (shares === 0) {
+  if (shares <= 0) {
     return false;
   }
 
@@ -167,7 +170,7 @@ export function sellStock(
     return false;
   }
   let netProfit = gains - stock.playerAvgPx * shares;
-  if (isNaN(netProfit)) {
+  if (!Number.isFinite(netProfit)) {
     netProfit = 0;
   }
   Player.gainMoney(gains, "stock");
@@ -219,11 +222,7 @@ export function shortStock(
   opts: IOptions = {},
 ): boolean {
   // Validate arguments
-  shares = Math.round(shares);
-  if (shares <= 0) {
-    return false;
-  }
-  if (stock == null || isNaN(shares)) {
+  if (!(stock instanceof Stock) || !Number.isFinite(shares)) {
     if (ctx) {
       helpers.log(ctx, () => `Invalid arguments: stock='${stock?.name}' shares='${shares}'`);
     } else if (opts.suppressDialog !== true) {
@@ -234,13 +233,17 @@ export function shortStock(
     }
     return false;
   }
+  shares = Math.round(shares);
+  if (shares <= 0) {
+    return false;
+  }
 
   // Does the player have enough money?
   const totalPrice = getBuyTransactionCost(stock, shares, PositionType.Short);
   if (totalPrice == null) {
     return false;
   }
-  if (Player.money < totalPrice) {
+  if (!(Player.money >= totalPrice)) {
     if (ctx) {
       helpers.log(
         ctx,
@@ -258,14 +261,13 @@ export function shortStock(
   }
 
   // Would this purchase exceed the maximum number of shares?
-  if (shares + stock.playerShares + stock.playerShortShares > stock.maxShares) {
+  const newTotalShares = shares + stock.playerShares + stock.playerShortShares;
+  if (!Number.isFinite(newTotalShares) || newTotalShares > stock.maxShares) {
     if (ctx) {
       helpers.log(
         ctx,
         () =>
-          `This '${shares + stock.playerShares + stock.playerShortShares}' short shares would exceed ${
-            stock.symbol
-          }'s maximum (${stock.maxShares}) number of shares.`,
+          `This '${newTotalShares}' short shares would exceed ${stock.symbol}'s maximum (${stock.maxShares}) number of shares.`,
       );
     } else if (opts.suppressDialog !== true) {
       dialogBoxCreate(
@@ -276,11 +278,12 @@ export function shortStock(
     return false;
   }
 
-  const origTotal = stock.playerShortShares * stock.playerAvgShortPx;
+  const origTotalRaw = stock.playerShortShares * stock.playerAvgShortPx;
+  const origTotal = Number.isFinite(origTotalRaw) ? origTotalRaw : 0;
   Player.loseMoney(totalPrice, "stock");
   const newTotal = origTotal + totalPrice - StockMarketConstants.StockMarketCommission;
   stock.playerShortShares = Math.round(stock.playerShortShares + shares);
-  stock.playerAvgShortPx = newTotal / stock.playerShortShares;
+  stock.playerAvgShortPx = stock.playerShortShares > 0 ? newTotal / stock.playerShortShares : 0;
   processTransactionForecastMovement(stock, shares);
 
   if (opts.rerenderFn != null && typeof opts.rerenderFn === "function") {
@@ -319,7 +322,7 @@ export function sellShort(
   ctx: NetscriptContext | null = null,
   opts: IOptions = {},
 ): boolean {
-  if (stock == null || isNaN(shares) || shares < 0) {
+  if (!(stock instanceof Stock) || typeof shares !== "number" || Number.isNaN(shares) || shares < 0) {
     if (ctx) {
       helpers.log(ctx, () => `Invalid arguments: stock='${stock?.name}' shares='${shares}'`);
     } else if (!opts.suppressDialog) {
@@ -332,16 +335,19 @@ export function sellShort(
     return false;
   }
   shares = Math.round(shares);
+  if (!Number.isFinite(stock.playerShortShares) || stock.playerShortShares <= 0) {
+    return false;
+  }
   if (shares > stock.playerShortShares) {
     shares = stock.playerShortShares;
   }
-  if (shares === 0) {
+  if (shares <= 0) {
     return false;
   }
 
   const origCost = shares * stock.playerAvgShortPx;
   const totalGain = getSellTransactionGain(stock, shares, PositionType.Short);
-  if (totalGain == null || isNaN(totalGain) || origCost == null) {
+  if (totalGain == null || !Number.isFinite(totalGain) || !Number.isFinite(origCost)) {
     if (ctx) {
       helpers.log(
         ctx,
@@ -356,7 +362,7 @@ export function sellShort(
     return false;
   }
   let profit = totalGain - origCost;
-  if (isNaN(profit)) {
+  if (!Number.isFinite(profit)) {
     profit = 0;
   }
   Player.gainMoney(totalGain, "stock");

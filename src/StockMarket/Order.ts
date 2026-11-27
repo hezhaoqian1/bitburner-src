@@ -22,10 +22,7 @@ export class Order {
   ) {
     // Validate arguments
     let invalidArgs = false;
-    if (typeof shares !== "number" || typeof price !== "number") {
-      invalidArgs = true;
-    }
-    if (isNaN(shares) || isNaN(price)) {
+    if (!Number.isFinite(shares) || !Number.isFinite(price) || shares < 0 || price < 0) {
       invalidArgs = true;
     }
     if (typeof stockSymbol !== "string") {
