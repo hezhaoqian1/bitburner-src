@@ -239,7 +239,7 @@ export class Gang {
         }
 
         if (Math.random() < getClashWinChance(thisGang, otherGang)) {
-          if (AllGangs[otherGang].territory <= 0) return;
+          if (AllGangs[otherGang].territory <= 0) continue;
           const territoryGain = calculateTerritoryGain(thisGang, otherGang);
           AllGangs[thisGang].territory += territoryGain;
           AllGangs[otherGang].territory -= territoryGain;
@@ -252,7 +252,7 @@ export class Gang {
             AllGangs[otherGang].power *= 1 / 1.01;
           }
         } else {
-          if (AllGangs[thisGang].territory <= 0) return;
+          if (AllGangs[thisGang].territory <= 0) continue;
           const territoryGain = calculateTerritoryGain(otherGang, thisGang);
           AllGangs[thisGang].territory -= territoryGain;
           AllGangs[otherGang].territory += territoryGain;
@@ -269,7 +269,9 @@ export class Gang {
         const total = Object.values(AllGangs)
           .map((g) => g.territory)
           .reduce((p, c) => p + c, 0);
-        Object.values(AllGangs).forEach((g) => (g.territory /= total));
+        if (Number.isFinite(total) && total > 0) {
+          Object.values(AllGangs).forEach((g) => (g.territory /= total));
+        }
       }
     }
   }

@@ -447,6 +447,9 @@ export class Division {
 
   //Process production, purchase, and import/export of materials
   processMaterials(marketCycles = 1, corporation: Corporation): [number, number] {
+    if (!Number.isFinite(marketCycles) || marketCycles <= 0) {
+      return [0, 0];
+    }
     const state = corporation.state.nextName;
     let revenue = 0;
     let expenses = 0;
@@ -795,15 +798,19 @@ export class Division {
 
   /** Process product development and production/sale */
   processProducts(marketCycles = 1, corporation: Corporation): [number, number] {
+    if (!Number.isFinite(marketCycles) || marketCycles <= 0) {
+      return [0, 0];
+    }
     const state = corporation.state.nextName;
     let revenue = 0;
     const expenses = 0;
+    let developedOne = false;
 
     //Create products
     for (const [name, product] of this.products) {
       if (!product.finished) {
-        // Product still under development
-        if (state !== "PRODUCTION") continue;
+        // Product still under development; advance at most one unfinished product per cycle
+        if (state !== "PRODUCTION" || developedOne) continue;
         const city = product.creationCity;
         const office = this.offices[city];
         if (!office) {
@@ -814,7 +821,8 @@ export class Division {
         if (product.developmentProgress >= 100) {
           product.finishProduct(this);
         }
-        break;
+        developedOne = true;
+        continue;
       } else {
         revenue += this.processProduct(marketCycles, product, corporation);
       }
@@ -824,6 +832,9 @@ export class Division {
 
   //Processes FINISHED products
   processProduct(marketCycles = 1, product: Product, corporation: Corporation): number {
+    if (!Number.isFinite(marketCycles) || marketCycles <= 0) {
+      return 0;
+    }
     const state = corporation.state.nextName;
     let totalProfit = 0;
     for (const [city, office] of getRecordEntries(this.offices)) {
@@ -858,19 +869,28 @@ export class Division {
           }
           //If there's not enough space in warehouse, limit the amount of Product
           if (netStorageSize > 0) {
-            const maxAmt = Math.floor((warehouse.size - warehouse.sizeUsed) / netStorageSize);
+            const maxAmt = Math.max(0, Math.floor((warehouse.size - warehouse.sizeUsed) / netStorageSize));
             prod = Math.min(maxAmt, prod);
           }
 
-          warehouse.smartSupplyStore += prod / (corpConstants.secondsPerMarketCycle * marketCycles);
+          if (!Number.isFinite(prod) || prod < 0) {
+            prod = 0;
+          }
+
+          if (prod > 0) {
+            warehouse.smartSupplyStore += prod / (corpConstants.secondsPerMarketCycle * marketCycles);
+          }
 
           //Make sure we have enough resources to make our products
           let producibleFrac = 1;
           for (const [reqMatName, reqQty] of getRecordEntries(product.requiredMaterials)) {
             const req = reqQty * prod;
-            if (warehouse.materials[reqMatName].stored < req) {
+            if (req > 0 && warehouse.materials[reqMatName].stored < req) {
               producibleFrac = Math.min(producibleFrac, warehouse.materials[reqMatName].stored / req);
             }
+          }
+          if (!Number.isFinite(producibleFrac) || producibleFrac < 0) {
+            producibleFrac = 0;
           }
 
           // Make our products if they are producible
@@ -903,15 +923,21 @@ export class Division {
                 reqMatQtyNeeded / (corpConstants.secondsPerMarketCycle * marketCycles);
               avgQlt += warehouse.materials[reqMatName].quality;
             }
-            avgQlt /= Object.keys(product.requiredMaterials).length;
+            const reqMatCount = Object.keys(product.requiredMaterials).length;
+            if (reqMatCount > 0) {
+              avgQlt /= reqMatCount;
+            }
             const tempEffRat = Math.min(product.rating, avgQlt * Math.pow(product.rating, 0.5));
+            const produced = prod * producibleFrac;
+            const totalStored = product.cityData[city].stored + produced;
             //Effective Rating
-            product.cityData[city].effectiveRating =
-              (product.cityData[city].effectiveRating * product.cityData[city].stored +
-                tempEffRat * prod * producibleFrac) /
-              (product.cityData[city].stored + prod * producibleFrac);
+            if (totalStored > 0) {
+              product.cityData[city].effectiveRating =
+                (product.cityData[city].effectiveRating * product.cityData[city].stored + tempEffRat * produced) /
+                totalStored;
+            }
             //Quantity
-            product.cityData[city].stored += prod * producibleFrac;
+            product.cityData[city].stored += produced;
           }
 
           //Keep track of production Per second

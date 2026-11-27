@@ -142,7 +142,8 @@ export class OfficeSpace {
     const prodBase = this.avgMorale * this.avgEnergy * 1e-4;
 
     let total = 0;
-    const exp = this.totalExperience / this.numEmployees || 0;
+    const exp =
+      this.numEmployees > 0 && Number.isFinite(this.totalExperience) ? this.totalExperience / this.numEmployees : 0;
     for (const name of getRecordKeys(this.employeeProductionByJob)) {
       let prodMult = 0;
       switch (name) {
@@ -168,11 +169,13 @@ export class OfficeSpace {
         default:
           throwIfReachable(name);
       }
-      this.employeeProductionByJob[name] = this.employeeJobs[name] * prodMult * prodBase;
+      const jobCount = this.employeeJobs[name];
+      const prod = jobCount > 0 && prodBase > 0 ? jobCount * prodMult * prodBase : 0;
+      this.employeeProductionByJob[name] = Number.isFinite(prod) ? prod : 0;
       total += this.employeeProductionByJob[name];
     }
 
-    this.employeeProductionByJob.total = total;
+    this.employeeProductionByJob.total = Number.isFinite(total) ? total : 0;
   }
 
   hireRandomEmployee(position: CorpEmployeeJob): boolean {

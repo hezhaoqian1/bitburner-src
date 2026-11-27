@@ -187,12 +187,19 @@ export class Corporation {
   }
 
   getCycleDividends(): number {
+    if (!Number.isFinite(this.totalShares) || this.totalShares <= 0) {
+      return 0;
+    }
     const profit = this.revenue - this.expenses;
     const cycleProfit = profit * corpConstants.secondsPerMarketCycle;
     const totalDividends = this.dividendRate * cycleProfit;
     const dividendsPerShare = totalDividends / this.totalShares;
     const dividends = this.numShares * dividendsPerShare;
-    return Math.pow(dividends, 1 - this.tributeModifier);
+    if (!Number.isFinite(dividends) || dividends <= 0) {
+      return 0;
+    }
+    const result = Math.pow(dividends, 1 - this.tributeModifier);
+    return Number.isFinite(result) ? result : 0;
   }
 
   determineCycleValuation(): number {
