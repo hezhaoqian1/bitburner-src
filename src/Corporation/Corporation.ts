@@ -24,6 +24,11 @@ import { assertObject } from "../utils/TypeAssertion";
 
 export const CorporationPromise: PromisePair<CorpStateName> = { promise: null, resolve: null };
 
+export function resetCorporationPromise(): void {
+  CorporationPromise.promise = null;
+  CorporationPromise.resolve = null;
+}
+
 interface ICorporationParams {
   name?: string;
   seedFunded?: boolean;

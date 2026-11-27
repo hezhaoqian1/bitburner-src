@@ -410,32 +410,42 @@ const Engine = {
   },
 
   start: function () {
-    this.isRunning = true;
-    // Get time difference
-    const _thisUpdate = new Date().getTime();
-    let diff = _thisUpdate - Engine._lastUpdate;
-    if (diff < 0) {
-      diff = 0;
-      Engine._lastUpdate = _thisUpdate;
-      Player.lastUpdate = _thisUpdate;
-    }
-    const offset = diff % CONSTANTS.MilliPerCycle;
-
-    // Divide this by cycle time to determine how many cycles have elapsed since last update
-    diff = Math.floor(diff / CONSTANTS.MilliPerCycle);
-
-    if (diff > 0) {
-      // Update the game engine by the calculated number of cycles
-      Engine._lastUpdate = _thisUpdate - offset;
-      Player.lastUpdate = _thisUpdate - offset;
-      Engine.updateGame(diff);
-      if (GameCycleEvents.hasSubscribers()) {
-        ReactDOM.unstable_batchedUpdates(() => {
-          GameCycleEvents.emit();
-        });
+    Engine.isRunning = true;
+    let offset = 0;
+    try {
+      // Get time difference
+      const _thisUpdate = new Date().getTime();
+      let diff = _thisUpdate - Engine._lastUpdate;
+      if (diff < 0) {
+        diff = 0;
+        Engine._lastUpdate = _thisUpdate;
+        Player.lastUpdate = _thisUpdate;
       }
+      offset = diff % CONSTANTS.MilliPerCycle;
+
+      // Divide this by cycle time to determine how many cycles have elapsed since last update
+      diff = Math.floor(diff / CONSTANTS.MilliPerCycle);
+
+      if (diff > 0) {
+        // Update the game engine by the calculated number of cycles
+        Engine._lastUpdate = _thisUpdate - offset;
+        Player.lastUpdate = _thisUpdate - offset;
+        Engine.updateGame(diff);
+        if (GameCycleEvents.hasSubscribers()) {
+          ReactDOM.unstable_batchedUpdates(() => {
+            GameCycleEvents.emit();
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Error during Engine.start tick:", error);
+      exceptionAlert(error, true);
+    } finally {
+      const nextDelay = Number.isFinite(offset)
+        ? Math.max(0, CONSTANTS.MilliPerCycle - offset)
+        : CONSTANTS.MilliPerCycle;
+      window.setTimeout(() => Engine.start(), nextDelay);
     }
-    window.setTimeout(Engine.start, CONSTANTS.MilliPerCycle - offset);
   },
 };
 

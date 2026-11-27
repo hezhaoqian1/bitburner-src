@@ -40,6 +40,11 @@ export enum RecruitmentResult {
 
 export const GangPromise: PromisePair<number> = { promise: null, resolve: null };
 
+export function resetGangPromise(): void {
+  GangPromise.promise = null;
+  GangPromise.resolve = null;
+}
+
 export class Gang {
   facName: FactionName;
   members: GangMember[];

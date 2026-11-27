@@ -63,6 +63,11 @@ import { processWorkStats } from "../Work/Formulas";
 
 export const BladeburnerPromise: PromisePair<number> = { promise: null, resolve: null };
 
+export function resetBladeburnerPromise(): void {
+  BladeburnerPromise.promise = null;
+  BladeburnerPromise.resolve = null;
+}
+
 export class Bladeburner implements OperationTeam {
   numHosp = 0;
   moneyLost = 0;
@@ -165,6 +170,14 @@ export class Bladeburner implements OperationTeam {
   }
 
   calculateStaminaPenalty(): number {
+    if (
+      !Number.isFinite(this.maxStamina) ||
+      this.maxStamina <= 0 ||
+      !Number.isFinite(this.stamina) ||
+      this.stamina <= 0
+    ) {
+      return 0;
+    }
     return Math.min(1, this.stamina / (0.5 * this.maxStamina));
   }
 
@@ -1090,7 +1103,7 @@ export class Bladeburner implements OperationTeam {
       case BladeburnerActionType.General:
         switch (action.name) {
           case BladeburnerGeneralActionName.Training: {
-            this.stamina -= 0.5 * BladeburnerConstants.BaseStaminaLoss;
+            this.stamina = Math.max(0, this.stamina - 0.5 * BladeburnerConstants.BaseStaminaLoss);
             const strExpGain = 30 * person.mults.strength_exp,
               defExpGain = 30 * person.mults.defense_exp,
               dexExpGain = 30 * person.mults.dexterity_exp,
@@ -1229,7 +1242,9 @@ export class Bladeburner implements OperationTeam {
             for (const cityName of Object.values(CityName)) {
               const city = this.cities[cityName];
               city.changeChaosByCount(10);
-              city.changeChaosByCount(city.chaos / Math.log10(city.chaos));
+              if (Number.isFinite(city.chaos) && city.chaos > 1) {
+                city.changeChaosByCount(city.chaos / Math.log10(city.chaos));
+              }
             }
             break;
           }
@@ -1250,6 +1265,9 @@ export class Bladeburner implements OperationTeam {
 
   infiltrateSynthoidCommunities(): void {
     const infilSleeves = Player.sleeves.filter((s) => isSleeveInfiltrateWork(s.currentWork)).length;
+    if (!Number.isFinite(infilSleeves) || infilSleeves <= 0) {
+      return;
+    }
     const amt = Math.pow(infilSleeves, -0.5) / 2;
     for (const contract of Object.values(BladeburnerContractName)) {
       this.contracts[contract].count += amt;
@@ -1339,7 +1357,11 @@ export class Bladeburner implements OperationTeam {
     // If max stamina changed, adjust stamina accordingly
     const oldMax = this.maxStamina;
     this.maxStamina = maxStamina;
-    this.stamina = clampNumber((this.maxStamina * this.stamina) / oldMax, 0, maxStamina);
+    if (!Number.isFinite(oldMax) || oldMax <= 0 || !Number.isFinite(this.stamina)) {
+      this.stamina = maxStamina;
+    } else {
+      this.stamina = clampNumber((this.maxStamina * this.stamina) / oldMax, 0, maxStamina);
+    }
   }
 
   getSkillLevel(skillName: BladeburnerSkillName): number {

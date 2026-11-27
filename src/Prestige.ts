@@ -2,7 +2,10 @@ import { AugmentationName, CityName, CompletedProgramName, FactionName, Literatu
 import { Augmentations } from "./Augmentation/Augmentations";
 import { initBitNodeMultipliers } from "./BitNode/BitNode";
 import { Companies } from "./Company/Companies";
+import { resetBladeburnerPromise } from "./Bladeburner/Bladeburner";
+import { resetCorporationPromise } from "./Corporation/Corporation";
 import { resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
+import { resetGangPromise } from "./Gang/Gang";
 import { Factions } from "./Faction/Factions";
 import { joinFaction } from "./Faction/FactionHelpers";
 import { updateHashManagerCapacity } from "./Hacknet/HacknetHelpers";
@@ -56,6 +59,9 @@ function setInitialExpForPlayer() {
 export function prestigeAugmentation(): void {
   // We must kill all scripts before doing anything else.
   prestigeWorkerScripts();
+  resetCorporationPromise();
+  resetGangPromise();
+  resetBladeburnerPromise();
 
   initBitNodeMultipliers();
 
@@ -203,6 +209,9 @@ export function prestigeAugmentation(): void {
 export function prestigeSourceFile(isFlume: boolean): void {
   // We must kill all scripts before doing anything else.
   prestigeWorkerScripts();
+  resetCorporationPromise();
+  resetGangPromise();
+  resetBladeburnerPromise();
 
   initBitNodeMultipliers();
 
