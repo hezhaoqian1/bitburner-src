@@ -106,8 +106,24 @@ export class RunningScript {
   }
 
   log(txt: React.ReactNode): void {
-    if (this.logs.length > Settings.MaxLogCapacity) {
-      this.logs.shift();
+    const rawCap = Settings.MaxLogCapacity;
+    const normalizedCap = typeof rawCap === "number" && !Number.isNaN(rawCap) ? rawCap : 50;
+    if (normalizedCap <= 0) {
+      this.logs.length = 0;
+      this.logUpd = true;
+      return;
+    }
+
+    if (Number.isFinite(normalizedCap)) {
+      const maxCapacity = Math.floor(normalizedCap);
+      if (maxCapacity <= 0) {
+        this.logs.length = 0;
+        this.logUpd = true;
+        return;
+      }
+      if (this.logs.length >= maxCapacity) {
+        this.logs.splice(0, this.logs.length - maxCapacity + 1);
+      }
     }
 
     let logEntry = txt;
@@ -173,7 +189,11 @@ export class RunningScript {
   // Custom load handling
   static jsonReviver(value: IReviverValue): RunningScript {
     const runningScript = Generic_fromJSON(RunningScript, value.data, RunningScript.includedKeys);
-    const validEntries = Object.entries(runningScript.dataMap).filter(isValidDataMapEntry);
+    const rawDataMap: unknown = runningScript.dataMap;
+    const validEntries =
+      rawDataMap != null && typeof rawDataMap === "object" && !Array.isArray(rawDataMap)
+        ? Object.entries(rawDataMap).filter(isValidDataMapEntry)
+        : [];
     runningScript.dataMap = new Map(validEntries);
 
     return runningScript;
@@ -202,5 +222,5 @@ export class RunningScript {
 
 function isValidDataMapEntry(entry: [string, unknown]): entry is [string, number[]] {
   const [, value] = entry;
-  return Array.isArray(value) && value.length === 4 && value.every((v) => typeof v === "number");
+  return Array.isArray(value) && value.length === 4 && value.every((v) => typeof v === "number" && Number.isFinite(v));
 }

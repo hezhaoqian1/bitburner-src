@@ -2,7 +2,7 @@
  * Functions for handling WorkerScripts, which are the underlying mechanism
  * that allows for scripts to run
  */
-import { killWorkerScript } from "./Netscript/killWorkerScript";
+import { forceStopWorkerScript, killWorkerScript } from "./Netscript/killWorkerScript";
 import { ScriptDeath } from "./Netscript/ScriptDeath";
 import { WorkerScript } from "./Netscript/WorkerScript";
 import { workerScripts } from "./Netscript/WorkerScripts";
@@ -35,9 +35,18 @@ import { getErrorMessageWithStackAndCause } from "./utils/ErrorHelper";
 import { exceptionAlert } from "./utils/helpers/exceptionAlert";
 import { DarknetServer } from "./Server/DarknetServer";
 
+const MAX_PRESTIGE_KILL_PASSES = 10;
+
 export function prestigeWorkerScripts(): void {
-  for (const ws of workerScripts.values()) {
-    killWorkerScript(ws);
+  for (let pass = 0; pass < MAX_PRESTIGE_KILL_PASSES && workerScripts.size > 0; ++pass) {
+    for (const ws of Array.from(workerScripts.values())) {
+      killWorkerScript(ws);
+    }
+  }
+
+  // Hard invariant: force-stop any workers still alive after bounded graceful passes (e.g., atExit fork-bomb)
+  for (const ws of Array.from(workerScripts.values())) {
+    forceStopWorkerScript(ws);
   }
 
   NetscriptPorts.clear();
@@ -106,6 +115,12 @@ function createAndAddWorkerScript(runningScriptObj: RunningScript, server: BaseS
     return false;
   }
   const ramUsage = roundToTwo(runningScriptObj.ramUsage * runningScriptObj.threads);
+  if (!Number.isFinite(ramUsage) || ramUsage < 0) {
+    deferredError(
+      `Cannot run script ${runningScriptObj.filename} with invalid RAM usage (${runningScriptObj.ramUsage} * ${runningScriptObj.threads}).`,
+    );
+    return false;
+  }
   const ramAvailable = server.maxRam - server.ramUsed;
   // Check failure conditions before generating the workersScript and return false
   if (ramUsage > ramAvailable + 0.001) {
@@ -129,11 +144,12 @@ Otherwise, this can also occur if you have attempted to launch a script from a t
     return false;
   }
 
-  server.updateRamUsed(roundToTwo(server.ramUsed + ramUsage));
-
-  // Create the WorkerScript. NOTE: WorkerScript ctor will set the underlying
-  // RunningScript's PID as well
+  // Create the WorkerScript before updating server RAM so a constructor throw
+  // cannot leak phantom server RAM.
+  // NOTE: WorkerScript ctor will set the underlying RunningScript's PID as well
   const workerScript = new WorkerScript(runningScriptObj, pid, NetscriptFunctions);
+
+  server.updateRamUsed(roundToTwo(server.ramUsed + ramUsage));
 
   // Add the WorkerScript to the global pool
   workerScripts.set(pid, workerScript);
@@ -254,8 +270,17 @@ export function loadAllRunningScripts(): void {
         }
       }
       for (const runningScript of rsList) {
-        startWorkerScript(runningScript, server);
-        scriptCalculateOfflineProduction(runningScript, playerLastUpdate, playerPlaytimeSinceLastAug);
+        try {
+          const pid = startWorkerScript(runningScript, server);
+          if (pid > 0) {
+            scriptCalculateOfflineProduction(runningScript, playerLastUpdate, playerPlaytimeSinceLastAug);
+          }
+        } catch (error) {
+          console.error(
+            `Failed to load running script '${runningScript.filename}' on server '${server.hostname}':`,
+            error,
+          );
+        }
       }
     }
   });
@@ -289,7 +314,7 @@ export function createRunningScriptInstance(
       message: `Cannot calculate RAM usage of ${scriptPath}. Reason: ${script.ramCalculationError}`,
     };
   }
-  const ramUsage = singleRamUsage * runOpts.threads;
+  const ramUsage = roundToTwo(singleRamUsage * runOpts.threads);
   const ramAvailable = server.maxRam - server.ramUsed;
   if (ramUsage > ramAvailable + 0.001) {
     return {

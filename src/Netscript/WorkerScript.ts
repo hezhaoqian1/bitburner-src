@@ -43,6 +43,9 @@ export class WorkerScript {
   /** Whether or not this script is stopped */
   stopFlag = false;
 
+  /** Whether or not this script is currently running its atExit cleanup callbacks */
+  exiting = false;
+
   /** The currently running function */
   runningFn = "";
 
@@ -76,13 +79,11 @@ export class WorkerScript {
     this.scriptRef = runningScriptObj;
 
     const sanitizedPid = Math.round(pid);
-    if (typeof sanitizedPid !== "number" || isNaN(sanitizedPid)) {
+    if (typeof sanitizedPid !== "number" || !Number.isFinite(sanitizedPid)) {
       throw new Error(`Invalid PID when constructing WorkerScript: ${pid}`);
     }
-    this.pid = sanitizedPid;
-    runningScriptObj.pid = sanitizedPid;
 
-    // Verify the server and underlying script exist
+    // Verify the server and underlying script exist before mutating PID state
     const server = GetServer(this.hostname);
     if (server == null) {
       throw new Error(`WorkerScript constructed with invalid server ip: ${this.hostname}`);
@@ -91,7 +92,9 @@ export class WorkerScript {
     if (!script) {
       throw new Error(`WorkerScript constructed with invalid script filename: ${this.name}`);
     }
-    this.scriptRef = runningScriptObj;
+
+    this.pid = sanitizedPid;
+    runningScriptObj.pid = sanitizedPid;
     if (typeof nsFuncsGenerator === "function") {
       this.vars = nsFuncsGenerator(this);
     }

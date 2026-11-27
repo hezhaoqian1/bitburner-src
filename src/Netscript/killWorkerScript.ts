@@ -28,20 +28,70 @@ export function killWorkerScriptByPid(pid: number, killer?: WorkerScript): boole
   return false;
 }
 
-export const killAllScripts = () => {
-  for (const server of GetAllServers(true)) {
-    killServerScripts(server, "Script killed.");
+const MAX_KILL_PASSES = 10;
+
+export const killAllScripts = (): void => {
+  for (let pass = 0; pass < MAX_KILL_PASSES; ++pass) {
+    let killedAny = false;
+    for (const server of GetAllServers(true)) {
+      if (killServerScriptsPass(server, "Script killed.")) {
+        killedAny = true;
+      }
+    }
+    // Also drain any active/orphaned WorkerScripts (e.g., on deleted servers or spawned by atExit)
+    for (const ws of Array.from(workerScripts.values())) {
+      ws.log("", () => "Script killed.");
+      stopAndCleanUpWorkerScript(ws);
+      killedAny = true;
+    }
+    if (!killedAny || workerScripts.size === 0) {
+      break;
+    }
+  }
+
+  // Hard invariant: force-stop any scripts still alive after bounded graceful passes (e.g., atExit fork-bomb)
+  for (const ws of Array.from(workerScripts.values())) {
+    ws.log("", () => "Script killed.");
+    forceStopWorkerScript(ws);
   }
 };
 
-export const killServerScripts = (server: BaseServer, message: string) => {
-  const scripts = server.runningScriptMap.values();
-  for (const byPid of scripts) {
-    for (const runningScript of byPid.values()) {
-      killWorkerScriptWithMessage(runningScript.pid, message);
+export const killServerScripts = (server: BaseServer, message: string): void => {
+  for (let pass = 0; pass < MAX_KILL_PASSES; ++pass) {
+    if (!killServerScriptsPass(server, message)) {
+      break;
+    }
+  }
+
+  // Hard invariant: force-stop any remaining scripts on this server after bounded graceful passes
+  for (const pid of snapshotServerPids(server)) {
+    const ws = workerScripts.get(pid);
+    if (ws) {
+      ws.log("", () => message);
+      forceStopWorkerScript(ws);
     }
   }
 };
+
+function snapshotServerPids(server: BaseServer): number[] {
+  const pids: number[] = [];
+  for (const byPid of server.runningScriptMap.values()) {
+    for (const runningScript of byPid.values()) {
+      pids.push(runningScript.pid);
+    }
+  }
+  return pids;
+}
+
+function killServerScriptsPass(server: BaseServer, message: string): boolean {
+  let killedAny = false;
+  for (const pid of snapshotServerPids(server)) {
+    if (killWorkerScriptWithMessage(pid, message)) {
+      killedAny = true;
+    }
+  }
+  return killedAny;
+}
 
 function killWorkerScriptWithMessage(pid: number, message: string): boolean {
   const ws = workerScripts.get(pid);
@@ -53,37 +103,68 @@ function killWorkerScriptWithMessage(pid: number, message: string): boolean {
   return false;
 }
 
+function clearWorkerDelay(ws: WorkerScript): void {
+  if (ws.delay !== null) {
+    clearTimeout(ws.delay);
+    ws.delay = null;
+  }
+  const delayReject = ws.delayReject;
+  ws.delayReject = undefined;
+  ws.runningFn = "";
+  delayReject?.(new ScriptDeath(ws));
+}
+
+export function forceStopWorkerScript(ws: WorkerScript): void {
+  if (ws.stopFlag) return;
+  clearWorkerDelay(ws);
+  ws.exiting = true;
+  ws.atExit = null;
+  ws.stopFlag = true;
+  removeWorkerScript(ws);
+}
+
 function stopAndCleanUpWorkerScript(ws: WorkerScript): void {
   // Only clean up once.
-  // Important: Only this function can set stopFlag!
+  // Important: Only this function (and forceStopWorkerScript) can set stopFlag!
   if (ws.stopFlag) return;
 
-  //Clean up any ongoing netscriptDelay
-  if (ws.delay) clearTimeout(ws.delay);
-  ws.delayReject?.(new ScriptDeath(ws));
-  ws.runningFn = "";
-  const atExit = ws.atExit;
-  //Calling ns.exit inside ns.atExit can lead to recursion
-  //so the map must be cleared before looping
-  ws.atExit = null;
+  // Clean up any ongoing netscriptDelay
+  clearWorkerDelay(ws);
 
-  if (atExit) {
-    for (const [id, callback] of atExit) {
-      try {
-        callback();
-      } catch (e: unknown) {
-        handleUnknownError(e, ws, `Error running atExit function with id ${id}.\n\n`);
-      }
-    }
-  }
-
-  if (ws.stopFlag) {
-    // If atExit() kills the script, we'll already be stopped, don't stop again.
+  // Re-entrancy guard: if we are already executing atExit callbacks for this script,
+  // the outer invocation's finally block will finalize stopFlag and removeWorkerScript.
+  if (ws.exiting) {
     return;
   }
 
-  ws.stopFlag = true;
-  removeWorkerScript(ws);
+  ws.exiting = true;
+  const atExit = ws.atExit;
+  // Calling ns.exit inside ns.atExit can lead to recursion
+  // so the map must be cleared before looping
+  ws.atExit = null;
+
+  try {
+    if (atExit) {
+      for (const [id, callback] of atExit) {
+        if (ws.stopFlag) {
+          // Script was force-stopped mid-loop; do not run remaining callbacks.
+          break;
+        }
+        try {
+          callback();
+        } catch (e: unknown) {
+          handleUnknownError(e, ws, `Error running atExit function with id ${id}.\n\n`);
+        }
+      }
+    }
+  } finally {
+    // Clean up any unawaited netscriptDelay started during atExit callbacks and guarantee teardown.
+    clearWorkerDelay(ws);
+    if (!ws.stopFlag) {
+      ws.stopFlag = true;
+      removeWorkerScript(ws);
+    }
+  }
 }
 
 /**
@@ -95,31 +176,44 @@ function stopAndCleanUpWorkerScript(ws: WorkerScript): void {
  */
 function removeWorkerScript(workerScript: WorkerScript): void {
   const ip = workerScript.hostname;
+  const rs = workerScript.scriptRef;
+
+  // Always delete from the global active pool even if the host server no longer exists
+  // (e.g., deleted purchased, hacknet, or darknet server).
+  workerScripts.delete(workerScript.pid);
 
   // Get the server on which the script runs
   const server = GetServer(ip);
   if (server == null) {
     console.error(`Could not find server on which this script is running: ${ip}`);
+    if (rs.temporary === false) {
+      AddRecentScript(workerScript);
+    }
     return;
   }
 
   // Delete the RunningScript object from that server
-  const rs = workerScript.scriptRef;
   const key = scriptKey(rs.filename, rs.args);
   const byPid = server.runningScriptMap.get(key);
+  let removedFromServer = false;
   if (!byPid) {
     console.error(`Couldn't find runningScriptMap for key ${key}`);
   } else {
-    byPid.delete(workerScript.pid);
+    removedFromServer = byPid.delete(workerScript.pid);
     if (byPid.size === 0) {
       server.runningScriptMap.delete(key);
     }
   }
 
-  // Update ram used. Reround to prevent accumulation of error.
-  server.updateRamUsed(roundToTwo(server.ramUsed - rs.ramUsage * rs.threads));
+  // Only update server RAM if this PID was actually tracked on this server instance
+  // (prevents a stale kill from corrupting a deleted-and-recreated server with the same hostname).
+  if (removedFromServer) {
+    const scriptRam = roundToTwo(rs.ramUsage * rs.threads);
+    if (Number.isFinite(scriptRam) && scriptRam >= 0) {
+      server.updateRamUsed(roundToTwo(server.ramUsed - scriptRam));
+    }
+  }
 
-  workerScripts.delete(workerScript.pid);
   if (rs.temporary === false) {
     AddRecentScript(workerScript);
   }
