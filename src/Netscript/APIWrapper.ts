@@ -46,10 +46,10 @@ class NSProxyHandler<API extends GenericAPI<API>> {
     return [...Reflect.ownKeys(this.ns), ...Reflect.ownKeys(this.additionalData)];
   }
 
-  getOwnPropertyDescriptor(__target: unknown, key: keyof API & string): PropertyDescriptor | undefined {
-    if (!this.has(__target, key)) return undefined;
+  getOwnPropertyDescriptor(target: object, key: keyof API & string): PropertyDescriptor | undefined {
+    if (!this.has(target, key)) return undefined;
     if (Object.hasOwn(this.memoed, key)) return Object.getOwnPropertyDescriptor(this.memoed, key);
-    this.get(__target, key, this);
+    this.get(target, key, this);
     return Object.getOwnPropertyDescriptor(this.memoed, key);
   }
 
@@ -62,12 +62,14 @@ class NSProxyHandler<API extends GenericAPI<API>> {
     throw new TypeError("ns instances are not modifiable!");
   }
 
-  get(__target: unknown, key: keyof API & string, __receiver: any) {
-    const ours = this.memoed[key];
-    if (ours) return ours;
+  get(target: object, key: keyof API & string, receiver: unknown): unknown {
+    if (Object.hasOwn(this.memoed, key)) return this.memoed[key];
 
     const descriptor = Object.getOwnPropertyDescriptor(this.ns, key);
-    if (!descriptor) return descriptor;
+    if (!descriptor) {
+      // Preserve Object.prototype delegation (e.g. toString/valueOf/hasOwnProperty for String(ns) & ns.print(ns)).
+      return Reflect.get(target, key, receiver);
+    }
     const field: unknown = descriptor.value;
 
     if (typeof field === "function") {
@@ -83,7 +85,7 @@ class NSProxyHandler<API extends GenericAPI<API>> {
       Object.defineProperty(this.memoed, key, { ...descriptor, value: wrappedFunction });
       return wrappedFunction;
     }
-    if (typeof field === "object") {
+    if (typeof field === "object" && field !== null) {
       return ((this.memoed[key] as GenericAPI<API[keyof API]>) = NSProxy(
         this.ws,
         field as InternalAPI<GenericAPI<API[keyof API]>>,

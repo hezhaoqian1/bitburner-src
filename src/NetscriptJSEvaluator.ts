@@ -45,8 +45,9 @@ export function compile(script: Script, scripts: Map<ScriptFilePath, Script>): P
   if (script.mod) return script.mod.module;
 
   try {
-    script.mod = generateLoadedModule(script, scripts, []);
+    script.mod = generateLoadedModule(script, scripts, [], new Set());
   } catch (error) {
+    script.invalidateModule();
     throw new Error(`Cannot generate module ${script.filename}`, { cause: error });
   }
   return script.mod.module;
@@ -72,8 +73,14 @@ function addDependencyInfo(script: Script, seenStack: Script[]) {
  * @param script the script that needs a URL assigned
  * @param scripts array of other scripts on the server
  * @param seenStack A stack of scripts that were higher up in the import tree in a recursive call.
+ * @param seenFilenames O(1) lookup set mirroring filenames currently in seenStack.
  */
-function generateLoadedModule(script: Script, scripts: Map<ScriptFilePath, Script>, seenStack: Script[]): LoadedModule {
+function generateLoadedModule(
+  script: Script,
+  scripts: Map<ScriptFilePath, Script>,
+  seenStack: Script[],
+  seenFilenames: Set<ScriptFilePath>,
+): LoadedModule {
   // Early return for recursive calls where the script already has a URL
   if (script.mod) {
     addDependencyInfo(script, seenStack);
@@ -161,25 +168,35 @@ function generateLoadedModule(script: Script, scripts: Map<ScriptFilePath, Scrip
   importNodes.sort((a, b) => b.start - a.start);
   let newCode = scriptCode;
   // Loop through each node and replace the script name with a blob url.
-  for (const node of importNodes) {
-    const importedScript = getModuleScript(node.filename, script.filename, scripts);
-    for (const scriptInSeenStack of seenStack) {
-      if (scriptInSeenStack.filename === script.filename) {
+  seenStack.push(script);
+  seenFilenames.add(script.filename);
+  try {
+    for (const node of importNodes) {
+      const importedScript = getModuleScript(node.filename, script.filename, scripts);
+      if (seenFilenames.has(importedScript.filename)) {
         throw new Error(
           `Circular dependencies detected. ${script.filename} imports ${importedScript.filename}, but ` +
             `${importedScript.filename} or its dependencies import ${script.filename}.`,
         );
       }
+      importedScript.mod = generateLoadedModule(importedScript, scripts, seenStack, seenFilenames);
+      newCode = newCode.substring(0, node.start) + importedScript.mod.url + newCode.substring(node.end);
     }
-    seenStack.push(script);
-    importedScript.mod = generateLoadedModule(importedScript, scripts, seenStack);
+  } finally {
     seenStack.pop();
-    newCode = newCode.substring(0, node.start) + importedScript.mod.url + newCode.substring(node.end);
+    seenFilenames.delete(script.filename);
   }
 
   const cachedMod = moduleCache.get(newCode);
   if (cachedMod) {
     script.mod = cachedMod;
+    // If a shared in-flight compilation rejects, clear this script's mod pointer too
+    // without creating an unhandled rejection.
+    void cachedMod.module.catch(() => {
+      if (script.mod === cachedMod) {
+        script.invalidateModule();
+      }
+    });
   } else {
     // Add an inline source-map to make debugging nicer. This won't be right
     // in all cases, since we can share the same script across multiple
@@ -202,19 +219,30 @@ function generateLoadedModule(script: Script, scripts: Map<ScriptFilePath, Scrip
     // At this point we have the full code and can construct a new blob / assign the URL.
 
     const url = URL.createObjectURL(makeScriptBlob(adjustedCode)) as ScriptURL;
-    const module = config.doImport(url).catch((e) => {
-      script.invalidateModule();
-      console.error(`Error occurred while attempting to compile ${script.filename} on ${script.server}:`);
-      console.error(e);
-      throw e;
-    });
-    // We can *immediately* invalidate the Blob, because we've already started the fetch
-    // by starting the import. From now on, any imports using the blob's URL *must*
-    // directly return the module, without even attempting to fetch, due to the way
-    // modules work.
-    URL.revokeObjectURL(url);
-    script.mod = new LoadedModule(url, module);
-    moduleCache.set(newCode, script.mod);
+    let loadedMod: LoadedModule | null = null;
+    let module: Promise<ScriptModule>;
+    try {
+      module = config.doImport(url).catch((e) => {
+        if (loadedMod !== null && moduleCache.get(newCode) === loadedMod) {
+          moduleCache.delete(newCode);
+        }
+        if (loadedMod === null || script.mod === loadedMod) {
+          script.invalidateModule();
+        }
+        console.error(`Error occurred while attempting to compile ${script.filename} on ${script.server}:`);
+        console.error(e);
+        throw e;
+      });
+    } finally {
+      // We can *immediately* invalidate the Blob, because we've already started the fetch
+      // by starting the import. From now on, any imports using the blob's URL *must*
+      // directly return the module, without even attempting to fetch, due to the way
+      // modules work.
+      URL.revokeObjectURL(url);
+    }
+    loadedMod = new LoadedModule(url, module);
+    script.mod = loadedMod;
+    moduleCache.set(newCode, loadedMod);
   }
 
   addDependencyInfo(script, seenStack);

@@ -54,14 +54,17 @@ export class Script extends ContentFile {
     this.ramUsage = null;
     this.ramUsageEntries.length = 0;
     this.ramCalculationError = null;
-    // Early return if there's already no URL
-    if (!this.mod) return;
     this.mod = null;
-    for (const dependent of this.dependents) dependent.invalidateModule();
+    // Clear dependency graph links even if mod was already null (e.g., after a failed compile).
+    // Replace dependencies instead of mutating so existing RunningScripts keep an immutable copy.
+    if (this.dependencies.size > 0) {
+      this.dependencies = new Map();
+    }
+    if (this.dependents.size === 0) return;
+    // Snapshot and clear dependents before recursing to guarantee cycle-safe termination.
+    const dependents = Array.from(this.dependents);
     this.dependents.clear();
-    // This will be mutated in compile(), but is immutable after that.
-    // (No RunningScripts can access this copy before that point).
-    this.dependencies = new Map();
+    for (const dependent of dependents) dependent.invalidateModule();
   }
 
   /** Gets the ram usage, while also attempting to update it if it's currently null */

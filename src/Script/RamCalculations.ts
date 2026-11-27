@@ -132,9 +132,6 @@ function parseOnlyRamCalculate(
     if (nextModule === undefined) {
       throw new Error("nextModule should not be undefined");
     }
-    if (nextModule.startsWith("https://") || nextModule.startsWith("http://")) {
-      continue;
-    }
 
     const script = otherScripts.get(nextModule);
     if (!script) {
@@ -159,11 +156,24 @@ function parseOnlyRamCalculate(
   }
 
   // Finally, walk the reference map and generate a ram cost. The initial set of keys to scan
-  // are those that start with the name of the main script.
+  // are those that belong to the main script. Checking that no extra "." appears after the
+  // module prefix avoids collisions both across extensions (lib.js vs lib.jsx) and dot-prefixed
+  // sibling filenames (lib.js vs lib.js.ts).
+  const belongsToModule = (key: string, modulePrefixWithDot: string): boolean =>
+    key.startsWith(modulePrefixWithDot) && key.indexOf(".", modulePrefixWithDot.length) === -1;
+
   let ram: number = RamCostConstants.Base;
   const detailedCosts: RamUsageEntry[] = [{ type: "misc", name: "baseCost", cost: RamCostConstants.Base }];
-  const unresolvedRefs = Object.keys(dependencyMap).filter((s) => s.startsWith(initialModule));
-  const resolvedRefs = new Set();
+  const initialModulePrefix = initialModule + ".";
+  const unresolvedRefs = Object.keys(dependencyMap).filter((s) => belongsToModule(s, initialModulePrefix));
+  const resolvedRefs = new Set<string>();
+  const queuedRefs = new Set<string>(unresolvedRefs);
+  const enqueueRef = (dep: string): void => {
+    if (!resolvedRefs.has(dep) && !queuedRefs.has(dep)) {
+      queuedRefs.add(dep);
+      unresolvedRefs.push(dep);
+    }
+  };
   const loadedFns: Record<string, boolean> = {};
   while (unresolvedRefs.length > 0) {
     const ref = unresolvedRefs.shift();
@@ -194,21 +204,21 @@ function parseOnlyRamCalculate(
     resolvedRefs.add(ref);
 
     if (ref.endsWith(".*")) {
-      // A prefix reference. We need to find all matching identifiers.
-      const prefix = ref.slice(0, ref.length - 2);
-      for (const ident of Object.keys(dependencyMap).filter((k) => k.startsWith(prefix))) {
+      // A prefix reference (e.g., "lib.js.*"). Keep the trailing "." and verify no further "."
+      // follows so "lib.js.*" never falsely matches "lib.jsx" or "lib.js.ts".
+      const prefix = ref.slice(0, ref.length - 1);
+      for (const ident of Object.keys(dependencyMap)) {
+        if (!belongsToModule(ident, prefix) || ident.endsWith(specialReferenceRAM)) {
+          continue;
+        }
         for (const dep of dependencyMap[ident] || []) {
-          if (!resolvedRefs.has(dep)) {
-            unresolvedRefs.push(dep);
-          }
+          enqueueRef(dep);
         }
       }
     } else {
       // An exact reference. Add all dependencies of this ref.
       for (const dep of dependencyMap[ref] || []) {
-        if (!resolvedRefs.has(dep)) {
-          unresolvedRefs.push(dep);
-        }
+        enqueueRef(dep);
       }
     }
 
@@ -440,6 +450,17 @@ function parseOnlyCalculateDeps(
     };
   }
 
+  function resolveExternalModule(rawModuleName: string): ScriptFilePath | null {
+    // Skip these modules. They are popular path aliases of NetscriptDefinitions.d.ts.
+    if (fileTypeFeature.isTypeScript && (rawModuleName === "@nsdefs" || rawModuleName === "@ns")) {
+      return null;
+    }
+    if (rawModuleName.startsWith("https://") || rawModuleName.startsWith("http://")) {
+      return null;
+    }
+    return getModuleScript(rawModuleName, currentModule, otherScripts).filename;
+  }
+
   walk.recursive<State>(
     ast as acorn.Node, // Pretend that ast is an acorn node
     { key: globalKey },
@@ -451,11 +472,10 @@ function parseOnlyCalculateDeps(
             console.error("Invalid node when walking ImportDeclaration in parseOnlyCalculateDeps. node:", node);
             return;
           }
-          // Skip these modules. They are popular path aliases of NetscriptDefinitions.d.ts.
-          if (fileTypeFeature.isTypeScript && (rawImportModuleName === "@nsdefs" || rawImportModuleName === "@ns")) {
+          const importModuleName = resolveExternalModule(rawImportModuleName);
+          if (importModuleName === null) {
             return;
           }
-          const importModuleName = getModuleScript(rawImportModuleName, currentModule, otherScripts).filename;
           additionalModules.push(importModuleName);
 
           // This module's global scope refers to that module's global scope, no matter how we
@@ -475,8 +495,6 @@ function parseOnlyCalculateDeps(
               internalToExternal[spec.local.name] = importModuleName + "." + spec.imported.name;
             } else {
               // We depend on everything.
-              const set = dependencyMap[st.key];
-              if (set === undefined) throw new Error("set should not be undefined");
               set.add(importModuleName + ".*");
             }
           }
@@ -495,8 +513,42 @@ function parseOnlyCalculateDeps(
           walkDeeper: walk.WalkerCallback<State>,
         ) => {
           if (node.declaration != null) {
-            // if this is true, the statement is not a named export, but rather a exported function/variable
+            // if this is true, the statement is not a named export, but rather an exported function/variable
             walkDeeper(node.declaration, st);
+            return;
+          }
+
+          if (node.source != null) {
+            const rawExportModuleName = node.source.value;
+            if (typeof rawExportModuleName !== "string") {
+              console.error("Invalid node when walking ExportNamedDeclaration in parseOnlyCalculateDeps. node:", node);
+              return;
+            }
+            const exportModuleName = resolveExternalModule(rawExportModuleName);
+            if (exportModuleName === null) {
+              return;
+            }
+            additionalModules.push(exportModuleName);
+
+            // Re-exporting from another module always evaluates its global scope (including `export {} from "./sideEffect.js"`).
+            const globalSet = dependencyMap[st.key];
+            if (globalSet === undefined) throw new Error("set should not be undefined");
+            globalSet.add(exportModuleName + memCheckGlobalKey);
+
+            for (const specifier of node.specifiers) {
+              if (specifier.exported.type !== "Identifier" || specifier.local.type !== "Identifier") {
+                continue;
+              }
+              const exportedDepName = currentModule + "." + specifier.exported.name;
+              const exportedSet = dependencyMap[exportedDepName] || (dependencyMap[exportedDepName] = new Set());
+              exportedSet.add(exportModuleName + memCheckGlobalKey);
+              if (specifier.local.name === "default") {
+                // Match ImportDefaultSpecifier conservative wildcard for default re-exports.
+                exportedSet.add(exportModuleName + ".*");
+              } else {
+                exportedSet.add(exportModuleName + "." + specifier.local.name);
+              }
+            }
             return;
           }
 
@@ -508,19 +560,46 @@ function parseOnlyCalculateDeps(
               continue;
             }
             const exportedDepName = currentModule + "." + specifier.exported.name;
-            /**
-             * We need to use specifier.local.name and node.source.value. Before doing that, we need to check if they
-             * exist. local.name only exists in Identifier.
-             */
-            if (node.source != null && typeof node.source.value === "string" && specifier.local.type === "Identifier") {
-              // if this is true, we are re-exporting something
-              addRef(exportedDepName, specifier.local.name, node.source.value as ScriptFilePath);
-              additionalModules.push(node.source.value as ScriptFilePath);
-            } else if (specifier.local.type === "Identifier" && specifier.exported.name !== specifier.local.name) {
-              // this makes sure we are not referring to ourselves
-              // if this is not true, we don't need to add anything
-              addRef(exportedDepName, specifier.local.name);
+            if (specifier.local.type === "Identifier") {
+              if (specifier.exported.name !== specifier.local.name) {
+                // this makes sure we are not referring to ourselves
+                addRef(exportedDepName, specifier.local.name);
+              } else {
+                // Preserve re-export chains of imported identifiers: `import { x } from "./lib"; export { x };`
+                const external = internalToExternal[specifier.local.name];
+                if (external !== undefined) {
+                  const exportedSet = dependencyMap[exportedDepName] || (dependencyMap[exportedDepName] = new Set());
+                  exportedSet.add(external);
+                }
+              }
             }
+          }
+        },
+        ExportAllDeclaration: (node: acorn.ExportAllDeclaration, st: State) => {
+          const rawExportModuleName = node.source.value;
+          if (typeof rawExportModuleName !== "string") {
+            console.error("Invalid node when walking ExportAllDeclaration in parseOnlyCalculateDeps. node:", node);
+            return;
+          }
+          const exportModuleName = resolveExternalModule(rawExportModuleName);
+          if (exportModuleName === null) {
+            return;
+          }
+          additionalModules.push(exportModuleName);
+
+          const globalSet = dependencyMap[st.key];
+          if (globalSet === undefined) throw new Error("set should not be undefined");
+          globalSet.add(exportModuleName + memCheckGlobalKey);
+
+          if (node.exported != null && node.exported.type === "Identifier") {
+            // `export * as ns from "./lib"` — attach wildcard under the exported namespace identifier.
+            const exportedDepName = currentModule + "." + node.exported.name;
+            const exportedSet = dependencyMap[exportedDepName] || (dependencyMap[exportedDepName] = new Set());
+            exportedSet.add(exportModuleName + memCheckGlobalKey);
+            exportedSet.add(exportModuleName + ".*");
+          } else {
+            // `export * from "./lib"` — re-exports all symbols onto this module's namespace.
+            globalSet.add(exportModuleName + ".*");
           }
         },
       },
