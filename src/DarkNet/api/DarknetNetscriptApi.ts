@@ -18,6 +18,7 @@ export {
   calculatePasswordAttemptChaGain,
   chargeServerMigration,
   getBackdoorAuthTimeDebuff,
+  getServerMigrationChargeValue,
   getSetStasisLinkDuration,
   getStasisLinkLimit,
   setStasisLink,
@@ -37,7 +38,7 @@ export {
   logger,
 } from "../effects/offlineServerHandling";
 export { getPhishingAttackSpeed, handlePhishingAttack } from "../effects/phishing";
-export { handleRamBlockRemoved } from "../effects/ramblock";
+export { getRamBlockRemoved, handleRamBlockRemoved } from "../effects/ramblock";
 export { handleStormSeed } from "../effects/webstorm";
 export { addSessionToServer } from "../models/DarknetState";
 export {
