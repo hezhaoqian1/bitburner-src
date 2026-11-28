@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-28 22:10 (+08:00) | **Phase**: **Correctness Track (`DEC-026`) + Darknet Interface Convergence & Feature Flags (`DEC-027`) | 41 Commits Total (`#1–#27` Pushed, `#28–#41` Local `ahead 14` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `39b4284`, **41 Commits**)
+- **Updated**: 2026-11-29 02:55 (+08:00) | **Phase**: **Darknet 0-SCC Convergence & Stability Complete (`PR-D1`–`PR-D4`), Cross-Boundary SCC Hardening (`PR-D5`) In-Flight, Flag-Gated New Mechanics Ready (`DEC-028`) | 75 Commits Total (`#1–#27` Pushed, `#28–#75` Local `ahead 48` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `e359dab`, **75 Commits**)
 
 ---
 
@@ -39,25 +39,25 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 41 Commits：`#1–#27` 已推 GitHub，`#28–#41` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 75 Commits：`#1–#27` 已推 GitHub，`#28–#75` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
-- **`#23` `322421e`** — `TEST: Add Wave D compile parseCache deduplication and invalidation regression suite` (`11/11` passed, pushed).
-- **`#24` `a2f30a8` & `#25` `50274cd` (PR #5A, pushed)** — Save migration (`lastNodeReset` + Spring Water reverse splice), `Validator` NaN, `StockMarket` blank-load + `SymbolToStockMap` refresh + `getOrders` guard, `ScriptHelpers` `onlineRunningTime <= 0`, `APIBreak` no-op skip (`15/15` passed).
-- **`#26` `61f2649` & `#27` `cbb2065` (PR #5B, pushed)** — `BaseServer`/`Script`/`TextFile` null `metadata`, `PlayerObject` partial `bitNodeOptions`, `NetworkGenerator` OOB guard, `Gang`/`Corp`/`RunningScript` `0/0` NaN (`9/9` RED -> GREEN, `v3.0.1.gz` 0% drift).
-- **`#28` `c964760` & `#29` `d399840` (PR #5C, local `ahead`)** — `PromptManager` / `NetscriptPort` (ES `#ws` + O(1) waiter reuse + `ws.exiting` guard) / `LogBoxManager` (unmount cleanup + `wasAliveRef` post-death flush + `TailRenderInterval` clamp) / `RunningScript.clearLog()` `logUpd` / `UserInterface.tsx` rAF `renderTail` / `TerminalRoot` cached row heights + anchored style invalidation (`16/16` passed, `0` open handles; 实机 Chrome `16373` 4 个 tail 窗口 4s 狂刷 `12,375` 行 ANSI + `renderTail()` 实测 **`56.9 FPS`、`0` Long Tasks、`0` >50ms 掉帧、max gap `33.5 ms`、`0` Console Error**，截图：[pr5c_multi_tail_flood_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/pr5c_multi_tail_flood_16373.png)).
-- **`#30` `f43f363` & `#31` `29110bb` (Darknet Bug #1, local `ahead`)** — `loadDarkNet` 调用 `prestigeDarknetState(true)` 彻底清除会话内残留鬼服务器/网格/迷宫状态并补齐 `labEndpoint`/`lastCctRewardTime`/视图字段，`getDarkNetSave` 增加有限正值防护（`9/9` RED -> GREEN，4 套件 `82/82` passed，`v3.0.1.gz` `perfEquivalence` **0% drift**，Red-Team `APPROVE`）。
-- **`#32` `c65a463` & `#33` `af032a2` (Migration Bug #1.1, local `ahead`)** — `v22PlayerBreak()` 幂等守卫 + 保留已有有效 HP 与 7 项 `exp.*`（不再把缺失 `*_exp` 覆写为 `undefined` 引发技能 NaN），兼容 `sleeves` 同步迁移与 `ver < 25` `intelligence_exp` 有限非负防护（`12/12` RED -> GREEN，5 套件 `57/57` passed，`v3.0.1.gz` `perfEquivalence` **0% drift**，Red-Team `APPROVE`）。
-- **`#34` `6011372` & `#35` `0a23e4c` (Stock Bug #3.1, local `ahead`)** — `getStockFromSymbol`/`getPosition`（`Object.hasOwn` + `instanceof Stock`）、`getOrders`/`placeOrder`/`cancelOrder`/`initSymbolToStockMap`（防 `"__proto__"` 原型污染与继承键绕过）、`getDarknetVolatilityMult`/`scaleDarknetVolatilityIncreases`（防空/负/非有限/原型键）（`5/17` RED -> `17/17` GREEN，7 套件 `335/335` passed，`v3.0.1.gz` `perfEquivalence` **0% drift**，Red-Team `APPROVE`）。
-- **`#36` `0d8253c` & `#37` `c1b0ee3` (Darknet Bug #9, local `ahead`)** — `ns.dnet.freezeServer` 拒绝 `darkweb`/全 8 档迷宫/静止服务器（保留已冻结可移动服幂等性），`launchWebstorm` 跳过 `darkweb` 与迷宫服务器防永久删迷宫软锁；红队抓出并修复测试中 2 处 9.2% 抖动后，连续 5 次防抖压测 **`40/40`** 全绿 + Darknet/`v3.0.1.gz` `perfEquivalence` `255/255` **0% drift**，二次复审 `APPROVE`。
-- **`#38` `52cc68d` & `#39` `00f81cc` (Darknet Bug #10, local `ahead`)** — `ns.dnet.openCache` 统一使用规范化 `CacheFilePath`（`path`）做删除/发奖/日志，根除 `"/..."`/`"./..."` 前导路径导致的无限领奖 / 无限 `The Thread` 漏洞及路径伪造（`16/18` RED -> `18/18` GREEN，6 套件 `291/291` passed，`v3.0.1.gz` `perfEquivalence` **0% drift**，Red-Team `APPROVE`）。
-- **`#40` `8613d12` & `#41` `39b4284` (Go SaveLoad Bug #2.4A, local `ahead`)** — `src/Go/SaveLoad.ts` 修复 `cheatCountForWhite` 错写、`loadGo` 重载翻倍/泄漏 `storedCycles`、终局读档 `opponentNextTurn()` 死锁与缺失 `GoEvents.emit()`、`loadStats` `Infinity`/非对象绕过、`previousPlayer: "Empty"` 与 `-0` 泄漏、以及 `getGoSave` 克隆 `Go.stats` 消除活引用别名（`31/31` 回归 + 9 套件 `129/129` passed、`6/6` snapshots，`v3.0.1.gz` `perfEquivalence` **0% drift**，Red-Team `APPROVE`）。
+- **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
+- **`#28`–`#42`（PR #5C + Darknet #1/#9/#10 + Migration #1.1 + Stock #3.1 + Go #2.4A + Lab Docs，local `ahead`）**：`PromptManager`/`NetscriptPort`/`LogBoxManager`/rAF `renderTail`/`TerminalRoot` 行高缓存（Chrome `16373` 4-tail 泛洪 `56.9 FPS` / `0` LT / `0` Console Error）；`loadDarkNet` 重载清场、`v22PlayerBreak` 经验/NaN、`SymbolToStockMap`/`Orders` 原型污染、`freezeServer`/`launchWebstorm` 迷宫防软锁、`openCache` 规范化路径、`Go/SaveLoad` 防泄漏与终局死锁。
+- **`#43`–`#48`（Migration #1.2 + Stock #3.5 + SaveObject/Infiltration #2.4B，local `ahead`）**：`cfa3eb1`/`bf2e457`（`ver < 44` Spring Water 办公/仓库计数重算与 `1.5*2^971` 溢出钳位，`97/97` + `137/137` snapshots）；`61bc467`/`6872351`（`canAffordStockMarketCost` 封堵 `NaN` 免费购 WSE/TIX/4S，`203/203`）；`04686de`/`912aaa8`（`SaveObject` 缺省重载防泄漏 + `Infiltration` `0*Infinity` 防崩溃，`75/75`）。
+- **`#49`–`#50`（Darknet Convergence `PR-D1`，local `ahead`）**：`cc3ed5d`/`25d1e33` — Layer-0 默认关闭 `DarknetFeatureFlags.ts`、Layer-2 `darknetLabyrinthMeta.ts`、统一 `checkDarknetServer`、Site #6 `induceServerMigration` IP 崩溃修复（`336/336` passed）。
+- **`#51`–`#58`（Save/Reviver 加固波次：Stock #3.2+#3.6 + Player/Sleeve #2.3 + Validator #2.1 + Server Reviver #18，local `ahead`）**：`fda022d`/`2c870d7`（`Stock`/`Order` 白名单 reviver + `priceHistory` 图表上限 + `StockTickerHeaderText` `.repeat()` 钳位）；`13b2a25`/`141b811`（`PlayerObject`/`Sleeve` 防方法/原型注入 + 线性无 ReDoS `DECIMAL_NUMBER_RE`）；`8a77f53`/`c0bc118`（`Validator.ts` 全面防护）；`4413dd0`/`48280c6`（`BaseServer` & `DarknetServer` reviver 坐标/稀疏数组/内层结构加固）。
+- **`#59`–`#65`（Darknet Convergence `PR-D2` 按层拆 7 提交，local `ahead`）**：`9049c6b`（Models+Utils 7f）→ `eb00440`（Controllers 3f）→ `e6675e3`（Effects 4f）→ `a2cde82`（UI 4f）→ `0cfb899`（Facade API & Callers 8f）→ `fa2057e`（Import-Only 17f）→ `9554613`（回归与 0-SCC 静态证明）。42 个 `src/DarkNet/**` 文件达成 **内部 0-SCC**、0 处 `GetServerOrThrow`、0 vendored 文件、`12/12` 套件 `375/375` passed、`v3.0.1.gz` **0% drift**。
+- **`#66`–`#69`（Darknet `PR-D3` Feature Flags + `AGENTS.md`，local `ahead`）**：`dfeb97b`/`cc32391`/`5755a60`（默认关闭 `idempotentDarknetLoadPreserveTopology`、`darknetDiagnostics`、`strictDarknetTargetValidation` + 12 项双 OFF/ON 回归，`349/349` passed）；`73bb32c`（`AGENTS.md` 写入 2026-11-29 长期角色子代理策略）。
+- **`#70`–`#72`（Migration #1.3+#1.4 & Corporation/Division Reviver，local `ahead`）**：`8e77e33`（`Corporation`/`Division` reviver 加固）→ `b57daf8`（`SaveDataMigrationUtils` 历史版本空/畸形存档防护，含缺 `home` 服务器 `GetServer("home")` 保护）→ `1249646`（回归测试套件，`15/15` 套件 `216/216` passed、`141/141` snapshots、`v3.0.1.gz` **0% drift**，Red-Team `APPROVE`）。
+- **`#73`–`#75`（Darknet Stability `PR-D4` Bugs #3/#4/#17，local `ahead`）**：`0a70599`（`getAllOpenPositions` 有界迭代与非有限/越界钳位 + `generateDarknetServerName` 跳过空串与活服重名碰撞）→ `f3b0c38`（`addLowLevelServersIfNeeded` 饱和网格与共享调用预算上限）→ `e359dab`（9 项 RED->GREEN 回归，`7/7` 套件 `291/291` passed、0-SCC 与 `v3.0.1.gz` **0% drift**，Red-Team `APPROVE`）。
 
 ---
 
-## 3. 当前在研并行管线 & 推送阻塞
+## 3. 当前在研管线 & 推送阻塞
 
-- **GitHub 推送阻塞（待重新登录）**：`git-credential-manager` 与 `gh auth status` 均报错 Windows keyring 中的 `hezhaoqian1` token 已失效（`The token in keyring is invalid`），导致 `#28–#41`（`ahead 14`）尚未推上 `github`。请在交互终端执行 `gh auth refresh -h github.com` 或重新完成 Git Credential Manager 登录后即可立刻推送。
-- **暗网接口收敛 & Feature Flag 架构设计中（`DEC-027`）**：
-  1. **Darknet Convergence Architect（只读 `DeepInvestigator`）**：梳理 `NetscriptFunctions/Darknet.ts` 与 `src/DarkNet/{controllers,effects,models,utils,ui}` 调用链和循环依赖，输出零破坏 Facade 收敛 + 默认关闭、不改存档 Schema 的 typed `DarknetFeatureFlags` 蓝图。
-- **独立 `share` worktree 编码中（3 条并行）**： 2. **Migration Bug #1.2**：`ver < 44` Spring Water 删部门泄漏 `corporation.numberOfOfficesAndWarehouses`、小数 `warehouse.level` `RangeError` 与非有限值丢退款。 3. **Stock Bug #3.5**：`Player.money = NaN` 绕过全部 4 个 `ns.stock.purchase*`（WSE/TIX/4S）检查免费解锁。 4. **SaveObject & Infiltration Bug #2.4B**：`SaveObject.ts` 缺省重载泄漏 `AllGangs`/`ExportBonus`/`VersionSave` + `Infiltration` `0 * Infinity = NaN` 触发 `clampNumber(NaN)` 崩溃。
+- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#75`（`ahead 48`）暂存本地。请在交互终端运行 `gh auth refresh -h github.com` 恢复认证后即可一次性推送。
+- **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用）**：
+  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 在研 `PR-D5`)**：执行全仓 918 文件跨边界 SCC 清理——拆分 0-import `src/DarkNet/utils/romanNumeral.ts` 将 `ServerGenerator.ts` 拉出全仓 208 文件核心 SCC、收敛 `StockMarket.ts` 与其余外部调用到 `src/DarkNet/api/`、`loadDarknetPreservingTopology()` 过滤自环，并在 `darknet.danglingNeighborAndFacade.regression.test.ts` 中固化全仓 TypeScript Tarjan SCC 棘轮门禁。
+  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命复审 `PR-D5`)**：已高效完成 `PR-D3`、`PR-D4` 与 `Migration #1.3+#1.4` 审校，待 `PR-D5` 产出后即刻复用审查。
+- **下一里程碑（`PR-D6` — 首个默认关闭 Feature-Flagged 新机制）**：待 `PR-D5` 绿灯合入后，在不改动存档 Schema、保证 `v3.0.1.gz` `0%` 漂移前提下，落地：(1) 接通 `fixedDarknetGridAdjacencyMath` 修复原版 `??`/`-` 优先级导致的高深度垂直建边衰减 Bug；(2) 新增 Layer-2 `darknetPathfinding.ts`（最短战术寻路 + 拓扑健康诊断 + 默认关闭 `darknetSignalRelay` 静滞/后门中继链加速与降超时新机制），全套双 OFF/ON、边界钳位与 `0-SCC` 自动化测试护航。
