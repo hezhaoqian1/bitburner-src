@@ -91,13 +91,18 @@ export function prestigeDarknetState(prestigeSourceFile: boolean): void {
   DarknetState.cyclesSinceLastMutation = 0;
   DarknetState.Network = new Array(MAX_NET_DEPTH).fill(null).map(() => new Array<null>(NET_WIDTH).fill(null));
   DarknetState.labyrinth = null;
+  DarknetState.labEndpoint = null;
   DarknetState.labLocations = {};
   DarknetState.lastPhishingCacheTime = new Date();
+  DarknetState.lastCctRewardTime = new Date();
   DarknetState.lastStormTime = new Date();
   DarknetState.stockPromotions = {};
   DarknetState.migrationInductionServers.clear();
   DarknetState.serverState.clear();
   DarknetState.offlineServers.clear();
+  DarknetState.zoomIndex = 7;
+  DarknetState.netViewTopScroll = 0;
+  DarknetState.netViewLeftScroll = 0;
 }
 
 /**
