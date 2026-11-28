@@ -1,0 +1,464 @@
+/**
+ * Pure 0-SCC Darknet tactical pathfinding, topology health diagnostics, and
+ * signal relay chain math.
+ *
+ * Architectural invariant: MUST import ONLY `../DarknetFeatureFlags`,
+ * `../../Server/data/SpecialServers`, and `import type` so this module stays
+ * strictly outside every SCC in the full repository graph.
+ */
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+
+export interface DarknetTopologyNode {
+  readonly hostname: string;
+  readonly ip?: string;
+  readonly isDarknet: boolean;
+  readonly depth: number;
+  readonly leftOffset: number;
+  readonly maxRam: number;
+  readonly hasAdminRights: boolean;
+  readonly hasStasisLink: boolean;
+  readonly backdoorInstalled: boolean;
+  readonly isStationary: boolean;
+  readonly serversOnNetwork: readonly string[];
+}
+
+export interface DarknetPathOptions {
+  avoidUnauthenticated?: boolean;
+  avoidOffline?: boolean;
+  preferStasis?: boolean;
+  maxHops?: number;
+}
+
+export interface DarknetPathResult {
+  reachable: boolean;
+  path: string[];
+  hops: number;
+  stasisAnchorsOnPath: number;
+  unauthenticatedHops: number;
+}
+
+export interface DarknetTopologyHealthSnapshot {
+  totalDarknetServers: number;
+  movableServers: number;
+  authenticatedServers: number;
+  stasisLinkedServers: number;
+  backdooredServers: number;
+  frozenServers: number;
+  islandHostnames: string[];
+  danglingEdgeCount: number;
+  selfLoopCount: number;
+  maxReachableDepthFromDarkweb: number;
+  labyrinthReachable: boolean;
+  labyrinthShortestHops: number | null;
+}
+
+export interface DarknetSignalRelayBonus {
+  active: boolean;
+  relayHops: number;
+  relayBackboneSize: number;
+  authTimeMult: number;
+  timeoutReductionMult: number;
+}
+
+function buildIpToHostMap(nodesByHost: ReadonlyMap<string, DarknetTopologyNode>): Map<string, string> {
+  const ipToHost = new Map<string, string>();
+  for (const node of nodesByHost.values()) {
+    if (typeof node.ip === "string" && node.ip.length > 0 && !ipToHost.has(node.ip)) {
+      ipToHost.set(node.ip, node.hostname);
+    }
+  }
+  return ipToHost;
+}
+
+function resolveNode(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  ipToHost: ReadonlyMap<string, string>,
+  id: string,
+): DarknetTopologyNode | undefined {
+  const direct = nodesByHost.get(id);
+  if (direct) {
+    return direct;
+  }
+  const hostByIp = ipToHost.get(id);
+  return hostByIp !== undefined ? nodesByHost.get(hostByIp) : undefined;
+}
+
+function isOfflineDarknetNode(node: DarknetTopologyNode): boolean {
+  return node.isDarknet && node.hostname !== SpecialServers.DarkWeb && !(node.maxRam > 0);
+}
+
+function isRelayAnchor(node: DarknetTopologyNode): boolean {
+  return (
+    node.isDarknet &&
+    node.hostname !== SpecialServers.DarkWeb &&
+    node.maxRam > 0 &&
+    node.hasAdminRights &&
+    (node.hasStasisLink || node.backdoorInstalled)
+  );
+}
+
+function comparePathsLex(a: readonly string[], b: readonly string[]): number {
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    if (a[i] < b[i]) {
+      return -1;
+    }
+    if (a[i] > b[i]) {
+      return 1;
+    }
+  }
+  return a.length - b.length;
+}
+
+function createUnreachablePathResult(): DarknetPathResult {
+  return {
+    reachable: false,
+    path: [],
+    hops: -1,
+    stasisAnchorsOnPath: 0,
+    unauthenticatedHops: 0,
+  };
+}
+
+/**
+ * Finds the shortest deterministic path between two nodes in a Darknet topology graph.
+ *
+ * - Always minimizes `hops` first.
+ * - When `avoidOffline` is true, darknet nodes with `maxRam <= 0` are excluded (never excluding `darkweb`).
+ * - When `avoidUnauthenticated` is true, unauthenticated darknet intermediate transit hops are excluded
+ *   (allowing `fromHostname`, `darkweb`, and the destination `toHostname` itself so players can route
+ *   through authenticated nodes up to their next hack target).
+ * - When `preferStasis` is true, equal-minimum-hop paths maximize `stasisAnchorsOnPath`, with
+ *   deterministic lexicographic hostname tie-breaking.
+ */
+export function findDarknetShortestPathInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  fromHostname: string,
+  toHostname: string,
+  options: DarknetPathOptions = {},
+): DarknetPathResult {
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const start = resolveNode(nodesByHost, ipToHost, fromHostname);
+  const target = resolveNode(nodesByHost, ipToHost, toHostname);
+  if (!start || !target) {
+    return createUnreachablePathResult();
+  }
+
+  const avoidOffline = options.avoidOffline === true;
+  const avoidUnauthenticated = options.avoidUnauthenticated === true;
+  const preferStasis = options.preferStasis === true;
+  const rawMaxHops = options.maxHops;
+  let maxHopsLimit: number | undefined;
+  if (rawMaxHops !== undefined) {
+    if (Number.isNaN(rawMaxHops) || rawMaxHops < 0) {
+      return createUnreachablePathResult();
+    }
+    if (Number.isFinite(rawMaxHops)) {
+      maxHopsLimit = Math.floor(rawMaxHops);
+    }
+    // rawMaxHops === Number.POSITIVE_INFINITY remains unbounded (undefined)
+  }
+
+  if (avoidOffline && (isOfflineDarknetNode(start) || isOfflineDarknetNode(target))) {
+    return createUnreachablePathResult();
+  }
+
+  if (start.hostname === target.hostname) {
+    return {
+      reachable: true,
+      path: [start.hostname],
+      hops: 0,
+      stasisAnchorsOnPath: start.hasStasisLink ? 1 : 0,
+      unauthenticatedHops: 0,
+    };
+  }
+
+  if (maxHopsLimit === 0) {
+    return createUnreachablePathResult();
+  }
+
+  const bestDist = new Map<string, number>([[start.hostname, 0]]);
+  const bestStasis = new Map<string, number>([[start.hostname, start.hasStasisLink ? 1 : 0]]);
+  const bestPath = new Map<string, string[]>([[start.hostname, [start.hostname]]]);
+
+  let frontier: string[] = [start.hostname];
+  let dist = 0;
+
+  while (frontier.length > 0) {
+    if (bestPath.has(target.hostname)) {
+      break;
+    }
+    if (maxHopsLimit !== undefined && dist >= maxHopsLimit) {
+      break;
+    }
+
+    const nextFrontier = new Set<string>();
+    const nextDist = dist + 1;
+
+    for (const currentHost of frontier) {
+      const currentNode = nodesByHost.get(currentHost);
+      const currentPath = bestPath.get(currentHost);
+      const currentStasis = bestStasis.get(currentHost);
+      if (!currentNode || !currentPath || currentStasis === undefined) {
+        continue;
+      }
+
+      for (const rawNeighbor of currentNode.serversOnNetwork) {
+        const neighbor = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (!neighbor || neighbor.hostname === currentNode.hostname) {
+          continue;
+        }
+        if (avoidOffline && isOfflineDarknetNode(neighbor)) {
+          continue;
+        }
+        if (
+          avoidUnauthenticated &&
+          neighbor.hostname !== target.hostname &&
+          neighbor.hostname !== SpecialServers.DarkWeb &&
+          neighbor.hostname !== start.hostname &&
+          neighbor.isDarknet &&
+          !neighbor.hasAdminRights
+        ) {
+          continue;
+        }
+
+        const prevDist = bestDist.get(neighbor.hostname);
+        if (prevDist !== undefined && prevDist < nextDist) {
+          continue;
+        }
+
+        const candidateStasis = currentStasis + (neighbor.hasStasisLink ? 1 : 0);
+        const candidatePath = [...currentPath, neighbor.hostname];
+
+        let shouldReplace = prevDist === undefined;
+        if (!shouldReplace && prevDist === nextDist) {
+          const existingStasis = bestStasis.get(neighbor.hostname) ?? -1;
+          const existingPath = bestPath.get(neighbor.hostname);
+          if (preferStasis && candidateStasis !== existingStasis) {
+            shouldReplace = candidateStasis > existingStasis;
+          } else if (existingPath) {
+            shouldReplace = comparePathsLex(candidatePath, existingPath) < 0;
+          }
+        }
+
+        if (shouldReplace) {
+          bestDist.set(neighbor.hostname, nextDist);
+          bestStasis.set(neighbor.hostname, candidateStasis);
+          bestPath.set(neighbor.hostname, candidatePath);
+          nextFrontier.add(neighbor.hostname);
+        }
+      }
+    }
+
+    frontier = [...nextFrontier].sort();
+    dist = nextDist;
+  }
+
+  const finalPath = bestPath.get(target.hostname);
+  if (!finalPath) {
+    return createUnreachablePathResult();
+  }
+
+  let unauthenticatedHops = 0;
+  for (let i = 1; i < finalPath.length; i++) {
+    const hopNode = nodesByHost.get(finalPath[i]);
+    if (hopNode && hopNode.isDarknet && hopNode.hostname !== SpecialServers.DarkWeb && !hopNode.hasAdminRights) {
+      unauthenticatedHops++;
+    }
+  }
+
+  return {
+    reachable: true,
+    path: finalPath,
+    hops: finalPath.length - 1,
+    stasisAnchorsOnPath: bestStasis.get(target.hostname) ?? 0,
+    unauthenticatedHops,
+  };
+}
+
+export function analyzeDarknetTopologyHealthInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  options: { labyrinthHostname?: string | null } = {},
+): DarknetTopologyHealthSnapshot {
+  const ipToHost = buildIpToHostMap(nodesByHost);
+
+  let totalDarknetServers = 0;
+  let movableServers = 0;
+  let authenticatedServers = 0;
+  let stasisLinkedServers = 0;
+  let backdooredServers = 0;
+  let frozenServers = 0;
+  let danglingEdgeCount = 0;
+  let selfLoopCount = 0;
+  const islandHostnames: string[] = [];
+
+  for (const node of nodesByHost.values()) {
+    if (!node.isDarknet) {
+      continue;
+    }
+    totalDarknetServers++;
+    const isMovable = !node.isStationary && !node.hasStasisLink;
+    if (isMovable) {
+      movableServers++;
+    }
+    if (node.hasAdminRights) {
+      authenticatedServers++;
+    }
+    if (node.hasStasisLink) {
+      stasisLinkedServers++;
+    }
+    if (node.backdoorInstalled) {
+      backdooredServers++;
+    }
+    // Frozen servers have non-positive/NaN maxRam on grid rows (depth >= 0), excluding darkweb and special labyrinth servers (depth === -1).
+    if (node.hostname !== SpecialServers.DarkWeb && node.depth >= 0 && !(node.maxRam > 0)) {
+      frozenServers++;
+    }
+
+    let validNonSelfNeighbors = 0;
+    for (const rawNeighbor of node.serversOnNetwork) {
+      const resolved = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (!resolved) {
+        if (node.hostname === SpecialServers.DarkWeb && rawNeighbor === SpecialServers.Home) {
+          continue;
+        }
+        danglingEdgeCount++;
+        continue;
+      }
+      if (resolved.hostname === node.hostname) {
+        selfLoopCount++;
+        continue;
+      }
+      validNonSelfNeighbors++;
+    }
+
+    if (isMovable && validNonSelfNeighbors === 0) {
+      islandHostnames.push(node.hostname);
+    }
+  }
+
+  islandHostnames.sort();
+
+  // BFS from darkweb over darknet nodes to compute maxReachableDepthFromDarkweb
+  let maxReachableDepthFromDarkweb = -1;
+  const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
+  if (darkweb) {
+    const visited = new Set<string>([darkweb.hostname]);
+    const queue: DarknetTopologyNode[] = [darkweb];
+    let head = 0;
+    while (head < queue.length) {
+      const curr = queue[head++];
+      if (curr.isDarknet && curr.depth > maxReachableDepthFromDarkweb) {
+        maxReachableDepthFromDarkweb = curr.depth;
+      }
+      for (const rawNeighbor of curr.serversOnNetwork) {
+        const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (!next || !next.isDarknet || visited.has(next.hostname)) {
+          continue;
+        }
+        visited.add(next.hostname);
+        queue.push(next);
+      }
+    }
+  }
+
+  const labyrinthHostname = options.labyrinthHostname ?? null;
+  let labyrinthReachable = false;
+  let labyrinthShortestHops: number | null = null;
+  if (labyrinthHostname && darkweb && nodesByHost.has(labyrinthHostname)) {
+    const labPath = findDarknetShortestPathInGraph(nodesByHost, SpecialServers.DarkWeb, labyrinthHostname);
+    labyrinthReachable = labPath.reachable;
+    labyrinthShortestHops = labPath.reachable ? labPath.hops : null;
+  }
+
+  return {
+    totalDarknetServers,
+    movableServers,
+    authenticatedServers,
+    stasisLinkedServers,
+    backdooredServers,
+    frozenServers,
+    islandHostnames,
+    danglingEdgeCount,
+    selfLoopCount,
+    maxReachableDepthFromDarkweb,
+    labyrinthReachable,
+    labyrinthShortestHops,
+  };
+}
+
+export function computeDarknetSignalRelayBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostname?: string,
+): DarknetSignalRelayBonus {
+  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
+    return {
+      active: false,
+      relayHops: 0,
+      relayBackboneSize: 0,
+      authTimeMult: 1,
+      timeoutReductionMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = new Map<string, number>();
+  const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
+
+  if (darkweb) {
+    const queue: Array<{ node: DarknetTopologyNode; depth: number }> = [{ node: darkweb, depth: 0 }];
+    let head = 0;
+    while (head < queue.length) {
+      const { node: curr, depth: currDepth } = queue[head++];
+      for (const rawNeighbor of curr.serversOnNetwork) {
+        const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (!next || next.hostname === curr.hostname || !isRelayAnchor(next) || relayDepthByHost.has(next.hostname)) {
+          continue;
+        }
+        const nextDepth = currDepth + 1;
+        relayDepthByHost.set(next.hostname, nextDepth);
+        queue.push({ node: next, depth: nextDepth });
+      }
+    }
+  }
+
+  const relayBackboneSize = relayDepthByHost.size;
+  let relayHops = 0;
+
+  if (targetHostname !== undefined) {
+    const target = resolveNode(nodesByHost, ipToHost, targetHostname);
+    if (target) {
+      relayHops = relayDepthByHost.get(target.hostname) ?? 0;
+      for (const rawNeighbor of target.serversOnNetwork) {
+        const neighbor = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (!neighbor) {
+          continue;
+        }
+        const neighborDepth = relayDepthByHost.get(neighbor.hostname);
+        if (neighborDepth !== undefined && neighborDepth > relayHops) {
+          relayHops = neighborDepth;
+        }
+      }
+    }
+  } else {
+    for (const depth of relayDepthByHost.values()) {
+      if (depth > relayHops) {
+        relayHops = depth;
+      }
+    }
+  }
+
+  const authTimeMult = relayHops > 0 ? Math.max(0.75, 1 - 0.25 * (1 - 1 / (1 + 0.35 * relayHops))) : 1;
+  const timeoutReductionMult =
+    relayBackboneSize > 0 ? Math.max(0.6, 1 - 0.4 * (1 - 1 / (1 + 0.35 * relayBackboneSize))) : 1;
+  const active = relayHops > 0 || relayBackboneSize > 0;
+
+  return {
+    active,
+    relayHops,
+    relayBackboneSize,
+    authTimeMult,
+    timeoutReductionMult,
+  };
+}
