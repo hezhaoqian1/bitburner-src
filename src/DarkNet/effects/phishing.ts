@@ -1,13 +1,14 @@
 import { Player } from "@player";
-import { DarknetState, hasDarknetBonusTime } from "../models/DarknetState";
+import { DarknetState } from "../models/DarknetStateStore";
+import { hasDarknetBonusTime } from "../utils/darknetNetworkUtils";
 import { formatMoney, formatNumber } from "../../ui/formatNumber";
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
-import { NetscriptContext } from "../../Netscript/APIWrapper";
+import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import { helpers } from "../../Netscript/NetscriptHelpers";
-import { addCacheToServer } from "./cacheFiles";
+import { addCacheToServer } from "../utils/darknetCacheUtils";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { ResponseCodeEnum } from "../Enums";
-import { isLabyrinthServer } from "./labyrinth";
+import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 
 export const getPhishingAttackSpeed = () => Math.max(10000 * (400 / (400 + Player.skills.charisma)), 200);
 

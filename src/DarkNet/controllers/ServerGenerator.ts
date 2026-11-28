@@ -9,11 +9,11 @@ import {
   lettersUppercase,
   numbers,
 } from "../models/dictionaryData";
-import { DarknetServer } from "../../Server/DarknetServer";
-import { ModelIds, MinigamesType } from "../Enums";
+import type { DarknetServer } from "../../Server/DarknetServer";
+import { ModelIds, type MinigamesType } from "../Enums";
 import { MAX_PASSWORD_LENGTH } from "../Constants";
 import { clampNumber } from "../../utils/helpers/clampNumber";
-import { hasFullDarknetAccess } from "../effects/effects";
+import { hasFullDarknetAccess } from "../utils/darknetAuthUtils";
 
 const getRandomServerConfigBuilder = (difficulty: number) => {
   const tier0Servers = [getNoPasswordConfig];

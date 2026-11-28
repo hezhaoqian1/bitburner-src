@@ -24,7 +24,7 @@ import {
   Elevator,
   Fax,
   AssuredWorkload,
-  SvgIconComponent,
+  type SvgIconComponent,
 } from "@mui/icons-material";
 import { ModelIds } from "../Enums";
 

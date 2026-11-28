@@ -33,10 +33,9 @@ import { calculateExp } from "./PersonObjects/formulas/skill";
 import { currentNodeMults } from "./BitNode/BitNodeMultipliers";
 import { canAccessBitNodeFeature } from "./BitNode/BitNodeUtils";
 import { pendingUIShareJobIds } from "./NetworkShare/Share";
-import { getDarkscapeNavigator } from "./DarkNet/effects/effects";
+import { getDarkscapeNavigator, prestigeDarknetState } from "./DarkNet/api/DarknetEngineApi";
 import { CodingContractEventEmitter } from "./CodingContract/CodingContractEventEmitter";
 import { showLiterature } from "./Literature/LiteratureHelpers";
-import { prestigeDarknetState } from "./DarkNet/models/DarknetState";
 import { Settings } from "./Settings/Settings";
 
 const BitNode8StartingMoney = 250e6;

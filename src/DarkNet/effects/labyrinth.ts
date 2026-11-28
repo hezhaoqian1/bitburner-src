@@ -1,12 +1,13 @@
 import type { PasswordResponse } from "../models/DarknetServerOptions";
-import { addSessionToServer, DarknetState } from "../models/DarknetState";
+import { addSessionToServer } from "../models/DarknetState";
+import { DarknetState } from "../models/DarknetStateStore";
 import { calculatePasswordAttemptChaGain } from "./effects";
 import { Player } from "@player";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { AugmentationName } from "@enums";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { ResponseCodeEnum } from "../Enums";
-import { addCacheToServer } from "./cacheFiles";
+import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { getLabyrinthDetails, LAB_CACHE_NAME, type LocationStatus } from "../utils/darknetLabyrinthMeta";
 import type { SuccessResult } from "@nsdefs";
 

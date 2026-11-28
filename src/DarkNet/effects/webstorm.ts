@@ -1,4 +1,4 @@
-import { DarknetEvents, DarknetState, triggerNextUpdate } from "../models/DarknetState";
+import { DarknetEvents, DarknetState, triggerNextUpdate } from "../models/DarknetStateStore";
 import { SnackbarEvents } from "../../ui/React/Snackbar";
 import { CompletedProgramName, ToastVariant } from "@enums";
 import {
@@ -10,7 +10,7 @@ import {
   restartAllDarknetServers,
   validateDarknetNetwork,
 } from "../controllers/NetworkMovement";
-import { BaseServer } from "../../Server/BaseServer";
+import type { BaseServer } from "../../Server/BaseServer";
 import { getNetDepth, isSpecialStationaryDarknetServer } from "../utils/darknetLabyrinthMeta";
 import { NET_WIDTH } from "../Enums";
 import { sleep } from "../../utils/Utility";

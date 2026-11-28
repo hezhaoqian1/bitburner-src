@@ -1,6 +1,6 @@
 import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import { SpecialServers } from "../../Server/data/SpecialServers";
-import { isAuthenticated } from "./authentication";
+import { isAuthenticated } from "../models/DarknetStateStore";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 import { errorMessage } from "../../Netscript/ErrorMessages";
 import type { BaseServer } from "../../Server/BaseServer";

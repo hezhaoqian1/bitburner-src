@@ -28,12 +28,10 @@ import { handleGetSaveDataInfoError } from "./utils/ErrorHandler";
 import { isObject, assertObject } from "./utils/TypeAssertion";
 import { evaluateVersionCompatibility } from "./utils/SaveDataMigrationUtils";
 import { makeSerializable, Replacer, Reviver } from "./utils/GenericReviver";
-import { populateDarknet } from "./DarkNet/controllers/NetworkGenerator";
-import { getDarkNetSave, loadDarkNet } from "./DarkNet/effects/SaveLoad";
+import { getDarkNetSave, hasDarknetAccess, loadDarkNet, populateDarknet } from "./DarkNet/api/DarknetEngineApi";
 import { giveExportBonus } from "./ExportBonus";
 import { loadInfiltrations } from "./Infiltration/SaveLoadInfiltration";
 import { InfiltrationState } from "./Infiltration/formulas/game";
-import { hasDarknetAccess } from "./DarkNet/utils/darknetAuthUtils";
 import { loadSettings } from "./Settings/SettingsUtils";
 import { getBitNodeLevel } from "./BitNode/BitNodeUtils";
 

@@ -8,13 +8,13 @@ import {
   ServerNamePrefixes,
   ServerNameSuffixes,
 } from "./dictionaryData";
-import { getLabyrinthDetails } from "../effects/labyrinth";
+import { getLabyrinthDetails } from "../utils/darknetLabyrinthMeta";
 import { DarknetServer } from "../../Server/DarknetServer";
 import type { DarknetResponseCode } from "@nsdefs";
 import type { MinigamesType } from "../Enums";
-import { DarknetState } from "./DarknetState";
-import { getRamBlock } from "../effects/ramblock";
-import { hasFullDarknetAccess } from "../effects/effects";
+import { DarknetState } from "./DarknetStateStore";
+import { getRamBlock } from "../utils/darknetRamBlockUtils";
+import { hasFullDarknetAccess } from "../utils/darknetAuthUtils";
 import { getFriendlyType, TypeAssertionError } from "../../utils/TypeAssertion";
 import { isIPAddress } from "../../Types/strings";
 import { roundToTwo } from "../../utils/helpers/roundToTwo";

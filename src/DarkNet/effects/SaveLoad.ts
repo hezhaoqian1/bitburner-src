@@ -1,4 +1,4 @@
-import { DarknetState, prestigeDarknetState } from "../models/DarknetState";
+import { DarknetState, prestigeDarknetState } from "../models/DarknetStateStore";
 import { assertObject } from "../../utils/TypeAssertion";
 import { Reviver } from "../../utils/GenericReviver";
 

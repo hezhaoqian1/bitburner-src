@@ -1,4 +1,4 @@
-import { Theme } from "@mui/material/styles";
+import type { Theme } from "@mui/material/styles";
 import { makeStyles } from "tss-react/mui";
 import { Settings } from "../../Settings/Settings";
 

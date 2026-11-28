@@ -4,7 +4,6 @@ import { assertFiniteNumber, assertNonNullish } from "../../utils/TypeAssertion"
 import { DarknetState, getServerState } from "./DarknetStateStore";
 
 export * from "./DarknetStateStore";
-export { hasDarknetBonusTime } from "../utils/darknetNetworkUtils";
 
 /**
  * Clean data of dead PIDs in DarknetState.labLocations.
