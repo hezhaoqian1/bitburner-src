@@ -1,8 +1,79 @@
 import { IMinMaxRange } from "../types";
 import { makeSerializable } from "../utils/GenericReviver";
+import type { IReviverValue } from "../utils/JSONReviver";
+import { assertObject } from "../utils/TypeAssertion";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
 
 export const StockForecastInfluenceLimit = 5;
+export const StockPriceHistoryMaxLength = 10;
+
+const MaxValidDateTimeMs = 8.64e15;
+
+const StockSerializedKeys = [
+  "name",
+  "symbol",
+  "price",
+  "lastPrice",
+  "playerShares",
+  "playerAvgPx",
+  "playerShortShares",
+  "playerAvgShortPx",
+  "mv",
+  "b",
+  "otlkMag",
+  "otlkMagForecast",
+  "cap",
+  "spreadPerc",
+  "shareTxForMovement",
+  "shareTxUntilMovement",
+  "totalShares",
+  "maxShares",
+  "priceHistory",
+] as const;
+
+export interface IStockPriceHistoryEntry {
+  timeMs: number;
+  price: number;
+}
+
+export function isValidPriceHistoryEntry(entry: unknown): entry is IStockPriceHistoryEntry {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    return false;
+  }
+  if (
+    !Object.hasOwn(entry, "timeMs") ||
+    !Object.hasOwn(entry, "price") ||
+    !("timeMs" in entry) ||
+    !("price" in entry)
+  ) {
+    return false;
+  }
+  const timeMs = entry.timeMs;
+  const price = entry.price;
+  return (
+    typeof timeMs === "number" &&
+    Number.isFinite(timeMs) &&
+    Math.abs(timeMs) <= MaxValidDateTimeMs &&
+    typeof price === "number" &&
+    Number.isFinite(price) &&
+    price > 0
+  );
+}
+
+export function sanitizePriceHistory(raw: unknown): IStockPriceHistoryEntry[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const sanitized: IStockPriceHistoryEntry[] = [];
+  for (let i = raw.length - 1; i >= 0 && sanitized.length < StockPriceHistoryMaxLength; --i) {
+    const entry: unknown = raw[i];
+    if (isValidPriceHistoryEntry(entry)) {
+      sanitized.push({ timeMs: entry.timeMs, price: entry.price });
+    }
+  }
+  sanitized.reverse();
+  return sanitized;
+}
 
 export interface IConstructorParams {
   b: boolean;
@@ -123,7 +194,7 @@ export class Stock {
    */
   readonly totalShares: number;
 
-  readonly priceHistory: { timeMs: number; price: number }[];
+  priceHistory: IStockPriceHistoryEntry[];
 
   constructor(p: IConstructorParams = defaultConstructorParams) {
     this.name = p.name;
@@ -308,6 +379,23 @@ export class Stock {
       this.otlkMagForecast += change;
       this.otlkMagForecast = Math.min(50, this.otlkMagForecast);
     }
+  }
+
+  static jsonReviver(value: IReviverValue): Stock {
+    assertObject(value.data);
+    const data = value.data;
+    const stock = new Stock();
+    const target = stock as unknown as Record<string, unknown>;
+    for (const key of StockSerializedKeys) {
+      if (Object.hasOwn(data, key)) {
+        const val = data[key];
+        if (val !== undefined) {
+          target[key] = val;
+        }
+      }
+    }
+    stock.priceHistory = sanitizePriceHistory(stock.priceHistory);
+    return stock;
   }
 
   static includedKeys = makeSerializable("Stock", Stock);

@@ -18,6 +18,7 @@ import {
   getStockMarketWseCost,
   getStockMarketTixApiCost,
 } from "../StockMarket/StockMarketCosts";
+import { Order } from "../StockMarket/Order";
 import { Stock } from "../StockMarket/Stock";
 import type { StockOrder, Stock as StockAPI } from "@nsdefs";
 import { setRemovedFunctions, type InternalAPI, type NetscriptContext } from "../Netscript/APIWrapper";
@@ -205,7 +206,7 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       const orders: Record<string, StockOrder[]> = {};
 
       const stockMarketOrders = StockMarket.Orders;
-      if (stockMarketOrders == null) {
+      if (stockMarketOrders == null || typeof stockMarketOrders !== "object" || Array.isArray(stockMarketOrders)) {
         return orders;
       }
       for (const symbol of Object.keys(stockMarketOrders)) {
@@ -213,19 +214,25 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
         if (Array.isArray(orderBook) && orderBook.length > 0) {
           const mappedOrders: StockOrder[] = [];
           for (let i = 0; i < orderBook.length; ++i) {
+            const order: unknown = orderBook[i];
+            if (!(order instanceof Order)) {
+              continue;
+            }
             mappedOrders.push({
-              shares: orderBook[i].shares,
-              price: orderBook[i].price,
-              type: orderBook[i].type,
-              position: orderBook[i].pos,
+              shares: order.shares,
+              price: order.price,
+              type: order.type,
+              position: order.pos,
             });
           }
-          Object.defineProperty(orders, symbol, {
-            value: mappedOrders,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
+          if (mappedOrders.length > 0) {
+            Object.defineProperty(orders, symbol, {
+              value: mappedOrders,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+          }
         }
       }
 

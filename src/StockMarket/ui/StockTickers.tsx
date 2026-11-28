@@ -9,6 +9,7 @@ import { StockTicker } from "./StockTicker";
 import { StockTickersConfig, TickerDisplayMode } from "./StockTickersConfig";
 
 import { IStockMarket } from "../IStockMarket";
+import { Order } from "../Order";
 import { Stock } from "../Stock";
 import { useRerender } from "../../ui/React/hooks";
 
@@ -40,6 +41,7 @@ export function StockTickers(props: IProps): React.ReactElement {
     }
   }
 
+  const orderBook = props.stockMarket.Orders;
   const tickers: React.ReactElement[] = [];
   for (const stockMarketProp of Object.keys(props.stockMarket)) {
     const val = props.stockMarket[stockMarketProp];
@@ -49,10 +51,15 @@ export function StockTickers(props: IProps): React.ReactElement {
         continue;
       }
 
-      let orders = props.stockMarket.Orders[val.symbol];
-      if (orders == null) {
-        orders = [];
-      }
+      const rawOrders: unknown =
+        orderBook != null &&
+        typeof orderBook === "object" &&
+        !Array.isArray(orderBook) &&
+        typeof val.symbol === "string" &&
+        Object.hasOwn(orderBook, val.symbol)
+          ? orderBook[val.symbol]
+          : undefined;
+      const orders = Array.isArray(rawOrders) ? rawOrders.filter((o): o is Order => o instanceof Order) : [];
 
       // Skip if we're in portfolio mode and the player doesn't own this or have any active orders
       if (tickerDisplayMode === TickerDisplayMode.Portfolio) {

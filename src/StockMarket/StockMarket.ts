@@ -3,7 +3,7 @@ import type { IStockMarket } from "./IStockMarket";
 import { Order } from "./Order";
 import { StockMarketConstants } from "./data/Constants";
 import { createEmptyOrderBook, processOrders } from "./OrderProcessing";
-import { Stock } from "./Stock";
+import { isValidPriceHistoryEntry, sanitizePriceHistory, Stock, StockPriceHistoryMaxLength } from "./Stock";
 import { InitStockMetadata } from "./data/InitStockMetadata";
 import { PositionType, OrderType, StockSymbol } from "@enums";
 
@@ -65,7 +65,7 @@ export function placeOrder(
   }
 
   const order = new Order(stock.symbol, shares, price, type, position);
-  if (StockMarket.Orders == null) {
+  if (StockMarket.Orders == null || typeof StockMarket.Orders !== "object" || Array.isArray(StockMarket.Orders)) {
     StockMarket.Orders = createEmptyOrderBook(StockMarket);
   }
   const existingOrders = Object.hasOwn(StockMarket.Orders, stock.symbol) ? StockMarket.Orders[stock.symbol] : undefined;
@@ -103,7 +103,9 @@ export interface ICancelOrderParams {
   type?: OrderType;
 }
 export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext): boolean {
-  if (StockMarket.Orders == null) return false;
+  if (StockMarket.Orders == null || typeof StockMarket.Orders !== "object" || Array.isArray(StockMarket.Orders)) {
+    return false;
+  }
   if (params.order && params.order instanceof Order) {
     const order = params.order;
     // An 'Order' object is passed in
@@ -136,7 +138,10 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
       return false;
     }
     for (let i = 0; i < stockOrders.length; ++i) {
-      const order = stockOrders[i];
+      const order: unknown = stockOrders[i];
+      if (!(order instanceof Order)) {
+        continue;
+      }
       if (
         params.shares === order.shares &&
         params.price === order.price &&
@@ -177,6 +182,35 @@ export function loadStockMarket(saveString: string): void {
       console.error("validate.errors:", validate.errors);
       // validate.errors is an array of objects, so we need to use JSON.stringify.
       throw new Error(JSON.stringify(validate.errors));
+    }
+    const loadedStockMarket = stockMarketData as IStockMarket;
+    const stockKeyPattern = /^(?!(lastUpdate|Orders|storedCycles|ticksUntilCycle))/;
+    for (const key of Object.keys(loadedStockMarket)) {
+      if (!stockKeyPattern.test(key)) {
+        continue;
+      }
+      const entry: unknown = loadedStockMarket[key];
+      if (!(entry instanceof Stock)) {
+        const revivedStock = Stock.jsonReviver({ ctor: "Stock", data: entry });
+        Object.defineProperty(loadedStockMarket, key, {
+          value: revivedStock,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      }
+    }
+    for (const symbol of Object.keys(loadedStockMarket.Orders)) {
+      const orderBook: unknown = loadedStockMarket.Orders[symbol];
+      if (!Array.isArray(orderBook)) {
+        continue;
+      }
+      for (let i = 0; i < orderBook.length; ++i) {
+        const rawOrder: unknown = orderBook[i];
+        if (!(rawOrder instanceof Order)) {
+          orderBook[i] = Order.jsonReviver({ ctor: "Order", data: rawOrder });
+        }
+      }
     }
   } catch (error) {
     console.error(error);
@@ -374,9 +408,22 @@ export function processStockPrices(numCycles = 1): void {
       stock.shareTxUntilMovement = Math.min(stock.shareTxUntilMovement + 10, stock.shareTxForMovement);
     }
 
+    let hasInvalidHistory =
+      !Array.isArray(stock.priceHistory) || stock.priceHistory.length > StockPriceHistoryMaxLength;
+    if (!hasInvalidHistory) {
+      for (let i = 0; i < stock.priceHistory.length; ++i) {
+        if (!isValidPriceHistoryEntry(stock.priceHistory[i])) {
+          hasInvalidHistory = true;
+          break;
+        }
+      }
+    }
+    if (hasInvalidHistory) {
+      stock.priceHistory = sanitizePriceHistory(stock.priceHistory);
+    }
     stock.priceHistory.push({ timeMs: Date.now(), price: stock.price });
-    if (stock.priceHistory.length > 10) {
-      stock.priceHistory.splice(0, stock.priceHistory.length - 10);
+    if (stock.priceHistory.length > StockPriceHistoryMaxLength) {
+      stock.priceHistory.splice(0, stock.priceHistory.length - StockPriceHistoryMaxLength);
     }
   }
   // Handle "nextUpdate" resolver after this update

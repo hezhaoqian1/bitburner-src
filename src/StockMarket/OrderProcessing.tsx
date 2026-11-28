@@ -34,7 +34,12 @@ export function createEmptyOrderBook(stockMarket: IStockMarket): IOrderBook {
     if (!(stock instanceof Stock)) {
       continue;
     }
-    orders[stock.symbol] = [];
+    Object.defineProperty(orders, stock.symbol, {
+      value: [],
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
   }
   return orders;
 }
@@ -96,14 +101,19 @@ export function processOrders(
   refs: IProcessOrderRefs,
 ): void {
   const orderBook = refs.stockMarket.Orders;
-  if (orderBook == null) {
+  if (orderBook == null || typeof orderBook !== "object" || Array.isArray(orderBook)) {
     refs.stockMarket.Orders = createEmptyOrderBook(refs.stockMarket);
     return; // Newly created, so no orders to process
   }
-  const stockOrders = orderBook[stock.symbol];
+  const stockOrders = Object.hasOwn(orderBook, stock.symbol) ? orderBook[stock.symbol] : undefined;
   if (!Array.isArray(stockOrders)) {
     console.error(`Invalid Order book for ${stock.symbol} in processOrders(). stockOrders: ${stockOrders}`);
-    orderBook[stock.symbol] = [];
+    Object.defineProperty(orderBook, stock.symbol, {
+      value: [],
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
     return;
   }
 
@@ -111,7 +121,7 @@ export function processOrders(
   // preserves exact FIFO order without skipping subsequent orders.
   const processedOrders = new Set<Order>();
   for (const order of [...stockOrders]) {
-    if (processedOrders.has(order)) {
+    if (!(order instanceof Order) || processedOrders.has(order)) {
       continue;
     }
     if (order.type === orderType && order.pos === posType && shouldExecuteOrder(order, stock.price)) {
@@ -127,14 +137,22 @@ export function processOrders(
  * @param {IProcessOrderRefs} refs - References to objects/functions that are required for this function
  */
 function executeOrder(order: Order, refs: IProcessOrderRefs): void {
-  const stock = refs.symbolToStockMap[order.stockSymbol];
+  const stock = Object.hasOwn(refs.symbolToStockMap, order.stockSymbol)
+    ? refs.symbolToStockMap[order.stockSymbol]
+    : undefined;
   if (!(stock instanceof Stock)) {
     console.error(`Could not find stock for this order: ${order.stockSymbol}`);
     return;
   }
   const stockMarket = refs.stockMarket;
   const orderBook = stockMarket.Orders;
-  const stockOrders = orderBook?.[stock.symbol];
+  const stockOrders =
+    orderBook != null &&
+    typeof orderBook === "object" &&
+    !Array.isArray(orderBook) &&
+    Object.hasOwn(orderBook, stock.symbol)
+      ? orderBook[stock.symbol]
+      : undefined;
   if (!Array.isArray(stockOrders) || !stockOrders.includes(order)) {
     console.error("Could not find the following Order in Order Book: ");
     console.error(order);

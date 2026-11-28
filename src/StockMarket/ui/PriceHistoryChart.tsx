@@ -2,7 +2,12 @@ import React from "react";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import InfoIcon from "@mui/icons-material/Info";
-import type { Stock } from "../Stock";
+import {
+  isValidPriceHistoryEntry,
+  StockPriceHistoryMaxLength,
+  type IStockPriceHistoryEntry,
+  type Stock,
+} from "../Stock";
 import { useCycleRerender } from "../../ui/React/hooks";
 import { Settings } from "../../Settings/Settings";
 import { Money } from "../../ui/React/Money";
@@ -20,14 +25,32 @@ export function PriceHistoryChart({
 
   useCycleRerender();
 
-  const prices = stock.priceHistory.map((v) => v.price);
+  const priceHistory: IStockPriceHistoryEntry[] = [];
+  if (Array.isArray(stock.priceHistory)) {
+    for (let i = stock.priceHistory.length - 1; i >= 0 && priceHistory.length < StockPriceHistoryMaxLength; --i) {
+      const entry: unknown = stock.priceHistory[i];
+      if (isValidPriceHistoryEntry(entry)) {
+        priceHistory.push(entry);
+      }
+    }
+    priceHistory.reverse();
+  }
+  const prices = priceHistory.map((v) => v.price);
   const padding = 20;
 
-  const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-  const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
+  let minPrice = 0;
+  let maxPrice = 0;
+  if (prices.length > 0) {
+    minPrice = prices[0];
+    maxPrice = prices[0];
+    for (let i = 1; i < prices.length; ++i) {
+      if (prices[i] < minPrice) minPrice = prices[i];
+      if (prices[i] > maxPrice) maxPrice = prices[i];
+    }
+  }
   const range = Math.max(maxPrice - minPrice, Number.EPSILON);
 
-  const points = stock.priceHistory.map((entry, index) => {
+  const points = priceHistory.map((entry, index) => {
     const x = padding + (index / Math.max(prices.length - 1, 1)) * (width - padding * 2);
     const y = height - padding - ((entry.price - minPrice) / range) * (height - padding * 2);
     return { x, y };
@@ -84,25 +107,28 @@ export function PriceHistoryChart({
               }
 
               const rect = svg.getBoundingClientRect();
+              if (rect.width <= 0 || width <= padding * 2) {
+                return;
+              }
               const mouseX = ((event.clientX - rect.left) / rect.width) * width;
               const index = Math.round(((mouseX - padding) / (width - padding * 2)) * (prices.length - 1));
-              if (index >= 0 && index < prices.length) {
-                setHoveredDataPoint(stock.priceHistory[index]);
+              if (index >= 0 && index < priceHistory.length) {
+                setHoveredDataPoint(priceHistory[index]);
               }
             }}
           />
 
           {points.map(({ x, y }, index) => {
-            const entry = stock.priceHistory[index];
+            const entry = priceHistory[index];
             return (
               <Tooltip
                 key={index}
                 open={hoveredDataPoint === entry}
                 title={
                   <>
-                    <div>{new Date(stock.priceHistory[index].timeMs).toLocaleTimeString()}</div>
+                    <div>{new Date(entry.timeMs).toLocaleTimeString()}</div>
                     <div>
-                      <Money money={stock.priceHistory[index].price} />
+                      <Money money={entry.price} />
                     </div>
                   </>
                 }

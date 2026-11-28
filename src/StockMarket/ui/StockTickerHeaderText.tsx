@@ -20,29 +20,37 @@ interface IProps {
 }
 
 const localesWithLongPriceFormat = ["cs", "lv", "pl", "ru"];
+const MaxForecastOtlkMag = 50;
 
 export function StockTickerHeaderText(props: IProps): React.ReactElement {
   const stock = props.stock;
+  const stockName = typeof stock.name === "string" ? stock.name : "";
+  const stockSymbol = typeof stock.symbol === "string" ? stock.symbol : "";
 
   const stockPriceFormat = formatMoney(stock.price);
   const spacesAllottedForStockPrice = localesWithLongPriceFormat.includes(Settings.Locale) ? 15 : 12;
   const spacesAfterStockName = " ".repeat(
-    1 +
-      TickerHeaderFormatData.longestName -
-      stock.name.length +
-      (TickerHeaderFormatData.longestSymbol - stock.symbol.length),
+    Math.max(
+      1,
+      1 +
+        TickerHeaderFormatData.longestName -
+        stockName.length +
+        (TickerHeaderFormatData.longestSymbol - stockSymbol.length),
+    ),
   );
   const spacesBeforePrice = " ".repeat(clampNumber(spacesAllottedForStockPrice - stockPriceFormat.length, 0));
 
-  let hdrText = `${stock.name}${spacesAfterStockName}${stock.symbol} -${spacesBeforePrice}${stockPriceFormat}`;
+  let hdrText = `${stockName}${spacesAfterStockName}${stockSymbol} -${spacesBeforePrice}${stockPriceFormat}`;
   if (Player.has4SData) {
-    const volatility = stock.mv * getDarknetVolatilityMult(stock.symbol);
+    const volatility = stock.mv * getDarknetVolatilityMult(stockSymbol);
     hdrText += ` - Volatility: ${formatPercent(volatility / 100)} - Price Forecast: `;
+    const rawOtlkMag = Number.isFinite(stock.otlkMag) ? stock.otlkMag : 0;
     let plusOrMinus = stock.b; // True for "+", false for "-"
-    if (stock.otlkMag < 0) {
+    if (rawOtlkMag < 0) {
       plusOrMinus = !plusOrMinus;
     }
-    hdrText += (plusOrMinus ? "+" : "-").repeat(Math.floor(Math.abs(stock.otlkMag) / 10) + 1);
+    const clampedMag = Math.min(Math.abs(rawOtlkMag), MaxForecastOtlkMag);
+    hdrText += (plusOrMinus ? "+" : "-").repeat(Math.floor(clampedMag / 10) + 1);
   }
 
   let color = Settings.theme.success;

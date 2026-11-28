@@ -16,8 +16,14 @@ interface IProps {
 
 export function StockTickerOrderList(props: IProps): React.ReactElement {
   const orders: React.ReactElement[] = [];
+  if (!Array.isArray(props.orders)) {
+    return <>{orders}</>;
+  }
   for (let i = 0; i < props.orders.length; ++i) {
     const o = props.orders[i];
+    if (!(o instanceof Order)) {
+      continue;
+    }
     orders.push(<StockTickerOrder order={o} key={i} />);
   }
 
