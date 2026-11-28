@@ -11,8 +11,7 @@ import {
   validateDarknetNetwork,
 } from "../controllers/NetworkMovement";
 import { BaseServer } from "../../Server/BaseServer";
-import { SpecialServers } from "../../Server/data/SpecialServers";
-import { getNetDepth, isLabyrinthServer } from "./labyrinth";
+import { getNetDepth, isSpecialStationaryDarknetServer } from "../utils/darknetLabyrinthMeta";
 import { NET_WIDTH } from "../Enums";
 import { sleep } from "../../utils/Utility";
 import { getAllDarknetServers, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
@@ -43,7 +42,7 @@ export const launchWebstorm = async (suppressToast = false) => {
     await cancellableSleep(5000);
 
     for (const frozenServer of getAllDarknetServers().filter(
-      (s) => !s.maxRam && s.hostname !== SpecialServers.DarkWeb && !isLabyrinthServer(s.hostname),
+      (s) => !s.maxRam && !isSpecialStationaryDarknetServer(s),
     )) {
       deleteDarknetServer(frozenServer, true);
     }

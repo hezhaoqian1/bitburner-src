@@ -39,7 +39,6 @@ import {
   logger,
 } from "../DarkNet/effects/offlineServerHandling";
 import { DarknetServer } from "../Server/DarknetServer";
-import { SpecialServers } from "../Server/data/SpecialServers";
 import { exampleDarknetServerDetails, GenericResponseMessage, ResponseCodeEnum } from "../DarkNet/Enums";
 import { getRewardFromCache } from "../DarkNet/effects/cacheFiles";
 import { CONSTANTS } from "../Constants";
@@ -47,8 +46,7 @@ import { getStasisLinkServers } from "../DarkNet/utils/darknetNetworkUtils";
 import { resolveCacheFilePath } from "../Paths/CacheFilePath";
 import type { CacheResult } from "@nsdefs";
 import { MAX_PASSWORD_LENGTH } from "../DarkNet/Constants";
-import { isIPAddress } from "../Types/strings";
-import { type DarknetServerData, getDarknetServerOrThrow } from "../DarkNet/utils/darknetServerUtils";
+import { type DarknetServerData, getDarknetServer } from "../DarkNet/utils/darknetServerUtils";
 import { shuffle } from "lodash";
 import { getSharedChars } from "../DarkNet/utils/darknetAuthUtils";
 import { freezeServer } from "../DarkNet/controllers/NetworkMovement";
@@ -220,7 +218,10 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     freezeServer: (ctx: NetscriptContext, _host) => {
       const targetHost = helpers.string(ctx, "host", _host);
-      const serverCheck = checkDarknetServer(ctx, targetHost);
+      const serverCheck = checkDarknetServer(ctx, targetHost, {
+        preventUseOnStationaryServers: "nonFrozen",
+        requireDirectConnection: true,
+      });
       if (!serverCheck.success) {
         return {
           success: false,
@@ -229,24 +230,6 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         };
       }
       const server = serverCheck.server;
-      if (
-        server.hostname === SpecialServers.DarkWeb ||
-        isLabyrinthServer(server.hostname) ||
-        (server.isStationary && server.maxRam > 0)
-      ) {
-        throw helpers.errorMessage(ctx, `${targetHost} is not a valid target: it is a stationary server.`);
-      }
-      const currentServer = ctx.workerScript.getServer();
-      if (!isDirectConnected(currentServer, server)) {
-        logger(ctx)(
-          `${targetHost} is not connected to the current server ${currentServer.hostname}. It may have moved.`,
-        );
-        return {
-          success: false,
-          code: ResponseCodeEnum.DirectConnectionRequired,
-          message: GenericResponseMessage.DirectConnectionRequired,
-        };
-      }
       freezeServer(server);
       logger(ctx)(`Froze ${server.hostname}`);
       return {
@@ -447,10 +430,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           progress: currentProgress,
         }));
       }
-      const hostOfCurrentServer = !isIPAddress(targetHost)
-        ? ctx.workerScript.hostname
-        : getDarknetServerOrThrow(ctx.workerScript.hostname).ip;
-      if (targetHost === hostOfCurrentServer) {
+      if (serverCheck.server.hostname === ctx.workerScript.hostname) {
         const message = `Cannot induce migration on a script's own server. induceServerMigration must target a neighboring connected server.`;
         logger(ctx)(message);
         return helpers.netscriptDelay(ctx, 100).then(() => ({
@@ -521,14 +501,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     isDarknetServer: (ctx, _host) => {
       const targetHost = helpers.string(ctx, "host", _host ?? ctx.workerScript.hostname);
-      const server = GetServer(targetHost);
-      if (!server) {
-        return false;
-      }
-      if (!(server instanceof DarknetServer)) {
-        return false;
-      }
-      return true;
+      return getDarknetServer(targetHost) !== null;
     },
     memoryReallocation: (ctx, _host): Promise<DarknetResult> => {
       const targetHost = helpers.string(ctx, "host", _host ?? ctx.workerScript.hostname);
@@ -657,7 +630,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     labreport: async (ctx) => {
       expectDarknetAccess(ctx);
-      expectRunningOnDarknetServer(ctx);
+      const currentServer = expectRunningOnDarknetServer(ctx);
 
       const lab = getLabyrinthDetails().lab;
       if (!lab) {
@@ -669,7 +642,6 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         };
       }
 
-      const currentServer = getDarknetServerOrThrow(ctx.workerScript.hostname);
       if (!isDirectConnected(currentServer, lab)) {
         const status = "You feel disconnected...";
         logger(ctx)(status);
@@ -687,7 +659,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     labradar: async (ctx) => {
       expectDarknetAccess(ctx);
-      expectRunningOnDarknetServer(ctx);
+      const currentServer = expectRunningOnDarknetServer(ctx);
 
       const lab = getLabyrinthDetails().lab;
       if (!lab) {
@@ -699,7 +671,6 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         };
       }
 
-      const currentServer = getDarknetServerOrThrow(ctx.workerScript.hostname);
       if (!isDirectConnected(currentServer, lab)) {
         const status = "You feel disconnected...";
         logger(ctx)(status);

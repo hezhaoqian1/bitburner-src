@@ -11,14 +11,15 @@ import { hasDarknetAccess } from "../utils/darknetAuthUtils";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { CompletedProgramName } from "../../Enums";
 import type { DarknetResponseCode } from "@nsdefs";
-import { isIPAddress } from "../../Types/strings";
 import { clampNumber } from "../../utils/helpers/clampNumber";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { isSpecialStationaryDarknetServer } from "../utils/darknetLabyrinthMeta";
 
 type CheckDarknetServerOptions = {
   requireAdminRights?: boolean;
   requireSession?: boolean;
   requireDirectConnection?: boolean;
-  preventUseOnStationaryServers?: boolean;
+  preventUseOnStationaryServers?: boolean | "nonFrozen";
   /**
    * If you use this option, the server property in the result object is only guaranteed to be a BaseServer, not a
    * DarknetServer as the result type shows.
@@ -76,7 +77,13 @@ export function checkDarknetServer(
   // This is down here because we don't require darknet access for using
   // allowNonDarknet APIs on non-darknet servers.
   expectDarknetAccess(ctx);
-  if (options.preventUseOnStationaryServers && targetServer.isStationary) {
+  const isBlockedStationary =
+    options.preventUseOnStationaryServers === "nonFrozen"
+      ? isSpecialStationaryDarknetServer(targetServer) || (targetServer.isStationary && targetServer.maxRam > 0)
+      : options.preventUseOnStationaryServers === true &&
+        (targetServer.isStationary ||
+          (isDarknetFlagEnabled("strictDarknetTargetValidation") && isSpecialStationaryDarknetServer(targetServer)));
+  if (isBlockedStationary) {
     const result = `${host} is not a valid target: it is a stationary server.`;
     throw errorMessage(ctx, result);
   }
@@ -109,11 +116,7 @@ export function checkDarknetServer(
       message: GenericResponseMessage.AuthFailure,
     };
   }
-  if (
-    options.requireSession &&
-    host !== (!isIPAddress(host) ? currentServer.hostname : currentServer.ip) &&
-    !isAuthenticated(targetServer, ctx.workerScript.pid)
-  ) {
+  if (options.requireSession && !isAuthenticated(targetServer, ctx.workerScript.pid)) {
     const result = `${host} requires a session to do that. Use ns.dnet.connectToSession() first to authenticate with that server.`;
     logger(ctx)(result);
     return {

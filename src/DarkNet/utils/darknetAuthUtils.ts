@@ -7,6 +7,8 @@ export const hasDarknetAccess = () => {
   return canAccessBitNodeFeature(15) || Player.hasProgram(CompletedProgramName.darkscape);
 };
 
+export const hasFullDarknetAccess = (): boolean => Player.bitNodeN === 15 || Player.activeSourceFileLvl(15) > 0;
+
 export const getTwoCharsInPassword = (password: string) => {
   const index1 = Math.floor(Math.random() * password.length);
   const containedChar1 = password[index1];

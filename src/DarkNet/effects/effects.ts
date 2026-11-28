@@ -26,7 +26,7 @@ import {
 import { getTwoCharsInPassword } from "../utils/darknetAuthUtils";
 import { getTorRouter } from "../../Server/ServerHelpers";
 import { DarknetConstants } from "../Constants";
-import { isLabyrinthServer } from "./labyrinth";
+import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { NetscriptContext } from "../../Netscript/APIWrapper";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 
@@ -317,4 +317,4 @@ export const cctCooldownReached = () => {
   return timeSinceLastCCT > 10 * 60 * 1000;
 };
 
-export const hasFullDarknetAccess = (): boolean => Player.bitNodeN === 15 || Player.activeSourceFileLvl(15) > 0;
+export { hasFullDarknetAccess } from "../utils/darknetAuthUtils";
