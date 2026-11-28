@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-29 02:55 (+08:00) | **Phase**: **Darknet 0-SCC Convergence & Stability Complete (`PR-D1`–`PR-D4`), Cross-Boundary SCC Hardening (`PR-D5`) In-Flight, Flag-Gated New Mechanics Ready (`DEC-028`) | 75 Commits Total (`#1–#27` Pushed, `#28–#75` Local `ahead 48` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `e359dab`, **75 Commits**)
+- **Updated**: 2026-11-29 03:33 (+08:00) | **Phase**: **Darknet 0-SCC & Full-Repo SCC Guard Complete (`PR-D1`–`PR-D5`), New Mechanics Design Draft (`PR-D6`) Ready for Review (`DEC-028`) | 81 Commits Total (`#1–#27` Pushed, `#28–#81` Local `ahead 54` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `0011d5c`, **81 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 75 Commits：`#1–#27` 已推 GitHub，`#28–#75` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 81 Commits：`#1–#27` 已推 GitHub，`#28–#81` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -50,14 +50,46 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **`#59`–`#65`（Darknet Convergence `PR-D2` 按层拆 7 提交，local `ahead`）**：`9049c6b`（Models+Utils 7f）→ `eb00440`（Controllers 3f）→ `e6675e3`（Effects 4f）→ `a2cde82`（UI 4f）→ `0cfb899`（Facade API & Callers 8f）→ `fa2057e`（Import-Only 17f）→ `9554613`（回归与 0-SCC 静态证明）。42 个 `src/DarkNet/**` 文件达成 **内部 0-SCC**、0 处 `GetServerOrThrow`、0 vendored 文件、`12/12` 套件 `375/375` passed、`v3.0.1.gz` **0% drift**。
 - **`#66`–`#69`（Darknet `PR-D3` Feature Flags + `AGENTS.md`，local `ahead`）**：`dfeb97b`/`cc32391`/`5755a60`（默认关闭 `idempotentDarknetLoadPreserveTopology`、`darknetDiagnostics`、`strictDarknetTargetValidation` + 12 项双 OFF/ON 回归，`349/349` passed）；`73bb32c`（`AGENTS.md` 写入 2026-11-29 长期角色子代理策略）。
 - **`#70`–`#72`（Migration #1.3+#1.4 & Corporation/Division Reviver，local `ahead`）**：`8e77e33`（`Corporation`/`Division` reviver 加固）→ `b57daf8`（`SaveDataMigrationUtils` 历史版本空/畸形存档防护，含缺 `home` 服务器 `GetServer("home")` 保护）→ `1249646`（回归测试套件，`15/15` 套件 `216/216` passed、`141/141` snapshots、`v3.0.1.gz` **0% drift**，Red-Team `APPROVE`）。
-- **`#73`–`#75`（Darknet Stability `PR-D4` Bugs #3/#4/#17，local `ahead`）**：`0a70599`（`getAllOpenPositions` 有界迭代与非有限/越界钳位 + `generateDarknetServerName` 跳过空串与活服重名碰撞）→ `f3b0c38`（`addLowLevelServersIfNeeded` 饱和网格与共享调用预算上限）→ `e359dab`（9 项 RED->GREEN 回归，`7/7` 套件 `291/291` passed、0-SCC 与 `v3.0.1.gz` **0% drift**，Red-Team `APPROVE`）。
+- **`#73`–`#76`（Darknet Stability `PR-D4` Bugs #3/#4/#17 + Docs，local `ahead`）**：`0a70599`（`getAllOpenPositions` 有界迭代与非有限/越界钳位 + `generateDarknetServerName` 跳过空串与活服重名碰撞）→ `f3b0c38`（`addLowLevelServersIfNeeded` 饱和网格与共享调用预算上限）→ `e359dab`（9 项 RED->GREEN 回归，`7/7` 套件 `291/291` passed）→ `349c304`（`DEC-028` & `HOURLY_BRIEF.md`）。
+- **`#77`–`#81`（Darknet Full-Repo Cross-Boundary SCC Hardening `PR-D5` 按层拆 5 提交，local `ahead`）**：`841e75d`（新建 0-import 叶子工具 `src/DarkNet/utils/romanNumeral.ts`）→ `e0cf0f9`（`loadDarknetPreservingTopology` 过滤自环 + `ServerGenerator`/`packetSniffing` 改用 `romanNumeral`）→ `53f59b6`（扩展 `DarknetEngineApi`/`DarknetNetscriptApi` Layer-4 门面）→ `238be78`（16 个外部调用方纯 import 收敛至 Layer-4 门面与 `romanNumeral`）→ `0011d5c`（全仓 919 文件 TypeScript TypeChecker Tarjan SCC 门禁 + 自环回归）。红队基于全仓 `program.emit` 实测 **0 漏边** `APPROVE`，核心 SCC 外部绕过从 `12 → 0`（总边 `18 → 14`），`12/12` 套件 `464/464` passed、`v3.0.1.gz` **0% drift**。
 
 ---
 
-## 3. 当前在研管线 & 推送阻塞
+## 3. 暗网新机制设计提案（`PR-D6` 草案 — 待你审阅拍板后合入主线）
 
-- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#75`（`ahead 48`）暂存本地。请在交互终端运行 `gh auth refresh -h github.com` 恢复认证后即可一次性推送。
+> **合入前纪律**：当前 `PR-D6` 仅在 scratch 完成了原型与全量验证，正在过红队审校，**主线工作区保持干净在 `0011d5c`，等你审阅设计并拍板后再按层合入**。
+
+### 3.1 架构与稳定性红线
+
+1. **全默认关闭（Default-OFF Feature Flags）**：全部新行为受 Layer-0 0-import [DarknetFeatureFlags.ts](file:///D:/oss-labs/bitburner/src/DarkNet/DarknetFeatureFlags.ts) 控制；默认关闭时主线逻辑 **0 开销、0 行为漂移**，实测 `v3.0.1.gz` 与合成后期存档 100-tick SHA-256 仍为 **0% drift**。
+2. **零存档 Schema 改动**：全部新状态均为实时拓扑派生，不向 `BitburnerSaveObject` / `DarkNetSave` 增加任何序列化字段，老存档 100% 向前/向后兼容。
+3. **全仓 0-SCC 零膨胀**：新增算法模块 `src/DarkNet/utils/darknetPathfinding.ts` 采用**纯图输入依赖倒置**，仅依赖 `../DarknetFeatureFlags` 与 `../../Server/data/SpecialServers`（零运行时引入 `AllServers` 或核心 SCC 文件），使其完全落在全仓 920 文件 SCC 之外并纳入 `protectedNonSccFiles` 门禁；`DarknetStateApi.ts` 保持 2-import 零环不变；全仓核心 SCC 中 DarkNet 文件数严格维持 `<= 21`（零增长）、外部绕过维持 `0`。
+
+### 3.2 三项核心机制设计
+
+| 模块 / Flag                                                                                                               |        默认态        | 解决的问题 / 玩法价值                                                                                                                                                                                                                                                                         | 具体规则与数学公式                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 边界与防失控保护                                                                                                                                                                                                                                      |
+| :------------------------------------------------------------------------------------------------------------------------ | :------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **① 网格垂直建边数学修复**<br>`fixedDarknetGridAdjacencyMath`（复用已有保留 Flag）                                        |        `OFF`         | 修复原版两处经典 `??` 优先级低于 `-` 的隐蔽 Bug：`getServersOnRowAbove/Below` 误用 `leftOffset ?? (0 - x)` 且传入行号 `x` 而非列号 `y`；`addRandomConnections` 中 `Math.abs(neighbor.depth ?? x - x) + 1` 退化为 `depth + 1`，导致深层网格垂直连边概率被压低 `10×` 以上。                     | Flag ON 时：<br>• 相邻行近邻改为真实列距 `Math.abs((server.leftOffset ?? 0) - col) <= 1` 并统一排除 `maxRam <= 0` 的冻结节点；<br>• 垂直建边衰减距离改为真实列距 `Math.abs((neighbor.leftOffset ?? y) - y) + 1`。                                                                                                                                                                                                                                                                                                                                 | Flag OFF 时走原版表达式，逐位零漂移；`y` 缺失时安全回退至 `x`。                                                                                                                                                                                       |
+| **② 战术寻路与拓扑健康诊断**<br>`darknetPathfinding.ts`（纯算法）+ `darknetNetworkUtils.ts`（实时封装）+ Layer-4 门面导出 | 只读 API（无副作用） | 为暗网脚本规划与诊断提供可组合底层能力：在动态漂移的 8 档迷宫网络中找抗漂移最短路径，并一键体检孤岛、悬空边、自环与迷宫连通性。                                                                                                                                                               | • `findDarknetShortestPath(from, to, opts)`：分层 BFS 保证**最少跳数优先**；支持 `avoidOffline`（跳过 `maxRam <= 0` 冻结服但不误杀 `darkweb`）、`avoidUnauthenticated`（中转节点必须已获 root，允许终点未认证便于定位下一攻击目标）、`preferStasis`（同最短跳数下精确最大化静滞锚点数 + 字典序确定性破平）、`maxHops`；<br>• `analyzeDarknetTopologyHealth()`：输出总服/可移动/已认证/静滞/后门/冻结数、`islandHostnames`、`danglingEdgeCount`、`selfLoopCount`、`maxReachableDepthFromDarkweb`、`labyrinthReachable` & `labyrinthShortestHops`。 | 同跳数菱形收敛采用分层松弛，不漏更优静滞路径；同时支持 hostname 与 IP 解析；自动免疫自环、环路、断链与 `NaN`/负 `maxHops`。                                                                                                                           |
+| **③ 静滞/后门信号中继链**<br>`darknetSignalRelay`（新增 Flag）                                                            |        `OFF`         | 赋予 **Stasis Link** 与 **Backdoor** 真正的网络拓扑养成深度：玩家不再只是孤立钉住某一台节点，而是从 `darkweb` 出发沿物理邻边搭起一条连续的「已认证 + 非冻结（`maxRam > 0`）+ 静滞或后门」骨干中继链，换取稳定的认证提速与全网不稳定超时减免；中间任意节点断链、冻结或失权即立刻失去下游加成。 | Flag ON 时从 `darkweb` 做受限 BFS 计算连续中继骨干：<br>• 节点认证倍率（按命中目标或直连邻居中继最大深度 `relayHops`）：`authTimeMult = max(0.75, 1 - 0.25 * (1 - 1 / (1 + 0.35 * relayHops)))`，范围 **`[0.75, 1.0]`（封顶提速 25%）**；<br>• 全网不稳定超时衰减（按有效中继骨干规模 `relayBackboneSize`）：`timeoutReductionMult = max(0.60, 1 - 0.40 * (1 - 1 / (1 + 0.35 * relayBackboneSize)))`，范围 **`[0.60, 1.0]`（封顶降超时 40%）**。                                                                                                  | • `calculateAuthenticationTime` 仅缩放基础 `time`，**完全保留 `TimingAttack` 每字符 `50ms * threadsFactor` 侧信道特征**；<br>• `getTimeoutChance` 结果仍严格钳位 `[0, 0.5]`；<br>• 绝不出现 `NaN`、`<= 0` 或负超时；Flag OFF 直接短路返回中性 `1.0`。 |
+
+### 3.3 测试覆盖矩阵（合入前必须全绿 + 红队 `APPROVE`）
+
+- **静态与架构门禁**（[darknet.danglingNeighborAndFacade.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.danglingNeighborAndFacade.regression.test.ts)）：将 `DarkNet/utils/darknetPathfinding.ts` 纳入 `protectedNonSccFiles`，验证全仓 920 文件 **0 内部 DarkNet SCC**、`dnetCount <= 21`、**0 核心 SCC 外部绕过**、Layer-4 门面引用一致。
+- **Feature Flag 注册表门禁**（[darknet.featureFlagsAndValidation.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.featureFlagsAndValidation.regression.test.ts)）：校验 `darknetSignalRelay` 默认 `false`、`withDarknetFlag` 作用域隔离及 `getAllDarknetFlags()` 完整键集。
+- **新机制专项回归（`test/lab/darknet.tacticalRoutingAndRelay.regression.test.ts`，11 组确定性用例）**：
+  1. `fixedDarknetGridAdjacencyMath` OFF vs ON：列距 `y` 与行号 `x` 分离验证、冻结服过滤、`depth = 10` 深层垂直建边距离修复对照；
+  2. `findDarknetShortestPath`：直连/多跳/同点/孤岛、`avoidOffline`（确认 `darkweb` 不被误杀）、`avoidUnauthenticated`（中转过滤 + 目标放行）、同跳数菱形图 `preferStasis` 精确选路与字典序确定性、`maxHops`、环路/自环/断链；
+  3. `analyzeDarknetTopologyHealth`：各类计数、孤岛、悬空边、自环、最大可达深度与迷宫最短跳数；
+  4. `darknetSignalRelay` OFF vs ON：Flag OFF 逐位等价、Flag ON 中继深度单调加速、`TimingAttack` 每字符侧信道增量保真、中继中间节点断链/冻结/取消静滞或失权时下游立刻回退、`getTimeoutChance` 平滑衰减与 `[0, 0.5]` 钳位、以及 **100 节点极端长链压测**（严守 `authTimeMult ∈ [0.75, 1]`、`timeoutReductionMult ∈ [0.6, 1]`、零 `NaN`）。
+- **当前原型预检结果**：Prettier / ESLint (`--max-warnings 0`) / 3×`tsc` / **12 套件 362 测试全绿** / `v3.0.1.gz` **0% 漂移**；长期红队（`6ba51c89`）刚跑完 2,400 组随机图暴力对照模糊测试（`preferStasis` 最短路径 **0 误差**）与全仓 920 文件 0-SCC 校验，同时抓出 1 处边界瑕疵（`maxHops` 传入 `-Infinity`/`NaN` 时放行而非 fail-closed，以及 `maxRam: NaN` 判离线一致性）——已在 scratch worktree 内补修并补齐边界单测，**主线代码分毫未动，等你审阅本设计段并确认后再按层合入**。
+- **后续可选一步（`PR-D7`，等你决定是否推进）**：是否要在 `ServerSummary.tsx` 增加受 `darknetSignalRelay` 门控的中继信号状态徽章（配合实机 Chrome `16373` 验收）或暴露为 `ns.dnet` 脚本 API。
+
+---
+
+## 4. 当前管线状态 & 推送阻塞
+
+- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#81`（`ahead 54`）暂存本地。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
 - **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用）**：
-  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 在研 `PR-D5`)**：执行全仓 918 文件跨边界 SCC 清理——拆分 0-import `src/DarkNet/utils/romanNumeral.ts` 将 `ServerGenerator.ts` 拉出全仓 208 文件核心 SCC、收敛 `StockMarket.ts` 与其余外部调用到 `src/DarkNet/api/`、`loadDarknetPreservingTopology()` 过滤自环，并在 `darknet.danglingNeighborAndFacade.regression.test.ts` 中固化全仓 TypeScript Tarjan SCC 棘轮门禁。
-  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命复审 `PR-D5`)**：已高效完成 `PR-D3`、`PR-D4` 与 `Migration #1.3+#1.4` 审校，待 `PR-D5` 产出后即刻复用审查。
-- **下一里程碑（`PR-D6` — 首个默认关闭 Feature-Flagged 新机制）**：待 `PR-D5` 绿灯合入后，在不改动存档 Schema、保证 `v3.0.1.gz` `0%` 漂移前提下，落地：(1) 接通 `fixedDarknetGridAdjacencyMath` 修复原版 `??`/`-` 优先级导致的高深度垂直建边衰减 Bug；(2) 新增 Layer-2 `darknetPathfinding.ts`（最短战术寻路 + 拓扑健康诊断 + 默认关闭 `darknetSignalRelay` 静滞/后门中继链加速与降超时新机制），全套双 OFF/ON、边界钳位与 `0-SCC` 自动化测试护航。
+  1. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 审校中)**：正在对 scratch 里的 `PR-D6` 原型与 11 项回归测试执行对抗审校（重点核查分层 BFS 最优性、边界参数与 0-SCC 零增长）。
+  2. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D5` 与 `PR-D6` 原型，等待你的设计审阅意见与红队结论。
