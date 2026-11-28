@@ -174,7 +174,7 @@ const loadDarknetPreservingTopology = (): void => {
     const sanitizedNeighbors: string[] = [];
     for (const neighborHostname of server.serversOnNetwork) {
       const neighbor = GetServer(neighborHostname);
-      if (!neighbor) {
+      if (!neighbor || neighbor === server) {
         continue;
       }
       if (!seen.has(neighbor.hostname)) {
