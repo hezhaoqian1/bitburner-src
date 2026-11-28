@@ -68,10 +68,20 @@ export function placeOrder(
   if (StockMarket.Orders == null) {
     StockMarket.Orders = createEmptyOrderBook(StockMarket);
   }
-  if (!Array.isArray(StockMarket.Orders[stock.symbol])) {
-    StockMarket.Orders[stock.symbol] = [];
+  const existingOrders = Object.hasOwn(StockMarket.Orders, stock.symbol) ? StockMarket.Orders[stock.symbol] : undefined;
+  let stockOrders: Order[];
+  if (Array.isArray(existingOrders)) {
+    stockOrders = existingOrders;
+  } else {
+    stockOrders = [];
+    Object.defineProperty(StockMarket.Orders, stock.symbol, {
+      value: stockOrders,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
   }
-  StockMarket.Orders[stock.symbol].push(order);
+  stockOrders.push(order);
 
   // Process to see if it should be executed immediately
   const processOrderRefs = {
@@ -97,7 +107,9 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
   if (params.order && params.order instanceof Order) {
     const order = params.order;
     // An 'Order' object is passed in
-    const stockOrders = StockMarket.Orders[order.stockSymbol];
+    const stockOrders = Object.hasOwn(StockMarket.Orders, order.stockSymbol)
+      ? StockMarket.Orders[order.stockSymbol]
+      : undefined;
     if (!Array.isArray(stockOrders)) return false;
     for (let i = 0; i < stockOrders.length; ++i) {
       if (order === stockOrders[i]) {
@@ -115,7 +127,9 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
     params.stock instanceof Stock
   ) {
     // Order properties are passed in. Need to look for the order
-    const stockOrders = StockMarket.Orders[params.stock.symbol];
+    const stockOrders = Object.hasOwn(StockMarket.Orders, params.stock.symbol)
+      ? StockMarket.Orders[params.stock.symbol]
+      : undefined;
     const orderTxt = params.stock.symbol + " - " + params.shares + " @ " + formatMoney(params.price);
     if (!Array.isArray(stockOrders)) {
       if (ctx) helpers.log(ctx, () => "Failed to cancel order: " + orderTxt);
@@ -226,8 +240,8 @@ export function initStockMarket(): void {
 
 export function initSymbolToStockMap(): void {
   for (const [name, symbol] of Object.entries(StockSymbol)) {
-    const stock = StockMarket[name];
-    if (stock == null) {
+    const stock = Object.hasOwn(StockMarket, name) ? StockMarket[name] : undefined;
+    if (!(stock instanceof Stock)) {
       console.error(`Could not find Stock for ${name}`);
       continue;
     }

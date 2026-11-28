@@ -216,15 +216,22 @@ export const getClueFileName = (fileNameList: readonly string[]): TextFilePath =
 };
 
 export const getDarknetVolatilityMult = (symbol: string) => {
-  const charges = DarknetState.stockPromotions[symbol] ?? 0;
+  const promotions = DarknetState.stockPromotions;
+  const rawCharges: unknown = promotions != null && Object.hasOwn(promotions, symbol) ? promotions[symbol] : 0;
+  const charges = typeof rawCharges === "number" && Number.isFinite(rawCharges) && rawCharges > 0 ? rawCharges : 0;
   const growthRate = 0.001;
   return 1 + (1 - Math.exp(-growthRate * charges) + 2 * (1 - Math.exp(-growthRate * 0.15 * charges)));
 };
 
 export const scaleDarknetVolatilityIncreases = (scalar: number) => {
-  for (const symbol in DarknetState.stockPromotions) {
-    if (DarknetState.stockPromotions[symbol] > 0) {
-      DarknetState.stockPromotions[symbol] *= scalar;
+  const promotions = DarknetState.stockPromotions;
+  if (promotions == null) {
+    return;
+  }
+  for (const symbol of Object.keys(promotions)) {
+    const current = promotions[symbol];
+    if (typeof current === "number" && Number.isFinite(current) && current > 0) {
+      promotions[symbol] = current * scalar;
     }
   }
 };

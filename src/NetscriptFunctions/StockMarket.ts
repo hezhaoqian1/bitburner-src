@@ -17,7 +17,7 @@ import {
   getStockMarketWseCost,
   getStockMarketTixApiCost,
 } from "../StockMarket/StockMarketCosts";
-import type { Stock } from "../StockMarket/Stock";
+import { Stock } from "../StockMarket/Stock";
 import type { StockOrder, Stock as StockAPI } from "@nsdefs";
 import { setRemovedFunctions, type InternalAPI, type NetscriptContext } from "../Netscript/APIWrapper";
 import { helpers } from "../Netscript/NetscriptHelpers";
@@ -28,8 +28,8 @@ import { getDarknetVolatilityMult } from "../DarkNet/effects/effects";
 import { knowAboutBitverse } from "../BitNode/BitNodeUtils";
 
 export const getStockFromSymbol = function (ctx: NetscriptContext, symbol: string): Stock {
-  const stock = SymbolToStockMap[symbol];
-  if (stock == null) {
+  const stock: unknown = Object.hasOwn(SymbolToStockMap, symbol) ? SymbolToStockMap[symbol] : undefined;
+  if (!(stock instanceof Stock)) {
     throw helpers.errorMessage(ctx, `Invalid stock symbol: '${symbol}'`);
   }
 
@@ -93,10 +93,7 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
     getPosition: (ctx, _symbol) => {
       const symbol = helpers.string(ctx, "symbol", _symbol);
       checkTixApiAccess(ctx);
-      const stock = SymbolToStockMap[symbol];
-      if (stock == null) {
-        throw helpers.errorMessage(ctx, `Invalid stock symbol: ${symbol}`);
-      }
+      const stock = getStockFromSymbol(ctx, symbol);
       return [stock.playerShares, stock.playerAvgPx, stock.playerShortShares, stock.playerAvgShortPx];
     },
     getMaxShares: (ctx, _symbol) => {
@@ -213,15 +210,21 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       for (const symbol of Object.keys(stockMarketOrders)) {
         const orderBook = stockMarketOrders[symbol];
         if (Array.isArray(orderBook) && orderBook.length > 0) {
-          orders[symbol] = [];
+          const mappedOrders: StockOrder[] = [];
           for (let i = 0; i < orderBook.length; ++i) {
-            orders[symbol].push({
+            mappedOrders.push({
               shares: orderBook[i].shares,
               price: orderBook[i].price,
               type: orderBook[i].type,
               position: orderBook[i].pos,
             });
           }
+          Object.defineProperty(orders, symbol, {
+            value: mappedOrders,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
         }
       }
 
