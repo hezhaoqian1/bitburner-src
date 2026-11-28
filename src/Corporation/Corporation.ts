@@ -8,19 +8,175 @@ import { CorpUpgrades } from "./data/CorporationUpgrades";
 import * as corpConstants from "./data/Constants";
 import { FundsSource, LongTermFundsSources } from "./data/FundsSource";
 import { Division } from "./Division";
+import { OfficeSpace } from "./OfficeSpace";
+import { Warehouse } from "./Warehouse";
 import { calculateUpgradeCost } from "./helpers";
 
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { showLiterature } from "../Literature/LiteratureHelpers";
 
 import { dialogBoxCreate } from "../ui/React/DialogBox";
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import type { IReviverValue } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { JSONMap, JSONSet } from "../Types/Jsonable";
 import { formatMoney } from "../ui/formatNumber";
 import { isPositiveInteger } from "../types";
 import { createEnumKeyedRecord, getRecordValues } from "../Types/Record";
 import { assertObject } from "../utils/TypeAssertion";
+import { isMember } from "../utils/EnumHelper";
+
+const FORBIDDEN_CORP_REVIVER_KEYS = new Set(["__proto__", "constructor", "prototype", "jsonReplacer", "toJSON"]);
+// Tracks Corporation instances revived from pre-v2.3 saves whose `divisions` field was an Array,
+// so SaveDataMigrationUtils (ver < 31) still resets & refunds them even though `divisions` is sanitized to a JSONMap.
+const legacyArrayDivisionsCorporations = new WeakSet<Corporation>();
+
+export function hasLegacyArrayDivisions(corp: unknown): boolean {
+  return corp instanceof Corporation && legacyArrayDivisionsCorporations.has(corp);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isAllowedUnlock(entry: unknown): entry is CorpUnlockName {
+  return isMember("CorpUnlockName", entry) || entry === "VeChain";
+}
+
+function sanitizeCorpDivisions(raw: unknown): JSONMap<string, Division> {
+  if (raw instanceof JSONMap) {
+    let hasInvalid = false;
+    for (const [key, div] of raw.entries()) {
+      if (typeof key !== "string" || !(div instanceof Division)) {
+        hasInvalid = true;
+        break;
+      }
+    }
+    if (!hasInvalid) {
+      return raw as JSONMap<string, Division>;
+    }
+    const sanitized = new JSONMap<string, Division>();
+    for (const [key, div] of raw.entries()) {
+      if (typeof key === "string" && div instanceof Division) {
+        sanitized.set(key, div);
+      }
+    }
+    return sanitized;
+  }
+  if (raw instanceof Map) {
+    const sanitized = new JSONMap<string, Division>();
+    for (const [key, div] of raw.entries()) {
+      if (typeof key === "string" && div instanceof Division) {
+        sanitized.set(key, div);
+      }
+    }
+    return sanitized;
+  }
+  return new JSONMap<string, Division>();
+}
+
+function sanitizeCorpUnlocks(raw: unknown): JSONSet<CorpUnlockName> {
+  if (raw instanceof JSONSet) {
+    let hasInvalid = false;
+    for (const entry of raw) {
+      if (!isAllowedUnlock(entry)) {
+        hasInvalid = true;
+        break;
+      }
+    }
+    if (!hasInvalid) {
+      return raw as JSONSet<CorpUnlockName>;
+    }
+    const sanitized = new JSONSet<CorpUnlockName>();
+    for (const entry of raw) {
+      if (isAllowedUnlock(entry)) {
+        sanitized.add(entry);
+      }
+    }
+    return sanitized;
+  }
+  if (raw instanceof Set) {
+    const sanitized = new JSONSet<CorpUnlockName>();
+    for (const entry of raw) {
+      if (isAllowedUnlock(entry)) {
+        sanitized.add(entry);
+      }
+    }
+    return sanitized;
+  }
+  return new JSONSet<CorpUnlockName>();
+}
+
+function sanitizeCorpUpgrades(raw: unknown): Record<CorpUpgradeName, { level: number; value: number }> {
+  const sanitized = createEnumKeyedRecord(CorpUpgradeName, () => ({ level: 0, value: 1 }));
+  if (!isPlainObject(raw)) {
+    return sanitized;
+  }
+  for (const upgradeName of Object.values(CorpUpgradeName)) {
+    if (!Object.hasOwn(raw, upgradeName)) {
+      continue;
+    }
+    const entry: unknown = raw[upgradeName];
+    if (!isPlainObject(entry)) {
+      continue;
+    }
+    const level =
+      typeof entry.level === "number" && Number.isFinite(entry.level) && entry.level >= 0
+        ? entry.level === 0
+          ? 0
+          : entry.level
+        : 0;
+    const value =
+      typeof entry.value === "number" && Number.isFinite(entry.value)
+        ? entry.value === 0
+          ? 0
+          : entry.value
+        : 1 + level * CorpUpgrades[upgradeName].benefit;
+    sanitized[upgradeName] = { level, value };
+  }
+  // Preserve legacy DreamSense entry so pre-v3.0 migration (ver < 44) can refund and delete it.
+  if (Object.hasOwn(raw, "DreamSense")) {
+    const dreamSense: unknown = raw.DreamSense;
+    if (isPlainObject(dreamSense)) {
+      const level =
+        typeof dreamSense.level === "number" && Number.isFinite(dreamSense.level) && dreamSense.level >= 0
+          ? dreamSense.level === 0
+            ? 0
+            : dreamSense.level
+          : 0;
+      const value =
+        typeof dreamSense.value === "number" && Number.isFinite(dreamSense.value)
+          ? dreamSense.value === 0
+            ? 0
+            : dreamSense.value
+          : 1;
+      (sanitized as Record<string, { level: number; value: number }>).DreamSense = { level, value };
+    }
+  }
+  return sanitized;
+}
+
+function sanitizeValuationsList(raw: unknown): number[] {
+  if (!Array.isArray(raw)) {
+    return [0];
+  }
+  let allValid = raw.length > 0;
+  for (let i = 0; i < raw.length; ++i) {
+    const entry: unknown = raw[i];
+    if (typeof entry !== "number" || !Number.isFinite(entry)) {
+      allValid = false;
+      break;
+    }
+  }
+  if (allValid) {
+    return raw as number[];
+  }
+  const sanitized = raw.filter((entry): entry is number => typeof entry === "number" && Number.isFinite(entry));
+  return sanitized.length > 0 ? sanitized : [0];
+}
 
 export const CorporationPromise: PromisePair<CorpStateName> = { promise: null, resolve: null };
 
@@ -519,22 +675,181 @@ export class Corporation {
 
   /** Initializes a Corporation object from a JSON save state. */
   static jsonReviver(value: IReviverValue): Corporation {
-    const corporation = Generic_fromJSON(Corporation, value.data, Corporation.includedKeys);
-    // numberOfOfficesAndWarehouses is not in the included properties and must be calculated
-    for (const division of corporation.divisions.values()) {
-      corporation.numberOfOfficesAndWarehouses += getRecordValues(division.offices).length;
-      corporation.numberOfOfficesAndWarehouses += getRecordValues(division.warehouses).length;
-    }
-    // tributeModifier is divisionTax in pre-v3.0.0.
     assertObject(value.data);
-    if (typeof value.data.dividendTax === "number") {
-      corporation.tributeModifier = value.data.dividendTax;
+    const data = value.data;
+    const corporation = new Corporation();
+    const corpRecord = corporation as unknown as Record<string, unknown>;
+    const allowedKeys = Corporation.includedKeys ?? Object.keys(corporation);
+    for (const key of allowedKeys) {
+      if (FORBIDDEN_CORP_REVIVER_KEYS.has(key) || typeof corpRecord[key] === "function" || !Object.hasOwn(data, key)) {
+        continue;
+      }
+      const val = data[key];
+      if (val !== undefined) {
+        corpRecord[key] = val;
+      }
     }
-    if (!Number.isFinite(corporation.totalAssets)) {
+
+    if (Object.hasOwn(data, "divisions") && Array.isArray(data.divisions)) {
+      legacyArrayDivisionsCorporations.add(corporation);
+    }
+    corporation.divisions = sanitizeCorpDivisions(corporation.divisions);
+    corporation.unlocks = sanitizeCorpUnlocks(corporation.unlocks);
+    corporation.upgrades = sanitizeCorpUpgrades(corporation.upgrades);
+    corporation.valuationsList = sanitizeValuationsList(corporation.valuationsList);
+
+    if (!(corporation.state instanceof CorporationState)) {
+      corporation.state = new CorporationState();
+    } else if (
+      typeof corporation.state.state !== "number" ||
+      !Number.isInteger(corporation.state.state) ||
+      corporation.state.state < 0 ||
+      corporation.state.state >= corpConstants.stateNames.length
+    ) {
+      corporation.state.state = 0;
+    } else if (corporation.state.state === 0) {
+      corporation.state.state = 0;
+    }
+
+    // numberOfOfficesAndWarehouses is not in the included properties and must be calculated
+    corporation.numberOfOfficesAndWarehouses = 0;
+    for (const division of corporation.divisions.values()) {
+      if (isPlainObject(division.offices)) {
+        for (const office of Object.values(division.offices)) {
+          if (office instanceof OfficeSpace) {
+            ++corporation.numberOfOfficesAndWarehouses;
+          }
+        }
+      }
+      if (isPlainObject(division.warehouses)) {
+        for (const warehouse of Object.values(division.warehouses)) {
+          if (warehouse instanceof Warehouse) {
+            ++corporation.numberOfOfficesAndWarehouses;
+          }
+        }
+      }
+    }
+
+    // tributeModifier is dividendTax in pre-v3.0.0.
+    if (
+      Object.hasOwn(data, "dividendTax") &&
+      typeof data.dividendTax === "number" &&
+      Number.isFinite(data.dividendTax)
+    ) {
+      corporation.tributeModifier = data.dividendTax;
+    }
+
+    if (typeof corporation.name !== "string" || corporation.name.length === 0) {
+      corporation.name = "The Corporation";
+    }
+    if (typeof corporation.public !== "boolean") {
+      corporation.public = false;
+    }
+    if (typeof corporation.seedFunded !== "boolean") {
+      corporation.seedFunded = false;
+    }
+    if (typeof corporation.funds !== "number" || !Number.isFinite(corporation.funds)) {
+      corporation.funds = 0;
+    }
+    if (typeof corporation.revenue !== "number" || !Number.isFinite(corporation.revenue)) {
+      corporation.revenue = 0;
+    }
+    if (typeof corporation.expenses !== "number" || !Number.isFinite(corporation.expenses)) {
+      corporation.expenses = 0;
+    }
+    if (
+      typeof corporation.fundingRound !== "number" ||
+      !Number.isInteger(corporation.fundingRound) ||
+      corporation.fundingRound < 0
+    ) {
+      corporation.fundingRound = 0;
+    }
+    if (
+      typeof corporation.maxDivisions !== "number" ||
+      !Number.isFinite(corporation.maxDivisions) ||
+      corporation.maxDivisions < 0
+    ) {
+      corporation.maxDivisions = 20 * currentNodeMults.CorporationDivisions;
+    }
+    if (
+      typeof corporation.totalShares !== "number" ||
+      !Number.isFinite(corporation.totalShares) ||
+      corporation.totalShares < 0
+    ) {
+      corporation.totalShares = corpConstants.initialShares;
+    }
+    if (
+      typeof corporation.numShares !== "number" ||
+      !Number.isFinite(corporation.numShares) ||
+      corporation.numShares < 0
+    ) {
+      corporation.numShares = 0;
+    }
+    if (
+      typeof corporation.investorShares !== "number" ||
+      !Number.isFinite(corporation.investorShares) ||
+      corporation.investorShares < 0
+    ) {
+      corporation.investorShares = 0;
+    }
+    if (
+      typeof corporation.issuedShares !== "number" ||
+      !Number.isFinite(corporation.issuedShares) ||
+      corporation.issuedShares < 0
+    ) {
+      corporation.issuedShares = 0;
+    }
+    if (
+      typeof corporation.shareSalesUntilPriceUpdate !== "number" ||
+      !Number.isFinite(corporation.shareSalesUntilPriceUpdate)
+    ) {
+      corporation.shareSalesUntilPriceUpdate = corpConstants.sharesPerPriceUpdate;
+    }
+    if (typeof corporation.shareSaleCooldown !== "number" || !Number.isFinite(corporation.shareSaleCooldown)) {
+      corporation.shareSaleCooldown = 0;
+    }
+    if (
+      typeof corporation.issueNewSharesCooldown !== "number" ||
+      !Number.isFinite(corporation.issueNewSharesCooldown)
+    ) {
+      corporation.issueNewSharesCooldown = 0;
+    }
+    if (
+      typeof corporation.dividendRate !== "number" ||
+      !Number.isFinite(corporation.dividendRate) ||
+      corporation.dividendRate < 0 ||
+      corporation.dividendRate > corpConstants.dividendMaxRate
+    ) {
+      corporation.dividendRate = 0;
+    }
+    if (typeof corporation.tributeModifier !== "number" || !Number.isFinite(corporation.tributeModifier)) {
+      corporation.tributeModifier = 1 - currentNodeMults.CorporationSoftcap + 0.15;
+    }
+    if (
+      typeof corporation.sharePrice !== "number" ||
+      !Number.isFinite(corporation.sharePrice) ||
+      corporation.sharePrice < 0
+    ) {
+      corporation.sharePrice = 0;
+    }
+    if (
+      typeof corporation.storedCycles !== "number" ||
+      !Number.isFinite(corporation.storedCycles) ||
+      corporation.storedCycles < 0
+    ) {
+      corporation.storedCycles = 0;
+    }
+    if (typeof corporation.totalAssets !== "number" || !Number.isFinite(corporation.totalAssets)) {
       corporation.totalAssets = 0;
     }
-    if (!Number.isFinite(corporation.previousTotalAssets)) {
+    if (typeof corporation.previousTotalAssets !== "number" || !Number.isFinite(corporation.previousTotalAssets)) {
       corporation.previousTotalAssets = 0;
+    }
+    if (typeof corporation.cycleValuation !== "number" || !Number.isFinite(corporation.cycleValuation)) {
+      corporation.cycleValuation = 0;
+    }
+    if (typeof corporation.valuation !== "number" || !Number.isFinite(corporation.valuation)) {
+      corporation.valuation = 0;
     }
     return corporation;
   }

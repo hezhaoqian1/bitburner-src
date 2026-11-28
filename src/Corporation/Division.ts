@@ -1,6 +1,6 @@
 import { CorpMaterialName, CorpResearchName, CorpStateName } from "@nsdefs";
 import { CityName, CorpEmployeeJob, IndustryType } from "@enums";
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import type { IReviverValue } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { IndustryResearchTrees, IndustriesData } from "./data/IndustryData";
 import * as corpConstants from "./data/Constants";
@@ -19,6 +19,149 @@ import { calculateMarkupMultiplier, evaluateCorpFormula } from "./helpers";
 import { exceptionAlert } from "../utils/helpers/exceptionAlert";
 import { throwIfReachable } from "../utils/helpers/throwIfReachable";
 import { assertObject } from "../utils/TypeAssertion";
+import { isMember } from "../utils/EnumHelper";
+
+const FORBIDDEN_DIVISION_REVIVER_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "jsonReplacer",
+  "toJSON",
+  "maxProducts",
+]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isAllowedIndustry(value: unknown): value is IndustryType {
+  // Preserve legacy pre-v3.0 "Spring Water" so ver < 44 migration can refund and delete it.
+  return isMember("IndustryType", value) || value === "Spring Water";
+}
+
+function sanitizeOffices(raw: unknown): PartialRecord<CityName, OfficeSpace> {
+  const sanitized: PartialRecord<CityName, OfficeSpace> = {};
+  if (!isPlainObject(raw)) {
+    return sanitized;
+  }
+  for (const [city, office] of Object.entries(raw)) {
+    if (isMember("CityName", city) && office instanceof OfficeSpace) {
+      sanitized[city] = office;
+    }
+  }
+  return sanitized;
+}
+
+function sanitizeWarehouses(raw: unknown): PartialRecord<CityName, Warehouse> {
+  const sanitized: PartialRecord<CityName, Warehouse> = {};
+  if (!isPlainObject(raw)) {
+    return sanitized;
+  }
+  for (const [city, warehouse] of Object.entries(raw)) {
+    if (isMember("CityName", city) && warehouse instanceof Warehouse) {
+      sanitized[city] = warehouse;
+    }
+  }
+  return sanitized;
+}
+
+function sanitizeProducts(raw: unknown): JSONMap<string, Product> {
+  if (raw instanceof JSONMap) {
+    let hasInvalid = false;
+    for (const [key, product] of raw.entries()) {
+      if (typeof key !== "string" || !(product instanceof Product)) {
+        hasInvalid = true;
+        break;
+      }
+    }
+    if (!hasInvalid) {
+      return raw as JSONMap<string, Product>;
+    }
+    const sanitized = new JSONMap<string, Product>();
+    for (const [key, product] of raw.entries()) {
+      if (typeof key === "string" && product instanceof Product) {
+        sanitized.set(key, product);
+      }
+    }
+    return sanitized;
+  }
+  if (raw instanceof Map) {
+    const sanitized = new JSONMap<string, Product>();
+    for (const [key, product] of raw.entries()) {
+      if (typeof key === "string" && product instanceof Product) {
+        sanitized.set(key, product);
+      }
+    }
+    return sanitized;
+  }
+  return new JSONMap<string, Product>();
+}
+
+function sanitizeResearched(raw: unknown): JSONSet<CorpResearchName> {
+  if (raw instanceof JSONSet) {
+    let hasInvalid = false;
+    for (const entry of raw) {
+      if (!isMember("CorpResearchName", entry)) {
+        hasInvalid = true;
+        break;
+      }
+    }
+    if (!hasInvalid) {
+      return raw as JSONSet<CorpResearchName>;
+    }
+    const sanitized = new JSONSet<CorpResearchName>();
+    for (const entry of raw) {
+      if (isMember("CorpResearchName", entry)) {
+        sanitized.add(entry);
+      }
+    }
+    return sanitized;
+  }
+  if (raw instanceof Set) {
+    const sanitized = new JSONSet<CorpResearchName>();
+    for (const entry of raw) {
+      if (isMember("CorpResearchName", entry)) {
+        sanitized.add(entry);
+      }
+    }
+    return sanitized;
+  }
+  return new JSONSet<CorpResearchName>();
+}
+
+function sanitizeRequiredMaterials(raw: unknown): PartialRecord<CorpMaterialName, number> {
+  const sanitized: PartialRecord<CorpMaterialName, number> = {};
+  if (!isPlainObject(raw)) {
+    return sanitized;
+  }
+  for (const [matName, qty] of Object.entries(raw)) {
+    if (isMember("CorpMaterialName", matName) && typeof qty === "number" && Number.isFinite(qty) && qty >= 0) {
+      sanitized[matName] = qty;
+    }
+  }
+  return sanitized;
+}
+
+function sanitizeProducedMaterials(raw: unknown): CorpMaterialName[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  let allValid = true;
+  for (let i = 0; i < raw.length; ++i) {
+    if (!isMember("CorpMaterialName", raw[i])) {
+      allValid = false;
+      break;
+    }
+  }
+  if (allValid) {
+    return raw as CorpMaterialName[];
+  }
+  return raw.filter((entry): entry is CorpMaterialName => isMember("CorpMaterialName", entry));
+}
 
 interface DivisionParams {
   name: string;
@@ -1123,11 +1266,95 @@ export class Division {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): Division {
-    const division = Generic_fromJSON(Division, value.data, Division.includedKeys);
-    // division.type was renamed to division.industry in v3.0.0.
     assertObject(value.data);
-    if ("type" in value.data) {
-      division.industry = value.data.type as IndustryType;
+    const data = value.data;
+    const division = new Division();
+    const divisionRecord = division as unknown as Record<string, unknown>;
+    const allowedKeys = Division.includedKeys ?? Object.keys(division);
+    for (const key of allowedKeys) {
+      if (
+        FORBIDDEN_DIVISION_REVIVER_KEYS.has(key) ||
+        typeof divisionRecord[key] === "function" ||
+        !Object.hasOwn(data, key)
+      ) {
+        continue;
+      }
+      const val = data[key];
+      if (val !== undefined) {
+        divisionRecord[key] = val;
+      }
+    }
+    // division.type was renamed to division.industry in v3.0.0.
+    if (Object.hasOwn(data, "type") && isAllowedIndustry(data.type)) {
+      division.industry = data.type;
+    }
+    if (!isAllowedIndustry(division.industry)) {
+      division.industry = IndustryType.Agriculture;
+    }
+
+    division.offices = sanitizeOffices(division.offices);
+    division.warehouses = sanitizeWarehouses(division.warehouses);
+    division.products = sanitizeProducts(division.products);
+    division.researched = sanitizeResearched(division.researched);
+    division.requiredMaterials = sanitizeRequiredMaterials(division.requiredMaterials);
+    division.producedMaterials = sanitizeProducedMaterials(division.producedMaterials);
+
+    if (typeof division.name !== "string") {
+      division.name = "DefaultDivisionName";
+    }
+    if (typeof division.makesProducts !== "boolean") {
+      division.makesProducts = false;
+    }
+    if (typeof division.newInd !== "boolean") {
+      division.newInd = true;
+    }
+    if (typeof division.researchPoints !== "number" || !Number.isFinite(division.researchPoints)) {
+      division.researchPoints = 0;
+    }
+    if (typeof division.awareness !== "number" || !Number.isFinite(division.awareness)) {
+      division.awareness = 0;
+    }
+    if (typeof division.popularity !== "number" || !Number.isFinite(division.popularity)) {
+      division.popularity = 0;
+    }
+    if (typeof division.startingCost !== "number" || !Number.isFinite(division.startingCost)) {
+      division.startingCost = 0;
+    }
+    if (typeof division.realEstateFactor !== "number" || !Number.isFinite(division.realEstateFactor)) {
+      division.realEstateFactor = 0;
+    }
+    if (typeof division.researchFactor !== "number" || !Number.isFinite(division.researchFactor)) {
+      division.researchFactor = 0;
+    }
+    if (typeof division.hardwareFactor !== "number" || !Number.isFinite(division.hardwareFactor)) {
+      division.hardwareFactor = 0;
+    }
+    if (typeof division.robotFactor !== "number" || !Number.isFinite(division.robotFactor)) {
+      division.robotFactor = 0;
+    }
+    if (typeof division.aiCoreFactor !== "number" || !Number.isFinite(division.aiCoreFactor)) {
+      division.aiCoreFactor = 0;
+    }
+    if (typeof division.advertisingFactor !== "number" || !Number.isFinite(division.advertisingFactor)) {
+      division.advertisingFactor = 0;
+    }
+    if (typeof division.productionMult !== "number" || !Number.isFinite(division.productionMult)) {
+      division.productionMult = 1;
+    }
+    if (typeof division.lastCycleRevenue !== "number" || !Number.isFinite(division.lastCycleRevenue)) {
+      division.lastCycleRevenue = 0;
+    }
+    if (typeof division.lastCycleExpenses !== "number" || !Number.isFinite(division.lastCycleExpenses)) {
+      division.lastCycleExpenses = 0;
+    }
+    if (typeof division.thisCycleRevenue !== "number" || !Number.isFinite(division.thisCycleRevenue)) {
+      division.thisCycleRevenue = 0;
+    }
+    if (typeof division.thisCycleExpenses !== "number" || !Number.isFinite(division.thisCycleExpenses)) {
+      division.thisCycleExpenses = 0;
+    }
+    if (typeof division.numAdVerts !== "number" || !Number.isFinite(division.numAdVerts) || division.numAdVerts < 0) {
+      division.numAdVerts = 0;
     }
     return division;
   }
