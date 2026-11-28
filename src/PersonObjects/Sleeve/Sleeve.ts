@@ -9,7 +9,10 @@
 
 import type { Result, SleevePerson, Multipliers } from "@nsdefs";
 import type { Augmentation } from "../../Augmentation/Augmentation";
-import type { SleeveWork } from "./Work/Work";
+import type { PlayerOwnedAugmentation } from "../../Augmentation/PlayerOwnedAugmentation";
+import type { HP } from "../HP";
+import type { Skills } from "../Skills";
+import { SleeveBaseWork, type SleeveWork } from "./Work/Work";
 
 import { Player } from "@player";
 import { Person } from "../Person";
@@ -33,8 +36,9 @@ import {
 
 import { Factions } from "../../Faction/Factions";
 
-import { type IReviverValue, Generic_fromJSON } from "../../utils/JSONReviver";
+import type { IReviverValue } from "../../utils/JSONReviver";
 import { makeSerializable } from "../../utils/GenericReviver";
+import { assertObject } from "../../utils/TypeAssertion";
 import { SleeveClassWork } from "./Work/SleeveClassWork";
 import { SleeveSynchroWork } from "./Work/SleeveSynchroWork";
 import { SleeveRecoveryWork } from "./Work/SleeveRecoveryWork";
@@ -46,12 +50,141 @@ import { SleeveBladeburnerWork } from "./Work/SleeveBladeburnerWork";
 import { SleeveCrimeWork } from "./Work/SleeveCrimeWork";
 import { calculateIntelligenceBonus } from "../formulas/intelligence";
 import { getEnumHelper } from "../../utils/EnumHelper";
-import { mergeMultipliers } from "../Multipliers";
+import { defaultMultipliers, mergeMultipliers } from "../Multipliers";
 import { getFactionAugmentationsFiltered } from "../../Faction/FactionHelpers";
 import { Augmentations } from "../../Augmentation/Augmentations";
 import { getAugCost } from "../../Augmentation/AugmentationHelpers";
 import type { MoneySource } from "../../utils/MoneySourceTracker";
 import { formatMoney, formatSleeveShock } from "../../ui/formatNumber";
+
+const SLEEVE_SKILL_KEYS = [
+  "hacking",
+  "strength",
+  "defense",
+  "dexterity",
+  "agility",
+  "charisma",
+  "intelligence",
+] as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function sanitizeSleeveExp(raw: unknown): Skills {
+  const result: Skills = {
+    hacking: 0,
+    strength: 0,
+    defense: 0,
+    dexterity: 0,
+    agility: 0,
+    charisma: 0,
+    intelligence: 0,
+  };
+  if (!isPlainObject(raw)) {
+    return result;
+  }
+  for (const key of SLEEVE_SKILL_KEYS) {
+    const val = raw[key];
+    if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+      result[key] = val === 0 ? 0 : val;
+    }
+  }
+  return result;
+}
+
+function sanitizeSleeveSkills(raw: unknown): Skills {
+  const result: Skills = {
+    hacking: 1,
+    strength: 1,
+    defense: 1,
+    dexterity: 1,
+    agility: 1,
+    charisma: 1,
+    intelligence: 0,
+  };
+  if (!isPlainObject(raw)) {
+    return result;
+  }
+  for (const key of SLEEVE_SKILL_KEYS) {
+    const val = raw[key];
+    const min = key === "intelligence" ? 0 : 1;
+    if (typeof val === "number" && Number.isFinite(val) && val >= min) {
+      result[key] = val === 0 ? 0 : val;
+    }
+  }
+  return result;
+}
+
+function sanitizeSleeveMultipliers(raw: unknown): Multipliers {
+  const result = defaultMultipliers();
+  if (!isPlainObject(raw)) {
+    return result;
+  }
+  const keys = Object.keys(result) as (keyof Multipliers)[];
+  for (const key of keys) {
+    const val = raw[key];
+    if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function sanitizeSleeveHp(raw: unknown): HP {
+  if (
+    isPlainObject(raw) &&
+    typeof raw.current === "number" &&
+    Number.isFinite(raw.current) &&
+    raw.current > 0 &&
+    typeof raw.max === "number" &&
+    Number.isFinite(raw.max) &&
+    raw.max > 0
+  ) {
+    return { current: Math.min(raw.current, raw.max), max: raw.max };
+  }
+  return { current: 10, max: 10 };
+}
+
+function sanitizeSleevePersistentIntelligenceData(raw: unknown): { exp: number } {
+  if (isPlainObject(raw) && typeof raw.exp === "number" && Number.isFinite(raw.exp) && raw.exp >= 0) {
+    return { exp: raw.exp === 0 ? 0 : raw.exp };
+  }
+  return { exp: 0 };
+}
+
+function isValidSleeveAugmentationLevel(name: AugmentationName, level: unknown): level is number {
+  if (typeof level !== "number" || !Number.isInteger(level) || level < 1) {
+    return false;
+  }
+  if (name !== AugmentationName.NeuroFluxGovernor && name !== AugmentationName.TheThread) {
+    return level === 1;
+  }
+  return true;
+}
+
+function sanitizeSleeveAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const augHelper = getEnumHelper("AugmentationName");
+  const result: PlayerOwnedAugmentation[] = [];
+  for (const entry of raw) {
+    if (!isPlainObject(entry) || !augHelper.isMember(entry.name)) {
+      continue;
+    }
+    if (isValidSleeveAugmentationLevel(entry.name, entry.level)) {
+      result.push(entry as unknown as PlayerOwnedAugmentation);
+    } else {
+      result.push({ name: entry.name, level: 1 });
+    }
+  }
+  return result;
+}
 
 export class Sleeve extends Person implements SleevePerson {
   currentWork: SleeveWork | null = null;
@@ -579,15 +712,63 @@ export class Sleeve extends Person implements SleevePerson {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): Sleeve {
-    const sleeve = Generic_fromJSON(Sleeve, value.data, Sleeve.includedKeys);
-    if (!sleeve.hp?.current || !sleeve.hp?.max) sleeve.hp = { current: 10, max: 10 };
-    // Remove any invalid aug names on game load
-    sleeve.augmentations = sleeve.augmentations.filter((ownedAug) =>
-      getEnumHelper("AugmentationName").isMember(ownedAug.name),
-    );
-    sleeve.queuedAugmentations = sleeve.queuedAugmentations.filter((ownedAug) =>
-      getEnumHelper("AugmentationName").isMember(ownedAug.name),
-    );
+    assertObject(value.data);
+    const sleeve = new Sleeve();
+    const sleeveRecord = sleeve as unknown as Record<string, unknown>;
+    for (const [key, val] of Object.entries(value.data)) {
+      if (
+        val === undefined ||
+        key === "__proto__" ||
+        key === "constructor" ||
+        key === "prototype" ||
+        key === "jsonReplacer" ||
+        key === "toJSON" ||
+        typeof sleeveRecord[key] === "function"
+      ) {
+        continue;
+      }
+      sleeveRecord[key] = val;
+    }
+    sleeve.hp = sanitizeSleeveHp(sleeve.hp);
+    sleeve.exp = sanitizeSleeveExp(sleeve.exp);
+    sleeve.skills = sanitizeSleeveSkills(sleeve.skills);
+    sleeve.mults = sanitizeSleeveMultipliers(sleeve.mults);
+    sleeve.persistentIntelligenceData = sanitizeSleevePersistentIntelligenceData(sleeve.persistentIntelligenceData);
+
+    if (!getEnumHelper("CityName").isMember(sleeve.city)) {
+      sleeve.city = CityName.Sector12;
+    }
+    if (
+      typeof sleeve.memory !== "number" ||
+      !Number.isFinite(sleeve.memory) ||
+      sleeve.memory < 1 ||
+      sleeve.memory > 100
+    ) {
+      sleeve.memory = 1;
+    }
+    if (typeof sleeve.shock !== "number" || !Number.isFinite(sleeve.shock) || sleeve.shock < 0 || sleeve.shock > 100) {
+      sleeve.shock = 100;
+    } else if (sleeve.shock === 0) {
+      sleeve.shock = 0;
+    }
+    if (typeof sleeve.sync !== "number" || !Number.isFinite(sleeve.sync) || sleeve.sync < 0 || sleeve.sync > 100) {
+      sleeve.sync = 1;
+    } else if (sleeve.sync === 0) {
+      sleeve.sync = 0;
+    }
+    if (typeof sleeve.storedCycles !== "number" || !Number.isFinite(sleeve.storedCycles) || sleeve.storedCycles < 0) {
+      sleeve.storedCycles = 0;
+    } else if (sleeve.storedCycles === 0) {
+      sleeve.storedCycles = 0;
+    }
+
+    if (sleeve.currentWork !== null && !(sleeve.currentWork instanceof SleeveBaseWork)) {
+      sleeve.currentWork = null;
+    }
+
+    // Remove any invalid aug names or corrupt entries on game load
+    sleeve.augmentations = sanitizeSleeveAugmentations(sleeve.augmentations);
+    sleeve.queuedAugmentations = sanitizeSleeveAugmentations(sleeve.queuedAugmentations);
 
     return sleeve;
   }

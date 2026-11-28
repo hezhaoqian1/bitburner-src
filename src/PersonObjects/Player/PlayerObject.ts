@@ -1,13 +1,9 @@
-import type { BitNodeOptions, Player as IPlayer } from "@nsdefs";
+import type { BitNodeOptions, Multipliers, Player as IPlayer } from "@nsdefs";
 import type { PlayerAchievement } from "../../Achievements/Achievements";
-import type { Bladeburner } from "../../Bladeburner/Bladeburner";
-import type { Corporation } from "../../Corporation/Corporation";
+import type { PlayerOwnedAugmentation } from "../../Augmentation/PlayerOwnedAugmentation";
 import type { Infiltration } from "../../Infiltration/Infiltration";
-import type { Exploit } from "../../Exploits/Exploit";
-import type { Gang } from "../../Gang/Gang";
-import type { HacknetNode } from "../../Hacknet/HacknetNode";
-import type { Sleeve } from "../Sleeve/Sleeve";
-import type { PlayerBaseWork } from "../../Work/Work";
+import type { HP } from "../HP";
+import type { Skills } from "../Skills";
 
 import * as augmentationMethods from "./PlayerObjectAugmentationMethods";
 import * as bladeburnerMethods from "./PlayerObjectBladeburnerMethods";
@@ -17,8 +13,14 @@ import * as generalMethods from "./PlayerObjectGeneralMethods";
 import * as serverMethods from "./PlayerObjectServerMethods";
 import * as workMethods from "./PlayerObjectWorkMethods";
 
-import { setPlayer } from "@player";
-import { CompanyName, FactionName, JobName, LocationName } from "@enums";
+import { registerPlayerObjectConstructor, sanitizePlayerMoney, setPlayer } from "@player";
+import { AugmentationName, CityName, CompanyName, FactionName, JobName, LocationName } from "@enums";
+import { validBitNodes } from "../../BitNode/Constants";
+import { Bladeburner } from "../../Bladeburner/Bladeburner";
+import { Corporation } from "../../Corporation/Corporation";
+import { type Exploit, sanitizeExploits } from "../../Exploits/Exploit";
+import { Gang } from "../../Gang/Gang";
+import { HacknetNode } from "../../Hacknet/HacknetNode";
 import { HashManager } from "../../Hacknet/HashManager";
 import { type MoneySource, MoneySourceTracker } from "../../utils/MoneySourceTracker";
 import { Generic_fromJSON, type IReviverValue } from "../../utils/JSONReviver";
@@ -27,11 +29,171 @@ import { JSONMap, JSONSet } from "../../Types/Jsonable";
 import { cyrb53 } from "../../utils/HashUtils";
 import { getRandomIntInclusive } from "../../utils/helpers/getRandomIntInclusive";
 import { CONSTANTS } from "../../Constants";
+import { defaultMultipliers } from "../Multipliers";
 import { Person } from "../Person";
+import { Sleeve } from "../Sleeve/Sleeve";
 import { isMember } from "../../utils/EnumHelper";
 import { PartialRecord } from "../../Types/Record";
 import { isSleeveSupportWork } from "../Sleeve/Work/SleeveSupportWork";
 import { SpecialServers } from "../../Server/data/SpecialServers";
+import { PlayerBaseWork } from "../../Work/Work";
+
+const SKILL_KEYS = ["hacking", "strength", "defense", "dexterity", "agility", "charisma", "intelligence"] as const;
+const BITNODE_OPTION_BOOL_KEYS = [
+  "restrictHomePCUpgrade",
+  "disableGang",
+  "disableCorporation",
+  "disableBladeburner",
+  "disable4SData",
+  "disableHacknetServer",
+  "disableSleeveExpAndAugmentation",
+] as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function defaultExp(): Skills {
+  return {
+    hacking: 0,
+    strength: 0,
+    defense: 0,
+    dexterity: 0,
+    agility: 0,
+    charisma: 0,
+    intelligence: 0,
+  };
+}
+
+function defaultSkills(): Skills {
+  return {
+    hacking: 1,
+    strength: 1,
+    defense: 1,
+    dexterity: 1,
+    agility: 1,
+    charisma: 1,
+    intelligence: 0,
+  };
+}
+
+function sanitizeExp(raw: unknown): Skills {
+  const result = defaultExp();
+  if (!isPlainObject(raw)) {
+    return result;
+  }
+  for (const key of SKILL_KEYS) {
+    const val = raw[key];
+    if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+      result[key] = val === 0 ? 0 : val;
+    }
+  }
+  return result;
+}
+
+function sanitizeSkills(raw: unknown): Skills {
+  const result = defaultSkills();
+  if (!isPlainObject(raw)) {
+    return result;
+  }
+  for (const key of SKILL_KEYS) {
+    const val = raw[key];
+    const min = key === "intelligence" ? 0 : 1;
+    if (typeof val === "number" && Number.isFinite(val) && val >= min) {
+      result[key] = val === 0 ? 0 : val;
+    }
+  }
+  return result;
+}
+
+function sanitizeMultipliers(raw: unknown): Multipliers {
+  const result = defaultMultipliers();
+  if (!isPlainObject(raw)) {
+    return result;
+  }
+  const keys = Object.keys(result) as (keyof Multipliers)[];
+  for (const key of keys) {
+    const val = raw[key];
+    if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function sanitizePlayerHp(raw: unknown): HP {
+  if (!isPlainObject(raw)) {
+    return { current: 10, max: 10 };
+  }
+  const max = typeof raw.max === "number" && Number.isFinite(raw.max) && raw.max > 0 ? raw.max : 10;
+  const current =
+    typeof raw.current === "number" && Number.isFinite(raw.current) && raw.current >= 0
+      ? raw.current === 0
+        ? 0
+        : raw.current
+      : 10;
+  return { current, max };
+}
+
+function sanitizePersistentIntelligenceData(raw: unknown): { exp: number } {
+  if (isPlainObject(raw) && typeof raw.exp === "number" && Number.isFinite(raw.exp) && raw.exp >= 0) {
+    return { exp: raw.exp === 0 ? 0 : raw.exp };
+  }
+  return { exp: 0 };
+}
+
+function isValidAugmentationLevel(name: AugmentationName, level: unknown): level is number {
+  if (typeof level !== "number" || !Number.isInteger(level) || level < 1) {
+    return false;
+  }
+  if (name !== AugmentationName.NeuroFluxGovernor && name !== AugmentationName.TheThread) {
+    return level === 1;
+  }
+  return true;
+}
+
+function sanitizeAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const result: PlayerOwnedAugmentation[] = [];
+  for (const entry of raw) {
+    if (!isPlainObject(entry) || !isMember("AugmentationName", entry.name)) {
+      continue;
+    }
+    if (isValidAugmentationLevel(entry.name, entry.level)) {
+      result.push(entry as unknown as PlayerOwnedAugmentation);
+    } else {
+      result.push({ name: entry.name, level: 1 });
+    }
+  }
+  return result;
+}
+
+function isValidSourceFileEntry(bn: unknown, lvl: unknown): bn is number {
+  if (typeof bn !== "number" || !validBitNodes.includes(bn)) {
+    return false;
+  }
+  if (typeof lvl !== "number" || !Number.isInteger(lvl) || lvl < 0) {
+    return false;
+  }
+  return bn === 12 || lvl <= 3;
+}
+
+function sanitizeSourceFilesMap(map: JSONMap<unknown, unknown>): JSONMap<number, number> {
+  const sanitized = new JSONMap<number, number>();
+  for (const [bn, lvl] of map.entries()) {
+    if (isValidSourceFileEntry(bn, lvl)) {
+      const validLvl = lvl as number;
+      sanitized.set(bn, validLvl === 0 ? 0 : validLvl);
+    }
+  }
+  return sanitized;
+}
 
 function defaultBitNodeOptions(): BitNodeOptions {
   return {
@@ -192,47 +354,235 @@ export class PlayerObject extends Person implements IPlayer {
   static jsonReviver(value: IReviverValue): PlayerObject {
     const player = Generic_fromJSON(PlayerObject, value.data, PlayerObject.includedKeys);
     // Any statistics that could be infinite would be serialized as null (JSON.stringify(Infinity) is "null")
-    player.hp = { current: player.hp?.current ?? 10, max: player.hp?.max ?? 10 };
-    player.money ??= 0;
+    player.hp = sanitizePlayerHp(player.hp);
+    player.money = sanitizePlayerMoney(player.money);
+    player.exp = sanitizeExp(player.exp);
+    player.skills = sanitizeSkills(player.skills);
+    player.mults = sanitizeMultipliers(player.mults);
+    player.persistentIntelligenceData = sanitizePersistentIntelligenceData(player.persistentIntelligenceData);
+    player.exploits = sanitizeExploits(player.exploits);
+
+    if (!isMember("CityName", player.city)) {
+      player.city = CityName.Sector12;
+    }
+    if (!isMember("LocationName", player.location)) {
+      player.location = LocationName.TravelAgency;
+    }
 
     // Ensure bitNodeOptions and sourceFileOverrides are always well-formed even for legacy or corrupt saves
     const loadedOptions: unknown = player.bitNodeOptions;
     const defaults = defaultBitNodeOptions();
-    if (loadedOptions != null && typeof loadedOptions === "object" && !Array.isArray(loadedOptions)) {
+    if (isPlainObject(loadedOptions)) {
       const mergedOptions: BitNodeOptions = { ...defaults, ...(loadedOptions as Partial<BitNodeOptions>) };
       if (!(mergedOptions.sourceFileOverrides instanceof JSONMap)) {
         mergedOptions.sourceFileOverrides = new JSONMap<number, number>();
+      } else {
+        mergedOptions.sourceFileOverrides = sanitizeSourceFilesMap(mergedOptions.sourceFileOverrides);
+      }
+      for (const key of BITNODE_OPTION_BOOL_KEYS) {
+        if (typeof mergedOptions[key] !== "boolean") {
+          mergedOptions[key] = defaults[key];
+        }
+      }
+      if (
+        mergedOptions.intelligenceOverride !== undefined &&
+        (typeof mergedOptions.intelligenceOverride !== "number" ||
+          !Number.isInteger(mergedOptions.intelligenceOverride) ||
+          mergedOptions.intelligenceOverride < 0)
+      ) {
+        mergedOptions.intelligenceOverride = undefined;
+      } else if (mergedOptions.intelligenceOverride === 0) {
+        mergedOptions.intelligenceOverride = 0;
       }
       player.bitNodeOptions = mergedOptions;
     } else {
       player.bitNodeOptions = defaults;
     }
 
-    // Just remove from the save file any augs that have invalid name
-    player.augmentations = Array.isArray(player.augmentations)
-      ? player.augmentations.filter((ownedAug) => ownedAug != null && isMember("AugmentationName", ownedAug.name))
+    // Sanitize arrays & collections against null/non-array/corrupt entries
+    player.factions = Array.isArray(player.factions)
+      ? (player.factions as unknown[]).filter((fac): fac is FactionName => isMember("FactionName", fac))
       : [];
-    player.queuedAugmentations = Array.isArray(player.queuedAugmentations)
-      ? player.queuedAugmentations.filter((ownedAug) => ownedAug != null && isMember("AugmentationName", ownedAug.name))
+    player.factionInvitations = Array.isArray(player.factionInvitations)
+      ? (player.factionInvitations as unknown[]).filter((fac): fac is FactionName => isMember("FactionName", fac))
       : [];
+    if (!(player.factionRumors instanceof JSONSet)) {
+      player.factionRumors = new JSONSet<FactionName>();
+    } else {
+      for (const rumor of [...player.factionRumors]) {
+        if (!isMember("FactionName", rumor)) {
+          player.factionRumors.delete(rumor);
+        }
+      }
+    }
+    player.sleeves = Array.isArray(player.sleeves)
+      ? (player.sleeves as unknown[]).filter((sleeve): sleeve is Sleeve => sleeve instanceof Sleeve)
+      : [];
+    player.hacknetNodes = Array.isArray(player.hacknetNodes)
+      ? (player.hacknetNodes as unknown[]).filter(
+          (node): node is HacknetNode | string => typeof node === "string" || node instanceof HacknetNode,
+        )
+      : [];
+    player.purchasedServers = Array.isArray(player.purchasedServers)
+      ? (player.purchasedServers as unknown[]).filter((srv): srv is string => typeof srv === "string")
+      : [];
+    player.achievements = Array.isArray(player.achievements)
+      ? (player.achievements as unknown[]).filter(
+          (ach): ach is PlayerAchievement => isPlainObject(ach) && typeof ach.ID === "string",
+        )
+      : [];
+    player.terminalCommandHistory = Array.isArray(player.terminalCommandHistory)
+      ? (player.terminalCommandHistory as unknown[]).filter((cmd): cmd is string => typeof cmd === "string")
+      : [];
+
+    if (!(player.hashManager instanceof HashManager)) {
+      player.hashManager = new HashManager();
+    }
+    if (!(player.moneySourceA instanceof MoneySourceTracker)) {
+      player.moneySourceA = new MoneySourceTracker();
+    }
+    if (!(player.moneySourceB instanceof MoneySourceTracker)) {
+      player.moneySourceB = new MoneySourceTracker();
+    }
+
+    if (player.corporation !== null && !(player.corporation instanceof Corporation)) {
+      player.corporation = null;
+    }
+    if (player.gang !== null && !(player.gang instanceof Gang)) {
+      player.gang = null;
+    }
+    if (player.bladeburner !== null && !(player.bladeburner instanceof Bladeburner)) {
+      player.bladeburner = null;
+    }
+
+    if (typeof player.bitNodeN !== "number" || !validBitNodes.includes(player.bitNodeN)) {
+      player.bitNodeN = 1;
+    }
+    if (typeof player.entropy !== "number" || !Number.isFinite(player.entropy) || player.entropy < 0) {
+      player.entropy = 0;
+    } else if (player.entropy === 0) {
+      player.entropy = 0;
+    }
+    if (typeof player.karma !== "number" || !Number.isFinite(player.karma)) {
+      player.karma = 0;
+    } else if (player.karma === 0) {
+      player.karma = 0;
+    }
+    if (
+      typeof player.numPeopleKilled !== "number" ||
+      !Number.isFinite(player.numPeopleKilled) ||
+      player.numPeopleKilled < 0
+    ) {
+      player.numPeopleKilled = 0;
+    } else if (player.numPeopleKilled === 0) {
+      player.numPeopleKilled = 0;
+    }
+    if (
+      typeof player.sleevesFromCovenant !== "number" ||
+      !Number.isInteger(player.sleevesFromCovenant) ||
+      player.sleevesFromCovenant < 0
+    ) {
+      player.sleevesFromCovenant = 0;
+    } else if (player.sleevesFromCovenant === 0) {
+      player.sleevesFromCovenant = 0;
+    }
+    if (typeof player.identifier !== "string") {
+      player.identifier = "";
+    }
+    if (typeof player.lastUpdate !== "number" || !Number.isFinite(player.lastUpdate)) {
+      player.lastUpdate = 0;
+    } else if (player.lastUpdate === 0) {
+      player.lastUpdate = 0;
+    }
+    if (typeof player.lastSave !== "number" || !Number.isFinite(player.lastSave)) {
+      player.lastSave = 0;
+    } else if (player.lastSave === 0) {
+      player.lastSave = 0;
+    }
+    if (typeof player.lastAugReset !== "number" || !Number.isFinite(player.lastAugReset)) {
+      player.lastAugReset = -1;
+    } else if (player.lastAugReset === 0) {
+      player.lastAugReset = 0;
+    }
+    if (typeof player.lastNodeReset !== "number" || !Number.isFinite(player.lastNodeReset)) {
+      player.lastNodeReset = -1;
+    } else if (player.lastNodeReset === 0) {
+      player.lastNodeReset = 0;
+    }
+    if (
+      typeof player.totalPlaytime !== "number" ||
+      !Number.isFinite(player.totalPlaytime) ||
+      player.totalPlaytime < 0
+    ) {
+      player.totalPlaytime = 0;
+    } else if (player.totalPlaytime === 0) {
+      player.totalPlaytime = 0;
+    }
+    if (
+      typeof player.playtimeSinceLastAug !== "number" ||
+      !Number.isFinite(player.playtimeSinceLastAug) ||
+      player.playtimeSinceLastAug < 0
+    ) {
+      player.playtimeSinceLastAug = 0;
+    } else if (player.playtimeSinceLastAug === 0) {
+      player.playtimeSinceLastAug = 0;
+    }
+    if (
+      typeof player.playtimeSinceLastBitnode !== "number" ||
+      !Number.isFinite(player.playtimeSinceLastBitnode) ||
+      player.playtimeSinceLastBitnode < 0
+    ) {
+      player.playtimeSinceLastBitnode = 0;
+    } else if (player.playtimeSinceLastBitnode === 0) {
+      player.playtimeSinceLastBitnode = 0;
+    }
+    if (typeof player.scriptProdSinceLastAug !== "number" || !Number.isFinite(player.scriptProdSinceLastAug)) {
+      player.scriptProdSinceLastAug = 0;
+    } else if (player.scriptProdSinceLastAug === 0) {
+      player.scriptProdSinceLastAug = 0;
+    }
+
+    if (typeof player.has4SData !== "boolean") player.has4SData = false;
+    if (typeof player.has4SDataTixApi !== "boolean") player.has4SDataTixApi = false;
+    if (typeof player.hasTixApiAccess !== "boolean") player.hasTixApiAccess = false;
+    if (typeof player.hasWseAccount !== "boolean") player.hasWseAccount = false;
+    if (typeof player.focus !== "boolean") player.focus = false;
+
+    if (player.currentWork !== null && !(player.currentWork instanceof PlayerBaseWork)) {
+      player.currentWork = null;
+    }
+
+    // Just remove from the save file any augs that have invalid name or corrupt shape
+    player.augmentations = sanitizeAugmentations(player.augmentations);
+    player.queuedAugmentations = sanitizeAugmentations(player.queuedAugmentations);
     player.updateSkillLevels();
     // Conversion code for Player.sourceFiles is here instead of normal save conversion area because it needs
     // to happen earlier for use in the savegame comparison tool.
     if (Array.isArray(player.sourceFiles)) {
       // Expect pre-2.3 sourcefile format here.
-      type OldSourceFiles = { n: number; lvl: number }[];
-      player.sourceFiles = new JSONMap((player.sourceFiles as OldSourceFiles).map(({ n, lvl }) => [n, lvl]));
+      const entries: [number, number][] = [];
+      for (const entry of player.sourceFiles as unknown[]) {
+        if (isPlainObject(entry) && isValidSourceFileEntry(entry.n, entry.lvl)) {
+          const validLvl = entry.lvl as number;
+          entries.push([entry.n, validLvl === 0 ? 0 : validLvl]);
+        }
+      }
+      player.sourceFiles = new JSONMap(entries);
     } else if (!(player.sourceFiles instanceof JSONMap)) {
       player.sourceFiles = new JSONMap<number, number>();
+    } else {
+      player.sourceFiles = sanitizeSourceFilesMap(player.sourceFiles);
     }
     // Remove any invalid jobs
     const loadedJobs: unknown = player.jobs;
-    if (loadedJobs != null && typeof loadedJobs === "object" && !Array.isArray(loadedJobs)) {
-      for (const [loadedCompanyName, loadedJobName] of Object.entries(player.jobs)) {
-        if (!isMember("CompanyName", loadedCompanyName) || !isMember("JobName", loadedJobName)) {
-          Reflect.deleteProperty(player.jobs, loadedCompanyName);
+    if (isPlainObject(loadedJobs)) {
+      const sanitizedJobs: PartialRecord<CompanyName, JobName> = {};
+      for (const [loadedCompanyName, loadedJobName] of Object.entries(loadedJobs)) {
+        if (isMember("CompanyName", loadedCompanyName) && isMember("JobName", loadedJobName)) {
+          sanitizedJobs[loadedCompanyName] = loadedJobName;
         }
       }
+      player.jobs = sanitizedJobs;
     } else {
       player.jobs = {};
     }
@@ -247,8 +597,17 @@ export class PlayerObject extends Person implements IPlayer {
     return player;
   }
 
-  // For the time being, infiltration is not part of the save.
-  static includedKeys = makeSerializable("PlayerObject", PlayerObject, { removedKeys: ["infiltration"] });
+  // For the time being, infiltration is not part of the save. Also exclude own-property methods so crafted saves
+  // cannot overwrite function fields (e.g. calculateSkill, activeSourceFileLvl) during Generic_fromJSON.
+  static includedKeys = (() => {
+    const keys = makeSerializable("PlayerObject", PlayerObject, { removedKeys: ["infiltration"] });
+    if (keys === null) {
+      return null;
+    }
+    const template = new PlayerObject() as unknown as Record<string, unknown>;
+    return keys.filter((key) => typeof template[key] !== "function");
+  })();
 }
 
+registerPlayerObjectConstructor(PlayerObject);
 setPlayer(new PlayerObject());
