@@ -12,16 +12,16 @@ import { ZoomIn, ZoomOut } from "@mui/icons-material";
 import { throttle } from "lodash";
 import { ServerStatusBox } from "./ServerStatusBox";
 import { useRerender } from "../../ui/React/hooks";
-import { DarknetEvents, DarknetState } from "../models/DarknetState";
+import { DarknetEvents, DarknetState, setNetworkViewport, setZoomIndex } from "../models/DarknetStateStore";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { drawOnCanvas, getPixelPosition } from "./networkCanvas";
 import { dnetStyles, DWServerLogStyles } from "./dnetStyles";
-import { getLabyrinthDetails, isLabyrinthServer } from "../effects/labyrinth";
-import { DarknetServer } from "../../Server/DarknetServer";
+import { getLabyrinthDetails, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
+import type { DarknetServer } from "../../Server/DarknetServer";
 import { getAllDarknetServers, getBackdooredDarknetServers } from "../utils/darknetNetworkUtils";
 import { ServerDetailsModal } from "./ServerDetailsModal";
 import { AutoCompleteSearchBox } from "../../ui/AutoCompleteSearchBox";
-import { getDarknetServerOrThrow } from "../utils/darknetServerUtils";
+import { getDarknetServer, hasAdminDarknetNeighbor } from "../utils/darknetServerUtils";
 import { getServerLogs } from "../models/packetSniffing";
 import { getTimeoutChance } from "../effects/offlineServerHandling";
 import { DocumentationLink } from "../../ui/React/DocumentationLink";
@@ -35,7 +35,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const rerender = useRerender();
   const draggableBackground = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [zoomIndex, setZoomIndex] = useState(DarknetState.zoomIndex);
+  const [zoomIndex, setZoomIndexState] = useState(DarknetState.zoomIndex);
   const [netDisplayDepth, setNetDisplayDepth] = useState<number>(1);
   const [searchLabel, setSearchLabel] = useState<string>(initialSearchLabel);
   const [serverOpened, setServerOpened] = useState<DarknetServer | null>(null);
@@ -43,15 +43,14 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const { classes } = dnetStyles({});
   const instability = getTimeoutChance();
   const instabilityText = instability > 0.01 ? `${(instability * 100).toFixed(1)}%` : "< 1%";
-  const darkWebRoot = getDarknetServerOrThrow(SpecialServers.DarkWeb);
+  const darkWebRoot = getDarknetServer(SpecialServers.DarkWeb);
   const labDetails = getLabyrinthDetails();
   const labyrinth = labDetails.lab;
   const labDepth = labDetails.depth;
 
   const scrollTo = useCallback(
     (top: number, left: number) => {
-      DarknetState.netViewTopScroll = top;
-      DarknetState.netViewLeftScroll = left;
+      setNetworkViewport(top, left);
 
       draggableBackground?.current?.scrollTo({
         top: top,
@@ -90,9 +89,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   }, [updateDisplay, rerender, scrollTo]);
 
   const allowAuth = (server: DarknetServer | null) =>
-    !!server &&
-    (server.hasAdminRights ||
-      server.serversOnNetwork.some((neighbor) => getDarknetServerOrThrow(neighbor).hasAdminRights));
+    !!server && (server.hasAdminRights || hasAdminDarknetNeighbor(server));
 
   const handleDragStart: PointerEventHandler<HTMLDivElement> = (pointerEvent) => {
     const target = pointerEvent.target as HTMLDivElement;
@@ -125,8 +122,8 @@ export function NetworkDisplayWrapper(): React.ReactElement {
       const newZoomIndex = out ? zoomIndex - 1 : zoomIndex + 1;
       const oldZoom = zoomOptions[zoomIndex];
       const newZoom = zoomOptions[newZoomIndex];
-      DarknetState.zoomIndex = newZoomIndex;
       setZoomIndex(newZoomIndex);
+      setZoomIndexState(newZoomIndex);
       const background = draggableBackground.current;
       const mx = mouseX ?? (background?.clientWidth ?? 0) / 2;
       const my = mouseY ?? (background?.clientHeight ?? 0) / 2;
@@ -135,7 +132,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
         (((background?.scrollLeft ?? 0) + mx) / oldZoom) * newZoom - mx,
       );
     },
-    [zoomIndex, setZoomIndex, zoomOptions, scrollTo],
+    [zoomIndex, setZoomIndexState, zoomOptions, scrollTo],
   );
 
   const zoom = useCallback(

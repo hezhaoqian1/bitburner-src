@@ -1,4 +1,4 @@
-import { DarknetState } from "../models/DarknetState";
+import { DarknetState } from "../models/DarknetStateStore";
 import {
   DW_SERVER_GAP_LEFT,
   DW_SERVER_GAP_TOP,
@@ -7,10 +7,10 @@ import {
   MAP_BORDER_WIDTH,
 } from "./dnetStyles";
 import { SpecialServers } from "../../Server/data/SpecialServers";
-import { getNetDepth, isLabyrinthServer } from "../effects/labyrinth";
+import { getNetDepth, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { NET_WIDTH } from "../Enums";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { getDarknetServerOrThrow } from "../utils/darknetServerUtils";
+import { getDarknetServer, hasAdminDarknetNeighbor } from "../utils/darknetServerUtils";
 
 export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number, labDepth: number) => {
   const ctx = canvas?.getContext("2d");
@@ -25,20 +25,22 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
       !server ||
       // Servers in DarknetState.Network are not labyrinth servers, so it's fine to check server.depth.
       server.depth >= netDisplayDepth ||
-      (!server.hasAdminRights && !server.serversOnNetwork.find((s) => getDarknetServerOrThrow(s).hasAdminRights))
+      (!server.hasAdminRights && !hasAdminDarknetNeighbor(server))
     ) {
       continue;
     }
 
     // Draw a line between each server and its connected servers
     for (const connectedServerName of server.serversOnNetwork) {
-      const connectedServer = getDarknetServerOrThrow(connectedServerName);
+      const connectedServer = getDarknetServer(connectedServerName);
+      if (!connectedServer) {
+        continue;
+      }
       // With labyrinth servers, server.depth is always -1, so we need to check labDepth.
-      const connectedServerDepth = isLabyrinthServer(connectedServerName) ? labDepth : connectedServer.depth;
+      const connectedServerDepth = isLabyrinthServer(connectedServer.hostname) ? labDepth : connectedServer.depth;
       if (
         connectedServerDepth >= netDisplayDepth ||
-        (!connectedServer.hasAdminRights &&
-          !connectedServer.serversOnNetwork.find((s) => getDarknetServerOrThrow(s).hasAdminRights))
+        (!connectedServer.hasAdminRights && !hasAdminDarknetNeighbor(connectedServer))
       ) {
         continue;
       }

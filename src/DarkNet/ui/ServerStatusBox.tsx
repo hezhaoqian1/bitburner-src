@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Typography, SvgIcon, Tooltip } from "@mui/material";
 import { ServerDetailsModal } from "./ServerDetailsModal";
 import { getIcon } from "./ServerIcon";
-import { DarknetState } from "../models/DarknetState";
+import { DarknetState, setOpenServer } from "../models/DarknetStateStore";
 import { getPixelPosition } from "./networkCanvas";
 import { ServerSummary } from "./ServerSummary";
 
@@ -23,14 +23,25 @@ export function ServerStatusBox({ server, enableAuth, classes }: DWServerProps):
   const icon = getIcon(server.modelId);
 
   const authButtonHandler = () => {
-    DarknetState.openServer = server;
+    setOpenServer(server);
     setOpen(true);
   };
 
   const handleClose = () => {
-    DarknetState.openServer = null;
+    setOpenServer(null);
     setOpen(false);
   };
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    return () => {
+      if (DarknetState.openServer === server) {
+        setOpenServer(null);
+      }
+    };
+  }, [open, server]);
 
   const getServerStyles = (server: DarknetServer) => {
     const position = getPixelPosition(server);

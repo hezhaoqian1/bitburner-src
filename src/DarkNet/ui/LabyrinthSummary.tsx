@@ -1,17 +1,14 @@
 import React, { useState } from "react";
 import { Typography, Select, MenuItem, Card } from "@mui/material";
-import { cleanUpLabyrinthLocations, DarknetState, getServerState, LogEntry } from "../models/DarknetState";
-import {
-  getLabMaze,
-  getLabyrinthDetails,
-  getLabyrinthLocationReport,
-  getSurroundingsVisualized,
-} from "../effects/labyrinth";
+import { cleanUpLabyrinthLocations } from "../models/DarknetState";
+import { DarknetState, getServerState, type LogEntry } from "../models/DarknetStateStore";
+import { getLabMaze, getLabyrinthLocationReport, getSurroundingsVisualized } from "../effects/labyrinth";
+import { getLabyrinthDetails } from "../utils/darknetLabyrinthMeta";
 import { dnetStyles } from "./dnetStyles";
 import { Player } from "@player";
 import { useCycleRerender } from "../../ui/React/hooks";
 import { findRunningScriptByPid } from "../../Script/ScriptHelpers";
-import { GetServerOrThrow } from "../../Server/AllServers";
+import { GetServer } from "../../Server/AllServers";
 import { assertPasswordResponse, isPasswordResponse } from "../models/DarknetServerOptions";
 import { Settings } from "../../Settings/Settings";
 
@@ -49,8 +46,8 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
       if (!script) {
         continue;
       }
-      const scriptServer = GetServerOrThrow(script.server);
-      const connectedToLab = scriptServer.serversOnNetwork.includes(lab.name);
+      const scriptServer = GetServer(script.server);
+      const connectedToLab = scriptServer?.serversOnNetwork.includes(lab.name) ?? false;
       scriptOptions.push(
         <MenuItem key={script.pid} value={Number(script.pid)} disabled={!connectedToLab}>
           {`PID ${script.pid}: ${script.server} - ${!connectedToLab ? "(Not connected to lab)" : script.filename}`}
