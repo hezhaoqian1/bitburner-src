@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-29 03:33 (+08:00) | **Phase**: **Darknet 0-SCC & Full-Repo SCC Guard Complete (`PR-D1`–`PR-D5`), New Mechanics Design Draft (`PR-D6`) Ready for Review (`DEC-028`) | 81 Commits Total (`#1–#27` Pushed, `#28–#81` Local `ahead 54` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `0011d5c`, **81 Commits**)
+- **Updated**: 2026-11-29 04:33 (+08:00) | **Phase**: **Darknet New Mechanics Engine (`PR-D6`) + Minimal Visible UI/DevMenu (`PR-D7`) Landed & Verified (`DEC-028`) | 92 Code/Test Commits (`#1–#27` Pushed, `#28–#92` Local `ahead 65` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `8707312` + docs, **93 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 81 Commits：`#1–#27` 已推 GitHub，`#28–#81` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 93 Commits：`#1–#27` 已推 GitHub，`#28–#93` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -51,13 +51,15 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **`#66`–`#69`（Darknet `PR-D3` Feature Flags + `AGENTS.md`，local `ahead`）**：`dfeb97b`/`cc32391`/`5755a60`（默认关闭 `idempotentDarknetLoadPreserveTopology`、`darknetDiagnostics`、`strictDarknetTargetValidation` + 12 项双 OFF/ON 回归，`349/349` passed）；`73bb32c`（`AGENTS.md` 写入 2026-11-29 长期角色子代理策略）。
 - **`#70`–`#72`（Migration #1.3+#1.4 & Corporation/Division Reviver，local `ahead`）**：`8e77e33`（`Corporation`/`Division` reviver 加固）→ `b57daf8`（`SaveDataMigrationUtils` 历史版本空/畸形存档防护，含缺 `home` 服务器 `GetServer("home")` 保护）→ `1249646`（回归测试套件，`15/15` 套件 `216/216` passed、`141/141` snapshots、`v3.0.1.gz` **0% drift**，Red-Team `APPROVE`）。
 - **`#73`–`#76`（Darknet Stability `PR-D4` Bugs #3/#4/#17 + Docs，local `ahead`）**：`0a70599`（`getAllOpenPositions` 有界迭代与非有限/越界钳位 + `generateDarknetServerName` 跳过空串与活服重名碰撞）→ `f3b0c38`（`addLowLevelServersIfNeeded` 饱和网格与共享调用预算上限）→ `e359dab`（9 项 RED->GREEN 回归，`7/7` 套件 `291/291` passed）→ `349c304`（`DEC-028` & `HOURLY_BRIEF.md`）。
-- **`#77`–`#81`（Darknet Full-Repo Cross-Boundary SCC Hardening `PR-D5` 按层拆 5 提交，local `ahead`）**：`841e75d`（新建 0-import 叶子工具 `src/DarkNet/utils/romanNumeral.ts`）→ `e0cf0f9`（`loadDarknetPreservingTopology` 过滤自环 + `ServerGenerator`/`packetSniffing` 改用 `romanNumeral`）→ `53f59b6`（扩展 `DarknetEngineApi`/`DarknetNetscriptApi` Layer-4 门面）→ `238be78`（16 个外部调用方纯 import 收敛至 Layer-4 门面与 `romanNumeral`）→ `0011d5c`（全仓 919 文件 TypeScript TypeChecker Tarjan SCC 门禁 + 自环回归）。红队基于全仓 `program.emit` 实测 **0 漏边** `APPROVE`，核心 SCC 外部绕过从 `12 → 0`（总边 `18 → 14`），`12/12` 套件 `464/464` passed、`v3.0.1.gz` **0% drift**。
+- **`#77`–`#82`（Darknet Full-Repo Cross-Boundary SCC Hardening `PR-D5` 按层拆 5 提交 + Design Brief，local `ahead`）**：`841e75d`（0-import `romanNumeral.ts`）→ `e0cf0f9`（自环过滤 + 改用 `romanNumeral`）→ `53f59b6`（Layer-4 门面扩展）→ `238be78`（16 个外部调用方纯 import 收敛）→ `0011d5c`（全仓 919 文件 Tarjan SCC 门禁 + 自环回归，核心 SCC 绕过 `12 → 0`、`12/12` 套件 `464/464` passed）→ `f679ae0`（`PR-D6` 设计段）。
+- **`#83`–`#88`（Darknet New Mechanics Core Engine `PR-D6` 按层拆 6 提交，local `ahead`）**：`b342534`（默认 OFF `darknetSignalRelay`）→ `2c9ba5f`（纯 0-SCC `darknetPathfinding.ts` 寻路/健康/中继引擎，纳入 `protectedNonSccFiles`）→ `e4c785e`（接通 `fixedDarknetGridAdjacencyMath` + 实时封装）→ `04227c3`（`calculateAuthenticationTime` / `getTimeoutChance` 门控接入）→ `621c33d`（Layer-4 门面导出）→ `07a2c66`（11 组确定性回归 + 920 文件 0-SCC 门禁）。红队 2,400 组随机图暴力对拍 0 误差复审 `APPROVE`，实盘 `12/12` 套件 `362/362` passed、`v3.0.1.gz` **0% drift**。
+- **`#89`–`#92`（Darknet Minimal Visible UI & DevMenu Toggles `PR-D7` 按层拆 4 提交，local `ahead`）**：`c070fa8`（纯 0-SCC 格式化器与 `notifyDarknetStateChanged`）→ `9dc773a`（`NetworkDisplayWrapper.tsx` & `ServerDetailsModal.tsx` 默认 OFF 零开销遥测显示，含 `flexWrap: "wrap"` 与 Webstorm 短路）→ `0945486`（`DarknetDev.tsx` 2 个实时 Flag 开关，`useRerender` 直读实时态）→ `8707312`（`darknet.relayUiAndTelemetry.regression.test.ts` 12 项回归）。红队 `APPROVE`，实盘 `9/9` 套件 `330/330` passed、UI 全 0-SCC、`v3.0.1.gz` **0% drift**。
 
 ---
 
-## 3. 暗网新机制设计提案（`PR-D6` 草案 — 待你审阅拍板后合入主线）
+## 3. 暗网新机制设计 & 落地状态（`PR-D6` 引擎 + `PR-D7` 最小可见版均已落袋）
 
-> **合入前纪律**：当前 `PR-D6` 仅在 scratch 完成了原型与全量验证，正在过红队审校，**主线工作区保持干净在 `0011d5c`，等你审阅设计并拍板后再按层合入**。
+> **当前状态**：`PR-D6`（底层引擎）与 `PR-D7`（最小可见 UI + DevMenu 开关）均已通过红队 `APPROVE` 与全量实盘门禁按层合入主线，默认全部 `OFF`，`v3.0.1.gz` **0% 漂移**，全仓 920 文件 **0 内部 DarkNet SCC**、`dnetCount = 21`、**0 UI 文件入环**。
 
 ### 3.1 架构与稳定性红线
 
@@ -82,14 +84,14 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
   2. `findDarknetShortestPath`：直连/多跳/同点/孤岛、`avoidOffline`（确认 `darkweb` 不被误杀）、`avoidUnauthenticated`（中转过滤 + 目标放行）、同跳数菱形图 `preferStasis` 精确选路与字典序确定性、`maxHops`、环路/自环/断链；
   3. `analyzeDarknetTopologyHealth`：各类计数、孤岛、悬空边、自环、最大可达深度与迷宫最短跳数；
   4. `darknetSignalRelay` OFF vs ON：Flag OFF 逐位等价、Flag ON 中继深度单调加速、`TimingAttack` 每字符侧信道增量保真、中继中间节点断链/冻结/取消静滞或失权时下游立刻回退、`getTimeoutChance` 平滑衰减与 `[0, 0.5]` 钳位、以及 **100 节点极端长链压测**（严守 `authTimeMult ∈ [0.75, 1]`、`timeoutReductionMult ∈ [0.6, 1]`、零 `NaN`）。
-- **当前原型预检结果**：Prettier / ESLint (`--max-warnings 0`) / 3×`tsc` / **12 套件 362 测试全绿** / `v3.0.1.gz` **0% 漂移**；长期红队（`6ba51c89`）刚跑完 2,400 组随机图暴力对照模糊测试（`preferStasis` 最短路径 **0 误差**）与全仓 920 文件 0-SCC 校验，同时抓出 1 处边界瑕疵（`maxHops` 传入 `-Infinity`/`NaN` 时放行而非 fail-closed，以及 `maxRam: NaN` 判离线一致性）——已在 scratch worktree 内补修并补齐边界单测，**主线代码分毫未动，等你审阅本设计段并确认后再按层合入**。
-- **后续可选一步（`PR-D7`，等你决定是否推进）**：是否要在 `ServerSummary.tsx` 增加受 `darknetSignalRelay` 门控的中继信号状态徽章（配合实机 Chrome `16373` 验收）或暴露为 `ns.dnet` 脚本 API。
+- **实盘验证总结果（`PR-D6` + `PR-D7` 均已合入）**：`PR-D6` 12 套件 362 测试 + 红队 2,400 组模糊对拍 `APPROVE`；`PR-D7` 9 套件 330 测试 + 红队 `APPROVE`；全部默认关闭、`v3.0.1.gz` **0% 漂移**、全仓 920 文件 0 内部 DarkNet SCC、0 UI 文件入环。
+- **下一步可选演进（待你拍板，不主动铺大）**：① 在 `http://127.0.0.1:16373` 实机 Chrome 验屏（截一张开启 `darknetSignalRelay` + `darknetDiagnostics` 后的暗网页面图并确认 `0` Console Error）；② 按需将 `findDarknetShortestPath` / `analyzeDarknetTopologyHealth` 进一步暴露到 `ns.dnet` 脚本 API 或在暗网画布上高亮活跃中继骨干连线。
 
 ---
 
 ## 4. 当前管线状态 & 推送阻塞
 
-- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#81`（`ahead 54`）暂存本地。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
+- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致本地提交暂存未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
 - **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用）**：
-  1. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 审校中)**：正在对 scratch 里的 `PR-D6` 原型与 11 项回归测试执行对抗审校（重点核查分层 BFS 最优性、边界参数与 0-SCC 零增长）。
-  2. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D5` 与 `PR-D6` 原型，等待你的设计审阅意见与红队结论。
+  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D7`，随时就绪接下一项暗网演进。
+  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D7` 与 `Migration #1.3+#1.4` 审校，随时复用。
