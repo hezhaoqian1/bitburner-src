@@ -788,7 +788,7 @@ export class Bladeburner implements OperationTeam {
     this.skillMultipliers = {};
     for (const skill of Object.values(Skills)) {
       const level = this.getSkillLevel(skill.name);
-      if (!level) continue;
+      if (!Number.isFinite(level) || level <= 0) continue;
       for (const [name, baseMult] of getRecordEntries(skill.mults)) {
         const mult = 1 + (baseMult * level) / 100;
         this.skillMultipliers[name] = clampNumber(this.getSkillMult(name) * mult, 0);
@@ -1527,6 +1527,63 @@ export class Bladeburner implements OperationTeam {
         bladeburner.automateActionLow = loadActionIdentifier(bladeburner.automateActionLow);
       }
     }
+    // Sanitize structural containers before reconstructing actions/multipliers
+    const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
+      typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+
+    const rawSkills: unknown = bladeburner.skills;
+    if (!isRecord(rawSkills)) {
+      bladeburner.skills = {};
+    } else {
+      const sanitizedSkills: PartialRecord<BladeburnerSkillName, number> = {};
+      for (const skill of Object.values(Skills)) {
+        if (!Object.hasOwn(rawSkills, skill.name)) continue;
+        const level = rawSkills[skill.name];
+        if (typeof level === "number" && Number.isFinite(level) && level > 0) {
+          sanitizedSkills[skill.name] = level;
+        }
+      }
+      bladeburner.skills = sanitizedSkills;
+    }
+
+    const rawCities: unknown = bladeburner.cities;
+    if (!isRecord(rawCities)) {
+      bladeburner.cities = createEnumKeyedRecord(CityName, (name) => new City(name));
+    } else {
+      bladeburner.cities = createEnumKeyedRecord(CityName, (name) => {
+        const existing = Object.hasOwn(rawCities, name) ? rawCities[name] : undefined;
+        return existing instanceof City ? existing : new City(name);
+      });
+    }
+    if (!Object.values(CityName).includes(bladeburner.city)) {
+      bladeburner.city = CityName.Sector12;
+    }
+
+    const rawLogging: unknown = bladeburner.logging;
+    if (!isRecord(rawLogging)) {
+      bladeburner.logging = {
+        general: true,
+        contracts: true,
+        ops: true,
+        blackops: true,
+        events: true,
+      };
+    }
+
+    const rawConsoleLogs: unknown = bladeburner.consoleLogs;
+    if (!Array.isArray(rawConsoleLogs)) {
+      bladeburner.consoleLogs = ["Bladeburner Console", "Type 'help' to see console commands"];
+    } else {
+      bladeburner.consoleLogs = rawConsoleLogs.filter((entry): entry is string => typeof entry === "string");
+    }
+
+    const rawConsoleHistory: unknown = bladeburner.consoleHistory;
+    if (!Array.isArray(rawConsoleHistory)) {
+      bladeburner.consoleHistory = [];
+    } else {
+      bladeburner.consoleHistory = rawConsoleHistory.filter((entry): entry is string => typeof entry === "string");
+    }
+
     // Loading this way allows better typesafety and also allows faithfully reconstructing contracts/operations/blackOps
     // even from save data that is missing a lot of static info about the objects.
     loadContractsData(contractsData, bladeburner.contracts);

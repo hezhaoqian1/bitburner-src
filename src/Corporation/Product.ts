@@ -224,12 +224,111 @@ export class Product {
   // Custom load handling
   static jsonReviver(value: IReviverValue): Product {
     const product = Generic_fromJSON(Product, value.data, Product.includedKeys);
-    for (const productDataPerCity of Object.values(product.cityData)) {
-      if (!Number.isFinite(productDataPerCity.effectiveRating)) {
-        // Reset to a small value instead of 0 to avoid issues such as division by 0.
-        productDataPerCity.effectiveRating = 0.001;
+    const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
+      typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+
+    const rawCityData: unknown = product.cityData;
+    const sanitizedCityData = createEnumKeyedRecord(CityName, (cityName) => {
+      const defaults = {
+        stored: 0,
+        productionAmount: 0,
+        actualSellAmount: 0,
+        effectiveRating: 0,
+        productionLimit: null as number | null,
+        desiredSellAmount: 0 as number | string,
+        desiredSellPrice: "" as string | number,
+        productionCost: 0,
+      };
+      if (!isRecord(rawCityData) || !Object.hasOwn(rawCityData, cityName)) {
+        return defaults;
       }
+      const rawEntry = rawCityData[cityName];
+      if (!isRecord(rawEntry)) {
+        return defaults;
+      }
+      const effectiveRating =
+        typeof rawEntry.effectiveRating === "number" && Number.isFinite(rawEntry.effectiveRating)
+          ? rawEntry.effectiveRating
+          : 0.001;
+      const productionLimit =
+        typeof rawEntry.productionLimit === "number" && Number.isFinite(rawEntry.productionLimit)
+          ? rawEntry.productionLimit
+          : null;
+      return {
+        stored: typeof rawEntry.stored === "number" && Number.isFinite(rawEntry.stored) ? rawEntry.stored : 0,
+        productionAmount:
+          typeof rawEntry.productionAmount === "number" && Number.isFinite(rawEntry.productionAmount)
+            ? rawEntry.productionAmount
+            : 0,
+        actualSellAmount:
+          typeof rawEntry.actualSellAmount === "number" && Number.isFinite(rawEntry.actualSellAmount)
+            ? rawEntry.actualSellAmount
+            : 0,
+        effectiveRating,
+        productionLimit,
+        desiredSellAmount:
+          typeof rawEntry.desiredSellAmount === "number" || typeof rawEntry.desiredSellAmount === "string"
+            ? rawEntry.desiredSellAmount
+            : 0,
+        desiredSellPrice:
+          typeof rawEntry.desiredSellPrice === "number" || typeof rawEntry.desiredSellPrice === "string"
+            ? rawEntry.desiredSellPrice
+            : "",
+        productionCost:
+          typeof rawEntry.productionCost === "number" && Number.isFinite(rawEntry.productionCost)
+            ? rawEntry.productionCost
+            : 0,
+      };
+    });
+    product.cityData = sanitizedCityData;
+
+    const rawStats: unknown = product.stats;
+    if (!isRecord(rawStats)) {
+      product.stats = {
+        quality: 0,
+        performance: 0,
+        durability: 0,
+        reliability: 0,
+        aesthetics: 0,
+        features: 0,
+      };
+    } else {
+      product.stats = {
+        quality: typeof rawStats.quality === "number" && Number.isFinite(rawStats.quality) ? rawStats.quality : 0,
+        performance:
+          typeof rawStats.performance === "number" && Number.isFinite(rawStats.performance) ? rawStats.performance : 0,
+        durability:
+          typeof rawStats.durability === "number" && Number.isFinite(rawStats.durability) ? rawStats.durability : 0,
+        reliability:
+          typeof rawStats.reliability === "number" && Number.isFinite(rawStats.reliability) ? rawStats.reliability : 0,
+        aesthetics:
+          typeof rawStats.aesthetics === "number" && Number.isFinite(rawStats.aesthetics) ? rawStats.aesthetics : 0,
+        features: typeof rawStats.features === "number" && Number.isFinite(rawStats.features) ? rawStats.features : 0,
+      };
     }
+
+    const rawFactors: unknown = product.creationJobFactors;
+    if (!isRecord(rawFactors)) {
+      product.creationJobFactors = {
+        [CorpEmployeeJob.Operations]: 0,
+        [CorpEmployeeJob.Engineer]: 0,
+        [CorpEmployeeJob.Business]: 0,
+        [CorpEmployeeJob.Management]: 0,
+        [CorpEmployeeJob.RandD]: 0,
+        total: 0,
+      };
+    }
+
+    const rawRequiredMaterials: unknown = product.requiredMaterials;
+    if (!isRecord(rawRequiredMaterials)) {
+      product.requiredMaterials = {};
+    }
+
+    const rawUiMarketPrice: unknown = product.uiMarketPrice;
+    if (!isRecord(rawUiMarketPrice)) {
+      product.uiMarketPrice = createEnumKeyedRecord(CityName, () => 0);
+    }
+
     return product;
   }
 

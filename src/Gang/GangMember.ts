@@ -372,13 +372,39 @@ export class GangMember {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): GangMember {
     const member = Generic_fromJSON(GangMember, value.data, GangMember.includedKeys);
-    for (let i = 0; i < member.upgrades.length; ++i) {
-      const memberUpgrade = member.upgrades[i];
-      if (!(RenamedV2GangEquipmentNames as readonly string[]).includes(memberUpgrade)) {
-        continue;
+    const rawUpgrades: unknown = member.upgrades;
+    if (!Array.isArray(rawUpgrades)) {
+      member.upgrades = [];
+    } else {
+      const sanitizedUpgrades: GangMemberUpgradeName[] = [];
+      for (let i = 0; i < rawUpgrades.length; ++i) {
+        if (!(i in rawUpgrades)) continue;
+        const memberUpgrade: unknown = rawUpgrades[i];
+        if (typeof memberUpgrade !== "string") continue;
+        if ((RenamedV2GangEquipmentNames as readonly string[]).includes(memberUpgrade)) {
+          sanitizedUpgrades.push(convertV2GangEquipmentNames(memberUpgrade as RenamedV2GangEquipmentName));
+        } else {
+          sanitizedUpgrades.push(memberUpgrade as GangMemberUpgradeName);
+        }
       }
-      member.upgrades[i] = convertV2GangEquipmentNames(memberUpgrade as RenamedV2GangEquipmentName);
+      member.upgrades = sanitizedUpgrades;
     }
+
+    const rawAugmentations: unknown = member.augmentations;
+    if (!Array.isArray(rawAugmentations)) {
+      member.augmentations = [];
+    } else {
+      const sanitizedAugs: GangMemberUpgradeName[] = [];
+      for (let i = 0; i < rawAugmentations.length; ++i) {
+        if (!(i in rawAugmentations)) continue;
+        const aug: unknown = rawAugmentations[i];
+        if (typeof aug === "string") {
+          sanitizedAugs.push(aug as GangMemberUpgradeName);
+        }
+      }
+      member.augmentations = sanitizedAugs;
+    }
+
     return member;
   }
 
