@@ -99,7 +99,13 @@ import { drawOnCanvas } from "../../src/DarkNet/ui/networkCanvas";
 import { ServerStatusBox } from "../../src/DarkNet/ui/ServerStatusBox";
 import { hasDarknetAccess } from "../../src/DarkNet/utils/darknetAuthUtils";
 import { addCacheToServer, generateCacheFilename } from "../../src/DarkNet/utils/darknetCacheUtils";
-import { getAllMovableDarknetServers, hasDarknetBonusTime } from "../../src/DarkNet/utils/darknetNetworkUtils";
+import {
+  analyzeDarknetTopologyHealth,
+  computeDarknetSignalRelayBonus,
+  findDarknetShortestPath,
+  getAllMovableDarknetServers,
+  hasDarknetBonusTime,
+} from "../../src/DarkNet/utils/darknetNetworkUtils";
 import { applyRamBlocksToDarknetServers, getRamBlock } from "../../src/DarkNet/utils/darknetRamBlockUtils";
 import {
   getDarknetServer,
@@ -1332,6 +1338,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.hasDarknetAccess).toBe(hasDarknetAccess);
       expect(DarknetEngineApi.hasUsedHeartbleed).toBe(hasUsedHeartbleed);
       expect(DarknetEngineApi.getAllMovableDarknetServers).toBe(getAllMovableDarknetServers);
+      expect(DarknetEngineApi.findDarknetShortestPath).toBe(findDarknetShortestPath);
+      expect(DarknetEngineApi.analyzeDarknetTopologyHealth).toBe(analyzeDarknetTopologyHealth);
+      expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
       // Layer-4 DarknetNetscriptApi parity
       expect(DarknetNetscriptApi.isAuthenticated).toBe(isAuthenticated);
@@ -1342,6 +1351,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.addStockPromotion).toBe(addStockPromotion);
       expect(DarknetNetscriptApi.getNextMutationPromise).toBe(getNextMutationPromise);
       expect(DarknetNetscriptApi.getDarknetServer).toBe(getDarknetServer);
+      expect(DarknetNetscriptApi.findDarknetShortestPath).toBe(findDarknetShortestPath);
+      expect(DarknetNetscriptApi.analyzeDarknetTopologyHealth).toBe(analyzeDarknetTopologyHealth);
+      expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
     test("converged external callers work end-to-end (DarknetDev switch, AllServers loadAllServers, NetscriptHelpers offline check, Achievements CHALLENGE_BN15)", () => {
@@ -1587,6 +1599,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
         "DarkNet/effects/SaveLoad.ts",
         "DarkNet/utils/darknetRamBlockUtils.ts",
         "DarkNet/utils/darknetCacheUtils.ts",
+        "DarkNet/utils/darknetPathfinding.ts",
         "DarkNet/utils/romanNumeral.ts",
         "DarkNet/DWRoot.tsx",
       ];
