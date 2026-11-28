@@ -25,13 +25,19 @@ import { getRecordValues } from "../Types/Record";
 import { ServerName } from "../Types/strings";
 import { ContentFilePath, ContentFile, ContentFileMap } from "../Paths/ContentFile";
 import { exportMaterial, upgradeWarehouseCost } from "../Corporation/Actions";
+import type { Corporation } from "../Corporation/Corporation";
 import { getGoSave, loadGo } from "../Go/SaveLoad";
 import { showAPIBreaks } from "./APIBreaks/APIBreak";
 import { breakInfos261 } from "./APIBreaks/2.6.1";
 import { breakingChanges300 } from "./APIBreaks/3.0.0";
 import { calculateOfficeSizeUpgradeCost, calculateUpgradeCost } from "../Corporation/helpers";
 import type { PositiveInteger } from "../types";
-import { officeInitialCost, officeInitialSize, warehouseInitialCost } from "../Corporation/data/Constants";
+import {
+  officeInitialCost,
+  officeInitialSize,
+  warehouseInitialCost,
+  warehouseSizeUpgradeCostBase,
+} from "../Corporation/data/Constants";
 import { load } from "../db";
 import { downloadContentAsFile } from "./FileUtils";
 import { initDarkwebServer } from "../DarkNet/controllers/NetworkGenerator";
@@ -64,6 +70,64 @@ function removeWhitespace(hostname: ServerName, file: ContentFile, files: Conten
   files.delete(file.filename);
   file.filename = filename;
   files.set(file.filename, file);
+}
+
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSpringWaterDivision(division: Record<string, unknown>): boolean {
+  if (typeof division.industry === "string") {
+    return division.industry === "Spring Water";
+  }
+  return division.type === "Spring Water";
+}
+
+function addFiniteRefund(current: number, delta: number): number {
+  if (!Number.isFinite(delta) || delta <= 0) {
+    return current;
+  }
+  const next = current + delta;
+  return Number.isFinite(next) ? next : Number.MAX_VALUE;
+}
+
+function gainSafeMigrationFunds(corp: Corporation, amount: number): void {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return;
+  }
+  if (!Number.isFinite(corp.funds)) {
+    corp.funds = 0;
+  }
+  if (!Number.isFinite(corp.totalAssets)) {
+    corp.totalAssets = 0;
+  }
+  const prevFunds = corp.funds;
+  const prevTotalAssets = corp.totalAssets;
+  if (!Number.isFinite(prevFunds + amount)) {
+    const clampedGain = Math.max(0, Number.MAX_VALUE - prevFunds);
+    corp.funds = Number.MAX_VALUE;
+    const nextTotalAssets = prevTotalAssets + clampedGain;
+    corp.totalAssets = Number.isFinite(nextTotalAssets) ? nextTotalAssets : Number.MAX_VALUE;
+    return;
+  }
+  const willOverflowTotalAssets = !Number.isFinite(prevTotalAssets + amount);
+  corp.gainFunds(amount, "force majeure");
+  if (willOverflowTotalAssets || !Number.isFinite(corp.totalAssets)) {
+    corp.totalAssets = Number.MAX_VALUE;
+  }
+}
+
+function countValidRecordEntries(record: unknown): number {
+  if (!isRecordObject(record)) {
+    return 0;
+  }
+  let count = 0;
+  for (const entry of Object.values(record)) {
+    if (isRecordObject(entry)) {
+      ++count;
+    }
+  }
+  return count;
 }
 
 // Makes necessary changes to the loaded/imported data to ensure
@@ -624,78 +688,156 @@ Error: ${e}`,
     }
     if (Player.corporation) {
       // Remove and refund DreamSense
-      for (const [name, upgrade] of Object.entries(Player.corporation.upgrades)) {
-        if (name !== "DreamSense") {
-          continue;
+      const rawUpgrades: unknown = Player.corporation.upgrades;
+      if (isRecordObject(rawUpgrades)) {
+        for (const [name, upgrade] of Object.entries(rawUpgrades)) {
+          if (name !== "DreamSense") {
+            continue;
+          }
+          if (
+            isRecordObject(upgrade) &&
+            typeof upgrade.level === "number" &&
+            Number.isFinite(upgrade.level) &&
+            upgrade.level > 0
+          ) {
+            const cost = calculateUpgradeCost(4e9, 1.1, 0, upgrade.level as PositiveInteger);
+            gainSafeMigrationFunds(Player.corporation, cost);
+          }
         }
-        const cost = calculateUpgradeCost(4e9, 1.1, 0, upgrade.level as PositiveInteger);
-        Player.corporation.gainFunds(cost, "force majeure");
+        Reflect.deleteProperty(rawUpgrades, "DreamSense");
       }
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-      delete (Player.corporation.upgrades as Record<string, unknown>)["DreamSense"];
 
       // Remove and refund Spring Water divisions
-      for (const division of Player.corporation.divisions.values()) {
-        if ((division.industry as string) === "Spring Water") {
-          // Refund division
-          let refund = 0;
-          refund += 10e9;
-          for (const office of Object.values(division.offices)) {
-            // Refund office
-            if (office.city !== CityName.Sector12) {
-              refund += officeInitialCost;
-            }
-            if (office.size > officeInitialSize) {
-              refund += calculateOfficeSizeUpgradeCost(
-                officeInitialSize,
-                (office.size - officeInitialSize) as PositiveInteger,
-              );
-            }
+      const rawDivisions: unknown = Player.corporation.divisions;
+      if (rawDivisions instanceof Map) {
+        for (const [divisionKey, division] of rawDivisions.entries()) {
+          if (!isRecordObject(division)) {
+            continue;
           }
-          for (const warehouse of Object.values(division.warehouses)) {
-            // Refund warehouse
-            if (warehouse.city !== CityName.Sector12) {
-              refund += warehouseInitialCost;
-            }
-            if (warehouse.level > 1) {
-              refund += upgradeWarehouseCost(1, warehouse.level - 1);
-            }
-            // Refund material
-            for (const material of Object.values(warehouse.materials)) {
-              if (material.stored <= 0) {
-                continue;
-              }
-              refund += material.stored * material.marketPrice;
-            }
-          }
-          Player.corporation.gainFunds(refund, "force majeure");
-          Player.corporation.divisions.delete(division.name);
-        } else {
-          // Remove export routes
-          for (const warehouse of Object.values(division.warehouses)) {
-            for (const material of Object.values(warehouse.materials)) {
-              for (let i = material.exports.length - 1; i >= 0; --i) {
-                const exportRoute = material.exports[i];
-                const targetDivision = Player.corporation.divisions.get(exportRoute.division);
-                if (targetDivision && (targetDivision.industry as string) !== "Spring Water") {
+          if (isSpringWaterDivision(division)) {
+            // Refund division
+            let refund = 0;
+            refund = addFiniteRefund(refund, 10e9);
+
+            if (isRecordObject(division.offices)) {
+              for (const [cityKey, office] of Object.entries(division.offices)) {
+                if (!isRecordObject(office)) {
                   continue;
                 }
-                material.exports.splice(i, 1);
+                // Refund office
+                const officeCity = typeof office.city === "string" && office.city.length > 0 ? office.city : cityKey;
+                if (officeCity !== CityName.Sector12) {
+                  refund = addFiniteRefund(refund, officeInitialCost);
+                }
+                if (
+                  typeof office.size === "number" &&
+                  Number.isFinite(office.size) &&
+                  office.size > officeInitialSize
+                ) {
+                  refund = addFiniteRefund(
+                    refund,
+                    calculateOfficeSizeUpgradeCost(
+                      officeInitialSize,
+                      (office.size - officeInitialSize) as PositiveInteger,
+                    ),
+                  );
+                }
+              }
+            }
+
+            if (isRecordObject(division.warehouses)) {
+              for (const [cityKey, warehouse] of Object.entries(division.warehouses)) {
+                if (!isRecordObject(warehouse)) {
+                  continue;
+                }
+                // Refund warehouse
+                const warehouseCity =
+                  typeof warehouse.city === "string" && warehouse.city.length > 0 ? warehouse.city : cityKey;
+                if (warehouseCity !== CityName.Sector12) {
+                  refund = addFiniteRefund(refund, warehouseInitialCost);
+                }
+                if (typeof warehouse.level === "number" && Number.isFinite(warehouse.level) && warehouse.level > 1) {
+                  const upgradeCount = Math.floor(warehouse.level) - 1;
+                  if (
+                    upgradeCount > 0 &&
+                    Number.isFinite((warehouseSizeUpgradeCostBase * Math.pow(1.07, 2 + upgradeCount)) / 0.07)
+                  ) {
+                    refund = addFiniteRefund(refund, upgradeWarehouseCost(1, upgradeCount));
+                  }
+                }
+                // Refund material
+                if (isRecordObject(warehouse.materials)) {
+                  for (const material of Object.values(warehouse.materials)) {
+                    if (!isRecordObject(material)) {
+                      continue;
+                    }
+                    if (
+                      typeof material.stored !== "number" ||
+                      !Number.isFinite(material.stored) ||
+                      material.stored <= 0 ||
+                      typeof material.marketPrice !== "number" ||
+                      !Number.isFinite(material.marketPrice) ||
+                      material.marketPrice <= 0
+                    ) {
+                      continue;
+                    }
+                    refund = addFiniteRefund(refund, material.stored * material.marketPrice);
+                  }
+                }
+              }
+            }
+
+            gainSafeMigrationFunds(Player.corporation, refund);
+            rawDivisions.delete(divisionKey);
+          } else {
+            // Remove export routes
+            if (!isRecordObject(division.warehouses)) {
+              continue;
+            }
+            for (const warehouse of Object.values(division.warehouses)) {
+              if (!isRecordObject(warehouse) || !isRecordObject(warehouse.materials)) {
+                continue;
+              }
+              for (const material of Object.values(warehouse.materials)) {
+                if (!isRecordObject(material) || !Array.isArray(material.exports)) {
+                  continue;
+                }
+                for (let i = material.exports.length - 1; i >= 0; --i) {
+                  const exportRoute: unknown = material.exports[i];
+                  if (!isRecordObject(exportRoute) || typeof exportRoute.division !== "string") {
+                    material.exports.splice(i, 1);
+                    continue;
+                  }
+                  const targetDivision: unknown = rawDivisions.get(exportRoute.division);
+                  if (isRecordObject(targetDivision) && !isSpringWaterDivision(targetDivision)) {
+                    continue;
+                  }
+                  material.exports.splice(i, 1);
+                }
               }
             }
           }
         }
+
+        let remainingOfficesAndWarehouses = 0;
+        for (const remainingDivision of rawDivisions.values()) {
+          if (!isRecordObject(remainingDivision)) {
+            continue;
+          }
+          remainingOfficesAndWarehouses += countValidRecordEntries(remainingDivision.offices);
+          remainingOfficesAndWarehouses += countValidRecordEntries(remainingDivision.warehouses);
+        }
+        Player.corporation.numberOfOfficesAndWarehouses = remainingOfficesAndWarehouses;
+      } else {
+        Player.corporation.numberOfOfficesAndWarehouses = 0;
       }
 
       // Remove and refund VeChain
-      const unlocks: Set<string> = Player.corporation.unlocks;
-      for (const upgrade of unlocks) {
-        if (upgrade !== "VeChain") {
-          continue;
-        }
-        Player.corporation.gainFunds(10e9, "force majeure");
+      const rawUnlocks: unknown = Player.corporation.unlocks;
+      if (rawUnlocks instanceof Set && rawUnlocks.has("VeChain")) {
+        gainSafeMigrationFunds(Player.corporation, 10e9);
+        rawUnlocks.delete("VeChain");
       }
-      unlocks.delete("VeChain");
     }
   }
   if (ver < 45) {
