@@ -76,7 +76,9 @@ function isReviverValue(value: unknown): value is IReviverValue {
   );
 }
 
-const constructorsForReviver: Partial<Record<string, JsonableClass>> = {};
+const constructorsForReviver: Partial<Record<string, JsonableClass>> = Object.create(null) as Partial<
+  Record<string, JsonableClass>
+>;
 // The type of the keys is actually JsonableClass, but we want to be able to
 // make lookups with unknown keys, so we expand the type definition.
 const reverseMap = new Map<unknown, string>();
@@ -91,7 +93,7 @@ export function Reviver(_key: string, value: unknown): any {
   if (!isReviverValue(value)) {
     return value;
   }
-  const ctor = constructorsForReviver[value.ctor];
+  const ctor = Object.hasOwn(constructorsForReviver, value.ctor) ? constructorsForReviver[value.ctor] : undefined;
   if (!ctor) {
     // Known missing constructors with special handling.
     switch (value.ctor) {
