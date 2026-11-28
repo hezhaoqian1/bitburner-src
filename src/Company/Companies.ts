@@ -18,6 +18,9 @@ type SavegameCompany = { favor?: number; playerReputation?: number };
 // Used to load Companies map from a save
 export function loadCompanies(saveString: string): void {
   const loadedCompanies = JSON.parse(saveString, Reviver) as unknown;
+  for (const companyName of getEnumHelper("CompanyName").valueArray) {
+    Companies[companyName].prestigeSourceFile();
+  }
   // This loading method allows invalid data in player save, but just ignores anything invalid
   if (!loadedCompanies) return;
   if (typeof loadedCompanies !== "object") return;

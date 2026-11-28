@@ -24,6 +24,10 @@ type SavegameFaction = { playerReputation?: number; favor?: number; discovery?: 
 
 export function loadFactions(saveString: string, player: PlayerObject): void {
   const loadedFactions = JSON.parse(saveString, Reviver) as unknown;
+  for (const faction of getRecordValues(Factions)) {
+    faction.prestigeSourceFile();
+    faction.discovery = FactionDiscovery.unknown;
+  }
   // This loading method allows invalid data in player save, but just ignores anything invalid
   if (!loadedFactions) return;
   if (typeof loadedFactions !== "object") return;

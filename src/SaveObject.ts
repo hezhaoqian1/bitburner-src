@@ -3,6 +3,7 @@ import { Skills } from "@nsdefs";
 import { loadAliases, loadGlobalAliases, Aliases, GlobalAliases } from "./Alias";
 import { getCompaniesSave, loadCompanies } from "./Company/Companies";
 import { CONSTANTS } from "./Constants";
+import { resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
 import { getFactionsSave, loadFactions } from "./Faction/Factions";
 import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { Player, setPlayer, loadPlayer } from "./Player";
@@ -467,6 +468,7 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   assertBitburnerSaveObjectType(saveObj);
 
   // "Mandatory"
+  resetIndustryResearchTrees();
   setPlayer(loadPlayer(saveObj.PlayerSave));
   loadAllServers(saveObj.AllServersSave);
   loadCompanies(saveObj.CompaniesSave);

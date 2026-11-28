@@ -141,14 +141,23 @@ export function prestigeAllServers(): void {
 export function loadAllServers(saveString: string): void {
   const allServersData: unknown = JSON.parse(saveString, Reviver);
   assertObject(allServersData);
-  if (Object.keys(allServersData).length === 0) {
+  const entries = Object.entries(allServersData);
+  if (entries.length === 0) {
     throw new Error("Server list is empty.");
   }
-  AllServers.clear();
-  for (const [serverName, server] of Object.entries(allServersData)) {
+
+  // Validate every entry before mutating global AllServers so a corrupt save
+  // cannot wipe or leave previously valid servers half-populated.
+  const validatedServers: (Server | HacknetServer | DarknetServer)[] = [];
+  for (const [serverName, server] of entries) {
     if (!(server instanceof Server) && !(server instanceof HacknetServer) && !(server instanceof DarknetServer)) {
       throw new Error(`Server ${serverName} is not an instance of Server or HacknetServer or DarknetServer.`);
     }
+    validatedServers.push(server);
+  }
+
+  AllServers.clear();
+  for (const server of validatedServers) {
     // Sanitize hostname
     // A bug created ill-formed UTF-16 darknet hostnames that caused the in-game editor to crash. This code migrates
     // those invalid hostnames and protects against similar issues in the future.
