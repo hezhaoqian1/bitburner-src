@@ -12,6 +12,9 @@ import { useCycleRerender } from "../../ui/React/hooks";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { logBoxBaseZIndex } from "../../ui/React/Constants";
 import { Settings } from "../../Settings/Settings";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { computeDarknetSignalRelayBonus } from "../utils/darknetNetworkUtils";
+import { formatDarknetServerRelayDetail } from "../utils/darknetPathfinding";
 
 export type DWPasswordPromptModalProps = {
   open: boolean;
@@ -39,6 +42,11 @@ export const ServerDetailsModal = ({
   const blockedRamString = ramBlock ? formatToMaxDigits(ramBlock, 1) + "+" : "";
   const usedRamString = formatToMaxDigits(server.ramUsed - ramBlock, 1);
   const serverRamString = `RAM in use: ${blockedRamString}${usedRamString}/${server.maxRam} GB`;
+  const serverRelay =
+    server.hasAdminRights && isDarknetFlagEnabled("darknetSignalRelay")
+      ? computeDarknetSignalRelayBonus(server.hostname)
+      : null;
+  const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -87,6 +95,15 @@ export const ServerDetailsModal = ({
                 <Typography color="secondary">{serverRamString}</Typography>
               </Tooltip>
               <Typography color="secondary">Model: {server.modelId}</Typography>
+              {serverRelay !== null && relayDetail !== null && (
+                <Tooltip
+                  title={`Signal Relay backbone (${serverRelay.relayBackboneSize} ${
+                    serverRelay.relayBackboneSize === 1 ? "anchor" : "anchors"
+                  }) reduces authentication time on this server and adjacent targets.`}
+                >
+                  <Typography color="secondary">{relayDetail}</Typography>
+                </Tooltip>
+              )}
               <br />
               <div style={{ maxWidth: "300px" }}>
                 <ServerSummary server={server} enableAuth={true} showDetails={true} classes={classes} />

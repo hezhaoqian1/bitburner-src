@@ -18,7 +18,14 @@ import { drawOnCanvas, getPixelPosition } from "./networkCanvas";
 import { dnetStyles, DWServerLogStyles } from "./dnetStyles";
 import { getLabyrinthDetails, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { getAllDarknetServers, getBackdooredDarknetServers } from "../utils/darknetNetworkUtils";
+import {
+  analyzeDarknetTopologyHealth,
+  computeDarknetSignalRelayBonus,
+  getAllDarknetServers,
+  getBackdooredDarknetServers,
+} from "../utils/darknetNetworkUtils";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { formatDarknetSignalRelayHeader, formatDarknetTopologyHealthHeader } from "../utils/darknetPathfinding";
 import { ServerDetailsModal } from "./ServerDetailsModal";
 import { AutoCompleteSearchBox } from "../../ui/AutoCompleteSearchBox";
 import { getDarknetServer, hasAdminDarknetNeighbor } from "../utils/darknetServerUtils";
@@ -47,6 +54,12 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const labDetails = getLabyrinthDetails();
   const labyrinth = labDetails.lab;
   const labDepth = labDetails.depth;
+  const relayBonus =
+    !DarknetState.mutationLock && isDarknetFlagEnabled("darknetSignalRelay") ? computeDarknetSignalRelayBonus() : null;
+  const relayHeaderText = relayBonus !== null ? formatDarknetSignalRelayHeader(relayBonus) : null;
+  const topologyHealth =
+    !DarknetState.mutationLock && isDarknetFlagEnabled("darknetDiagnostics") ? analyzeDarknetTopologyHealth() : null;
+  const topologyHealthText = topologyHealth !== null ? formatDarknetTopologyHealthHeader(topologyHealth) : null;
 
   const scrollTo = useCallback(
     (top: number, left: number) => {
@@ -227,7 +240,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
           [WEBSTORM WARNING]
         </Typography>
       ) : (
-        <Typography variant={"h5"} sx={{ fontWeight: "bold", display: "flex", alignItems: "center" }}>
+        <Typography variant={"h5"} sx={{ fontWeight: "bold", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
           Dark Net
           {instability > 0 && (
             <Tooltip
@@ -247,6 +260,55 @@ export function NetworkDisplayWrapper(): React.ReactElement {
             >
               <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
                 (Instability: {instabilityText})
+              </Typography>
+            </Tooltip>
+          )}
+          {relayBonus !== null && relayHeaderText !== null && (
+            <Tooltip
+              title={
+                <>
+                  Authenticated Stasis/Backdoor backbone connected to darkweb reduces Darknet authentication timeouts
+                  and accelerates adjacent authentications.
+                  <br />
+                  Backbone size: {relayBonus.relayBackboneSize}
+                  <br />
+                  Max relay depth: {relayBonus.relayHops}
+                  <br />
+                  Timeout reduction: -
+                  {Number.isFinite(relayBonus.timeoutReductionMult)
+                    ? Math.max(0, Math.min(100, (1 - relayBonus.timeoutReductionMult) * 100)).toFixed(1)
+                    : "0.0"}
+                  %
+                </>
+              }
+            >
+              <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
+                {relayHeaderText}
+              </Typography>
+            </Tooltip>
+          )}
+          {topologyHealth !== null && topologyHealthText !== null && (
+            <Tooltip
+              title={
+                <>
+                  Movable servers: {topologyHealth.movableServers}
+                  <br />
+                  Stasis-linked servers: {topologyHealth.stasisLinkedServers}
+                  <br />
+                  Backdoored servers: {topologyHealth.backdooredServers}
+                  <br />
+                  Frozen servers: {topologyHealth.frozenServers}
+                  <br />
+                  Dangling edges: {topologyHealth.danglingEdgeCount}
+                  <br />
+                  Self-loops: {topologyHealth.selfLoopCount}
+                  <br />
+                  Max reachable depth: {topologyHealth.maxReachableDepthFromDarkweb}
+                </>
+              }
+            >
+              <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
+                {topologyHealthText}
               </Typography>
             </Tooltip>
           )}
