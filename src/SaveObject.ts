@@ -4,7 +4,7 @@ import { loadAliases, loadGlobalAliases, Aliases, GlobalAliases } from "./Alias"
 import { getCompaniesSave, loadCompanies } from "./Company/Companies";
 import { CONSTANTS } from "./Constants";
 import { getFactionsSave, loadFactions } from "./Faction/Factions";
-import { loadAllGangs, AllGangs } from "./Gang/AllGangs";
+import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { Player, setPlayer, loadPlayer } from "./Player";
 import { saveAllServers, loadAllServers } from "./Server/AllServers";
 import { Settings } from "./Settings/Settings";
@@ -40,6 +40,9 @@ import { getBitNodeLevel } from "./BitNode/BitNodeUtils";
 /* SaveObject.js
  *  Defines the object used to save/load games
  */
+
+// Maximum valid ECMAScript Date timestamp (ms since Unix epoch).
+const MAX_VALID_TIMESTAMP = 8.64e15;
 
 /**
  * This interface is only for transferring game data to electron-related code.
@@ -445,6 +448,7 @@ class BitburnerSaveObject implements BitburnerSaveObjectType {
 }
 
 export async function loadGame(saveData: SaveData): Promise<boolean> {
+  loadedSaveObjectMiniDump.VersionSave = undefined;
   createScamUpdateText();
   if (!saveData) {
     console.error(
@@ -458,12 +462,7 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
 
   // Extract VersionSave ASAP for debugging and showing useful error messages later. Some checks here are redundant (
   // e.g., the object assertion) because we will do them again later, but that's okay.
-  if (
-    saveObj != null &&
-    typeof saveObj === "object" &&
-    "VersionSave" in saveObj &&
-    typeof saveObj.VersionSave === "string"
-  ) {
+  if (isObject(saveObj) && Object.hasOwn(saveObj, "VersionSave") && typeof saveObj.VersionSave === "string") {
     loadedSaveObjectMiniDump.VersionSave = saveObj.VersionSave;
   }
 
@@ -512,21 +511,31 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
     try {
       // Doesn't need Reviver because it's a number.
       const lastExportBonus: unknown = JSON.parse(saveObj.LastExportBonus);
-      if (typeof lastExportBonus !== "number" || !Number.isFinite(lastExportBonus)) {
+      if (
+        typeof lastExportBonus !== "number" ||
+        !Number.isFinite(lastExportBonus) ||
+        lastExportBonus < 0 ||
+        lastExportBonus > MAX_VALID_TIMESTAMP
+      ) {
         throw new Error(`Invalid LastExportBonus: ${saveObj.LastExportBonus}`);
       }
-      ExportBonus.setLastExportBonus(lastExportBonus);
+      ExportBonus.setLastExportBonus(lastExportBonus === 0 ? 0 : lastExportBonus);
     } catch (error) {
       ExportBonus.setLastExportBonus(new Date().getTime());
       console.error(`ERROR: Failed to parse last export bonus setting. Error: ${error}.`, error);
     }
+  } else {
+    ExportBonus.setLastExportBonus(0);
   }
   if (Player.gang && saveObj.AllGangsSave) {
     try {
       loadAllGangs(saveObj.AllGangsSave);
     } catch (error) {
+      resetGangs();
       console.error(`ERROR: Failed to parse AllGangsSave. Error: ${error}.`, error);
     }
+  } else {
+    resetGangs();
   }
   if (saveObj.VersionSave) {
     try {
