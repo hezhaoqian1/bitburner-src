@@ -5,8 +5,19 @@ import type { BaseServer } from "../../Server/BaseServer";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import type { PasswordResponse } from "./DarknetServerOptions";
 
+let darknetTopologyRevision = 0;
+
+export const getDarknetTopologyRevision = (): number => darknetTopologyRevision;
+
+class DarknetEventEmitter extends EventEmitter<[]> {
+  override emit(): void {
+    darknetTopologyRevision++;
+    super.emit();
+  }
+}
+
 /** Event emitter to allow the UI to subscribe to Darknet gameplay updates in order to trigger rerenders properly */
-export const DarknetEvents = new EventEmitter<[]>();
+export const DarknetEvents: EventEmitter<[]> = new DarknetEventEmitter();
 
 export type ServerState = {
   lastLogTime?: Date;
@@ -100,6 +111,7 @@ export function prestigeDarknetState(prestigeSourceFile: boolean): void {
   DarknetState.zoomIndex = 7;
   DarknetState.netViewTopScroll = 0;
   DarknetState.netViewLeftScroll = 0;
+  darknetTopologyRevision++;
 }
 
 /**

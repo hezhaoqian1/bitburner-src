@@ -140,8 +140,8 @@ export const getSurroundingsVisualized = (
   return result.join("\n");
 };
 
-const getLocationStatus = (pid: number): LocationStatus => {
-  const [initialX, initialY] = getPositionInLab(pid);
+const getLocationStatus = (pid: number, createIfMissing = true): LocationStatus => {
+  const [initialX, initialY] = getPositionInLab(pid, createIfMissing);
   const surroundings = getSurroundingsVisualized(getLabMaze(), initialX, initialY).split("\n");
   return {
     coords: [initialX, initialY],
@@ -152,9 +152,9 @@ const getLocationStatus = (pid: number): LocationStatus => {
   };
 };
 
-export const getLabyrinthLocationReport = (pid: number): SuccessResult<LocationStatus> => {
+export const getLabyrinthLocationReport = (pid: number, createIfMissing = true): SuccessResult<LocationStatus> => {
   return {
-    ...getLocationStatus(pid),
+    ...getLocationStatus(pid, createIfMissing),
     success: true,
   };
 };
@@ -276,7 +276,10 @@ const getCacheCount = (): number => {
   return 1;
 };
 
-export const getPositionInLab = (pid: number): [number, number] => {
+export const getPositionInLab = (pid: number, createIfMissing = true): [number, number] => {
+  if (!createIfMissing) {
+    return DarknetState.labLocations[pid] ?? [1, 1];
+  }
   const [offsetX, offsetY] = getRandomOffset();
   DarknetState.labLocations[pid] ??= [1 + offsetX, 1 + offsetY];
   return DarknetState.labLocations[pid];

@@ -204,12 +204,17 @@ export const findDarknetShortestPath = (
 ): DarknetPathResult =>
   findDarknetShortestPathInGraph(buildDarknetTopologyNodeMap(), fromHostname, toHostname, options);
 
-export const analyzeDarknetTopologyHealth = (): DarknetTopologyHealthSnapshot =>
-  analyzeDarknetTopologyHealthInGraph(buildDarknetTopologyNodeMap(), {
+export const analyzeDarknetTopologyHealth = (
+  precomputedNodeMap?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetTopologyHealthSnapshot =>
+  analyzeDarknetTopologyHealthInGraph(precomputedNodeMap ?? buildDarknetTopologyNodeMap(), {
     labyrinthHostname: getLabyrinthDetails().name || null,
   });
 
-export const computeDarknetSignalRelayBonus = (targetHostname?: string): DarknetSignalRelayBonus => {
+export const computeDarknetSignalRelayBonus = (
+  targetHostname?: string,
+  precomputedNodeMap?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetSignalRelayBonus => {
   if (!isDarknetFlagEnabled("darknetSignalRelay")) {
     return {
       active: false,
@@ -219,7 +224,7 @@ export const computeDarknetSignalRelayBonus = (targetHostname?: string): Darknet
       timeoutReductionMult: 1,
     };
   }
-  return computeDarknetSignalRelayBonusInGraph(buildDarknetTopologyNodeMap(), targetHostname);
+  return computeDarknetSignalRelayBonusInGraph(precomputedNodeMap ?? buildDarknetTopologyNodeMap(), targetHostname);
 };
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>

@@ -9,7 +9,7 @@ import { GenericResponseMessage, ResponseCodeEnum } from "../Enums";
 import {
   computeDarknetSignalRelayBonus,
   getAllDarknetServers,
-  getBackdooredDarknetServers,
+  type DarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import { hasDarknetAccess } from "../utils/darknetAuthUtils";
 import { DarknetServer } from "../../Server/DarknetServer";
@@ -156,15 +156,35 @@ export function expectRunningOnDarknetServer(ctx: NetscriptContext): DarknetServ
   return server;
 }
 
+export interface TimeoutChancePrecomputed {
+  readonly backdooredCount?: number;
+  readonly frozenCount?: number;
+  readonly relayBonus?: DarknetSignalRelayBonus;
+}
+
 // Having frozen servers, or more than two backdoored servers, increases darknet instability.
-export function getTimeoutChance() {
-  const backdooredDarknetServerCount = getBackdooredDarknetServers().length;
-  const frozenServers = getAllDarknetServers().filter((s) => !s.maxRam).length;
+export function getTimeoutChance(precomputed?: TimeoutChancePrecomputed) {
+  let backdooredDarknetServerCount = precomputed?.backdooredCount;
+  let frozenServers = precomputed?.frozenCount;
+  if (backdooredDarknetServerCount === undefined || frozenServers === undefined) {
+    let computedBackdoored = 0;
+    let computedFrozen = 0;
+    for (const s of getAllDarknetServers()) {
+      if (!s.isStationary && !s.hasStasisLink && s.backdoorInstalled) {
+        computedBackdoored++;
+      }
+      if (!s.maxRam) {
+        computedFrozen++;
+      }
+    }
+    backdooredDarknetServerCount ??= computedBackdoored;
+    frozenServers ??= computedFrozen;
+  }
   const serversAddingToInstability = frozenServers + Math.max(backdooredDarknetServerCount - 2, 0);
   const baseChance = clampNumber(serversAddingToInstability * 0.03, 0, 0.5);
   if (!isDarknetFlagEnabled("darknetSignalRelay")) {
     return baseChance;
   }
-  const relayBonus = computeDarknetSignalRelayBonus();
+  const relayBonus = precomputed?.relayBonus ?? computeDarknetSignalRelayBonus();
   return clampNumber(baseChance * relayBonus.timeoutReductionMult, 0, 0.5);
 }
