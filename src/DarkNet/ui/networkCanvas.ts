@@ -10,6 +10,9 @@ import { SpecialServers } from "../../Server/data/SpecialServers";
 import { getNetDepth, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { NET_WIDTH } from "../Enums";
 import type { DarknetServer } from "../../Server/DarknetServer";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { getDarknetSignalRelayBackboneHosts } from "../utils/darknetNetworkUtils";
+import { isDarknetSignalRelayEdge } from "../utils/darknetPathfinding";
 import { getDarknetServer, hasAdminDarknetNeighbor } from "../utils/darknetServerUtils";
 
 export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number, labDepth: number) => {
@@ -19,6 +22,8 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
     return;
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const relayBackboneHosts = isDarknetFlagEnabled("darknetSignalRelay") ? getDarknetSignalRelayBackboneHosts() : null;
 
   for (const server of DarknetState.Network.flat()) {
     if (
@@ -47,13 +52,27 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
       ctx.beginPath();
       const connectedColor = "green";
       const disconnectedColor = "grey";
-      ctx.strokeStyle = server.hasAdminRights || connectedServer.hasAdminRights ? connectedColor : disconnectedColor;
+      if (relayBackboneHosts !== null) {
+        const isRelayEdge = isDarknetSignalRelayEdge(server.hostname, connectedServer.hostname, relayBackboneHosts);
+        ctx.lineWidth = isRelayEdge ? 3 : 1;
+        ctx.strokeStyle = isRelayEdge
+          ? "gold"
+          : server.hasAdminRights || connectedServer.hasAdminRights
+          ? connectedColor
+          : disconnectedColor;
+      } else {
+        ctx.strokeStyle = server.hasAdminRights || connectedServer.hasAdminRights ? connectedColor : disconnectedColor;
+      }
       const startPosition = getPixelPosition(server, true);
       const endPosition = getPixelPosition(connectedServer, true);
       ctx.moveTo(startPosition.left, startPosition.top);
       ctx.lineTo(endPosition.left, endPosition.top);
       ctx.stroke();
     }
+  }
+
+  if (relayBackboneHosts !== null) {
+    ctx.lineWidth = 1;
   }
 };
 
