@@ -200,21 +200,78 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     }
   }
 
-  const v22PlayerBreak = () => {
-    // reset HP correctly to avoid crash
-    anyPlayer.hp = { current: 1, max: 1 };
-    for (const sleeve of anyPlayer.sleeves) {
-      sleeve.hp = { current: 1, max: 1 };
-    }
+  const v22StatKeys = ["hacking", "strength", "defense", "dexterity", "agility", "charisma", "intelligence"] as const;
 
-    // transfer over old exp to new struct
-    anyPlayer.exp.hacking = anyPlayer.hacking_exp;
-    anyPlayer.exp.strength = anyPlayer.strength_exp;
-    anyPlayer.exp.defense = anyPlayer.defense_exp;
-    anyPlayer.exp.dexterity = anyPlayer.dexterity_exp;
-    anyPlayer.exp.agility = anyPlayer.agility_exp;
-    anyPlayer.exp.charisma = anyPlayer.charisma_exp;
-    anyPlayer.exp.intelligence = anyPlayer.intelligence_exp;
+  const toNonNegativeFinite = (value: unknown): number | null => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      return null;
+    }
+    return value === 0 ? 0 : value;
+  };
+
+  const hasValidHp = (hp: unknown): boolean =>
+    hp != null &&
+    typeof hp === "object" &&
+    !Array.isArray(hp) &&
+    typeof (hp as { current?: unknown }).current === "number" &&
+    Number.isFinite((hp as { current: number }).current) &&
+    (hp as { current: number }).current > 0 &&
+    typeof (hp as { max?: unknown }).max === "number" &&
+    Number.isFinite((hp as { max: number }).max) &&
+    (hp as { max: number }).max > 0;
+
+  const ensureExpObject = (person: any): void => {
+    if (person.exp == null || typeof person.exp !== "object" || Array.isArray(person.exp)) {
+      person.exp = {
+        hacking: 0,
+        strength: 0,
+        defense: 0,
+        dexterity: 0,
+        agility: 0,
+        charisma: 0,
+        intelligence: 0,
+      };
+    }
+  };
+
+  let v22Migrated = false;
+  const v22PlayerBreak = () => {
+    if (v22Migrated) return;
+    v22Migrated = true;
+
+    const migratePersonV22 = (person: any): void => {
+      // Preserve valid finite positive HP; only default to 1/1 if missing or corrupt.
+      if (!hasValidHp(person.hp)) {
+        person.hp = { current: 1, max: 1 };
+      }
+
+      // Safely transfer finite legacy *_exp fields while preserving existing finite exp.* values.
+      ensureExpObject(person);
+      for (const stat of v22StatKeys) {
+        const legacyKey = `${stat}_exp`;
+        const legacyVal = toNonNegativeFinite(person[legacyKey]);
+        if (legacyVal !== null) {
+          person.exp[stat] = legacyVal;
+        } else {
+          person.exp[stat] = toNonNegativeFinite(person.exp[stat]) ?? 0;
+        }
+        if (Object.hasOwn(person, legacyKey)) {
+          Reflect.deleteProperty(person, legacyKey);
+        }
+      }
+    };
+
+    migratePersonV22(anyPlayer);
+    Player.updateSkillLevels();
+    if (Array.isArray(anyPlayer.sleeves)) {
+      for (const sleeve of anyPlayer.sleeves) {
+        if (sleeve == null || typeof sleeve !== "object") continue;
+        migratePersonV22(sleeve);
+        if (typeof sleeve.updateSkillLevels === "function") {
+          sleeve.updateSkillLevels();
+        }
+      }
+    }
   };
 
   // Fix bugged NFG accumulation in owned augmentations
@@ -399,21 +456,34 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
       "gainRatesForTask",
       "logs",
     ];
-    let intExp = Number(anyPlayer.intelligence_exp);
-    if (isNaN(intExp)) intExp = 0;
-    anyPlayer.exp.intelligence += intExp;
+    const mergeLegacyIntelligenceExp = (person: any): void => {
+      ensureExpObject(person);
+      const baseIntExp = toNonNegativeFinite(person.exp.intelligence) ?? 0;
+      const rawIntExp: unknown = person.intelligence_exp;
+      const parsedIntExp =
+        typeof rawIntExp === "number"
+          ? rawIntExp
+          : typeof rawIntExp === "string" && rawIntExp.trim() !== ""
+          ? Number(rawIntExp)
+          : 0;
+      const intExp = toNonNegativeFinite(parsedIntExp) ?? 0;
+      const nextIntExp = baseIntExp + intExp;
+      person.exp.intelligence = Number.isFinite(nextIntExp) ? nextIntExp : Number.MAX_VALUE;
+    };
+
+    mergeLegacyIntelligenceExp(anyPlayer);
     for (const field of removePlayerFields) {
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete anyPlayer[field];
     }
-    for (const sleeve of anyPlayer.sleeves) {
-      const anySleeve = sleeve;
-      let intExp = Number(anySleeve.intelligence_exp);
-      if (isNaN(intExp)) intExp = 0;
-      anySleeve.exp.intelligence += intExp;
-      for (const field of removeSleeveFields) {
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        delete sleeve[field];
+    if (Array.isArray(anyPlayer.sleeves)) {
+      for (const sleeve of anyPlayer.sleeves) {
+        if (sleeve == null || typeof sleeve !== "object") continue;
+        mergeLegacyIntelligenceExp(sleeve);
+        for (const field of removeSleeveFields) {
+          // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+          delete sleeve[field];
+        }
       }
     }
   }
