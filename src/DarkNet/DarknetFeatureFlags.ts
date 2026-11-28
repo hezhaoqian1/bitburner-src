@@ -9,6 +9,7 @@ export const DARKNET_FLAG_DEFAULTS = Object.freeze({
   strictDarknetTargetValidation: false,
   fixedDarknetGridAdjacencyMath: false,
   darknetDiagnostics: false,
+  darknetSignalRelay: false,
 } as const);
 
 export type DarknetFeatureFlag = keyof typeof DARKNET_FLAG_DEFAULTS;
@@ -69,6 +70,7 @@ export function getAllDarknetFlags(): Record<DarknetFeatureFlag, boolean> {
     strictDarknetTargetValidation: isDarknetFlagEnabled("strictDarknetTargetValidation"),
     fixedDarknetGridAdjacencyMath: isDarknetFlagEnabled("fixedDarknetGridAdjacencyMath"),
     darknetDiagnostics: isDarknetFlagEnabled("darknetDiagnostics"),
+    darknetSignalRelay: isDarknetFlagEnabled("darknetSignalRelay"),
   };
 }
 
