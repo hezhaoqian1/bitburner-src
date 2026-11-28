@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-29 04:33 (+08:00) | **Phase**: **Darknet New Mechanics Engine (`PR-D6`) + Minimal Visible UI/DevMenu (`PR-D7`) Landed & Verified (`DEC-028`) | 92 Code/Test Commits (`#1–#27` Pushed, `#28–#92` Local `ahead 65` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `8707312` + docs, **93 Commits**)
+- **Updated**: 2026-11-29 06:36 (+08:00) | **Phase**: **Darknet Minimal Visible Version Complete & Live Chrome `16373` Verified (`PR-D6`–`PR-D8`), Full-Repo Jest `98/98` Green -> Retrospective 4-Pillar Quality Audit Active | 96 Commits Total (`#1–#27` Pushed, `#28–#96` Local `ahead 69` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `1b4f80f`, **96 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 93 Commits：`#1–#27` 已推 GitHub，`#28–#93` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 96 Commits：`#1–#27` 已推 GitHub，`#28–#96` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -53,13 +53,14 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **`#73`–`#76`（Darknet Stability `PR-D4` Bugs #3/#4/#17 + Docs，local `ahead`）**：`0a70599`（`getAllOpenPositions` 有界迭代与非有限/越界钳位 + `generateDarknetServerName` 跳过空串与活服重名碰撞）→ `f3b0c38`（`addLowLevelServersIfNeeded` 饱和网格与共享调用预算上限）→ `e359dab`（9 项 RED->GREEN 回归，`7/7` 套件 `291/291` passed）→ `349c304`（`DEC-028` & `HOURLY_BRIEF.md`）。
 - **`#77`–`#82`（Darknet Full-Repo Cross-Boundary SCC Hardening `PR-D5` 按层拆 5 提交 + Design Brief，local `ahead`）**：`841e75d`（0-import `romanNumeral.ts`）→ `e0cf0f9`（自环过滤 + 改用 `romanNumeral`）→ `53f59b6`（Layer-4 门面扩展）→ `238be78`（16 个外部调用方纯 import 收敛）→ `0011d5c`（全仓 919 文件 Tarjan SCC 门禁 + 自环回归，核心 SCC 绕过 `12 → 0`、`12/12` 套件 `464/464` passed）→ `f679ae0`（`PR-D6` 设计段）。
 - **`#83`–`#88`（Darknet New Mechanics Core Engine `PR-D6` 按层拆 6 提交，local `ahead`）**：`b342534`（默认 OFF `darknetSignalRelay`）→ `2c9ba5f`（纯 0-SCC `darknetPathfinding.ts` 寻路/健康/中继引擎，纳入 `protectedNonSccFiles`）→ `e4c785e`（接通 `fixedDarknetGridAdjacencyMath` + 实时封装）→ `04227c3`（`calculateAuthenticationTime` / `getTimeoutChance` 门控接入）→ `621c33d`（Layer-4 门面导出）→ `07a2c66`（11 组确定性回归 + 920 文件 0-SCC 门禁）。红队 2,400 组随机图暴力对拍 0 误差复审 `APPROVE`，实盘 `12/12` 套件 `362/362` passed、`v3.0.1.gz` **0% drift**。
-- **`#89`–`#92`（Darknet Minimal Visible UI & DevMenu Toggles `PR-D7` 按层拆 4 提交，local `ahead`）**：`c070fa8`（纯 0-SCC 格式化器与 `notifyDarknetStateChanged`）→ `9dc773a`（`NetworkDisplayWrapper.tsx` & `ServerDetailsModal.tsx` 默认 OFF 零开销遥测显示，含 `flexWrap: "wrap"` 与 Webstorm 短路）→ `0945486`（`DarknetDev.tsx` 2 个实时 Flag 开关，`useRerender` 直读实时态）→ `8707312`（`darknet.relayUiAndTelemetry.regression.test.ts` 12 项回归）。红队 `APPROVE`，实盘 `9/9` 套件 `330/330` passed、UI 全 0-SCC、`v3.0.1.gz` **0% drift**。
+- **`#89`–`#93`（Darknet Minimal Visible UI & DevMenu Toggles `PR-D7` 按层拆 4 提交 + Docs，local `ahead`）**：`c070fa8`（纯 0-SCC 格式化器与 `notifyDarknetStateChanged`）→ `9dc773a`（`NetworkDisplayWrapper.tsx` & `ServerDetailsModal.tsx` 默认 OFF 零开销遥测显示，含 `flexWrap: "wrap"` 与 Webstorm 短路）→ `0945486`（`DarknetDev.tsx` 2 个实时 Flag 开关，`useRerender` 直读实时态）→ `8707312`（`darknet.relayUiAndTelemetry.regression.test.ts` 12 项回归）→ `9ad8efd`（`HOURLY_BRIEF.md`）。红队 `APPROVE`，实盘 `9/9` 套件 `330/330` passed；整仓全量 Jest 复核 **`98/98` 套件、`5,180` passed、`141/141` snapshots、`0` failed**。
+- **`#94`–`#96`（Darknet Canvas Signal Relay Highlight `PR-D8` 按层拆 3 提交，local `ahead`）**：`017e8a8`（共用 `computeRelayDepthMapInGraph` 与纯 0-SCC `isDarknetSignalRelayEdge`）→ `7c8fa04`（`networkCanvas.ts` 默认 OFF 零开销、开启 `darknetSignalRelay` 时用金色加粗高亮活跃中继骨干边并复位 `ctx.lineWidth`）→ `1b4f80f`（画布高亮回归测试）。红队 3,000 组随机图模糊对拍 0 误差 `APPROVE`，实盘 `7/7` 套件 `299/299` passed、920 文件 0-SCC、`v3.0.1.gz` **0% drift**。实机 Chrome `16373` 端到端验屏全通：默认 OFF 零徽章 / `0` 金色像素，DevMenu 开启双开关后标题渲染 `(Relay: 2 nodes, -16.5% timeout) (Health: 27/27 authed, 1 island, Lab: unreachable)`、画布实测 `2,026` 个 `#ffd700` 金色骨干像素、节点详情弹窗显示 `Signal Relay: depth 2 (-10.3% auth time)`，全程 **`0` Console Error / `0` Page Error**（截图：[darknet_relay_canvas_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_relay_canvas_16373.png)、[darknet_relay_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_relay_modal_16373.png)，验完已关闭 Chrome 与 `16373` 服务）。
 
 ---
 
-## 3. 暗网新机制设计 & 落地状态（`PR-D6` 引擎 + `PR-D7` 最小可见版均已落袋）
+## 3. 暗网新机制设计 & 落地状态（`PR-D6` 引擎 + `PR-D7` UI/开关 + `PR-D8` 画布高亮全部落袋，现转入质量回头严审）
 
-> **当前状态**：`PR-D6`（底层引擎）与 `PR-D7`（最小可见 UI + DevMenu 开关）均已通过红队 `APPROVE` 与全量实盘门禁按层合入主线，默认全部 `OFF`，`v3.0.1.gz` **0% 漂移**，全仓 920 文件 **0 内部 DarkNet SCC**、`dnetCount = 21`、**0 UI 文件入环**。
+> **当前状态**：最小可见版本（`PR-D6`–`PR-D8`）已全部经红队 `APPROVE`、全量测试与实机 Chrome `16373` 验屏落袋；按最新指令暂停往前铺新功能，由独立只读子代理（`Retrospective Quality Auditor`）针对最近重要提交开展四大类（旧存档导入崩溃、浮点/除零 NaN、脚本强杀资源泄漏、高频 UI 掉帧）深度回头严审，查到真问题先补 RED 复现测试再修。
 
 ### 3.1 架构与稳定性红线
 
