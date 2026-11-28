@@ -1,37 +1,19 @@
 import { generateContract } from "../../CodingContract/ContractGenerator";
 import { Player } from "@player";
 import { formatMoney } from "../../ui/formatNumber";
-import { getLabAugReward, isLabyrinthServer, LAB_CACHE_NAME } from "./labyrinth";
+import { getLabAugReward, isLabyrinthServer, LAB_CACHE_NAME } from "../utils/darknetLabyrinthMeta";
 import { SnackbarEvents } from "../../ui/React/Snackbar";
 import { AugmentationName, CompletedProgramName, StockSymbol, ToastVariant } from "@enums";
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { CreateProgramWork } from "../../Work/CreateProgramWork";
 import { initStockMarket, isStockMarketInitialized, StockMarket } from "../../StockMarket/StockMarket";
-import { cachePrefixes } from "../models/dictionaryData";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { resolveCacheFilePath } from "../../Paths/CacheFilePath";
 import type { CacheResult, CacheReward } from "@nsdefs";
 import { addClue, cctCooldownReached } from "./effects";
 import { getBitNodeMultipliers } from "../../BitNode/BitNode";
 import { pluralize } from "../../utils/I18nUtils";
 
-export const generateCacheFilename = (isPhishingCache: boolean, prefix?: string) => {
-  const filenamePrefix = prefix ?? cachePrefixes[Math.floor(Math.random() * cachePrefixes.length)];
-  const suffix = isPhishingCache ? ".d.cache" : ".cache";
-  return resolveCacheFilePath(`${filenamePrefix}_${Math.random().toString().substring(2, 5)}${suffix}`);
-};
-
-export const addCacheToServer = (server: DarknetServer, isPhishingCache: boolean, prefix?: string) => {
-  const cacheFilename = generateCacheFilename(isPhishingCache, prefix);
-  if (!cacheFilename) {
-    return { success: false, message: `Cannot generate path. prefix: ${prefix}` };
-  }
-  if (server.caches.includes(cacheFilename)) {
-    return { success: false, message: `Duplicate cache file: ${cacheFilename}` };
-  }
-  server.caches.push(cacheFilename);
-  return { success: true, cacheFilename };
-};
+export { addCacheToServer, generateCacheFilename } from "../utils/darknetCacheUtils";
 
 type InternalCacheReward = Partial<Omit<CacheResult, "success">> & Pick<CacheResult, "message">;
 

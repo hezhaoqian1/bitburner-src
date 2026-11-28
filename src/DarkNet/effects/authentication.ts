@@ -1,9 +1,9 @@
-import { handleLabyrinthPassword, isLabyrinthServer } from "./labyrinth";
+import { handleLabyrinthPassword } from "./labyrinth";
+import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { handleFailedAuth, handleSuccessfulAuth } from "./effects";
 import type { DarknetResult } from "@nsdefs";
-import { PasswordResponse } from "../models/DarknetServerOptions";
+import type { PasswordResponse } from "../models/DarknetServerOptions";
 import { capturePackets, logPasswordAttempt } from "../models/packetSniffing";
-import { getServerState } from "../models/DarknetState";
 import { GenericResponseMessage, ModelIds, ResponseCodeEnum } from "../Enums";
 import {
   getExactCorrectChars,
@@ -13,8 +13,9 @@ import {
   getMisplacedCorrectCharsCount,
 } from "../utils/darknetAuthUtils";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { SpecialServers } from "../../Server/data/SpecialServers";
 import { WHRNG } from "../../Casino/RNG";
+
+export { isAuthenticated } from "../models/DarknetStateStore";
 
 export const checkPassword = (
   server: DarknetServer,
@@ -196,14 +197,6 @@ export const getAuthResult = (
     },
     response: response,
   };
-};
-
-export const isAuthenticated = (server: DarknetServer, pid: number): boolean => {
-  if (!server.hasAdminRights) {
-    return false;
-  }
-  const serverState = getServerState(server.hostname);
-  return serverState.authenticatedPIDs.includes(pid) || server.hostname === SpecialServers.DarkWeb;
 };
 
 export const getMastermindResponse = (password: string, attemptedPassword: string) => {

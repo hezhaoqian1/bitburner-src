@@ -4,16 +4,19 @@ import { formatNumber, formatRam } from "../../ui/formatNumber";
 import { logger } from "./offlineServerHandling";
 import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { addCacheToServer } from "./cacheFiles";
-import { DarknetState } from "../models/DarknetState";
+import { addCacheToServer } from "../utils/darknetCacheUtils";
+import { DarknetState } from "../models/DarknetStateStore";
 import { getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
 import { CompletedProgramName } from "@enums";
 import type { Person as IPerson, DarknetServerDetails } from "@nsdefs";
 import { clampNumber } from "../../utils/helpers/clampNumber";
 import { ResponseCodeEnum } from "../Enums";
-import { isLabyrinthServer } from "./labyrinth";
+import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { roundToTwo } from "../../utils/helpers/roundToTwo";
 import type { DarknetServerData } from "../utils/darknetServerUtils";
+import { applyRamBlocksToDarknetServers } from "../utils/darknetRamBlockUtils";
+
+export { getRamBlock } from "../utils/darknetRamBlockUtils";
 
 /*
  * Handles the effects of removing some blocked RAM from a Darknet server.
@@ -85,26 +88,5 @@ export const getRamBlockRemoved = (
  * Sets the RAM used on all Darknet servers to account for any changes in their RAM blocks.
  */
 export const applyRamBlocks = () => {
-  const servers = getAllMovableDarknetServers();
-  for (const server of servers) {
-    server.updateRamUsed(server.blockedRam);
-  }
-};
-
-/*
- * Determines a random amount of blocked RAM to assign to a Darknet server, based on its maximum RAM.
- */
-export const getRamBlock = (maxRam: number): number => {
-  if (maxRam === 16) {
-    return [0, 1, 2][Math.floor(Math.random() * 2)];
-  }
-  if (maxRam <= 32) {
-    return [0, 2, 4][Math.floor(Math.random() * 2)];
-  }
-
-  if (maxRam <= 64) {
-    return roundToTwo([16, 32, maxRam - 8][Math.floor(Math.random() * 3)]);
-  }
-
-  return roundToTwo([maxRam, maxRam - 8, maxRam - 64, maxRam / 2][Math.floor(Math.random() * 4)]);
+  applyRamBlocksToDarknetServers(getAllMovableDarknetServers());
 };

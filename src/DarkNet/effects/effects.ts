@@ -1,6 +1,6 @@
 import { Player } from "@player";
 import type { Person as IPerson, DarknetServerDetails } from "@nsdefs";
-import { AugmentationName, CompletedProgramName, LiteratureName } from "@enums";
+import { AugmentationName, CompletedProgramName, type LiteratureName } from "@enums";
 import {
   commonPasswordDictionary,
   notebookFileNames,
@@ -11,10 +11,11 @@ import { hintLiterature } from "../models/hintNotes";
 import { resolveTextFilePath, type TextFilePath } from "../../Paths/TextFilePath";
 import { moveDarknetServer } from "../controllers/NetworkMovement";
 import { calculateIntelligenceBonus } from "../../PersonObjects/formulas/intelligence";
-import { addSessionToServer, DarknetState, hasDarknetBonusTime } from "../models/DarknetState";
-import { DarknetServer } from "../../Server/DarknetServer";
+import { addSessionToServer } from "../models/DarknetState";
+import { DarknetState, getMigrationProgress, setMigrationProgress } from "../models/DarknetStateStore";
+import type { DarknetServer } from "../../Server/DarknetServer";
 import { GenericResponseMessage, ModelIds, NET_WIDTH, ResponseCodeEnum } from "../Enums";
-import { addCacheToServer } from "./cacheFiles";
+import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
@@ -22,12 +23,13 @@ import {
   getBackdooredDarknetServers,
   getNearbyNonEmptyPasswordServer,
   getStasisLinkServers,
+  hasDarknetBonusTime,
 } from "../utils/darknetNetworkUtils";
 import { getTwoCharsInPassword } from "../utils/darknetAuthUtils";
 import { getTorRouter } from "../../Server/ServerHelpers";
 import { DarknetConstants } from "../Constants";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
-import { NetscriptContext } from "../../Netscript/APIWrapper";
+import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 
 export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid: number) => {
@@ -215,27 +217,6 @@ export const getClueFileName = (fileNameList: readonly string[]): TextFilePath =
   return filePath;
 };
 
-export const getDarknetVolatilityMult = (symbol: string) => {
-  const promotions = DarknetState.stockPromotions;
-  const rawCharges: unknown = promotions != null && Object.hasOwn(promotions, symbol) ? promotions[symbol] : 0;
-  const charges = typeof rawCharges === "number" && Number.isFinite(rawCharges) && rawCharges > 0 ? rawCharges : 0;
-  const growthRate = 0.001;
-  return 1 + (1 - Math.exp(-growthRate * charges) + 2 * (1 - Math.exp(-growthRate * 0.15 * charges)));
-};
-
-export const scaleDarknetVolatilityIncreases = (scalar: number) => {
-  const promotions = DarknetState.stockPromotions;
-  if (promotions == null) {
-    return;
-  }
-  for (const symbol of Object.keys(promotions)) {
-    const current = promotions[symbol];
-    if (typeof current === "number" && Number.isFinite(current) && current > 0) {
-      promotions[symbol] = current * scalar;
-    }
-  }
-};
-
 export const getStasisLinkLimit = (): number => {
   const brokenWingLimitIncrease = Player.hasAugmentation(AugmentationName.TheBrokenWings) ? 1 : 0;
   const hammerLimitIncrease = Player.hasAugmentation(AugmentationName.TheHammer) ? 1 : 0;
@@ -286,9 +267,9 @@ export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
 
   const xpGained = Player.mults.charisma_exp * 5 * threads * server.difficulty;
   Player.gainCharismaExp(xpGained);
-  const currentCharge = DarknetState.migrationInductionServers.get(server.hostname) ?? 0;
+  const currentCharge = getMigrationProgress(server.hostname);
   const newCharge = Math.min(currentCharge + chargeIncrease, 1);
-  DarknetState.migrationInductionServers.set(server.hostname, newCharge);
+  setMigrationProgress(server.hostname, newCharge);
   const result = {
     chargeIncrease,
     newCharge: newCharge,
@@ -296,7 +277,7 @@ export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
   };
   if (newCharge >= 1) {
     moveDarknetServer(server, 2, 4);
-    DarknetState.migrationInductionServers.set(server.hostname, 0);
+    setMigrationProgress(server.hostname, 0);
   }
   return result;
 };
@@ -318,3 +299,4 @@ export const cctCooldownReached = () => {
 };
 
 export { hasFullDarknetAccess } from "../utils/darknetAuthUtils";
+export { getDarknetVolatilityMult, scaleDarknetVolatilityIncreases } from "../models/DarknetStateStore";
