@@ -1,11 +1,12 @@
 import { BaseServer } from "./BaseServer";
 import type { IReviverValue } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
-import { exampleDarknetServerData } from "../DarkNet/Enums";
+import { MAX_NET_DEPTH, NET_WIDTH, exampleDarknetServerData } from "../DarkNet/Enums";
 import { createRandomIp } from "../utils/IPAddress";
 import type { CacheFilePath } from "../Paths/CacheFilePath";
 import type { IPAddress } from "../Types/strings";
 import type { DarknetServerData } from "../DarkNet/utils/darknetServerUtils";
+import { assertObject } from "../utils/TypeAssertion";
 
 export interface DarknetServerConstructorParams {
   // Properties of BaseServer
@@ -91,12 +92,74 @@ export class DarknetServer extends BaseServer implements DarknetServerData {
 
   static jsonReviver(value: IReviverValue): DarknetServer {
     const server = BaseServer.fromJSONBase(value, DarknetServer, DarknetServer.includedKeys);
-    // Remove duplicate .cache files.
-    const cacheSet = new Set(server.caches);
-    if (cacheSet.size !== server.caches.length) {
-      console.warn("Found duplicate cache files in ", server.caches);
-      server.caches = [...cacheSet];
+    assertObject(value.data);
+    const data = value.data;
+
+    // Remove duplicate .cache files and drop null/non-string entries.
+    const rawCaches: unknown = server.caches;
+    if (!Array.isArray(rawCaches)) {
+      server.caches = [];
+    } else {
+      const seenCaches = new Set<string>();
+      const sanitizedCaches: CacheFilePath[] = [];
+      let hasDuplicates = false;
+      let hasInvalid = false;
+      for (let i = 0; i < rawCaches.length; ++i) {
+        if (!(i in rawCaches)) {
+          hasInvalid = true;
+          continue;
+        }
+        const entry: unknown = rawCaches[i];
+        if (typeof entry !== "string") {
+          hasInvalid = true;
+          continue;
+        }
+        if (seenCaches.has(entry)) {
+          hasDuplicates = true;
+          continue;
+        }
+        seenCaches.add(entry);
+        sanitizedCaches.push(entry as CacheFilePath);
+      }
+      if (hasDuplicates) {
+        console.warn("Found duplicate cache files in ", server.caches);
+      }
+      if (hasDuplicates || hasInvalid) {
+        server.caches = sanitizedCaches;
+      }
     }
+
+    // Validate grid coordinate pair: either both are valid in-bounds integer grid coordinates,
+    // or the server is stationary/unplaced and both coordinates are normalized to (-1, -1).
+    const validGridDepth = Number.isInteger(server.depth) && server.depth >= 0 && server.depth < MAX_NET_DEPTH;
+    const rawLeftOffset =
+      Object.hasOwn(data, "leftOffset") && data.leftOffset !== undefined ? data.leftOffset : server.leftOffset;
+    const validGridLeftOffset =
+      typeof rawLeftOffset === "number" &&
+      Number.isInteger(rawLeftOffset) &&
+      rawLeftOffset >= 0 &&
+      rawLeftOffset < NET_WIDTH;
+    if (!validGridDepth || !validGridLeftOffset) {
+      server.depth = -1;
+      server.leftOffset = -1;
+    }
+
+    // Clamp blockedRam to [0, maxRam] and guard non-negative stats and logTrafficInterval.
+    if (server.blockedRam < 0) {
+      server.blockedRam = 0;
+    } else if (server.blockedRam > server.maxRam) {
+      server.blockedRam = server.maxRam;
+    }
+    if (server.difficulty < 0) {
+      server.difficulty = 0;
+    }
+    if (server.requiredCharismaSkill < 0) {
+      server.requiredCharismaSkill = 0;
+    }
+    if (server.logTrafficInterval !== -1 && server.logTrafficInterval <= 0) {
+      server.logTrafficInterval = -1;
+    }
+
     return server;
   }
 

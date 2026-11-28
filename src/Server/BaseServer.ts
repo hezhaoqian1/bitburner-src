@@ -5,7 +5,7 @@ import type { FilePath } from "../Paths/FilePath";
 import type { FileMetadata } from "../Paths/FileMetadata";
 
 import { CodingContract } from "../CodingContract/Contract";
-import { RunningScript } from "../Script/RunningScript";
+import type { RunningScript } from "../Script/RunningScript";
 import { Script } from "../Script/Script";
 import { TextFile } from "../TextFile";
 import { IReturnStatus } from "../types";
@@ -13,7 +13,7 @@ import { IReturnStatus } from "../types";
 import { ScriptFilePath, resolveScriptFilePath, hasScriptExtension } from "../Paths/ScriptFilePath";
 import { Directory, resolveDirectory } from "../Paths/Directory";
 import { TextFilePath, resolveTextFilePath, hasTextExtension } from "../Paths/TextFilePath";
-import { Generic_toJSON, Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_toJSON, type IReviverValue } from "../utils/JSONReviver";
 import { matchScriptPathExact, scriptKey } from "../utils/helpers/scriptKey";
 
 import { createRandomIp } from "../utils/IPAddress";
@@ -40,6 +40,182 @@ export interface BaseServerConstructorParams {
 
 interface writeResult {
   overwritten: boolean;
+}
+
+const EXCLUDED_SERVER_KEYS = ["runningScriptMap", "savedScripts", "ramUsed", "isHacknetServer"] as const;
+const FORBIDDEN_REVIVER_KEYS = new Set<string>(["__proto__", "constructor", "prototype", ...EXCLUDED_SERVER_KEYS]);
+
+function isRunningScriptInstance(value: unknown): value is RunningScript {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto === null || proto === Object.prototype) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.jsonReplacer === "function" &&
+    typeof candidate.getDefaultTitle === "function" &&
+    typeof candidate.recordHack === "function" &&
+    typeof candidate.filename === "string" &&
+    typeof candidate.server === "string" &&
+    Array.isArray(candidate.args) &&
+    candidate.dataMap instanceof Map &&
+    candidate.dependencies instanceof Map &&
+    typeof candidate.ramUsage === "number" &&
+    Number.isFinite(candidate.ramUsage) &&
+    candidate.ramUsage > 0 &&
+    typeof candidate.threads === "number" &&
+    Number.isInteger(candidate.threads) &&
+    candidate.threads >= 1 &&
+    typeof candidate.onlineRunningTime === "number" &&
+    Number.isFinite(candidate.onlineRunningTime) &&
+    candidate.onlineRunningTime > 0 &&
+    typeof candidate.offlineRunningTime === "number" &&
+    Number.isFinite(candidate.offlineRunningTime) &&
+    candidate.offlineRunningTime >= 0 &&
+    typeof candidate.temporary === "boolean"
+  );
+}
+
+function isValidCodingContract(value: unknown): value is CodingContract {
+  return (
+    value instanceof CodingContract &&
+    typeof value.fn === "string" &&
+    value.fn.length > 0 &&
+    typeof value.type === "string" &&
+    value.type.length > 0
+  );
+}
+
+function sanitizeArray<T>(raw: unknown, isValid: (item: unknown) => item is T): T[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  let allValid = true;
+  for (let i = 0; i < raw.length; ++i) {
+    if (!(i in raw) || !isValid(raw[i])) {
+      allValid = false;
+      break;
+    }
+  }
+  if (allValid) {
+    return raw as T[];
+  }
+  const sanitized: T[] = [];
+  for (let i = 0; i < raw.length; ++i) {
+    if (i in raw) {
+      const item: unknown = raw[i];
+      if (isValid(item)) {
+        sanitized.push(item);
+      }
+    }
+  }
+  return sanitized;
+}
+
+function sanitizeScriptsMap(raw: unknown, serverHostname: string): JSONMap<ScriptFilePath, Script> {
+  if (!(raw instanceof Map)) {
+    return new JSONMap<ScriptFilePath, Script>();
+  }
+  const entriesMap: Map<unknown, unknown> = raw;
+  let allValid = raw instanceof JSONMap;
+  for (const [k, v] of entriesMap) {
+    if (typeof k !== "string" || !(v instanceof Script)) {
+      allValid = false;
+      continue;
+    }
+    if (typeof v.filename !== "string") {
+      v.filename = k as ScriptFilePath;
+    }
+    if (typeof v.code !== "string") {
+      v.code = "";
+    }
+    if (typeof v.server !== "string") {
+      v.server = serverHostname;
+    }
+  }
+  if (allValid) {
+    return entriesMap as JSONMap<ScriptFilePath, Script>;
+  }
+  const sanitized = new JSONMap<ScriptFilePath, Script>();
+  for (const [k, v] of entriesMap) {
+    if (typeof k === "string" && v instanceof Script) {
+      sanitized.set(k as ScriptFilePath, v);
+    }
+  }
+  return sanitized;
+}
+
+function sanitizeTextFilesMap(raw: unknown): JSONMap<TextFilePath, TextFile> {
+  if (!(raw instanceof Map)) {
+    return new JSONMap<TextFilePath, TextFile>();
+  }
+  const entriesMap: Map<unknown, unknown> = raw;
+  let allValid = raw instanceof JSONMap;
+  for (const [k, v] of entriesMap) {
+    if (typeof k !== "string" || !(v instanceof TextFile)) {
+      allValid = false;
+      continue;
+    }
+    if (typeof v.filename !== "string") {
+      v.filename = k as TextFilePath;
+    }
+    if (typeof v.text !== "string") {
+      v.text = "";
+    }
+  }
+  if (allValid) {
+    return entriesMap as JSONMap<TextFilePath, TextFile>;
+  }
+  const sanitized = new JSONMap<TextFilePath, TextFile>();
+  for (const [k, v] of entriesMap) {
+    if (typeof k === "string" && v instanceof TextFile) {
+      sanitized.set(k as TextFilePath, v);
+    }
+  }
+  return sanitized;
+}
+
+function migrateLegacyScripts(
+  rawScripts: unknown,
+  newDirectory: Directory,
+  serverHostname: string,
+): { scripts: JSONMap<ScriptFilePath, Script>; invalidScriptCount: number } {
+  const oldScripts: unknown[] = Array.isArray(rawScripts)
+    ? rawScripts
+    : rawScripts instanceof Map
+    ? [...(rawScripts as Map<unknown, unknown>).values()]
+    : [];
+  const scripts = new JSONMap<ScriptFilePath, Script>();
+  let invalidScriptCount = 0;
+  // In case somehow there are previously valid filenames that can't be sanitized, they will go in a new directory with a note.
+  for (const entry of oldScripts) {
+    if (!(entry instanceof Script)) {
+      continue;
+    }
+    if (typeof entry.code !== "string") {
+      entry.code = "";
+    }
+    if (typeof entry.server !== "string") {
+      entry.server = serverHostname;
+    }
+    const rawFilename = typeof entry.filename === "string" ? entry.filename : "";
+    let candidateFilename = rawFilename;
+    // We're about to do type validation on the filename anyway.
+    if (candidateFilename.endsWith(".ns")) {
+      candidateFilename = candidateFilename + ".js";
+    }
+    let newFilePath = resolveScriptFilePath(candidateFilename);
+    if (!newFilePath) {
+      newFilePath = `${newDirectory}script${++invalidScriptCount}.js` as ScriptFilePath;
+      entry.content = `// Original path: ${candidateFilename}. Path was no longer valid\n` + entry.content;
+    }
+    entry.filename = newFilePath;
+    scripts.set(newFilePath, entry);
+  }
+  return { scripts, invalidScriptCount };
 }
 
 function serializeFileMetadata(metadata: FileMetadata | null | undefined): IReviverValue | null | undefined {
@@ -393,18 +569,117 @@ export abstract class BaseServer implements IServer {
   // Called by subclasses, not Reviver.
   static fromJSONBase<T extends BaseServer>(value: IReviverValue, ctor: new () => T, keys: readonly string[]): T {
     assertObject(value.data);
-    const server = Generic_fromJSON(ctor, value.data, keys);
-    if (value.data.runningScripts != null && Array.isArray(value.data.runningScripts)) {
-      server.savedScripts = value.data.runningScripts;
+    const data = value.data;
+    const server = new ctor();
+    const defaultMaxRam = server.maxRam;
+    const defaultIp = server.ip;
+    const target = server as unknown as Record<string, unknown>;
+    for (const key of keys) {
+      if (FORBIDDEN_REVIVER_KEYS.has(key) || !Object.hasOwn(server, key) || !Object.hasOwn(data, key)) {
+        continue;
+      }
+      const defaultVal = target[key];
+      if (typeof defaultVal === "function") {
+        continue;
+      }
+      const val = data[key];
+      if (val === undefined) {
+        continue;
+      }
+      if (typeof defaultVal === "boolean") {
+        if (typeof val === "boolean") {
+          target[key] = val;
+        }
+      } else if (typeof defaultVal === "string") {
+        if (typeof val === "string") {
+          target[key] = val;
+        }
+      } else if (typeof defaultVal === "number") {
+        if (typeof val === "number" && Number.isFinite(val)) {
+          target[key] = val;
+        }
+      } else {
+        target[key] = val;
+      }
     }
-    // Remove duplicate .lit and .msg files.
-    const messageSet = new Set(server.messages);
-    if (messageSet.size !== server.messages.length) {
-      console.warn("Found duplicate messages in ", server.messages);
-      server.messages = [...messageSet];
+
+    if (!server.ip) {
+      server.ip = defaultIp;
     }
+    if (server.maxRam < 0) {
+      server.maxRam = defaultMaxRam;
+    }
+    if (server.cpuCores < 1) {
+      server.cpuCores = 1;
+    }
+    if (!(server.runningScriptMap instanceof Map)) {
+      server.runningScriptMap = new Map();
+    }
+
+    if (Object.hasOwn(data, "runningScripts") && Array.isArray(data.runningScripts)) {
+      server.savedScripts = data.runningScripts.filter(isRunningScriptInstance);
+    }
+
+    server.contracts = sanitizeArray(server.contracts, isValidCodingContract);
+    server.programs = sanitizeArray(
+      server.programs,
+      (p: unknown): p is ProgramFilePath | CompletedProgramName => typeof p === "string",
+    );
+    server.serversOnNetwork = sanitizeArray(
+      server.serversOnNetwork,
+      (s: unknown): s is string => typeof s === "string",
+    );
+
+    // Remove duplicate .lit and .msg files, and drop null/non-string entries.
+    const rawMessages: unknown = server.messages;
+    if (!Array.isArray(rawMessages)) {
+      server.messages = [];
+    } else {
+      const seenMessages = new Set<string>();
+      const sanitizedMessages: (MessageFilename | LiteratureName)[] = [];
+      let hasDuplicates = false;
+      let hasInvalid = false;
+      for (let i = 0; i < rawMessages.length; ++i) {
+        if (!(i in rawMessages)) {
+          hasInvalid = true;
+          continue;
+        }
+        const entry: unknown = rawMessages[i];
+        if (typeof entry !== "string") {
+          hasInvalid = true;
+          continue;
+        }
+        if (seenMessages.has(entry)) {
+          hasDuplicates = true;
+          continue;
+        }
+        seenMessages.add(entry);
+        sanitizedMessages.push(entry as MessageFilename | LiteratureName);
+      }
+      if (hasDuplicates) {
+        console.warn("Found duplicate messages in ", server.messages);
+      }
+      if (hasDuplicates || hasInvalid) {
+        server.messages = sanitizedMessages;
+      }
+    }
+
     // If textFiles is not an array, we've already done the 2.3 migration to textFiles and scripts as maps + path changes.
-    if (!Array.isArray(server.textFiles)) return server;
+    const rawTextFiles: unknown = server.textFiles;
+    if (!Array.isArray(rawTextFiles)) {
+      server.textFiles = sanitizeTextFilesMap(rawTextFiles);
+      if (Array.isArray(server.scripts)) {
+        const newDirectory = resolveDirectory("v2.3FileChanges/") as Directory;
+        const { scripts, invalidScriptCount } = migrateLegacyScripts(server.scripts, newDirectory, server.hostname);
+        server.scripts = scripts;
+        if (invalidScriptCount) {
+          server.savedScripts = [];
+        }
+      } else {
+        server.scripts = sanitizeScriptsMap(server.scripts, server.hostname);
+      }
+      return server;
+    }
 
     // Migrate to using maps for scripts and textfiles. This is done here, directly at load, instead of the
     // usual upgrade logic, for two reasons:
@@ -413,35 +688,30 @@ export abstract class BaseServer implements IServer {
     // 2) If the upgrade logic throws, and then you soft-reset at the recovery screen (or maybe don't even see the
     //    recovery screen), you can end up with a "migrated" save that still has arrays.
     const newDirectory = resolveDirectory("v2.3FileChanges/") as Directory;
-    let invalidScriptCount = 0;
     // There was a brief dev window where Server.scripts was already a map but the filepath changes weren't in yet.
     // Thus, we can't skip this logic just because it's already a map.
-    const oldScripts = Array.isArray(server.scripts) ? (server.scripts as Script[]) : [...server.scripts.values()];
-    server.scripts = new JSONMap();
-    // In case somehow there are previously valid filenames that can't be sanitized, they will go in a new directory with a note.
-    for (const script of oldScripts) {
-      // We're about to do type validation on the filename anyway.
-      if (script.filename.endsWith(".ns")) script.filename = (script.filename + ".js") as ScriptFilePath;
-      let newFilePath = resolveScriptFilePath(script.filename);
-      if (!newFilePath) {
-        newFilePath = `${newDirectory}script${++invalidScriptCount}.js` as ScriptFilePath;
-        script.content = `// Original path: ${script.filename}. Path was no longer valid\n` + script.content;
-      }
-      script.filename = newFilePath;
-      server.scripts.set(newFilePath, script);
-    }
+    const { scripts, invalidScriptCount } = migrateLegacyScripts(server.scripts, newDirectory, server.hostname);
+    server.scripts = scripts;
     let invalidTextCount = 0;
 
-    const oldTextFiles = server.textFiles as (TextFile & { fn?: string })[];
     server.textFiles = new JSONMap();
-    for (const textFile of oldTextFiles) {
-      const oldName = textFile.fn ?? textFile.filename;
+    for (const entry of rawTextFiles) {
+      if (!(entry instanceof TextFile)) {
+        continue;
+      }
+      const textFile = entry as TextFile & { fn?: unknown };
+      if (typeof textFile.text !== "string") {
+        textFile.text = "";
+      }
+      const rawOldName =
+        typeof textFile.fn === "string" ? textFile.fn : typeof textFile.filename === "string" ? textFile.filename : "";
       delete textFile.fn;
 
-      let newFilePath = resolveTextFilePath(oldName);
+      let newFilePath = resolveTextFilePath(rawOldName);
       if (!newFilePath) {
         newFilePath = `${newDirectory}text${++invalidTextCount}.txt` as TextFilePath;
-        textFile.content = `// Original path: ${textFile.filename}. Path was no longer valid\n` + textFile.content;
+        const originalFilename = typeof textFile.filename === "string" ? textFile.filename : "";
+        textFile.content = `// Original path: ${originalFilename}. Path was no longer valid\n` + textFile.content;
       }
       textFile.filename = newFilePath;
       server.textFiles.set(newFilePath, textFile);
@@ -455,6 +725,6 @@ export abstract class BaseServer implements IServer {
 
   // Customize a prune list for a subclass.
   static getIncludedKeys<T extends BaseServer>(ctor: new () => T): readonly string[] {
-    return getKeyList(ctor, { removedKeys: ["runningScriptMap", "savedScripts", "ramUsed", "isHacknetServer"] });
+    return getKeyList(ctor, { removedKeys: EXCLUDED_SERVER_KEYS });
   }
 }
