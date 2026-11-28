@@ -171,14 +171,19 @@ const GOLDEN_HASHES: GoldenRecord = {
     // rewritten to `startTimeMs` (1712100000000); all 7 other subsystem hashes + `hotPathDigest`
     // remained 100% bit-identical at `a2f30a8` (prior hash: `f9b878798b14e0515a743d15444fc4aab287609294e030488e57902d0825a0ea`).
     AllServersSave: "c4889be2b99bdc977ef339e2d6f418752fb309f256c40b9944b608bbecc910b5",
-    FactionsSave: "1d7055b83b0e0554180977c34f30e80308b834775c38ce547c12020eeedaba71",
+    // Updated in Audit Wave R1A (`loadFactions` reset fix, Bug 1.1): previously `loadFactions()`
+    // never reset `Factions[name].discovery` before loading, so Scenario A's joined factions leaked
+    // `discovery: "known"` into Scenario B's `v3.0.1.gz` save (`1d7055b8...`). Running Scenario B
+    // standalone on a clean process produces `dfcc08a4...` identically; all 7 other subsystem hashes,
+    // `hotPathDigest`, and 100% of Scenario A remained bit-for-bit identical.
+    FactionsSave: "dfcc08a4a83ba5d0313bec1b9373c6ef4a3693454315252a0f7950e15aeb3d85",
     CompaniesSave: "d2a52a77916bf179788a6126a011e3fa85749e073a8221943e859b7082e40c32",
     AllGangsSave: "64b526c59b91b39f925ecb9f5b2fc4a87c2eeddad5907178a450769e7507200b",
     StockMarketSave: "7593be911550a1d9414c707e406e0926ad8f87848b54d01f65f367c5d72aa832",
     DarknetSave: "8735fbf26db357e9d733e0d9a6d03496a3a3a808fbae11994732e4de5f3b2961",
     StaneksGiftSave: "0041a2763f9e1a8093ec54f358c95a0e8a835a7ef3f52b64cd261a169938eaec",
     hotPathDigest: "2048c1482a80e74b80ef76b8a71fe0d112551e0558ca9ab3f2183573eac56a69",
-    overallStateHash: "a35e81039aa0148411dda0c9dca71e6a4b60f512c40b5e2f34a1cd0828e41c21",
+    overallStateHash: "3ae52f1d35dde9cbb0bf27ed234cf1f7ccfbf49834993f9fe4a716600b8afe66",
   },
 };
 
