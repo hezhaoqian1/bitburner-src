@@ -1,8 +1,8 @@
-import { DarknetState } from "../models/DarknetState";
+import { DarknetState } from "../models/DarknetStateStore";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { AIR_GAP_DEPTH, MS_PER_MUTATION_PER_ROW, NET_WIDTH } from "../Enums";
 import { GetAllServers } from "../../Server/AllServers";
-import { getNetDepth } from "../effects/labyrinth";
+import { getNetDepth } from "./darknetLabyrinthMeta";
 import { CONSTANTS } from "../../Constants";
 import { Player } from "@player";
 
@@ -12,6 +12,8 @@ export const getDarknetCyclesPerMutation = () => {
   const rateMultiplier = Player.bitNodeN !== 15 ? 2 : 1;
   return (rateMultiplier * cycleRate) / depth;
 };
+
+export const hasDarknetBonusTime = () => DarknetState.storedCycles > getDarknetCyclesPerMutation() * 2;
 
 export const getAllOpenPositions = (minDepth: number, maxDepth: number): [number, number][] => {
   const min = Math.max(0, minDepth);

@@ -20,6 +20,9 @@ export function getDarknetServerOrThrow(host: string): DarknetServer {
   return server;
 }
 
+export const hasAdminDarknetNeighbor = (server: DarknetServer): boolean =>
+  server.serversOnNetwork.some((neighbor) => getDarknetServer(neighbor)?.hasAdminRights === true);
+
 /**
  * Darknet server data.
  */

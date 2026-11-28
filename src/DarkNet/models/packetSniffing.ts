@@ -2,13 +2,13 @@ import { commonPasswordDictionary, letters, packetSniffPhrases } from "./diction
 import { generateSimpleArithmeticExpression, getPassword, romanNumeralEncoder } from "../controllers/ServerGenerator";
 import { generateDarknetServerName, isPasswordResponse, type PasswordResponse } from "./DarknetServerOptions";
 import { LocationName } from "@enums";
-import { getServerState, LogEntry } from "./DarknetState";
+import { getServerState, type LogEntry } from "./DarknetStateStore";
 import { ModelIds } from "../Enums";
-import { getDarknetServer, getDarknetServerOrThrow } from "../utils/darknetServerUtils";
+import { getDarknetServer } from "../utils/darknetServerUtils";
 import { getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
 import { getExactCorrectChars, getTwoCharsInPassword } from "../utils/darknetAuthUtils";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { isLabyrinthServer, isLocationStatus } from "../effects/labyrinth";
+import { isLabyrinthServer, isLocationStatus } from "../utils/darknetLabyrinthMeta";
 import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
 
 const MAX_LOG_LINES = 200;
@@ -211,7 +211,10 @@ const addPacketSnifferNoise = (server: DarknetServer) => {
     return log(`Logging in with passcode: ${server.password} ...`);
   }
   const randomServerName = connectedServers[Math.floor(Math.random() * connectedServers.length)];
-  const randomServer = getDarknetServerOrThrow(randomServerName);
+  const randomServer = getDarknetServer(randomServerName);
+  if (!randomServer) {
+    return log(`Logging in with passcode: ${server.password} ...`);
+  }
   return log(`Connecting to ${randomServer.hostname}:${randomServer.password} ...`);
 };
 
