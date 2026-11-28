@@ -16,23 +16,53 @@ export const getDarknetCyclesPerMutation = () => {
 export const hasDarknetBonusTime = () => DarknetState.storedCycles > getDarknetCyclesPerMutation() * 2;
 
 export const getAllOpenPositions = (minDepth: number, maxDepth: number): [number, number][] => {
-  const min = Math.max(0, minDepth);
-  const max = Math.min(maxDepth, getNetDepth() - 1);
-  const positions: [number, number][] = [];
-  for (let x = min; x <= max; x++) {
-    for (let y = 0; y < NET_WIDTH; y++) {
-      if (DarknetState.Network[x] && !DarknetState.Network[x][y] && !isOnAirGap(x)) {
-        positions.push([x, y]);
+  if (!Number.isFinite(minDepth) || !Number.isFinite(maxDepth)) {
+    return [];
+  }
+  const maxValidDepth = Math.min(getNetDepth(), DarknetState.Network.length) - 1;
+  if (maxValidDepth < 0) {
+    return [];
+  }
+
+  let min = Math.floor(minDepth);
+  let max = Math.floor(maxDepth);
+
+  if (min > maxValidDepth) {
+    min = maxValidDepth;
+  }
+  if (max < 0) {
+    max = 0;
+  }
+  if (min > max) {
+    const mid = Math.floor((min + max) / 2);
+    min = mid;
+    max = mid;
+  }
+
+  min = Math.max(0, min);
+  max = Math.min(maxValidDepth, max);
+
+  for (let step = 0; step <= maxValidDepth; step++) {
+    const positions: [number, number][] = [];
+    for (let x = min; x <= max; x++) {
+      const row = DarknetState.Network[x];
+      if (!row || isOnAirGap(x)) {
+        continue;
+      }
+      const rowWidth = Math.min(NET_WIDTH, row.length);
+      for (let y = 0; y < rowWidth; y++) {
+        if (!row[y]) {
+          positions.push([x, y]);
+        }
       }
     }
+    if (positions.length > 0 || (min === 0 && max === maxValidDepth)) {
+      return positions;
+    }
+    min = Math.max(0, min - 1);
+    max = Math.min(maxValidDepth, max + 1);
   }
-  if (min === 0 && max === getNetDepth() - 1) {
-    return positions;
-  }
-  if (positions.length === 0) {
-    return getAllOpenPositions(min - 1, max + 1);
-  }
-  return positions;
+  return [];
 };
 
 export const getNeighborsOnRow = (x: number, y: number): DarknetServer[] => {

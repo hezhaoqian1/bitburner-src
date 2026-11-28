@@ -116,7 +116,7 @@ export const generateDarknetServerName = (): string => {
     // unbiased. Otherwise, it will be Mostly Unbiased(TM), and in rare cases
     // we will fall off the end without reusing a name.
     let serverName = it.next().value;
-    while (serverName != null && isIPAddress(serverName)) {
+    while (serverName != null && (serverName === "" || isIPAddress(serverName) || GetServer(serverName) !== null)) {
       serverName = it.next().value;
     }
     if (serverName != null) {
