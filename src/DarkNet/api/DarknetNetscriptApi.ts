@@ -2,6 +2,7 @@
  * Netscript public facade for Darknet APIs (Layer 4).
  */
 export { MAX_PASSWORD_LENGTH } from "../Constants";
+export { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 export {
   exampleDarknetServerData,
   exampleDarknetServerDetails,

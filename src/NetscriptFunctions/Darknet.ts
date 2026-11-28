@@ -38,6 +38,7 @@ import {
   handleRamBlockRemoved,
   handleStormSeed,
   isAuthenticated,
+  isDarknetFlagEnabled,
   isDirectConnected,
   isLabyrinthServer,
   labData,
@@ -202,7 +203,9 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
       const server = serverCheck.server;
 
-      const result = checkPassword(server, token, ctx.workerScript.scriptRef.threads, ctx.workerScript.pid);
+      const result = isDarknetFlagEnabled("strictDarknetTargetValidation")
+        ? checkPassword(server, token, ctx.workerScript.pid, 0)
+        : checkPassword(server, token, ctx.workerScript.scriptRef.threads, ctx.workerScript.pid);
       if (result.code !== ResponseCodeEnum.Success) {
         logger(ctx)(
           `${server.hostname} does not recognise that password. Use ns.dnet.authenticate() to create a session.`,
@@ -264,7 +267,10 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       logger(ctx)(
         `Attempting to extract data from ${server.hostname}... (Est: ${formatNumber(networkDelay / 1000, 1)}s)`,
       );
-      markHeartbleedUsed();
+      const strictValidation = isDarknetFlagEnabled("strictDarknetTargetValidation");
+      if (!strictValidation) {
+        markHeartbleedUsed();
+      }
 
       if (Player.skills.charisma < server.requiredCharismaSkill) {
         logger(ctx)(
@@ -276,6 +282,10 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           message: GenericResponseMessage.NotEnoughCharisma,
           logs: [],
         }));
+      }
+
+      if (strictValidation) {
+        markHeartbleedUsed();
       }
 
       return helpers.netscriptDelay(ctx, networkDelay).then(() => {
@@ -422,7 +432,10 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     induceServerMigration: (ctx, _host): Promise<DarknetResult & { progress: number }> => {
       const targetHost = helpers.string(ctx, "host", _host);
-      const currentProgress = getMigrationProgress(targetHost);
+      const progressKey = isDarknetFlagEnabled("strictDarknetTargetValidation")
+        ? getDarknetServer(targetHost)?.hostname ?? targetHost
+        : targetHost;
+      const currentProgress = getMigrationProgress(progressKey);
       const serverCheck = checkDarknetServer(ctx, targetHost, {
         requireDirectConnection: true,
         preventUseOnStationaryServers: true,
@@ -455,11 +468,14 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           preventUseOnStationaryServers: true,
         });
         if (!serverCheck.success) {
+          const postDelayProgressKey = isDarknetFlagEnabled("strictDarknetTargetValidation")
+            ? getDarknetServer(targetHost)?.hostname ?? progressKey
+            : targetHost;
           return helpers.netscriptDelay(ctx, 100).then(() => ({
             success: false,
             code: serverCheck.code,
             message: serverCheck.message,
-            progress: getMigrationProgress(targetHost),
+            progress: getMigrationProgress(postDelayProgressKey),
           }));
         }
         const server = serverCheck.server;
@@ -573,7 +589,11 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       if (!serverCheck.success) {
         return -1;
       }
-      return serverCheck.server.depth;
+      const server = serverCheck.server;
+      if (isDarknetFlagEnabled("strictDarknetTargetValidation") && isLabyrinthServer(server.hostname)) {
+        return labData[server.hostname].depth;
+      }
+      return server.depth;
     },
     promoteStock: (ctx: NetscriptContext, _symbol): Promise<DarknetResult> => {
       if (!Player.hasTixApiAccess) {
