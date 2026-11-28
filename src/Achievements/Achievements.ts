@@ -36,8 +36,7 @@ import { activateSteamAchievements } from "../Electron";
 import { Go } from "../Go/Go";
 import { type AchievementId, type SFAchievementId, SFAchievementIds } from "./Types";
 
-import { getAllMovableDarknetServers } from "../DarkNet/utils/darknetNetworkUtils";
-import { DarknetState } from "../DarkNet/models/DarknetState";
+import { getAllMovableDarknetServers, hasUsedHeartbleed } from "../DarkNet/api/DarknetEngineApi";
 
 function assertAchievements(
   achievements: typeof data.achievements,
@@ -692,7 +691,7 @@ export const achievements: Record<AchievementId, Achievement> = {
     ...achievementData.CHALLENGE_BN15,
     Icon: "BN15+",
     Visible: knowAboutBitverse,
-    Condition: () => Player.bitNodeN === 15 && isBitNodeFinished() && !DarknetState.hasUsedHeartbleed,
+    Condition: () => Player.bitNodeN === 15 && isBitNodeFinished() && !hasUsedHeartbleed(),
     NotInSteam: true,
   },
   BYPASS: {

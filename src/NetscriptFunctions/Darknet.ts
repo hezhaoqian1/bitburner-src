@@ -1,56 +1,61 @@
 import type { InternalAPI, NetscriptContext } from "../Netscript/APIWrapper";
-import type { Darknet as DarknetAPI, DarknetResult } from "@nsdefs";
+import type { CacheResult, Darknet as DarknetAPI, DarknetResult } from "@nsdefs";
 import { helpers } from "../Netscript/NetscriptHelpers";
 import {
+  addSessionToServer,
+  addStockPromotion,
   calculateAuthenticationTime,
   calculatePasswordAttemptChaGain,
   chargeServerMigration,
+  checkDarknetServer,
+  checkPassword,
+  type DarknetServerData,
+  exampleDarknetServerDetails,
+  expectDarknetAccess,
+  expectRunningOnDarknetServer,
+  freezeServer,
+  GenericResponseMessage,
+  getAuthResult,
   getBackdoorAuthTimeDebuff,
+  getDarknetServer,
+  getLabMaze,
+  getLabyrinthDetails,
+  getLabyrinthLocationReport,
+  getMigrationProgress,
+  getNextMutationPromise,
+  getPasswordType,
+  getPhishingAttackSpeed,
+  getPositionInLab,
+  getRewardFromCache,
+  getServerLogs,
   getSetStasisLinkDuration,
+  getSharedChars,
   getStasisLinkLimit,
+  getStasisLinkServers,
+  getSurroundingsVisualized,
+  getTimeoutChance,
+  handlePhishingAttack,
+  handleRamBlockRemoved,
+  handleStormSeed,
+  isAuthenticated,
+  isDirectConnected,
+  isLabyrinthServer,
+  labData,
+  logger,
+  markHeartbleedUsed,
+  MAX_PASSWORD_LENGTH,
+  ResponseCodeEnum,
   setStasisLink,
-} from "../DarkNet/effects/effects";
+} from "../DarkNet/api/DarknetNetscriptApi";
 import { Player } from "@player";
 import { formatNumber } from "../ui/formatNumber";
 import { GetServer } from "../Server/AllServers";
-import { addSessionToServer, DarknetState } from "../DarkNet/models/DarknetState";
 import { getStockFromSymbol } from "./StockMarket";
 import { CompletedProgramName } from "@enums";
-import { handleStormSeed } from "../DarkNet/effects/webstorm";
-import { getPasswordType } from "../DarkNet/controllers/ServerGenerator";
-import { checkPassword, getAuthResult, isAuthenticated } from "../DarkNet/effects/authentication";
-import {
-  getLabMaze,
-  getPositionInLab,
-  getLabyrinthDetails,
-  getLabyrinthLocationReport,
-  getSurroundingsVisualized,
-  isLabyrinthServer,
-  labData,
-} from "../DarkNet/effects/labyrinth";
-import { getPhishingAttackSpeed, handlePhishingAttack } from "../DarkNet/effects/phishing";
-import { handleRamBlockRemoved } from "../DarkNet/effects/ramblock";
-import {
-  expectDarknetAccess,
-  expectRunningOnDarknetServer,
-  checkDarknetServer,
-  getTimeoutChance,
-  isDirectConnected,
-  logger,
-} from "../DarkNet/effects/offlineServerHandling";
 import { DarknetServer } from "../Server/DarknetServer";
-import { exampleDarknetServerDetails, GenericResponseMessage, ResponseCodeEnum } from "../DarkNet/Enums";
-import { getRewardFromCache } from "../DarkNet/effects/cacheFiles";
 import { CONSTANTS } from "../Constants";
-import { getStasisLinkServers } from "../DarkNet/utils/darknetNetworkUtils";
 import { resolveCacheFilePath } from "../Paths/CacheFilePath";
-import type { CacheResult } from "@nsdefs";
-import { MAX_PASSWORD_LENGTH } from "../DarkNet/Constants";
-import { type DarknetServerData, getDarknetServer } from "../DarkNet/utils/darknetServerUtils";
 import { shuffle } from "lodash";
-import { getSharedChars } from "../DarkNet/utils/darknetAuthUtils";
-import { freezeServer } from "../DarkNet/controllers/NetworkMovement";
-import { getServerLogs } from "../DarkNet/models/packetSniffing";
 
 type CompleteHeartbleedOptions = {
   peek: boolean;
@@ -259,7 +264,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       logger(ctx)(
         `Attempting to extract data from ${server.hostname}... (Est: ${formatNumber(networkDelay / 1000, 1)}s)`,
       );
-      DarknetState.hasUsedHeartbleed = true;
+      markHeartbleedUsed();
 
       if (Player.skills.charisma < server.requiredCharismaSkill) {
         logger(ctx)(
@@ -417,7 +422,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     induceServerMigration: (ctx, _host): Promise<DarknetResult & { progress: number }> => {
       const targetHost = helpers.string(ctx, "host", _host);
-      const currentProgress = DarknetState.migrationInductionServers.get(targetHost) ?? 0;
+      const currentProgress = getMigrationProgress(targetHost);
       const serverCheck = checkDarknetServer(ctx, targetHost, {
         requireDirectConnection: true,
         preventUseOnStationaryServers: true,
@@ -454,7 +459,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
             success: false,
             code: serverCheck.code,
             message: serverCheck.message,
-            progress: DarknetState.migrationInductionServers.get(targetHost) ?? 0,
+            progress: getMigrationProgress(targetHost),
           }));
         }
         const server = serverCheck.server;
@@ -587,7 +592,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       return helpers.netscriptDelay(ctx, waitTime).then(() => {
         const threads = ctx.workerScript.scriptRef.threads;
         const promotionAmount = threads * ((500 + Player.skills.charisma) / 500);
-        DarknetState.stockPromotions[symbol] = (DarknetState.stockPromotions[symbol] ?? 0) + promotionAmount;
+        addStockPromotion(symbol, promotionAmount);
 
         const chaXp = Player.mults.charisma_exp * threads * 10 * ((200 + Player.skills.charisma) / 200);
         Player.gainCharismaExp(chaXp);
@@ -618,7 +623,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     nextMutation: (ctx) => {
       expectDarknetAccess(ctx);
-      return DarknetState.nextMutation;
+      return getNextMutationPromise();
     },
     getServerRequiredCharismaLevel: (ctx, _host): number => {
       const targetHost = helpers.string(ctx, "host", _host);

@@ -11,7 +11,7 @@ import { IPAddress, isIPAddress } from "../Types/strings";
 import "../Script/RunningScript"; // For reviver side-effect
 import { assertObject } from "../utils/TypeAssertion";
 import { DarknetServer } from "./DarknetServer";
-import { applyRamBlocks } from "../DarkNet/effects/ramblock";
+import { applyRamBlocksToDarknetServers } from "../DarkNet/utils/darknetRamBlockUtils";
 
 /**
  * Map of all Servers that exist in the game
@@ -173,7 +173,9 @@ export function loadAllServers(saveString: string): void {
   }
 
   // Apply blocked ram for darknet servers
-  applyRamBlocks();
+  applyRamBlocksToDarknetServers(
+    GetAllServers(true).filter((server): server is DarknetServer => server instanceof DarknetServer),
+  );
 }
 
 export function saveAllServers(excludeRunningScripts?: boolean): string {

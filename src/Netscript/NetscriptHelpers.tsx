@@ -70,7 +70,7 @@ import { Settings } from "../Settings/Settings";
 import { Programs } from "../Programs/Programs";
 import { getRecordKeys } from "../Types/Record";
 import { DarknetServer } from "../Server/DarknetServer";
-import { DarknetState } from "../DarkNet/models/DarknetState";
+import { isDarknetServerOffline } from "../DarkNet/api/DarknetStateApi";
 import { getFriendlyType, isObject } from "../utils/TypeAssertion";
 import { SpecialServers } from "../Server/data/SpecialServers";
 
@@ -586,7 +586,7 @@ export function getServer(ctx: NetscriptContext, _host: unknown): [BaseServer | 
   ) {
     return [server, host];
   }
-  if (DarknetState.offlineServers.has(host)) {
+  if (isDarknetServerOffline(host)) {
     log(ctx, () => `Server ${host} is offline.`);
     return [null, host];
   }

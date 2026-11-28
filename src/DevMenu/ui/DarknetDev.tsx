@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { clearDarknet, populateDarknet } from "../../DarkNet/controllers/NetworkGenerator";
-import { DarknetEvents, DarknetState } from "../../DarkNet/models/DarknetState";
+import { getShowFullNetwork, setShowFullNetwork } from "../../DarkNet/api/DarknetStateApi";
 import { launchWebstorm } from "../../DarkNet/effects/webstorm";
 import { OptionSwitch } from "../../ui/React/OptionSwitch";
 import { Router } from "../../ui/Router";
@@ -69,8 +69,7 @@ export function DarknetDev(): React.ReactElement {
   const maxDepth = Math.max(...getAllDarknetServers().map((s) => s.depth));
 
   const toggleShowFullNetwork = (newValue: boolean): void => {
-    DarknetState.showFullNetwork = newValue;
-    DarknetEvents.emit();
+    setShowFullNetwork(newValue);
   };
 
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
@@ -174,7 +173,7 @@ export function DarknetDev(): React.ReactElement {
         <AccordionDetails>
           <OptionSwitch
             disabled={!hasDarknetAccess()}
-            checked={DarknetState.showFullNetwork}
+            checked={getShowFullNetwork()}
             onChange={(newValue) => toggleShowFullNetwork(newValue)}
             text="Show Full Network"
             tooltip={<>If this is set, the full depth of the darknet will be displayed.</>}
