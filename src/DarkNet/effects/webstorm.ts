@@ -11,7 +11,8 @@ import {
   validateDarknetNetwork,
 } from "../controllers/NetworkMovement";
 import { BaseServer } from "../../Server/BaseServer";
-import { getNetDepth } from "./labyrinth";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { getNetDepth, isLabyrinthServer } from "./labyrinth";
 import { NET_WIDTH } from "../Enums";
 import { sleep } from "../../utils/Utility";
 import { getAllDarknetServers, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
@@ -41,7 +42,9 @@ export const launchWebstorm = async (suppressToast = false) => {
     }
     await cancellableSleep(5000);
 
-    for (const frozenServer of getAllDarknetServers().filter((s) => !s.maxRam)) {
+    for (const frozenServer of getAllDarknetServers().filter(
+      (s) => !s.maxRam && s.hostname !== SpecialServers.DarkWeb && !isLabyrinthServer(s.hostname),
+    )) {
       deleteDarknetServer(frozenServer, true);
     }
     const serversToDelete = getAllMovableDarknetServers().length * 0.6 + (Math.random() * getNetDepth() - 6);

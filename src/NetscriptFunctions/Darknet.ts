@@ -39,6 +39,7 @@ import {
   logger,
 } from "../DarkNet/effects/offlineServerHandling";
 import { DarknetServer } from "../Server/DarknetServer";
+import { SpecialServers } from "../Server/data/SpecialServers";
 import { exampleDarknetServerDetails, GenericResponseMessage, ResponseCodeEnum } from "../DarkNet/Enums";
 import { getRewardFromCache } from "../DarkNet/effects/cacheFiles";
 import { CONSTANTS } from "../Constants";
@@ -219,9 +220,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     freezeServer: (ctx: NetscriptContext, _host) => {
       const targetHost = helpers.string(ctx, "host", _host);
-      const serverCheck = checkDarknetServer(ctx, targetHost, {
-        requireDirectConnection: true,
-      });
+      const serverCheck = checkDarknetServer(ctx, targetHost);
       if (!serverCheck.success) {
         return {
           success: false,
@@ -229,8 +228,27 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           message: serverCheck.message,
         };
       }
-      freezeServer(serverCheck.server);
-      logger(ctx)(`Froze ${serverCheck.server.hostname}`);
+      const server = serverCheck.server;
+      if (
+        server.hostname === SpecialServers.DarkWeb ||
+        isLabyrinthServer(server.hostname) ||
+        (server.isStationary && server.maxRam > 0)
+      ) {
+        throw helpers.errorMessage(ctx, `${targetHost} is not a valid target: it is a stationary server.`);
+      }
+      const currentServer = ctx.workerScript.getServer();
+      if (!isDirectConnected(currentServer, server)) {
+        logger(ctx)(
+          `${targetHost} is not connected to the current server ${currentServer.hostname}. It may have moved.`,
+        );
+        return {
+          success: false,
+          code: ResponseCodeEnum.DirectConnectionRequired,
+          message: GenericResponseMessage.DirectConnectionRequired,
+        };
+      }
+      freezeServer(server);
+      logger(ctx)(`Froze ${server.hostname}`);
       return {
         success: true,
         code: ResponseCodeEnum.Success,
