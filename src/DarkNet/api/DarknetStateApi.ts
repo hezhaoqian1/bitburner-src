@@ -15,6 +15,7 @@ export {
   isAuthenticated,
   isDarknetServerOffline,
   markHeartbleedUsed,
+  notifyDarknetStateChanged,
   scaleDarknetVolatilityIncreases,
   setMigrationProgress,
   setNetworkViewport,

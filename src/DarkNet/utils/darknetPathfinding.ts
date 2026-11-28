@@ -462,3 +462,47 @@ export function computeDarknetSignalRelayBonusInGraph(
     timeoutReductionMult,
   };
 }
+
+export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
+  if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
+    return null;
+  }
+  const backboneSize = Math.floor(bonus.relayBackboneSize);
+  if (!(backboneSize > 0)) {
+    return null;
+  }
+  const reductionPct = Number.isFinite(bonus.timeoutReductionMult)
+    ? Math.max(0, Math.min(100, (1 - bonus.timeoutReductionMult) * 100))
+    : 0;
+  const nodeWord = backboneSize === 1 ? "node" : "nodes";
+  return `(Relay: ${backboneSize} ${nodeWord}, -${reductionPct.toFixed(1)}% timeout)`;
+}
+
+export function formatDarknetServerRelayDetail(bonus: DarknetSignalRelayBonus): string | null {
+  if (!bonus.active || !Number.isFinite(bonus.relayHops)) {
+    return null;
+  }
+  const relayHops = Math.floor(bonus.relayHops);
+  if (!(relayHops > 0)) {
+    return null;
+  }
+  const speedPct = Number.isFinite(bonus.authTimeMult) ? Math.max(0, Math.min(100, (1 - bonus.authTimeMult) * 100)) : 0;
+  return `Signal Relay: depth ${relayHops} (-${speedPct.toFixed(1)}% auth time)`;
+}
+
+export function formatDarknetTopologyHealthHeader(health: DarknetTopologyHealthSnapshot): string {
+  const authed = Number.isFinite(health.authenticatedServers)
+    ? Math.max(0, Math.floor(health.authenticatedServers))
+    : 0;
+  const total = Number.isFinite(health.totalDarknetServers) ? Math.max(0, Math.floor(health.totalDarknetServers)) : 0;
+  const islandCount = health.islandHostnames.length;
+  const labText =
+    health.labyrinthReachable &&
+    health.labyrinthShortestHops !== null &&
+    Number.isFinite(health.labyrinthShortestHops) &&
+    health.labyrinthShortestHops >= 0
+      ? `${Math.floor(health.labyrinthShortestHops)} hops`
+      : "unreachable";
+  const islandWord = islandCount === 1 ? "island" : "islands";
+  return `(Health: ${authed}/${total} authed, ${islandCount} ${islandWord}, Lab: ${labText})`;
+}

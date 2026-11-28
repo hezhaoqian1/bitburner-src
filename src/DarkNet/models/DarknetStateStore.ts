@@ -205,6 +205,10 @@ export const setShowFullNetwork = (showFullNetwork: boolean): void => {
   DarknetEvents.emit();
 };
 
+export const notifyDarknetStateChanged = (): void => {
+  DarknetEvents.emit();
+};
+
 export const setOpenServer = (server: BaseServer | null): void => {
   DarknetState.openServer = server;
 };
