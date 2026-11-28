@@ -11,6 +11,7 @@ import {
   analyzeDarknetTopologyHealthInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
+  getDarknetSignalRelayBackboneHostsInGraph,
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetSignalRelayBonus,
@@ -220,6 +221,11 @@ export const computeDarknetSignalRelayBonus = (targetHostname?: string): Darknet
   }
   return computeDarknetSignalRelayBonusInGraph(buildDarknetTopologyNodeMap(), targetHostname);
 };
+
+export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
+  !isDarknetFlagEnabled("darknetSignalRelay")
+    ? new Set<string>()
+    : getDarknetSignalRelayBackboneHostsInGraph(buildDarknetTopologyNodeMap());
 
 const isOnAirGap = (x: number): boolean => !!x && !(x % AIR_GAP_DEPTH);
 

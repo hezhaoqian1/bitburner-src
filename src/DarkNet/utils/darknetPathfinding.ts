@@ -388,21 +388,10 @@ export function analyzeDarknetTopologyHealthInGraph(
   };
 }
 
-export function computeDarknetSignalRelayBonusInGraph(
+function computeRelayDepthMapInGraph(
   nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
-  targetHostname?: string,
-): DarknetSignalRelayBonus {
-  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
-    return {
-      active: false,
-      relayHops: 0,
-      relayBackboneSize: 0,
-      authTimeMult: 1,
-      timeoutReductionMult: 1,
-    };
-  }
-
-  const ipToHost = buildIpToHostMap(nodesByHost);
+  ipToHost: ReadonlyMap<string, string> = buildIpToHostMap(nodesByHost),
+): Map<string, number> {
   const relayDepthByHost = new Map<string, number>();
   const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
 
@@ -422,6 +411,48 @@ export function computeDarknetSignalRelayBonusInGraph(
       }
     }
   }
+
+  return relayDepthByHost;
+}
+
+export function getDarknetSignalRelayBackboneHostsInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+): Set<string> {
+  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
+    return new Set<string>();
+  }
+  return new Set(computeRelayDepthMapInGraph(nodesByHost).keys());
+}
+
+export function isDarknetSignalRelayEdge(
+  hostA: string,
+  hostB: string,
+  relayBackboneHosts: ReadonlySet<string>,
+): boolean {
+  if (relayBackboneHosts.size === 0 || hostA === hostB) {
+    return false;
+  }
+  const aInChain = hostA === SpecialServers.DarkWeb || relayBackboneHosts.has(hostA);
+  const bInChain = hostB === SpecialServers.DarkWeb || relayBackboneHosts.has(hostB);
+  return aInChain && bInChain;
+}
+
+export function computeDarknetSignalRelayBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostname?: string,
+): DarknetSignalRelayBonus {
+  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
+    return {
+      active: false,
+      relayHops: 0,
+      relayBackboneSize: 0,
+      authTimeMult: 1,
+      timeoutReductionMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
 
   const relayBackboneSize = relayDepthByHost.size;
   let relayHops = 0;
