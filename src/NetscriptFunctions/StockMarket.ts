@@ -12,6 +12,7 @@ import {
 import { getBuyTransactionCost, getSellTransactionGain } from "../StockMarket/StockMarketHelpers";
 import { StockSymbol } from "@enums";
 import {
+  canAffordStockMarketCost,
   getStockMarket4SDataCost,
   getStockMarket4STixApiCost,
   getStockMarketWseCost,
@@ -267,13 +268,14 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
         return false;
       }
 
-      if (Player.money < getStockMarket4SDataCost()) {
+      const cost = getStockMarket4SDataCost();
+      if (!canAffordStockMarketCost(cost)) {
         helpers.log(ctx, () => "Not enough money to purchase 4S Market Data.");
         return false;
       }
 
       Player.has4SData = true;
-      Player.loseMoney(getStockMarket4SDataCost(), "stock");
+      Player.loseMoney(cost, "stock");
       helpers.log(ctx, () => "Purchased 4S Market Data");
       return true;
     },
@@ -290,13 +292,14 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
         return true;
       }
 
-      if (Player.money < getStockMarket4STixApiCost()) {
+      const cost = getStockMarket4STixApiCost();
+      if (!canAffordStockMarketCost(cost)) {
         helpers.log(ctx, () => "Not enough money to purchase 4S Market Data TIX API");
         return false;
       }
 
       Player.has4SDataTixApi = true;
-      Player.loseMoney(getStockMarket4STixApiCost(), "stock");
+      Player.loseMoney(cost, "stock");
       helpers.log(ctx, () => "Purchased 4S Market Data TIX API");
       return true;
     },
@@ -306,7 +309,8 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
         return true;
       }
 
-      if (Player.money < getStockMarketWseCost()) {
+      const cost = getStockMarketWseCost();
+      if (!canAffordStockMarketCost(cost)) {
         helpers.log(ctx, () => "Not enough money to purchase WSE Account Access");
         return false;
       }
@@ -315,7 +319,7 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       if (!isStockMarketInitialized()) {
         initStockMarket();
       }
-      Player.loseMoney(getStockMarketWseCost(), "stock");
+      Player.loseMoney(cost, "stock");
       helpers.log(ctx, () => "Purchased WSE Account Access");
       return true;
     },
@@ -325,7 +329,8 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
         return true;
       }
 
-      if (Player.money < getStockMarketTixApiCost()) {
+      const cost = getStockMarketTixApiCost();
+      if (!canAffordStockMarketCost(cost)) {
         helpers.log(ctx, () => "Not enough money to purchase TIX API Access");
         return false;
       }
@@ -334,7 +339,7 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       if (!isStockMarketInitialized()) {
         initStockMarket();
       }
-      Player.loseMoney(getStockMarketTixApiCost(), "stock");
+      Player.loseMoney(cost, "stock");
       helpers.log(ctx, () => "Purchased TIX API");
       return true;
     },

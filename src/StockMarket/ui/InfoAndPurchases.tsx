@@ -5,10 +5,17 @@
  */
 import React, { useState } from "react";
 
-import { getStockMarket4SDataCost, getStockMarket4STixApiCost } from "../StockMarketCosts";
+import {
+  canAffordStockMarketCost,
+  getStockMarket4SDataCost,
+  getStockMarket4STixApiCost,
+  getStockMarketTixApiCost,
+  getStockMarketWseCost,
+} from "../StockMarketCosts";
 
 import { StockMarketConstants } from "../data/Constants";
 import { Player } from "@player";
+import { formatMoney } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import { initStockMarket, isStockMarketInitialized } from "../StockMarket";
 
@@ -25,6 +32,13 @@ interface IProps {
   rerender: () => void;
 }
 
+function StockMarketPurchaseCost(props: { cost: number }): React.ReactElement {
+  if (!Number.isFinite(props.cost) || props.cost < 0 || typeof Player.money !== "number") {
+    return <span>{formatMoney(props.cost)}</span>;
+  }
+  return <Money money={props.cost} forPurchase={true} />;
+}
+
 function Purchase4SMarketDataTixApiAccessButton(props: IProps): React.ReactElement {
   function purchase4SMarketDataTixApiAccess(): void {
     if (Player.has4SDataTixApi) {
@@ -36,11 +50,12 @@ function Purchase4SMarketDataTixApiAccessButton(props: IProps): React.ReactEleme
     if (!Player.hasTixApiAccess) {
       return;
     }
-    if (!Player.canAfford(getStockMarket4STixApiCost())) {
+    const cost = getStockMarket4STixApiCost();
+    if (!canAffordStockMarketCost(cost)) {
       return;
     }
     Player.has4SDataTixApi = true;
-    Player.loseMoney(getStockMarket4STixApiCost(), "stock");
+    Player.loseMoney(cost, "stock");
     props.rerender();
   }
 
@@ -52,23 +67,24 @@ function Purchase4SMarketDataTixApiAccessButton(props: IProps): React.ReactEleme
     );
   }
   const cost = getStockMarket4STixApiCost();
+  const canAfford = canAffordStockMarketCost(cost);
   let tooltipTitle = "Let you access 4S Market Data through Netscript";
   if (Player.bitNodeOptions.disable4SData) {
     tooltipTitle = "4S Market Data is disabled in advanced BitNode options";
   } else if (!Player.hasTixApiAccess) {
     tooltipTitle = "Requires TIX API Access";
-  } else if (!Player.canAfford(cost)) {
+  } else if (!canAfford) {
     tooltipTitle = "You do not have enough money";
   }
   return (
     <Tooltip title={<Typography>{tooltipTitle}</Typography>}>
       <span>
         <Button
-          disabled={Player.bitNodeOptions.disable4SData || !Player.hasTixApiAccess || !Player.canAfford(cost)}
+          disabled={Player.bitNodeOptions.disable4SData || !Player.hasTixApiAccess || !canAfford}
           onClick={purchase4SMarketDataTixApiAccess}
         >
           Buy 4S Market Data TIX API Access -&nbsp;
-          <Money money={cost} forPurchase={true} />
+          <StockMarketPurchaseCost cost={cost} />
         </Button>
       </span>
     </Tooltip>
@@ -87,20 +103,22 @@ function PurchaseWseAccountButton(props: IProps): React.ReactElement {
     if (Player.hasWseAccount) {
       return;
     }
-    if (!Player.canAfford(StockMarketConstants.WseAccountCost)) {
+    const cost = getStockMarketWseCost();
+    if (!canAffordStockMarketCost(cost)) {
       return;
     }
     Player.hasWseAccount = true;
     if (!isStockMarketInitialized()) {
       initStockMarket();
     }
-    Player.loseMoney(StockMarketConstants.WseAccountCost, "stock");
+    Player.loseMoney(cost, "stock");
     props.rerender();
   }
 
-  const cost = StockMarketConstants.WseAccountCost;
+  const cost = getStockMarketWseCost();
+  const canAfford = canAffordStockMarketCost(cost);
   let tooltipTitle = "Let you trade stock via UI";
-  if (!Player.canAfford(cost)) {
+  if (!canAfford) {
     tooltipTitle = "You do not have enough money";
   }
   return (
@@ -108,9 +126,9 @@ function PurchaseWseAccountButton(props: IProps): React.ReactElement {
       <Typography>If you want to trade via Stock Market dashboard (UI), you must purchase a WSE account.</Typography>
       <Tooltip title={<Typography>{tooltipTitle}</Typography>}>
         <span>
-          <Button disabled={!Player.canAfford(cost)} onClick={purchaseWseAccount}>
+          <Button disabled={!canAfford} onClick={purchaseWseAccount}>
             Buy WSE Account -&nbsp;
-            <Money money={cost} forPurchase={true} />
+            <StockMarketPurchaseCost cost={cost} />
           </Button>
         </span>
       </Tooltip>
@@ -123,14 +141,15 @@ function PurchaseTixApiAccessButton(props: IProps): React.ReactElement {
     if (Player.hasTixApiAccess) {
       return;
     }
-    if (!Player.canAfford(StockMarketConstants.TixApiCost)) {
+    const cost = getStockMarketTixApiCost();
+    if (!canAffordStockMarketCost(cost)) {
       return;
     }
     Player.hasTixApiAccess = true;
     if (!isStockMarketInitialized()) {
       initStockMarket();
     }
-    Player.loseMoney(StockMarketConstants.TixApiCost, "stock");
+    Player.loseMoney(cost, "stock");
     props.rerender();
   }
 
@@ -141,9 +160,10 @@ function PurchaseTixApiAccessButton(props: IProps): React.ReactElement {
       </Typography>
     );
   }
-  const cost = StockMarketConstants.TixApiCost;
+  const cost = getStockMarketTixApiCost();
+  const canAfford = canAffordStockMarketCost(cost);
   let tooltipTitle = "Let you trade stock via NS APIs";
-  if (!Player.canAfford(cost)) {
+  if (!canAfford) {
     tooltipTitle = "You do not have enough money";
   }
   return (
@@ -155,9 +175,9 @@ function PurchaseTixApiAccessButton(props: IProps): React.ReactElement {
       <Typography>If you want to trade via NS APIs, you must purchase TIX API access.</Typography>
       <Tooltip title={<Typography>{tooltipTitle}</Typography>}>
         <span>
-          <Button disabled={!Player.canAfford(cost)} onClick={purchaseTixApiAccess}>
+          <Button disabled={!canAfford} onClick={purchaseTixApiAccess}>
             Buy Trade Information eXchange (TIX) API Access -&nbsp;
-            <Money money={cost} forPurchase={true} />
+            <StockMarketPurchaseCost cost={cost} />
           </Button>
         </span>
       </Tooltip>
@@ -176,11 +196,12 @@ function Purchase4SMarketDataButton(props: IProps): React.ReactElement {
     if (!Player.hasWseAccount) {
       return;
     }
-    if (!Player.canAfford(getStockMarket4SDataCost())) {
+    const cost = getStockMarket4SDataCost();
+    if (!canAffordStockMarketCost(cost)) {
       return;
     }
     Player.has4SData = true;
-    Player.loseMoney(getStockMarket4SDataCost(), "stock");
+    Player.loseMoney(cost, "stock");
     props.rerender();
   }
   if (Player.has4SData) {
@@ -191,23 +212,24 @@ function Purchase4SMarketDataButton(props: IProps): React.ReactElement {
     );
   }
   const cost = getStockMarket4SDataCost();
+  const canAfford = canAffordStockMarketCost(cost);
   let tooltipTitle = "Lets you view additional pricing and volatility information about stocks";
   if (Player.bitNodeOptions.disable4SData) {
     tooltipTitle = "4S Market Data is disabled in advanced BitNode options";
   } else if (!Player.hasWseAccount) {
     tooltipTitle = "Requires WSE Account";
-  } else if (!Player.canAfford(cost)) {
+  } else if (!canAfford) {
     tooltipTitle = "You do not have enough money";
   }
   return (
     <Tooltip title={<Typography>{tooltipTitle}</Typography>}>
       <span>
         <Button
-          disabled={Player.bitNodeOptions.disable4SData || !Player.hasWseAccount || !Player.canAfford(cost)}
+          disabled={Player.bitNodeOptions.disable4SData || !Player.hasWseAccount || !canAfford}
           onClick={purchase4SMarketData}
         >
           Buy 4S Market Data Access -&nbsp;
-          <Money money={cost} forPurchase={true} />
+          <StockMarketPurchaseCost cost={cost} />
         </Button>
       </span>
     </Tooltip>

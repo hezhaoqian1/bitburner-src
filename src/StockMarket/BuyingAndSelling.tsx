@@ -8,6 +8,7 @@ import {
   getSellTransactionGain,
   processTransactionForecastMovement,
 } from "./StockMarketHelpers";
+import { canAffordStockMarketCost } from "./StockMarketCosts";
 
 import { PositionType } from "@enums";
 
@@ -63,7 +64,7 @@ export function buyStock(
   if (totalPrice == null) {
     return false;
   }
-  if (!(Player.money >= totalPrice)) {
+  if (!canAffordStockMarketCost(totalPrice)) {
     if (ctx) {
       helpers.log(
         ctx,
@@ -243,7 +244,7 @@ export function shortStock(
   if (totalPrice == null) {
     return false;
   }
-  if (!(Player.money >= totalPrice)) {
+  if (!canAffordStockMarketCost(totalPrice)) {
     if (ctx) {
       helpers.log(
         ctx,
