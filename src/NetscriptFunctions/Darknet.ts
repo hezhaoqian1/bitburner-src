@@ -331,9 +331,9 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         throw helpers.errorMessage(ctx, `Cache file not found: ${fileName} on server ${server.hostname}`);
       }
 
-      server.caches = server.caches.filter((cache) => cache !== fileName);
-      const result = getRewardFromCache(server, fileName, suppressToast);
-      logger(ctx)(`Data file ${fileName} opened. ${result.message}.`);
+      server.caches = server.caches.filter((cache) => cache !== path);
+      const result = getRewardFromCache(server, path, suppressToast);
+      logger(ctx)(`Data file ${path} opened. ${result.message}.`);
       return result;
     },
     probe: (ctx: NetscriptContext, _returnByIp): string[] => {
