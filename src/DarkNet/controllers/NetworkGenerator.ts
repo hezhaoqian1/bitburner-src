@@ -22,7 +22,9 @@ import {
   getLabyrinthServerNames,
   getNetDepth,
   isLabyrinthServer,
+  isSpecialStationaryDarknetServer,
 } from "../utils/darknetLabyrinthMeta";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { DarknetServer, type DarknetServerConstructorParams } from "../../Server/DarknetServer";
 import { MAX_NET_DEPTH, ModelIds, NET_WIDTH, SERVER_DENSITY } from "../Enums";
 import { type DarknetServerOptions, DnetServerBuilder } from "../models/DarknetServerOptions";
@@ -77,7 +79,10 @@ export function initDarkwebServer(): void {
 export const populateDarknet = () => {
   initDarkwebServer();
 
-  if (getAllMovableDarknetServers().length) {
+  const hasSavedServers = isDarknetFlagEnabled("idempotentDarknetLoadPreserveTopology")
+    ? getAllDarknetServers().some((s) => !isSpecialStationaryDarknetServer(s))
+    : getAllMovableDarknetServers().length > 0;
+  if (hasSavedServers) {
     loadDarknet();
     return;
   }
@@ -127,10 +132,90 @@ export const clearDarknet = () => {
   DarknetState.serverState = new Map();
 };
 
+const loadDarknetPreservingTopology = (): void => {
+  if (DarknetState.Network.some((row) => row.some((cell) => cell !== null))) {
+    return;
+  }
+
+  const darkNetServers = getAllDarknetServers();
+  const placedServers: DarknetServer[] = [];
+
+  for (const server of darkNetServers) {
+    if (isSpecialStationaryDarknetServer(server)) {
+      continue;
+    }
+    const { depth, leftOffset } = server;
+    if (
+      !Number.isInteger(depth) ||
+      depth < 0 ||
+      depth >= MAX_NET_DEPTH ||
+      depth >= DarknetState.Network.length ||
+      !Number.isInteger(leftOffset) ||
+      leftOffset < 0 ||
+      leftOffset >= NET_WIDTH ||
+      leftOffset >= DarknetState.Network[depth].length
+    ) {
+      console.error(`Invalid Darknet network coordinate for server '${server.hostname}': (${depth}, ${leftOffset})`);
+      continue;
+    }
+    const existing = DarknetState.Network[depth][leftOffset];
+    if (existing !== null) {
+      console.error(
+        `Darknet coordinate collision at (${depth}, ${leftOffset}): '${existing.hostname}' already occupies cell; skipping '${server.hostname}'`,
+      );
+      continue;
+    }
+    DarknetState.Network[depth][leftOffset] = server;
+    placedServers.push(server);
+  }
+
+  for (const server of darkNetServers) {
+    const seen = new Set<string>();
+    const sanitizedNeighbors: string[] = [];
+    for (const neighborHostname of server.serversOnNetwork) {
+      const neighbor = GetServer(neighborHostname);
+      if (!neighbor) {
+        continue;
+      }
+      if (!seen.has(neighbor.hostname)) {
+        seen.add(neighbor.hostname);
+        sanitizedNeighbors.push(neighbor.hostname);
+      }
+    }
+    server.serversOnNetwork = sanitizedNeighbors;
+  }
+
+  for (const server of darkNetServers) {
+    for (const neighborHostname of server.serversOnNetwork) {
+      const neighbor = GetServer(neighborHostname);
+      if (neighbor && !neighbor.serversOnNetwork.includes(server.hostname)) {
+        neighbor.serversOnNetwork.push(server.hostname);
+      }
+    }
+  }
+
+  const darkweb = GetServer(SpecialServers.DarkWeb);
+  const bottomDepth = getNetDepth() - 1;
+  const labyrinth = getLabyrinthDetails().lab;
+  for (const server of placedServers) {
+    if (server.depth === 0 && darkweb) {
+      connectServers(server, darkweb);
+    }
+    if (server.depth === bottomDepth && labyrinth) {
+      connectServers(server, labyrinth);
+    }
+  }
+};
+
 /**
  * Loads all the darknet servers into DarknetState.Network, if it is not already populated
  */
 export const loadDarknet = () => {
+  if (isDarknetFlagEnabled("idempotentDarknetLoadPreserveTopology")) {
+    loadDarknetPreservingTopology();
+    return;
+  }
+
   const currentServers = DarknetState.Network.flat().filter((s) => s !== null && !s.isStationary);
   if (currentServers.length) {
     return;

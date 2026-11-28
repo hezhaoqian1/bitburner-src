@@ -23,6 +23,7 @@ import {
 import { DarknetConstants } from "../Constants";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 
 export { addGuaranteedConnection } from "./NetworkTopology";
 
@@ -392,6 +393,106 @@ export const validateDarknetNetwork = (): void => {
       }
     }
   }
+};
+
+export interface DarknetNetworkDiagnosticsReport {
+  enabled: boolean;
+  ok: boolean;
+  serverCount: number;
+  gridOccupiedCount: number;
+  tooFewServers: boolean;
+  gridMismatches: Array<{ hostname: string; depth: number; leftOffset: number }>;
+  danglingNeighbors: Array<{ hostname: string; neighbor: string }>;
+  unidirectionalEdges: Array<{ hostname: string; neighbor: string }>;
+  disconnectedDepthZero: string[];
+  staleGridCells: Array<{ depth: number; leftOffset: number; hostname: string }>;
+  instanceMismatches: Array<{ depth: number; leftOffset: number; hostname: string }>;
+}
+
+export const getDarknetNetworkDiagnostics = (): DarknetNetworkDiagnosticsReport => {
+  if (!isDarknetFlagEnabled("darknetDiagnostics")) {
+    return {
+      enabled: false,
+      ok: true,
+      serverCount: 0,
+      gridOccupiedCount: 0,
+      tooFewServers: false,
+      gridMismatches: [],
+      danglingNeighbors: [],
+      unidirectionalEdges: [],
+      disconnectedDepthZero: [],
+      staleGridCells: [],
+      instanceMismatches: [],
+    };
+  }
+
+  const servers = getAllDarknetServers();
+  const tooFewServers = servers.length < 2;
+  const gridMismatches: Array<{ hostname: string; depth: number; leftOffset: number }> = [];
+  const danglingNeighbors: Array<{ hostname: string; neighbor: string }> = [];
+  const unidirectionalEdges: Array<{ hostname: string; neighbor: string }> = [];
+  const disconnectedDepthZero: string[] = [];
+  const staleGridCells: Array<{ depth: number; leftOffset: number; hostname: string }> = [];
+  const instanceMismatches: Array<{ depth: number; leftOffset: number; hostname: string }> = [];
+
+  for (const server of servers) {
+    if (server.depth !== -1 && DarknetState.Network[server.depth]?.[server.leftOffset]?.hostname !== server.hostname) {
+      gridMismatches.push({ hostname: server.hostname, depth: server.depth, leftOffset: server.leftOffset });
+    }
+    for (const neighborHostname of server.serversOnNetwork) {
+      const neighbor = GetServer(neighborHostname);
+      if (!neighbor) {
+        danglingNeighbors.push({ hostname: server.hostname, neighbor: neighborHostname });
+        continue;
+      }
+      if (!neighbor.serversOnNetwork.includes(server.hostname)) {
+        unidirectionalEdges.push({ hostname: server.hostname, neighbor: neighbor.hostname });
+      }
+    }
+    if (server.depth === 0 && !server.serversOnNetwork.includes(SpecialServers.DarkWeb)) {
+      disconnectedDepthZero.push(server.hostname);
+    }
+  }
+
+  let gridOccupiedCount = 0;
+  for (let i = 0; i < MAX_NET_DEPTH; i++) {
+    for (let j = 0; j < NET_WIDTH; j++) {
+      const serverInNetwork = DarknetState.Network[i]?.[j];
+      if (!serverInNetwork) {
+        continue;
+      }
+      gridOccupiedCount++;
+      const server = GetServer(serverInNetwork.hostname);
+      if (server == null) {
+        staleGridCells.push({ depth: i, leftOffset: j, hostname: serverInNetwork.hostname });
+      } else if (serverInNetwork !== server) {
+        instanceMismatches.push({ depth: i, leftOffset: j, hostname: serverInNetwork.hostname });
+      }
+    }
+  }
+
+  const ok =
+    !tooFewServers &&
+    gridMismatches.length === 0 &&
+    danglingNeighbors.length === 0 &&
+    unidirectionalEdges.length === 0 &&
+    disconnectedDepthZero.length === 0 &&
+    staleGridCells.length === 0 &&
+    instanceMismatches.length === 0;
+
+  return {
+    enabled: true,
+    ok,
+    serverCount: servers.length,
+    gridOccupiedCount,
+    tooFewServers,
+    gridMismatches,
+    danglingNeighbors,
+    unidirectionalEdges,
+    disconnectedDepthZero,
+    staleGridCells,
+    instanceMismatches,
+  };
 };
 
 export const freezeServer = (server: DarknetServer): void => {
