@@ -200,17 +200,30 @@ export const addRandomDarknetServers = (count = 1, difficulty?: number, fixedDep
   }
 };
 
-export const addLowLevelServersIfNeeded = (): void => {
+const MAX_LOW_LEVEL_SERVER_CALLS = 64;
+
+const addLowLevelServersRecursive = (budget: { remaining: number }): void => {
+  if (budget.remaining <= 0) {
+    return;
+  }
+  budget.remaining--;
   const lowLevelServers = getAllDarknetServers().filter((s) => s.depth <= 3);
   const serversConnectedToDarkweb = getAllDarknetServers().filter((s) => s.depth === 0);
-  if (serversConnectedToDarkweb.length <= 3) {
+  if (serversConnectedToDarkweb.length <= 3 && getAllOpenPositions(0, 0).some(([depth]) => depth === 0)) {
     addRandomDarknetServers(2, 0, true);
-    addLowLevelServersIfNeeded();
+    addLowLevelServersRecursive(budget);
   }
-  if (lowLevelServers.length / (4 * NET_WIDTH) < LOW_LEVEL_SERVER_DENSITY) {
+  if (
+    lowLevelServers.length / (4 * NET_WIDTH) < LOW_LEVEL_SERVER_DENSITY &&
+    getAllOpenPositions(0, 3).some(([depth]) => depth <= 3)
+  ) {
     addRandomDarknetServers(2, Math.floor(Math.random() * 4));
-    addLowLevelServersIfNeeded();
+    addLowLevelServersRecursive(budget);
   }
+};
+
+export const addLowLevelServersIfNeeded = (): void => {
+  addLowLevelServersRecursive({ remaining: MAX_LOW_LEVEL_SERVER_CALLS });
 };
 
 export const balanceDarknetServers = (): void => {
