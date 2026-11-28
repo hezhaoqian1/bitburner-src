@@ -8,7 +8,7 @@ import { Money } from "../ui/React/Money";
 import { DarkWebItem } from "./DarkWebItem";
 import { isCreateProgramWork } from "../Work/CreateProgramWork";
 import { CompletedProgramName } from "@enums";
-import { getDarkscapeNavigator } from "../DarkNet/effects/effects";
+import { getDarkscapeNavigator } from "../DarkNet/api/DarknetEngineApi";
 
 //Posts a "help" message if connected to DarkWeb
 export function checkIfConnectedToDarkweb(): void {

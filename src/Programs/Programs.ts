@@ -13,7 +13,7 @@ import { calculateHackingTime, calculateGrowTime, calculateWeakenTime } from "..
 import { CompletedProgramName, FactionName } from "@enums";
 import { Page, Router } from "../ui/Router";
 import { knowAboutBitverse } from "../BitNode/BitNodeUtils";
-import { handleStormSeed } from "../DarkNet/effects/webstorm";
+import { handleStormSeed } from "../DarkNet/api/DarknetEngineApi";
 import { clampNumber } from "../utils/helpers/clampNumber";
 
 function requireHackingLevel(lvl: number) {

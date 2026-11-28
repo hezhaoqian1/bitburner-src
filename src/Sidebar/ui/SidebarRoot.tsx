@@ -72,7 +72,7 @@ import {
 import { throwIfReachable } from "../../utils/helpers/throwIfReachable";
 import { ErrorState } from "../../ErrorHandling/ErrorState";
 
-import { hasDarknetAccess } from "../../DarkNet/utils/darknetAuthUtils";
+import { hasDarknetAccess } from "../../DarkNet/api/DarknetEngineApi";
 
 const RotatedDoubleArrowIcon = React.forwardRef(function RotatedDoubleArrowIcon(
   props: { color: "primary" | "secondary" | "error" },

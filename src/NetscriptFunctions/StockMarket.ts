@@ -26,7 +26,7 @@ import { helpers } from "../Netscript/NetscriptHelpers";
 import { StockMarketConstants } from "../StockMarket/data/Constants";
 import { getEnumHelper } from "../utils/EnumHelper";
 import { CONSTANTS } from "../Constants";
-import { getDarknetVolatilityMult } from "../DarkNet/effects/effects";
+import { getDarknetVolatilityMult } from "../DarkNet/api/DarknetStateApi";
 import { knowAboutBitverse } from "../BitNode/BitNodeUtils";
 
 export const getStockFromSymbol = function (ctx: NetscriptContext, symbol: string): Stock {

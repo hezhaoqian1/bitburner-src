@@ -11,7 +11,7 @@ import { Player } from "@player";
 import MenuItem from "@mui/material/MenuItem";
 import { CompletedProgramName } from "@enums";
 import { AutoExpandAccordion } from "../../ui/AutoExpand/AutoExpandAccordion";
-import { populateDarknet } from "../../DarkNet/controllers/NetworkGenerator";
+import { populateDarknet } from "../../DarkNet/api/DarknetEngineApi";
 import { getTorRouter } from "../../Server/ServerHelpers";
 
 export function ProgramsDev(): React.ReactElement {

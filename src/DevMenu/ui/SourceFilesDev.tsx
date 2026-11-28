@@ -14,7 +14,7 @@ import { validBitNodes } from "../../BitNode/Constants";
 import { DeleteServer, disconnectServers, GetAllServers } from "../../Server/AllServers";
 import { HacknetServer } from "../../Hacknet/HacknetServer";
 import { AutoExpandAccordion } from "../../ui/AutoExpand/AutoExpandAccordion";
-import { getDarkscapeNavigator } from "../../DarkNet/effects/effects";
+import { getDarkscapeNavigator } from "../../DarkNet/api/DarknetEngineApi";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 
 const useStyles = makeStyles()({

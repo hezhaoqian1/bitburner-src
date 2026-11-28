@@ -39,8 +39,7 @@ import { canAccessBitNodeFeature, knowAboutBitverse } from "../../BitNode/BitNod
 import { useRerender } from "../../ui/React/hooks";
 import { PromptEvent } from "../../ui/React/PromptManager";
 import { canAcceptStaneksGift } from "../../CotMG/Helper";
-import { getDarkscapeNavigator } from "../../DarkNet/effects/effects";
-import { hasDarknetAccess } from "../../DarkNet/utils/darknetAuthUtils";
+import { getDarkscapeNavigator, hasDarknetAccess } from "../../DarkNet/api/DarknetEngineApi";
 import { DarknetConstants } from "../../DarkNet/Constants";
 import { formatMoney } from "../../ui/formatNumber";
 

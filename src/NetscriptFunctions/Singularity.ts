@@ -60,7 +60,7 @@ import { validBitNodes } from "../BitNode/Constants";
 import { cat } from "../Terminal/commands/cat";
 import { Crimes } from "../Crime/Crimes";
 import { DarknetServer } from "../Server/DarknetServer";
-import { populateDarknet } from "../DarkNet/controllers/NetworkGenerator";
+import { populateDarknet } from "../DarkNet/api/DarknetEngineApi";
 import { deprecationWarning } from "../utils/DeprecationHelper";
 
 export function NetscriptSingularity(): InternalAPI<ISingularity> {

@@ -16,7 +16,7 @@ import { Page, Router } from "../ui/Router";
 import { defaultMultipliers, mergeMultipliers } from "../PersonObjects/Multipliers";
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { prestigeWorkerScripts } from "../NetscriptWorker";
-import { romanNumeralEncoder } from "../DarkNet/controllers/ServerGenerator";
+import { romanNumeralEncoder } from "../DarkNet/utils/romanNumeral";
 
 export const soaAugmentationNames = [
   AugmentationName.BeautyOfAphrodite,

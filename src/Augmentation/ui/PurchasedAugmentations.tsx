@@ -7,7 +7,7 @@ import * as React from "react";
 import { Player } from "@player";
 import { Augmentations } from "../Augmentations";
 import { AugmentationName } from "@enums";
-import { romanNumeralEncoder } from "../../DarkNet/controllers/ServerGenerator";
+import { romanNumeralEncoder } from "../../DarkNet/utils/romanNumeral";
 
 export function PurchasedAugmentations(): React.ReactElement {
   const augs: React.ReactElement[] = [];

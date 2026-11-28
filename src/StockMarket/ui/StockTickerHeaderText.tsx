@@ -12,7 +12,7 @@ import { Player } from "@player";
 import { Settings } from "../../Settings/Settings";
 import { formatMoney, formatPercent } from "../../ui/formatNumber";
 import Typography from "@mui/material/Typography";
-import { getDarknetVolatilityMult } from "../../DarkNet/effects/effects";
+import { getDarknetVolatilityMult } from "../../DarkNet/api/DarknetStateApi";
 import { clampNumber } from "../../utils/helpers/clampNumber";
 
 interface IProps {

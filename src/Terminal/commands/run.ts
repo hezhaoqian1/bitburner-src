@@ -11,7 +11,7 @@ import { hasContractExtension } from "../../Paths/ContractFilePath";
 import { hasProgramExtension } from "../../Paths/ProgramFilePath";
 import { hasCacheExtension } from "../../Paths/CacheFilePath";
 import { DarknetServer } from "../../Server/DarknetServer";
-import { getRewardFromCache } from "../../DarkNet/effects/cacheFiles";
+import { getRewardFromCache } from "../../DarkNet/api/DarknetEngineApi";
 
 export function run(args: (string | number | boolean)[], server: BaseServer): undefined | TerminalAction {
   // Run a program or a script

@@ -46,7 +46,7 @@ import {
 } from "../Corporation/data/Constants";
 import { load } from "../db";
 import { downloadContentAsFile } from "./FileUtils";
-import { initDarkwebServer } from "../DarkNet/controllers/NetworkGenerator";
+import { initDarkwebServer } from "../DarkNet/api/DarknetEngineApi";
 import { Replacer } from "./GenericReviver";
 import { breakingChanges301 } from "./APIBreaks/3.0.1";
 import { breakingChanges302 } from "./APIBreaks/3.0.2";

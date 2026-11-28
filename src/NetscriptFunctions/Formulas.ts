@@ -54,10 +54,12 @@ import { Skills } from "../Bladeburner/data/Skills";
 import type { PositiveNumber } from "../types";
 import { Crimes } from "../Crime/Crimes";
 import { calculateEffectiveSharedThreads, calculateShareBonus } from "../NetworkShare/Share";
-import { calculateAuthenticationTime } from "../DarkNet/effects/effects";
+import {
+  calculateAuthenticationTime,
+  getRamBlockRemoved,
+  getServerMigrationChargeValue,
+} from "../DarkNet/api/DarknetNetscriptApi";
 import { assertDarknetServerDetails } from "../Netscript/TypeAssertion";
-import { getRamBlockRemoved } from "../DarkNet/effects/ramblock";
-import { getServerMigrationChargeValue } from "../DarkNet/effects/effects";
 
 export function NetscriptFormulas(): InternalAPI<IFormulas> {
   const checkFormulasAccess = function (ctx: NetscriptContext): void {
