@@ -12,7 +12,13 @@ import { ZoomIn, ZoomOut } from "@mui/icons-material";
 import { throttle } from "lodash";
 import { ServerStatusBox } from "./ServerStatusBox";
 import { useRerender } from "../../ui/React/hooks";
-import { DarknetEvents, DarknetState, setNetworkViewport, setZoomIndex } from "../models/DarknetStateStore";
+import {
+  DarknetEvents,
+  DarknetState,
+  getDarknetTopologyRevision,
+  setNetworkViewport,
+  setZoomIndex,
+} from "../models/DarknetStateStore";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { drawOnCanvas, getPixelPosition } from "./networkCanvas";
 import { dnetStyles, DWServerLogStyles } from "./dnetStyles";
@@ -20,9 +26,11 @@ import { getLabyrinthDetails, isLabyrinthServer } from "../utils/darknetLabyrint
 import type { DarknetServer } from "../../Server/DarknetServer";
 import {
   analyzeDarknetTopologyHealth,
+  buildDarknetTopologyNodeMap,
   computeDarknetSignalRelayBonus,
   getAllDarknetServers,
-  getBackdooredDarknetServers,
+  type DarknetSignalRelayBonus,
+  type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { formatDarknetSignalRelayHeader, formatDarknetTopologyHealthHeader } from "../utils/darknetPathfinding";
@@ -48,17 +56,59 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const [serverOpened, setServerOpened] = useState<DarknetServer | null>(null);
   const zoomOptions = useMemo(() => [0.12, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1, 1.3], []);
   const { classes } = dnetStyles({});
-  const instability = getTimeoutChance();
-  const instabilityText = instability > 0.01 ? `${(instability * 100).toFixed(1)}%` : "< 1%";
+  const topologyRev = getDarknetTopologyRevision();
   const darkWebRoot = getDarknetServer(SpecialServers.DarkWeb);
   const labDetails = getLabyrinthDetails();
   const labyrinth = labDetails.lab;
   const labDepth = labDetails.depth;
-  const relayBonus =
-    !DarknetState.mutationLock && isDarknetFlagEnabled("darknetSignalRelay") ? computeDarknetSignalRelayBonus() : null;
+
+  let instability = 0;
+  let backdooredCount = 0;
+  let frozenCount = 0;
+  let relayBonus: DarknetSignalRelayBonus | null = null;
+  let topologyHealth: DarknetTopologyHealthSnapshot | null = null;
+
+  if (!DarknetState.mutationLock) {
+    const relayEnabled = isDarknetFlagEnabled("darknetSignalRelay");
+    const diagnosticsEnabled = isDarknetFlagEnabled("darknetDiagnostics");
+    if (relayEnabled || diagnosticsEnabled) {
+      const sharedNodeMap = buildDarknetTopologyNodeMap();
+      for (const node of sharedNodeMap.values()) {
+        if (!node.isDarknet) {
+          continue;
+        }
+        if (!node.isStationary && !node.hasStasisLink && node.backdoorInstalled) {
+          backdooredCount++;
+        }
+        if (!node.maxRam) {
+          frozenCount++;
+        }
+      }
+      if (relayEnabled) {
+        relayBonus = computeDarknetSignalRelayBonus(undefined, sharedNodeMap);
+      }
+      if (diagnosticsEnabled) {
+        topologyHealth = analyzeDarknetTopologyHealth(sharedNodeMap);
+      }
+    } else {
+      for (const server of getAllDarknetServers()) {
+        if (!server.isStationary && !server.hasStasisLink && server.backdoorInstalled) {
+          backdooredCount++;
+        }
+        if (!server.maxRam) {
+          frozenCount++;
+        }
+      }
+    }
+    instability = getTimeoutChance({
+      backdooredCount,
+      frozenCount,
+      relayBonus: relayBonus ?? undefined,
+    });
+  }
+
+  const instabilityText = instability > 0.01 ? `${(instability * 100).toFixed(1)}%` : "< 1%";
   const relayHeaderText = relayBonus !== null ? formatDarknetSignalRelayHeader(relayBonus) : null;
-  const topologyHealth =
-    !DarknetState.mutationLock && isDarknetFlagEnabled("darknetDiagnostics") ? analyzeDarknetTopologyHealth() : null;
   const topologyHealthText = topologyHealth !== null ? formatDarknetTopologyHealthHeader(topologyHealth) : null;
 
   const scrollTo = useCallback(
@@ -81,10 +131,14 @@ export function NetworkDisplayWrapper(): React.ReactElement {
     const visibilityMargin = DarknetState.showFullNetwork ? 99 : 3;
     const lab = getLabyrinthDetails().lab;
     const startingDepth = lab && getServerLogs(lab, 1, true).length ? lab.depth : 0;
-    const deepestServerDepth = DarknetState.Network.flat().reduce(
-      (deepest, server) => (server?.hasAdminRights && server.depth > deepest ? server.depth : deepest),
-      startingDepth,
-    );
+    let deepestServerDepth = startingDepth;
+    for (const row of DarknetState.Network) {
+      for (const server of row) {
+        if (server?.hasAdminRights && server.depth > deepestServerDepth) {
+          deepestServerDepth = server.depth;
+        }
+      }
+    }
     setNetDisplayDepth(deepestServerDepth + visibilityMargin);
     rerender();
     drawOnCanvas(canvas.current, deepestServerDepth + visibilityMargin, labDepth);
@@ -92,12 +146,15 @@ export function NetworkDisplayWrapper(): React.ReactElement {
 
   useEffect(() => {
     const clearSubscription = DarknetEvents.subscribe(() => updateDisplay());
-    draggableBackground.current?.addEventListener("wheel", (e) => e.preventDefault(), { passive: false });
+    const bg = draggableBackground.current;
+    const preventWheel = (e: WheelEvent) => e.preventDefault();
+    bg?.addEventListener("wheel", preventWheel, { passive: false });
     scrollTo(DarknetState.netViewTopScroll, DarknetState.netViewLeftScroll);
     updateDisplay();
 
     return () => {
       clearSubscription();
+      bg?.removeEventListener("wheel", preventWheel);
     };
   }, [updateDisplay, rerender, scrollTo]);
 
@@ -118,7 +175,6 @@ export function NetworkDisplayWrapper(): React.ReactElement {
     if (target.id === "draggableBackgroundTarget") {
       background?.releasePointerCapture(pointerEvent.pointerId);
     }
-    DarknetEvents.emit();
   };
 
   const handleDrag: PointerEventHandler<HTMLDivElement> = (pointerEvent) => {
@@ -172,6 +228,8 @@ export function NetworkDisplayWrapper(): React.ReactElement {
     };
     return throttle(func, 200);
   }, []);
+
+  useEffect(() => () => throttledZoom.cancel(), [throttledZoom]);
 
   const handleZoom: WheelEventHandler<HTMLDivElement> = (wheelEvent) => {
     wheelEvent.stopPropagation();
@@ -252,9 +310,9 @@ export function NetworkDisplayWrapper(): React.ReactElement {
                   <br />
                   Most servers will eventually restart or go offline, which removes backdoors over time.
                   <br />
-                  Current backdoored servers: {getBackdooredDarknetServers().length}
+                  Current backdoored servers: {backdooredCount}
                   <br />
-                  Current frozen servers: {getAllDarknetServers().filter((s) => !s.maxRam).length}
+                  Current frozen servers: {frozenCount}
                 </>
               }
             >
@@ -339,18 +397,31 @@ export function NetworkDisplayWrapper(): React.ReactElement {
             height={DW_NET_HEIGHT}
             style={{ position: "absolute", zIndex: -1 }}
           ></canvas>
-          {darkWebRoot && <ServerStatusBox server={darkWebRoot} enableAuth={true} classes={classes} />}
+          {darkWebRoot && (
+            <ServerStatusBox server={darkWebRoot} enableAuth={true} classes={classes} topologyRev={topologyRev} />
+          )}
           {DarknetState.Network.slice(0, netDisplayDepth).map((row) =>
             row.map(
               (server) =>
                 !!server && (
-                  <ServerStatusBox server={server} key={server.ip} enableAuth={allowAuth(server)} classes={classes} />
+                  <ServerStatusBox
+                    server={server}
+                    key={server.ip}
+                    enableAuth={allowAuth(server)}
+                    classes={classes}
+                    topologyRev={topologyRev}
+                  />
                 ),
             ),
           )}
 
           {labyrinth && netDisplayDepth > labDepth && (
-            <ServerStatusBox server={labyrinth} enableAuth={allowAuth(labyrinth)} classes={classes} />
+            <ServerStatusBox
+              server={labyrinth}
+              enableAuth={allowAuth(labyrinth)}
+              classes={classes}
+              topologyRev={topologyRev}
+            />
           )}
         </div>
       </div>

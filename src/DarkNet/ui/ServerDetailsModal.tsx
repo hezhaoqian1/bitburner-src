@@ -1,8 +1,8 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Modal } from "../../ui/React/Modal";
 import { Container, Card, SvgIcon, Typography, Tooltip } from "@mui/material";
 import { getIcon } from "./ServerIcon";
-import { getServerState } from "../models/DarknetStateStore";
+import { DarknetEvents, getDarknetTopologyRevision, getServerState } from "../models/DarknetStateStore";
 import { ServerSummary } from "./ServerSummary";
 import { populateServerLogsWithNoise } from "../models/packetSniffing";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
@@ -14,7 +14,7 @@ import { logBoxBaseZIndex } from "../../ui/React/Constants";
 import { Settings } from "../../Settings/Settings";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { computeDarknetSignalRelayBonus } from "../utils/darknetNetworkUtils";
-import { formatDarknetServerRelayDetail } from "../utils/darknetPathfinding";
+import { formatDarknetServerRelayDetail, type DarknetSignalRelayBonus } from "../utils/darknetPathfinding";
 
 export type DWPasswordPromptModalProps = {
   open: boolean;
@@ -31,10 +31,25 @@ export const ServerDetailsModal = ({
   server,
   classes,
 }: DWPasswordPromptModalProps): React.ReactElement => {
-  useCycleRerender();
+  const rerender = useCycleRerender();
+  const [topologyRevision, setTopologyRevision] = useState(getDarknetTopologyRevision);
+
+  useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const state = getServerState(server.hostname);
+    const prevLen = state.serverLogs.length;
+    const prevTime = state.lastLogTime?.getTime();
+    populateServerLogsWithNoise(server);
+    if (state.serverLogs.length !== prevLen || state.lastLogTime?.getTime() !== prevTime) {
+      rerender();
+    }
+  });
 
   const icon = getIcon(server.modelId);
-  populateServerLogsWithNoise(server);
   const serverState = getServerState(server.hostname);
   const isLabServer = isLabyrinthServer(server.hostname);
   const recentLogs = serverState.serverLogs.slice(0, 5);
@@ -42,10 +57,21 @@ export const ServerDetailsModal = ({
   const blockedRamString = ramBlock ? formatToMaxDigits(ramBlock, 1) + "+" : "";
   const usedRamString = formatToMaxDigits(server.ramUsed - ramBlock, 1);
   const serverRamString = `RAM in use: ${blockedRamString}${usedRamString}/${server.maxRam} GB`;
-  const serverRelay =
-    server.hasAdminRights && isDarknetFlagEnabled("darknetSignalRelay")
-      ? computeDarknetSignalRelayBonus(server.hostname)
-      : null;
+  const relayCacheRef = useRef<{
+    key: string;
+    bonus: DarknetSignalRelayBonus | null;
+  } | null>(null);
+  const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
+  const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
+    server.backdoorInstalled,
+  )}|${server.maxRam}|${String(relayFlagEnabled)}|${topologyRevision}`;
+  let serverRelay: DarknetSignalRelayBonus | null;
+  if (relayCacheRef.current?.key === relayCacheKey) {
+    serverRelay = relayCacheRef.current.bonus;
+  } else {
+    serverRelay = server.hasAdminRights && relayFlagEnabled ? computeDarknetSignalRelayBonus(server.hostname) : null;
+    relayCacheRef.current = { key: relayCacheKey, bonus: serverRelay };
+  }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
 
   const logContent = recentLogs.map((log, index) => (

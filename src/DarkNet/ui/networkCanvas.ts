@@ -25,49 +25,67 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
 
   const relayBackboneHosts = isDarknetFlagEnabled("darknetSignalRelay") ? getDarknetSignalRelayBackboneHosts() : null;
 
-  for (const server of DarknetState.Network.flat()) {
-    if (
-      !server ||
-      // Servers in DarknetState.Network are not labyrinth servers, so it's fine to check server.depth.
-      server.depth >= netDisplayDepth ||
-      (!server.hasAdminRights && !hasAdminDarknetNeighbor(server))
-    ) {
-      continue;
-    }
-
-    // Draw a line between each server and its connected servers
-    for (const connectedServerName of server.serversOnNetwork) {
-      const connectedServer = getDarknetServer(connectedServerName);
-      if (!connectedServer) {
-        continue;
-      }
-      // With labyrinth servers, server.depth is always -1, so we need to check labDepth.
-      const connectedServerDepth = isLabyrinthServer(connectedServer.hostname) ? labDepth : connectedServer.depth;
+  for (const row of DarknetState.Network) {
+    for (const server of row) {
       if (
-        connectedServerDepth >= netDisplayDepth ||
-        (!connectedServer.hasAdminRights && !hasAdminDarknetNeighbor(connectedServer))
+        !server ||
+        // Servers in DarknetState.Network are not labyrinth servers, so it's fine to check server.depth.
+        server.depth >= netDisplayDepth ||
+        (!server.hasAdminRights && !hasAdminDarknetNeighbor(server))
       ) {
         continue;
       }
-      ctx.beginPath();
-      const connectedColor = "green";
-      const disconnectedColor = "grey";
-      if (relayBackboneHosts !== null) {
-        const isRelayEdge = isDarknetSignalRelayEdge(server.hostname, connectedServer.hostname, relayBackboneHosts);
-        ctx.lineWidth = isRelayEdge ? 3 : 1;
-        ctx.strokeStyle = isRelayEdge
-          ? "gold"
-          : server.hasAdminRights || connectedServer.hasAdminRights
-          ? connectedColor
-          : disconnectedColor;
-      } else {
-        ctx.strokeStyle = server.hasAdminRights || connectedServer.hasAdminRights ? connectedColor : disconnectedColor;
+
+      // Draw a line between each server and its connected servers
+      for (const connectedServerName of server.serversOnNetwork) {
+        const connectedServer = getDarknetServer(connectedServerName);
+        if (!connectedServer) {
+          continue;
+        }
+        // With labyrinth servers, server.depth is always -1, so we need to check labDepth.
+        const connectedServerDepth = isLabyrinthServer(connectedServer.hostname) ? labDepth : connectedServer.depth;
+        if (
+          connectedServerDepth >= netDisplayDepth ||
+          (!connectedServer.hasAdminRights && !hasAdminDarknetNeighbor(connectedServer))
+        ) {
+          continue;
+        }
+        // Deduplicate symmetric undirected edges between visible grid servers without dropping one-way/special edges.
+        const isVisibleGridPeer =
+          connectedServer.hostname !== SpecialServers.DarkWeb &&
+          !isLabyrinthServer(connectedServer.hostname) &&
+          connectedServer.depth >= 0 &&
+          connectedServer.leftOffset >= 0 &&
+          DarknetState.Network[connectedServer.depth]?.[connectedServer.leftOffset] === connectedServer;
+        if (
+          isVisibleGridPeer &&
+          server.hostname > connectedServer.hostname &&
+          (connectedServer.serversOnNetwork.includes(server.hostname) ||
+            connectedServer.serversOnNetwork.includes(server.ip))
+        ) {
+          continue;
+        }
+        ctx.beginPath();
+        const connectedColor = "green";
+        const disconnectedColor = "grey";
+        if (relayBackboneHosts !== null) {
+          const isRelayEdge = isDarknetSignalRelayEdge(server.hostname, connectedServer.hostname, relayBackboneHosts);
+          ctx.lineWidth = isRelayEdge ? 3 : 1;
+          ctx.strokeStyle = isRelayEdge
+            ? "gold"
+            : server.hasAdminRights || connectedServer.hasAdminRights
+            ? connectedColor
+            : disconnectedColor;
+        } else {
+          ctx.strokeStyle =
+            server.hasAdminRights || connectedServer.hasAdminRights ? connectedColor : disconnectedColor;
+        }
+        const startPosition = getPixelPosition(server, true);
+        const endPosition = getPixelPosition(connectedServer, true);
+        ctx.moveTo(startPosition.left, startPosition.top);
+        ctx.lineTo(endPosition.left, endPosition.top);
+        ctx.stroke();
       }
-      const startPosition = getPixelPosition(server, true);
-      const endPosition = getPixelPosition(connectedServer, true);
-      ctx.moveTo(startPosition.left, startPosition.top);
-      ctx.lineTo(endPosition.left, endPosition.top);
-      ctx.stroke();
     }
   }
 

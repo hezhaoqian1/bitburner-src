@@ -16,9 +16,14 @@ export type DWServerProps = {
   classes: {
     [key: string]: string;
   };
+  topologyRev?: number;
 };
 
-export function ServerStatusBox({ server, enableAuth, classes }: DWServerProps): React.ReactElement {
+export const ServerStatusBox = React.memo(function ServerStatusBox({
+  server,
+  enableAuth,
+  classes,
+}: DWServerProps): React.ReactElement {
   const [open, setOpen] = useState(false);
   const icon = getIcon(server.modelId);
 
@@ -87,4 +92,4 @@ export function ServerStatusBox({ server, enableAuth, classes }: DWServerProps):
       </button>
     </>
   );
-}
+});

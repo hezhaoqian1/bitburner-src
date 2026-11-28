@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Typography, Select, MenuItem, Card } from "@mui/material";
 import { cleanUpLabyrinthLocations } from "../models/DarknetState";
 import { DarknetState, getServerState, type LogEntry } from "../models/DarknetStateStore";
@@ -6,7 +6,6 @@ import { getLabMaze, getLabyrinthLocationReport, getSurroundingsVisualized } fro
 import { getLabyrinthDetails } from "../utils/darknetLabyrinthMeta";
 import { dnetStyles } from "./dnetStyles";
 import { Player } from "@player";
-import { useCycleRerender } from "../../ui/React/hooks";
 import { findRunningScriptByPid } from "../../Script/ScriptHelpers";
 import { GetServer } from "../../Server/AllServers";
 import { assertPasswordResponse, isPasswordResponse } from "../models/DarknetServerOptions";
@@ -19,15 +18,38 @@ export type LabyrinthSummaryProps = {
 export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): React.ReactElement => {
   const [currentPerspective, setCurrentPerspective] = useState<number>(-1);
   const { classes } = dnetStyles({});
-  useCycleRerender();
 
   const lab = getLabyrinthDetails();
-  if (lab.cha > Player.skills.charisma) {
+  const hasEnoughCharisma = lab.cha <= Player.skills.charisma;
+
+  let effectivePerspective = currentPerspective;
+  let activeScriptPids: number[] = [];
+  if (hasEnoughCharisma) {
+    cleanUpLabyrinthLocations();
+    activeScriptPids = Object.keys(DarknetState.labLocations)
+      .map((k) => Number(k))
+      .filter((pid) => pid !== -1);
+    // Reset to manual perspective when a watched script dies.
+    if (effectivePerspective !== -1 && !DarknetState.labLocations[effectivePerspective]) {
+      effectivePerspective = -1;
+    }
+    // On non-manual labyrinths, auto-select an active script PID when available.
+    if (effectivePerspective === -1 && !lab.manual && activeScriptPids.length > 0) {
+      effectivePerspective = activeScriptPids[0];
+    }
+  }
+
+  useEffect(() => {
+    if (hasEnoughCharisma && effectivePerspective !== currentPerspective) {
+      setCurrentPerspective(effectivePerspective);
+    }
+  }, [hasEnoughCharisma, effectivePerspective, currentPerspective]);
+
+  if (!hasEnoughCharisma) {
     return <Typography color="error">You don't yet have the wits needed to attempt the labyrinth.</Typography>;
   }
 
-  cleanUpLabyrinthLocations();
-  const [x, y] = DarknetState.labLocations[currentPerspective] ? DarknetState.labLocations[currentPerspective] : [1, 1];
+  const [x, y] = DarknetState.labLocations[effectivePerspective] ?? [1, 1];
   const surroundings = getSurroundingsVisualized(getLabMaze(), x, y, 3, true, true)
     .split("")
     .map((c) => `${c}${c}${c}`)
@@ -68,28 +90,13 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
 
   const getMenu = () => {
     // With non-manual labyrinth, return immediately if there are no pids navigating the labyrinth.
-    if (Object.keys(DarknetState.labLocations).length === 1 && !lab.manual) {
+    if (!lab.manual && activeScriptPids.length === 0) {
       return <Typography>(No scripts found)</Typography>;
-    }
-    let perspective = currentPerspective;
-    // This happens when a script navigating the labyrinth dies.
-    if (perspective !== -1 && !DarknetState.labLocations[perspective]) {
-      perspective = -1;
-    }
-    // With non-manual labyrinth, if there are pids navigating the labyrinth and the perspective is not one of them, set
-    // the perspective to one of those pids.
-    if (perspective === -1 && !lab.manual) {
-      const ids = Object.keys(DarknetState.labLocations).filter((k) => Number(k) !== -1);
-      perspective = Number(ids[0]);
-    }
-    // Set the React state if necessary.
-    if (perspective !== currentPerspective) {
-      setCurrentPerspective(perspective);
     }
 
     return (
       <Select
-        value={perspective}
+        value={effectivePerspective}
         label="Perspective to view"
         onChange={(val) => {
           setCurrentPerspective(Number(val.target.value));
@@ -103,7 +110,7 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
 
   const getLogs = () =>
     getServerState(lab.name)
-      .serverLogs.filter((log) => log.pid === currentPerspective)
+      .serverLogs.filter((log) => log.pid === effectivePerspective)
       .slice(0, 2)
       .map(stringifyLog)
       .join("\n") || "(no response yet)";
@@ -119,8 +126,8 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
     if (isAuthenticating) {
       return "Travelling...";
     }
-    if (currentPerspective !== -1) {
-      return `You are following the progress of pid ${currentPerspective} instead of the manual mode.`;
+    if (effectivePerspective !== -1) {
+      return `You are following the progress of pid ${effectivePerspective} instead of the manual mode.`;
     }
     const lastLog = getServerState(lab.name).serverLogs.find(
       (log) => log.pid === -1 && isPasswordResponse(log.message),
@@ -133,7 +140,7 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
   };
 
   const getLocationStatusString = () => {
-    const dataString = JSON.stringify(getLabyrinthLocationReport(currentPerspective));
+    const dataString = JSON.stringify(getLabyrinthLocationReport(effectivePerspective, false));
     // Add a zero width space before the success flag so the text can wrap for better readability
     return dataString.replace(`,"success"`, `,\u200B"success"`);
   };
@@ -142,7 +149,7 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
     <>
       <div className={classes.inlineFlexBox}>
         <div style={{ width: "50%" }}>
-          {!lab.manual && currentPerspective === -1 ? (
+          {!lab.manual && effectivePerspective === -1 ? (
             <Typography style={{ fontStyle: "italic", paddingRight: "10px" }}>
               This lab cannot be completed manually. Select a script PID that is attempting the labyrinth from the
               options below to view its progress.
