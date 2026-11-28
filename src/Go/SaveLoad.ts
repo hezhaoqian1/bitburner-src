@@ -3,12 +3,13 @@ import type { PartialRecord } from "../Types/Record";
 
 import { Truthy } from "lodash";
 import { GoColor, GoOpponent } from "@enums";
-import { Go } from "./Go";
+import { Go, GoEvents } from "./Go";
 import { boardStateFromSimpleBoard, simpleBoardFromBoard } from "./boardAnalysis/boardAnalysis";
+import { getNewBoardState } from "./boardState/boardState";
 import { assertLoadingType, isObject } from "../utils/TypeAssertion";
 import { getEnumHelper } from "../utils/EnumHelper";
 import { boardSizes } from "./Constants";
-import { isInteger, isNumber } from "../types";
+import { isInteger } from "../types";
 import { handleNextTurn, resetAI } from "./boardAnalysis/goAI";
 import { getMaxRep } from "./effects/effect";
 import { Reviver } from "../utils/GenericReviver";
@@ -30,6 +31,12 @@ type SaveFormat = {
 };
 
 export function getGoSave(): SaveFormat {
+  const stats: PartialRecord<GoOpponent, OpponentStats> = {};
+  for (const [opponent, opponentStats] of Object.entries(Go.stats)) {
+    if (getEnumHelper("GoOpponent").isMember(opponent) && opponentStats) {
+      stats[opponent] = { ...opponentStats };
+    }
+  }
   return {
     previousGame: Go.previousGame
       ? {
@@ -43,23 +50,36 @@ export function getGoSave(): SaveFormat {
       board: simpleBoardFromBoard(Go.currentGame.board),
       previousBoard: Go.currentGame.previousBoards[0] ?? "",
       previousPlayer: Go.currentGame.previousPlayer,
-      cheatCount: Go.currentGame.cheatCount,
-      cheatCountForWhite: Go.currentGame.cheatCount,
-      passCount: Go.currentGame.passCount,
+      cheatCount: normalizeNonNegativeInt(Go.currentGame.cheatCount),
+      cheatCountForWhite: normalizeNonNegativeInt(Go.currentGame.cheatCountForWhite),
+      passCount: normalizeNonNegativeInt(Go.currentGame.passCount),
     },
-    stats: Go.stats,
-    storedCycles: Go.storedCycles,
-    moveOrCheatViaApi: Go.moveOrCheatViaApi,
+    stats,
+    storedCycles: loadStoredCycles(Go.storedCycles),
+    moveOrCheatViaApi: Boolean(Go.moveOrCheatViaApi),
   };
 }
 
 export function loadGo(data: unknown): boolean {
-  /** Function for ending the loading process, showing an error if there is one, and indicating load success/failure */
-  function showError(error: unknown): boolean {
+  /** Function for logging an error encountered while loading Go savedata */
+  function logError(error: unknown): void {
     console.warn("Encountered the following issue while loading Go savedata:");
     console.error(error);
     console.warn("Savedata:");
     console.error(data);
+  }
+  /** Function for ending a failed load, resetting Go state to defaults, and indicating load failure */
+  function showError(error: unknown): boolean {
+    logError(error);
+    resetAI();
+    Go.previousGame = null;
+    Go.currentGame = getNewBoardState(7);
+    Go.stats = {};
+    Go.storedCycles = 0;
+    Go.moveOrCheatViaApi = false;
+    handleNextTurn(Go.currentGame).catch((initError) => {
+      logError(new Error(`Error while initializing first IPvGO move: ${initError}`, { cause: initError }));
+    });
     return false;
   }
   if (!data) return showError("There was no go savedata");
@@ -71,7 +91,7 @@ export function loadGo(data: unknown): boolean {
   } catch (e) {
     return showError(`Cannot JSON.parse the savedata: ${data}`);
   }
-  if (!parsedData || typeof parsedData !== "object") return showError("Parsed savedata was not an object");
+  if (!isObject(parsedData)) return showError("Parsed savedata was not an object");
   assertLoadingType<SaveFormat>(parsedData);
   // currentGame
   const currentGame = loadCurrentGame(parsedData.currentGame);
@@ -85,18 +105,21 @@ export function loadGo(data: unknown): boolean {
   const stats = loadStats(parsedData.stats);
   if (typeof stats === "string") return showError(stats);
 
+  const isGameOver = currentGame.previousPlayer === null;
+  resetAI(isGameOver);
   Go.currentGame = currentGame;
   Go.previousGame = previousGame;
   Go.stats = stats;
-  Go.storeCycles(loadStoredCycles(parsedData.storedCycles));
-  if (typeof parsedData.moveOrCheatViaApi === "boolean") {
-    Go.moveOrCheatViaApi = parsedData.moveOrCheatViaApi;
-  }
+  Go.storedCycles = loadStoredCycles(parsedData.storedCycles);
+  Go.moveOrCheatViaApi = typeof parsedData.moveOrCheatViaApi === "boolean" ? parsedData.moveOrCheatViaApi : false;
 
-  resetAI();
-  handleNextTurn(currentGame).catch((error) => {
-    showError(new Error(`Error while initializing first IPvGO move: ${error}`, { cause: error }));
-  });
+  if (isGameOver) {
+    GoEvents.emit();
+  } else {
+    handleNextTurn(currentGame).catch((error) => {
+      logError(new Error(`Error while initializing first IPvGO move: ${error}`, { cause: error }));
+    });
+  }
   return true;
 }
 
@@ -104,6 +127,7 @@ export function loadGo(data: unknown): boolean {
  * @returns The currentGame object if it can be loaded with no issues. IF there is an issue, a string is returned instead describing the issue.  */
 function loadCurrentGame(currentGame: unknown): BoardState | string {
   if (!currentGame) return "Savedata did not contain a currentGame";
+  if (!isObject(currentGame)) return "Non-object encountered for currentGame";
   assertLoadingType<CurrentGameSaveData>(currentGame);
   const ai = getEnumHelper("GoOpponent").getMember(currentGame.ai);
   if (!ai) return `currentGame had an invalid opponent: ${currentGame.ai}`;
@@ -112,11 +136,9 @@ function loadCurrentGame(currentGame: unknown): BoardState | string {
   const requiredSize = currentGame.board.length;
   const board = loadSimpleBoard(currentGame.board, requiredSize);
   if (typeof board === "string") return board;
-  const previousPlayer = getEnumHelper("GoColor").getMember(currentGame.previousPlayer) ?? null;
-  const normalizedCheatCount = isInteger(currentGame.cheatCount) ? Math.max(0, currentGame.cheatCount || 0) : 0;
-  const normalizedCheatCountForWhite = isInteger(currentGame.cheatCountForWhite)
-    ? Math.max(0, currentGame.cheatCountForWhite || 0)
-    : 0;
+  const previousPlayer = loadPreviousPlayer(currentGame.previousPlayer);
+  const normalizedCheatCount = normalizeNonNegativeInt(currentGame.cheatCount);
+  const normalizedCheatCountForWhite = normalizeNonNegativeInt(currentGame.cheatCountForWhite);
   if (!isInteger(currentGame.passCount) || currentGame.passCount < 0) return "invalid number for currentGame.passCount";
   const previousBoards =
     currentGame.previousBoard && typeof currentGame.previousBoard === "string" ? [currentGame.previousBoard] : [];
@@ -125,7 +147,7 @@ function loadCurrentGame(currentGame: unknown): BoardState | string {
   boardState.previousPlayer = previousPlayer;
   boardState.cheatCount = normalizedCheatCount;
   boardState.cheatCountForWhite = normalizedCheatCountForWhite;
-  boardState.passCount = currentGame.passCount;
+  boardState.passCount = currentGame.passCount || 0;
   boardState.previousBoards = previousBoards;
   return boardState;
 }
@@ -133,15 +155,16 @@ function loadCurrentGame(currentGame: unknown): BoardState | string {
 /** Loading for Go.previousGame
  * @returns The previousGame object if it can be loaded with no issues. IF there is an issue, a string is returned instead describing the issue.  */
 function loadPreviousGame(previousGame: unknown): BoardState | null | string {
-  if (!previousGame) return null;
+  if (previousGame == null) return null;
+  if (!isObject(previousGame)) return "Non-object encountered for previousGame";
   assertLoadingType<Truthy<PreviousGameSaveData>>(previousGame);
   const ai = getEnumHelper("GoOpponent").getMember(previousGame.ai);
-  if (!ai) return `currentGame had an invalid opponent: ${previousGame.ai}`;
+  if (!ai) return `previousGame had an invalid opponent: ${previousGame.ai}`;
 
   if (!Array.isArray(previousGame.board)) return "Non-array encountered while trying to load a board.";
   const board = loadSimpleBoard(previousGame.board);
   if (typeof board === "string") return board;
-  const previousPlayer = getEnumHelper("GoColor").getMember(previousGame.previousPlayer) ?? null;
+  const previousPlayer = loadPreviousPlayer(previousGame.previousPlayer);
 
   const boardState = boardStateFromSimpleBoard(board, ai);
   boardState.previousPlayer = previousPlayer;
@@ -153,7 +176,7 @@ function loadPreviousGame(previousGame: unknown): BoardState | null | string {
 function loadStats(stats: unknown): PartialRecord<GoOpponent, OpponentStats> | string {
   const finalStats: PartialRecord<GoOpponent, OpponentStats> = {};
   if (!stats) return "Savedata did not contain a stats object.";
-  if (typeof stats !== "object") return "Non-object encountered for Go.stats";
+  if (!isObject(stats)) return "Non-object encountered for Go.stats";
   const entries: [string, unknown][] = Object.entries(stats);
   for (const [opponent, opponentStats] of entries) {
     if (!getEnumHelper("GoOpponent").isMember(opponent)) return `Invalid opponent in Go.stats: ${opponent}`;
@@ -162,7 +185,7 @@ function loadStats(stats: unknown): PartialRecord<GoOpponent, OpponentStats> | s
     // Integers >= 0. Todo: make a better helper for this.
     let rep;
     // We stored favor instead of rep in pre-v3.0.0.
-    if ("favor" in opponentStats) {
+    if (Object.hasOwn(opponentStats, "favor")) {
       if (!isInteger(opponentStats.favor) || opponentStats.favor < 0) {
         return `A favor entry in Go.stats was invalid. Opponent: ${opponent}. Favor: ${opponentStats.favor}`;
       }
@@ -183,11 +206,22 @@ function loadStats(stats: unknown): PartialRecord<GoOpponent, OpponentStats> | s
 
     // Integers with no clamping
     if (!isInteger(oldWinStreak)) return "An oldWinStreak entry in Go.stats was invalid";
-    if (!isInteger(winStreak)) return "An oldWinStreak entry in Go.stats was invalid";
+    if (!isInteger(winStreak)) return "A winStreak entry in Go.stats was invalid";
 
     // Numbers >= 0
-    if (!isNumber(nodePower) || nodePower < 0) return "A nodePower entry in Go.stats was invalid";
-    finalStats[opponent] = { rep, highestWinStreak, losses, nodes, wins, oldWinStreak, winStreak, nodePower };
+    if (typeof nodePower !== "number" || !Number.isFinite(nodePower) || nodePower < 0) {
+      return "A nodePower entry in Go.stats was invalid";
+    }
+    finalStats[opponent] = {
+      rep: rep || 0,
+      highestWinStreak: highestWinStreak || 0,
+      losses: losses || 0,
+      nodes: nodes || 0,
+      wins: wins || 0,
+      oldWinStreak: oldWinStreak || 0,
+      winStreak: winStreak || 0,
+      nodePower: nodePower || 0,
+    };
   }
   return finalStats;
 }
@@ -205,10 +239,18 @@ function loadSimpleBoard(simpleBoard: unknown, requiredSize?: number): SimpleBoa
   return simpleBoard as SimpleBoard;
 }
 
+function normalizeNonNegativeInt(value: unknown): number {
+  return isInteger(value) && value > 0 ? value : 0;
+}
+
+function loadPreviousPlayer(previousPlayer: unknown): GoColor.white | GoColor.black | null {
+  return previousPlayer === GoColor.white || previousPlayer === GoColor.black ? previousPlayer : null;
+}
+
 function loadStoredCycles(storedCycles: unknown): number {
-  if (!storedCycles || isNaN(+storedCycles)) {
+  if (typeof storedCycles !== "number" || !Number.isFinite(storedCycles) || storedCycles <= 0) {
     return 0;
   }
 
-  return +storedCycles;
+  return storedCycles;
 }
