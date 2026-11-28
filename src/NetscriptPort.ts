@@ -2,8 +2,15 @@ import { Settings } from "./Settings/Settings";
 import type { NetscriptPort } from "@nsdefs";
 import type { PositiveInteger } from "./types";
 import { deprecationWarning } from "./utils/DeprecationHelper";
+import type { WorkerScript } from "./Netscript/WorkerScript";
+import { ScriptDeath } from "./Netscript/ScriptDeath";
 
 type Resolver = () => void;
+interface WorkerPortWaiter {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  readonly unregister: () => void;
+}
 const emptyPortData = "NULL PORT DATA";
 const DEFAULT_MAX_PORT_CAPACITY = 50;
 /** The object property is for typechecking and is not present at runtime */
@@ -60,6 +67,11 @@ export class Port {
   data: unknown[] = [];
   resolver: Resolver | null = null;
   promise: Promise<void> | null = null;
+  private workerWaiters: Map<WorkerScript, WorkerPortWaiter> | null = null;
+
+  hasWaiters(): boolean {
+    return this.resolver !== null || (this.workerWaiters !== null && this.workerWaiters.size > 0);
+  }
 
   add(data: unknown): void {
     const value = clonePortData(data);
@@ -71,20 +83,50 @@ export class Port {
     this.resolveWaiter();
   }
 
+  getWorkerWaiter(ws: WorkerScript): WorkerPortWaiter | undefined {
+    return this.workerWaiters?.get(ws);
+  }
+
+  setWorkerWaiter(ws: WorkerScript, waiter: WorkerPortWaiter): void {
+    if (!this.workerWaiters) {
+      this.workerWaiters = new Map();
+    }
+    this.workerWaiters.set(ws, waiter);
+  }
+
+  removeWorkerWaiter(ws: WorkerScript, waiter: WorkerPortWaiter): void {
+    if (this.workerWaiters?.get(ws) === waiter) {
+      this.workerWaiters.delete(ws);
+    }
+  }
+
   resolveWaiter(): void {
-    if (!this.resolver) return;
-    const resolve = this.resolver;
+    const directResolve = this.resolver;
     this.resolver = null;
     this.promise = null;
-    resolve();
+
+    const waiters = this.workerWaiters && this.workerWaiters.size > 0 ? Array.from(this.workerWaiters.values()) : null;
+    this.workerWaiters?.clear();
+
+    if (directResolve) {
+      directResolve();
+    }
+    if (waiters) {
+      for (let i = 0; i < waiters.length; ++i) {
+        waiters[i].unregister();
+        waiters[i].resolve();
+      }
+    }
   }
 }
 
 export class PortHandle implements NetscriptPort {
   n: PortNumber;
+  readonly #ws: WorkerScript | undefined;
 
-  constructor(n: PortNumber) {
+  constructor(n: PortNumber, ws?: WorkerScript) {
     this.n = n;
+    this.#ws = ws;
   }
 
   write(value: unknown): unknown {
@@ -99,7 +141,7 @@ export class PortHandle implements NetscriptPort {
         const overflow = existing.data.length > 0 ? existing.data.shift() : cloned;
         existing.data.length = 0;
         existing.resolveWaiter();
-        if (!existing.data.length && !existing.resolver) {
+        if (!existing.data.length && !existing.hasWaiters()) {
           NetscriptPorts.delete(this.n);
         }
         return overflow;
@@ -135,7 +177,7 @@ export class PortHandle implements NetscriptPort {
     const port = NetscriptPorts.get(this.n);
     if (!port || !port.data.length) return emptyPortData;
     const returnVal: unknown = port.data.shift();
-    if (!port.data.length && !port.resolver) NetscriptPorts.delete(this.n);
+    if (!port.data.length && !port.hasWaiters()) NetscriptPorts.delete(this.n);
     return returnVal;
   }
 
@@ -147,9 +189,54 @@ export class PortHandle implements NetscriptPort {
   }
 
   nextWrite(): Promise<void> {
-    const port = getPort(this.n);
-    if (!port.promise) port.promise = new Promise<void>((res) => (port.resolver = res));
-    return port.promise;
+    const ws = this.#ws;
+    if (!ws) {
+      const port = getPort(this.n);
+      if (!port.promise) port.promise = new Promise<void>((res) => (port.resolver = res));
+      return port.promise;
+    }
+    if (ws.stopFlag || ws.exiting) {
+      return Promise.reject(new ScriptDeath(ws));
+    }
+    const portNumber = this.n;
+    const port = getPort(portNumber);
+    const existing = port.getWorkerWaiter(ws);
+    if (existing) {
+      return existing.promise;
+    }
+    let resolvePromise!: () => void;
+    let rejectPromise!: (reason?: unknown) => void;
+    const promise = new Promise<void>((resolve, reject) => {
+      resolvePromise = resolve;
+      rejectPromise = reject;
+    });
+    let settled = false;
+    const cancelOnKill = (): void => {
+      if (settled) return;
+      settled = true;
+      port.removeWorkerWaiter(ws, waiter);
+      if (!port.data.length && !port.hasWaiters() && NetscriptPorts.get(portNumber) === port) {
+        NetscriptPorts.delete(portNumber);
+      }
+      rejectPromise(new ScriptDeath(ws));
+    };
+    const waiter: WorkerPortWaiter = {
+      promise,
+      resolve: () => {
+        if (settled) return;
+        settled = true;
+        resolvePromise();
+      },
+      unregister: () => {
+        ws.activeTimers?.delete(cancelOnKill);
+      },
+    };
+    port.setWorkerWaiter(ws, waiter);
+    if (!ws.activeTimers) {
+      ws.activeTimers = new Set();
+    }
+    ws.activeTimers.add(cancelOnKill);
+    return promise;
   }
 
   full(): boolean {
@@ -180,6 +267,6 @@ export class PortHandle implements NetscriptPort {
     const port = NetscriptPorts.get(this.n);
     if (!port) return;
     port.data.length = 0;
-    if (!port.resolver) NetscriptPorts.delete(this.n);
+    if (!port.hasWaiters()) NetscriptPorts.delete(this.n);
   }
 }

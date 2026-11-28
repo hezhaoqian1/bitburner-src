@@ -723,7 +723,7 @@ function portHandle(ctx: NetscriptContext, _n: unknown): PortHandle {
       `Trying to use an invalid port: ${n}. Must be less or equal to ${CONSTANTS.NumNetscriptPorts}.`,
     );
   }
-  return new PortHandle(n as PortNumber);
+  return new PortHandle(n as PortNumber, ctx.workerScript);
 }
 
 function person(ctx: NetscriptContext, p: unknown): IPerson {

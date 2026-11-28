@@ -10,11 +10,13 @@ import { KEY } from "../../utils/KeyboardEventKey";
 import { Terminal } from "../../Terminal";
 
 export const PromptEvent = new EventEmitter<[Prompt]>();
+export const PromptCancelEvent = new EventEmitter<[number]>();
 
 interface Prompt {
   txt: string;
   options?: { type?: string; choices?: string[] };
   resolve: (result: boolean | string) => void;
+  pid?: number;
 }
 
 export function PromptManager({ hidden }: { hidden: boolean }): React.ReactElement {
@@ -37,6 +39,23 @@ export function PromptManager({ hidden }: { hidden: boolean }): React.ReactEleme
         return newPrompt;
       });
     });
+  }, []);
+
+  useEffect(() => {
+    return PromptCancelEvent.subscribe((pid: number) => {
+      setPrompt((currentPrompt) => {
+        if (currentPrompt && currentPrompt.pid === pid) {
+          return null;
+        }
+        return currentPrompt;
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      Terminal.nsPromptApiOpen = false;
+    };
   }, []);
 
   function close(): void {

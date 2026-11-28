@@ -147,6 +147,7 @@ export class RunningScript {
 
   clearLog(): void {
     this.logs.length = 0;
+    this.logUpd = true;
   }
 
   // Update the moneyStolen and numTimesHack maps when hacking

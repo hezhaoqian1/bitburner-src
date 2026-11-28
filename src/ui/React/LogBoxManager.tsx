@@ -50,10 +50,26 @@ export class LogBoxProperties {
 
   rerender: () => void;
   rootRef: React.RefObject<Draggable>;
+  private pendingRafId: number | null = null;
 
   constructor(rerender: () => void, rootRef: React.RefObject<Draggable>) {
     this.rerender = rerender;
     this.rootRef = rootRef;
+  }
+
+  scheduleRender(): void {
+    if (this.pendingRafId !== null) return;
+    this.pendingRafId = window.requestAnimationFrame(() => {
+      this.pendingRafId = null;
+      this.rerender();
+    });
+  }
+
+  cancelScheduledRender(): void {
+    if (this.pendingRafId !== null) {
+      window.cancelAnimationFrame(this.pendingRafId);
+      this.pendingRafId = null;
+    }
   }
 
   updateDOM(): void {
@@ -64,6 +80,7 @@ export class LogBoxProperties {
   }
 
   setPosition(x: number, y: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     this.x = x;
     this.y = y;
     this.updateDOM();
@@ -71,12 +88,14 @@ export class LogBoxProperties {
   }
 
   setSize(width: number, height: number): void {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
     this.width = clampNumber(width, minWindowSize[0]);
     this.height = clampNumber(height, minWindowSize[1]);
     this.rerender();
   }
 
   setFontSize(size?: number): void {
+    if (size !== undefined && (!Number.isFinite(size) || size <= 0)) return;
     this.fontSize = size;
     this.rerender();
   }
@@ -182,15 +201,69 @@ const useStyles = makeStyles()({
   },
 });
 
+function isOnScreen(node: HTMLDivElement): boolean {
+  const bounds = node.getBoundingClientRect();
+
+  return !(bounds.right < 0 || bounds.bottom < 0 || bounds.left > innerWidth || bounds.top > innerHeight);
+}
+
 function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElement {
   const draggableRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<Draggable>(null);
   const { classes } = useStyles();
   const container = useRef<HTMLDivElement>(null);
   const textArea = useRef<HTMLDivElement>(null);
-  const rerender = useRerender(Settings.TailRenderInterval);
-  const propsRef = useRef(new LogBoxProperties(rerender, rootRef));
-  script.tailProps = propsRef.current;
+  const rerender = useRerender();
+  const propsRef = useRef<LogBoxProperties | null>(null);
+  if (propsRef.current === null) {
+    propsRef.current = new LogBoxProperties(rerender, rootRef);
+  }
+  const tailProps = propsRef.current;
+  script.tailProps = tailProps;
+
+  const isAlive = workerScripts.has(script.pid);
+  const lastAliveRef = useRef(isAlive);
+  lastAliveRef.current = isAlive;
+  script.logUpd = false;
+
+  const tailFontSize = tailProps.fontSize ?? Settings.styles.tailFontSize;
+  const ansiStyles = useMemo(() => ({ fontSize: tailFontSize }), [tailFontSize]);
+
+  useEffect(() => {
+    script.tailProps = tailProps;
+    return () => {
+      tailProps.cancelScheduledRender();
+      if (script.tailProps === tailProps) {
+        script.tailProps = null;
+      }
+    };
+  }, [script, tailProps]);
+
+  const rawPollInterval = Settings.TailRenderInterval;
+  const pollInterval =
+    Number.isFinite(rawPollInterval) && rawPollInterval > 0 ? Math.min(2_147_483_647, rawPollInterval) : 1000;
+  const wasAliveRef = useRef(isAlive);
+  useEffect(() => {
+    if (!isAlive) {
+      // Flush one coalesced frame after alive->dead transitions (or pending log updates) so
+      // post-kill microtask logs ("main() terminated." / finally errors) are never dropped.
+      if (wasAliveRef.current || script.logUpd) {
+        wasAliveRef.current = false;
+        tailProps.scheduleRender();
+      }
+      return;
+    }
+    wasAliveRef.current = true;
+    const intervalId = window.setInterval(() => {
+      const currentlyAlive = workerScripts.has(script.pid);
+      if (script.logUpd || currentlyAlive !== lastAliveRef.current) {
+        rerender();
+      }
+    }, pollInterval);
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [isAlive, pollInterval, rerender, script, tailProps]);
 
   const textAreaKeyDown = (e: React.KeyboardEvent) => {
     if (e.ctrlKey && e.key === "a") {
@@ -206,7 +279,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
   };
 
   const onResize = (_: React.SyntheticEvent, { size }: ResizeCallbackData) => {
-    propsRef.current.setSize(size.width, size.height);
+    tailProps.setSize(size.width, size.height);
   };
 
   const updateLayer = useCallback(() => {
@@ -218,9 +291,9 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
   }, [rerender]);
 
   useEffect(() => {
-    propsRef.current.updateDOM();
+    tailProps.updateDOM();
     updateLayer();
-  }, [updateLayer]);
+  }, [tailProps, updateLayer]);
 
   function kill(): void {
     killWorkerScriptByPid(script.pid);
@@ -271,7 +344,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
   }
 
   function minimize(): void {
-    propsRef.current.setMinimized(!propsRef.current.minimized);
+    tailProps.setMinimized(!tailProps.minimized);
   }
 
   const onWindowResize = useMemo(
@@ -281,10 +354,10 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
         if (!node) return;
 
         if (!isOnScreen(node)) {
-          propsRef.current.setPosition(0, 0);
+          tailProps.setPosition(0, 0);
         }
       }, 100),
-    [],
+    [tailProps],
   );
 
   // And trigger fakeDrag when the window is resized
@@ -292,14 +365,9 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
     window.addEventListener("resize", onWindowResize);
     return () => {
       window.removeEventListener("resize", onWindowResize);
+      onWindowResize.cancel();
     };
   }, [onWindowResize]);
-
-  const isOnScreen = (node: HTMLDivElement): boolean => {
-    const bounds = node.getBoundingClientRect();
-
-    return !(bounds.right < 0 || bounds.bottom < 0 || bounds.left > innerWidth || bounds.top > outerWidth);
-  };
 
   /**
    * The returned type of onDrag is a bit weird here. The Draggable component expects an onDrag that returns "void | false".
@@ -322,8 +390,8 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
     if (rootRef.current) {
       // We can set x,y directly. Calling setPosition will make unnecessary calls of updateDOM and rerender.
       const currentState = rootRef.current.state as { x: number; y: number };
-      propsRef.current.x = currentState.x;
-      propsRef.current.y = currentState.y;
+      tailProps.x = currentState.x;
+      tailProps.y = currentState.y;
     }
   };
 
@@ -337,7 +405,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
           zIndex: 1400,
           minWidth: `${minWindowSize[0]}px`,
           minHeight: `${minWindowSize[1]}px`,
-          ...(propsRef.current.minimized && {
+          ...(tailProps.minimized && {
             border: "none",
             margin: 0,
             maxHeight: 0,
@@ -347,8 +415,8 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
         ref={container}
       >
         <ResizableBox
-          width={propsRef.current.width}
-          height={propsRef.current.height}
+          width={tailProps.width}
+          height={tailProps.height}
           onResize={onResize}
           minConstraints={minWindowSize}
           handle={
@@ -358,7 +426,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
                 right: "-10px",
                 bottom: "-16px",
                 cursor: "nw-resize",
-                display: propsRef.current.minimized ? "none" : "inline-block",
+                display: tailProps.minimized ? "none" : "inline-block",
               }}
             >
               <ArrowForwardIosIcon color="primary" style={{ transform: "rotate(45deg)", fontSize: "1.75rem" }} />
@@ -370,7 +438,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
               {title()}
 
               <span style={{ minWidth: "fit-content", height: `${minWindowSize[1]}px` }}>
-                {!workerScripts.has(script.pid) ? (
+                {!isAlive ? (
                   <IconButton title="Re-run script" className={classes.titleButton} onClick={run} onTouchEnd={run}>
                     <PlayCircleIcon />
                   </IconButton>
@@ -380,12 +448,12 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
                   </IconButton>
                 )}
                 <IconButton
-                  title={propsRef.current.minimized ? "Expand" : "Minimize"}
+                  title={tailProps.minimized ? "Expand" : "Minimize"}
                   className={classes.titleButton}
                   onClick={minimize}
                   onTouchEnd={minimize}
                 >
-                  {propsRef.current.minimized ? <ExpandMoreIcon /> : <ExpandLessIcon />}
+                  {tailProps.minimized ? <ExpandMoreIcon /> : <ExpandLessIcon />}
                 </IconButton>
                 <IconButton title="Close window" className={classes.titleButton} onClick={onClose} onTouchEnd={onClose}>
                   <CloseIcon />
@@ -397,7 +465,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
               className={classes.logs}
               style={{
                 height: `calc(100% - ${minWindowSize[1]}px)`,
-                display: propsRef.current.minimized ? "none" : "flex",
+                display: tailProps.minimized ? "none" : "flex",
               }}
               tabIndex={-1}
               ref={textArea}
@@ -409,14 +477,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
                     typeof line !== "string" ? (
                       line
                     ) : (
-                      <ANSIITypography
-                        key={i}
-                        text={line}
-                        color={helpers.getTextColor(line)}
-                        styles={{
-                          fontSize: propsRef.current.fontSize ?? Settings.styles.tailFontSize,
-                        }}
-                      />
+                      <ANSIITypography key={i} text={line} color={helpers.getTextColor(line)} styles={ansiStyles} />
                     ),
                 )}
               </div>

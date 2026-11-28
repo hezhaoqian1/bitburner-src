@@ -36,7 +36,7 @@ import {
   GangMemberUpgradeNameEnum,
   HashUpgradeEnum,
 } from "@enums";
-import { PromptEvent } from "./ui/React/PromptManager";
+import { PromptCancelEvent, PromptEvent } from "./ui/React/PromptManager";
 import { GetServer } from "./Server/AllServers";
 import {
   numCycleForGrowth,
@@ -1401,11 +1401,33 @@ export const ns: InternalAPI<NSFull> = {
         options.choices = _options.choices.map((choice, i) => helpers.string(ctx, `options.choices[${i}]`, choice));
       }
     }
-    return new Promise(function (resolve) {
+    const ws = ctx.workerScript;
+    if (ws.stopFlag || ws.exiting) {
+      return Promise.reject(new ScriptDeath(ws));
+    }
+    return new Promise<boolean | string>((resolve, reject) => {
+      let settled = false;
+      const cancelOnKill = (): void => {
+        if (settled) return;
+        settled = true;
+        PromptCancelEvent.emit(ws.pid);
+        reject(new ScriptDeath(ws));
+      };
+      if (!ws.activeTimers) {
+        ws.activeTimers = new Set();
+      }
+      ws.activeTimers.add(cancelOnKill);
+
       PromptEvent.emit({
         txt: txt,
         options,
-        resolve: resolve,
+        pid: ws.pid,
+        resolve: (result: boolean | string) => {
+          ws.activeTimers?.delete(cancelOnKill);
+          if (settled) return;
+          settled = true;
+          resolve(result);
+        },
       });
     });
   },

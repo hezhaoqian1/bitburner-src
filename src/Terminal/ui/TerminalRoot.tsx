@@ -149,6 +149,9 @@ export function TerminalRoot(): React.ReactElement {
   const scrollTopRef = useRef(0);
   const viewportHeightRef = useRef(DEFAULT_VIEWPORT_HEIGHT_PX);
   const lastContainerWidthRef = useRef(0);
+  const lastLineHeightRef = useRef<number | null>(null);
+  const lastFontSizeRef = useRef<number | null>(null);
+  const lastFontFamilyRef = useRef<string | null>(null);
   const prevFirstIdRef = useRef<number | null>(null);
   const pendingScrollDeltaRef = useRef(0);
   const scrollRafRef = useRef<number | null>(null);
@@ -332,6 +335,22 @@ export function TerminalRoot(): React.ReactElement {
   const lineHeightPx = getEstimatedLineHeightPx();
   const measuredHeights = measuredHeightsRef.current;
   const estimatedLines = estimatedLinesRef.current;
+  const currentFontSize = Settings.styles.fontSize;
+  const currentFontFamily = Settings.styles.fontFamily;
+  if (lastLineHeightRef.current === null) {
+    lastLineHeightRef.current = lineHeightPx;
+    lastFontSizeRef.current = currentFontSize;
+    lastFontFamilyRef.current = currentFontFamily;
+  } else if (
+    Math.abs(lineHeightPx - lastLineHeightRef.current) > 0.01 ||
+    !Object.is(currentFontSize, lastFontSizeRef.current) ||
+    currentFontFamily !== lastFontFamilyRef.current
+  ) {
+    measuredHeights.clear();
+    lastLineHeightRef.current = lineHeightPx;
+    lastFontSizeRef.current = currentFontSize;
+    lastFontFamilyRef.current = currentFontFamily;
+  }
 
   // Adjust scroll anchor if old items were evicted from the front while user is reading older history,
   // and amortize-prune evicted IDs from the height caches.
@@ -447,6 +466,7 @@ export function TerminalRoot(): React.ReactElement {
   }
 
   // Synchronously measure rendered rows and apply pixel-locked scroll anchoring before paint
+  const layoutRerenderCountRef = useRef(0);
   useLayoutEffect(() => {
     const el = scrollHook.current;
     if (!el) return;
@@ -460,20 +480,24 @@ export function TerminalRoot(): React.ReactElement {
 
     let aboveViewportDelta = 0;
     if (isVirtualized) {
-      const elTop = el.getBoundingClientRect().top;
+      let elTop: number | null = null;
       const children = el.children;
       for (let i = 0; i < children.length; ++i) {
         const child = children[i];
         const idAttr = child.getAttribute("data-terminal-row-id");
         if (idAttr === null) continue;
+        const id = Number(idAttr);
+        if (measuredHeights.has(id)) continue;
         const rect = child.getBoundingClientRect();
         if (rect.height <= 0) continue;
-        const id = Number(idAttr);
-        const prevH = measuredHeights.get(id) ?? (estimatedLines.get(id) ?? 1) * lineHeightPx;
+        const prevH = (estimatedLines.get(id) ?? 1) * lineHeightPx;
+        measuredHeights.set(id, rect.height);
         const delta = rect.height - prevH;
-        if (Math.abs(delta) > 0.5) {
-          measuredHeights.set(id, rect.height);
-          if (!isAtBottomRef.current && rect.bottom <= elTop + 1) {
+        if (!isAtBottomRef.current && Math.abs(delta) > 0.5) {
+          if (elTop === null) {
+            elTop = el.getBoundingClientRect().top;
+          }
+          if (rect.bottom <= elTop + 1) {
             aboveViewportDelta += delta;
           }
         }
@@ -484,7 +508,10 @@ export function TerminalRoot(): React.ReactElement {
       forceScrollToBottomRef.current = false;
       isAtBottomRef.current = true;
       pendingScrollDeltaRef.current = 0;
-      el.scrollTop = el.scrollHeight;
+      const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (el.scrollTop < maxScrollTop - 0.5) {
+        el.scrollTop = el.scrollHeight;
+      }
       scrollTopRef.current = el.scrollTop;
     } else {
       const totalDelta = pendingScrollDeltaRef.current + aboveViewportDelta;
@@ -496,7 +523,18 @@ export function TerminalRoot(): React.ReactElement {
     }
 
     if (needsViewportRerender) {
-      rerender();
+      if (layoutRerenderCountRef.current < 2) {
+        layoutRerenderCountRef.current += 1;
+        rerender();
+      } else if (scrollRafRef.current === null) {
+        scrollRafRef.current = window.requestAnimationFrame(() => {
+          scrollRafRef.current = null;
+          layoutRerenderCountRef.current = 0;
+          rerender();
+        });
+      }
+    } else {
+      layoutRerenderCountRef.current = 0;
     }
   });
 

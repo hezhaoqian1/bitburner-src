@@ -56,7 +56,7 @@ export function NetscriptUserInterface(): InternalAPI<IUserInterface> {
         helpers.log(ctx, () => helpers.getCannotFindRunningScriptErrorMessage(pid));
         return;
       }
-      runningScriptObj.tailProps?.rerender();
+      runningScriptObj.tailProps?.scheduleRender();
     },
 
     moveTail: (ctx, _x, _y, _pid = ctx.workerScript.scriptRef.pid) => {
