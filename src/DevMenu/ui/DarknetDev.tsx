@@ -13,9 +13,16 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { clearDarknet, populateDarknet } from "../../DarkNet/controllers/NetworkGenerator";
-import { getShowFullNetwork, setShowFullNetwork } from "../../DarkNet/api/DarknetStateApi";
+import {
+  getShowFullNetwork,
+  isDarknetFlagEnabled,
+  notifyDarknetStateChanged,
+  setDarknetFlag,
+  setShowFullNetwork,
+} from "../../DarkNet/api/DarknetStateApi";
 import { launchWebstorm } from "../../DarkNet/effects/webstorm";
 import { OptionSwitch } from "../../ui/React/OptionSwitch";
+import { useRerender } from "../../ui/React/hooks";
 import { Router } from "../../ui/Router";
 import { CompletedProgramName, SimplePage, ToastVariant } from "@enums";
 import { getDarkscapeNavigator, handleSuccessfulAuth } from "../../DarkNet/effects/effects";
@@ -57,6 +64,7 @@ import {
 import { hasDarknetAccess } from "../../DarkNet/utils/darknetAuthUtils";
 
 export function DarknetDev(): React.ReactElement {
+  const rerender = useRerender();
   const [open, setOpen] = React.useState(false);
   const [difficulty, setDifficulty] = React.useState(1);
   const [depth, setDepth] = React.useState(1);
@@ -70,6 +78,18 @@ export function DarknetDev(): React.ReactElement {
 
   const toggleShowFullNetwork = (newValue: boolean): void => {
     setShowFullNetwork(newValue);
+  };
+
+  const toggleSignalRelay = (newValue: boolean): void => {
+    setDarknetFlag("darknetSignalRelay", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
+  const toggleDiagnostics = (newValue: boolean): void => {
+    setDarknetFlag("darknetDiagnostics", newValue);
+    notifyDarknetStateChanged();
+    rerender();
   };
 
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
@@ -177,6 +197,28 @@ export function DarknetDev(): React.ReactElement {
             onChange={(newValue) => toggleShowFullNetwork(newValue)}
             text="Show Full Network"
             tooltip={<>If this is set, the full depth of the darknet will be displayed.</>}
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetSignalRelay")}
+            onChange={(newValue) => toggleSignalRelay(newValue)}
+            text="Experimental: Signal Relay Chain"
+            tooltip={
+              <>
+                Enable authenticated Stasis/Backdoor signal relay chains from darkweb to reduce timeouts and speed up
+                adjacent Darknet authentications.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetDiagnostics")}
+            onChange={(newValue) => toggleDiagnostics(newValue)}
+            text="Experimental: Topology Diagnostics"
+            tooltip={
+              <>
+                Show live Darknet topology health diagnostics (authenticated count, islands, Labyrinth hops) in the
+                header.
+              </>
+            }
           />
           <Tooltip title={<Typography>Gain access to the Dark Web network.</Typography>}>
             <Button
