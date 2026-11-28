@@ -4,6 +4,7 @@ import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { Terminal } from "../../Terminal";
 import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { HORIZONTAL_CONNECTION_CHANCE, VERTICAL_CONNECTION_CHANCE } from "../Enums";
 import { DarknetState } from "../models/DarknetStateStore";
 import { getLabyrinthDetails, getNetDepth, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
@@ -52,8 +53,11 @@ export const addRandomConnections = (server: DarknetServer) => {
   const serversAbove = getServersOnRowAbove(x);
   const serversBelow = getServersOnRowBelow(x);
   const verticalConnectionChance = VERTICAL_CONNECTION_CHANCE * (1.1 - server.depth * 0.01);
+  const useFixedAdjacency = isDarknetFlagEnabled("fixedDarknetGridAdjacencyMath");
   [...serversAbove, ...serversBelow].forEach((neighbor) => {
-    const distance = Math.abs(neighbor.depth ?? x - x) + 1;
+    const distance = useFixedAdjacency
+      ? Math.abs((neighbor.leftOffset ?? y) - y) + 1
+      : Math.abs(neighbor.depth ?? x - x) + 1;
     if (Math.random() < verticalConnectionChance / distance) {
       connectServers(server, neighbor);
     }

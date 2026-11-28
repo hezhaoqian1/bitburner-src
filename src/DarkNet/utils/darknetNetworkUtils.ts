@@ -2,9 +2,29 @@ import { DarknetState } from "../models/DarknetStateStore";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { AIR_GAP_DEPTH, MS_PER_MUTATION_PER_ROW, NET_WIDTH } from "../Enums";
 import { GetAllServers } from "../../Server/AllServers";
-import { getNetDepth } from "./darknetLabyrinthMeta";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { getLabyrinthDetails, getNetDepth } from "./darknetLabyrinthMeta";
 import { CONSTANTS } from "../../Constants";
 import { Player } from "@player";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import {
+  analyzeDarknetTopologyHealthInGraph,
+  computeDarknetSignalRelayBonusInGraph,
+  findDarknetShortestPathInGraph,
+  type DarknetPathOptions,
+  type DarknetPathResult,
+  type DarknetSignalRelayBonus,
+  type DarknetTopologyHealthSnapshot,
+  type DarknetTopologyNode,
+} from "./darknetPathfinding";
+
+export type {
+  DarknetPathOptions,
+  DarknetPathResult,
+  DarknetSignalRelayBonus,
+  DarknetTopologyHealthSnapshot,
+  DarknetTopologyNode,
+} from "./darknetPathfinding";
 
 export const getDarknetCyclesPerMutation = () => {
   const depth = getNetDepth();
@@ -78,17 +98,25 @@ export const getNeighborsOnRow = (x: number, y: number): DarknetServer[] => {
   return neighbors.filter((n) => n.maxRam);
 };
 
-export const getServersOnRowBelow = (x: number, close = false): DarknetServer[] => {
+export const getServersOnRowBelow = (x: number, close = false, y?: number): DarknetServer[] => {
   const rowBelow = DarknetState.Network[x - 1]?.filter(notNull<DarknetServer>) ?? [];
   if (close) {
+    if (isDarknetFlagEnabled("fixedDarknetGridAdjacencyMath")) {
+      const col = y ?? x;
+      return rowBelow.filter((server) => Boolean(server.maxRam) && Math.abs((server.leftOffset ?? 0) - col) <= 1);
+    }
     return rowBelow.filter((server) => Math.abs(server.leftOffset ?? 0 - x) <= 1);
   }
   return rowBelow.filter((n) => n.maxRam);
 };
 
-export const getServersOnRowAbove = (x: number, close = false): DarknetServer[] => {
+export const getServersOnRowAbove = (x: number, close = false, y?: number): DarknetServer[] => {
   const rowAbove = DarknetState.Network[x + 1]?.filter(notNull<DarknetServer>) ?? [];
   if (close) {
+    if (isDarknetFlagEnabled("fixedDarknetGridAdjacencyMath")) {
+      const col = y ?? x;
+      return rowAbove.filter((server) => Boolean(server.maxRam) && Math.abs((server.leftOffset ?? 0) - col) <= 1);
+    }
     return rowAbove.filter((server) => Math.abs(server.leftOffset ?? 0 - x) <= 1);
   }
   return rowAbove.filter((n) => n.maxRam);
@@ -110,8 +138,8 @@ export const getAllMovableDarknetServers = (): DarknetServer[] => {
 };
 
 export const getAllAdjacentNeighbors = (x: number, y: number): DarknetServer[] => {
-  const rowAbove = getServersOnRowAbove(x, true);
-  const rowBelow = getServersOnRowBelow(x, true);
+  const rowAbove = getServersOnRowAbove(x, true, y);
+  const rowBelow = getServersOnRowBelow(x, true, y);
   const neighborsOnRow = getNeighborsOnRow(x, y);
   return [...rowAbove, ...rowBelow, ...neighborsOnRow];
 };
@@ -131,6 +159,67 @@ export const getNearbyNonEmptyPasswordServer = (server: DarknetServer, disconnec
 };
 
 export const getStasisLinkServers = () => getAllDarknetServers().filter((s) => s.hasStasisLink);
+
+export const buildDarknetTopologyNodeMap = (): Map<string, DarknetTopologyNode> => {
+  const map = new Map<string, DarknetTopologyNode>();
+  for (const server of GetAllServers(true)) {
+    if (server instanceof DarknetServer) {
+      map.set(server.hostname, {
+        hostname: server.hostname,
+        ip: server.ip,
+        isDarknet: true,
+        depth: server.depth,
+        leftOffset: server.leftOffset,
+        maxRam: server.maxRam,
+        hasAdminRights: server.hasAdminRights,
+        hasStasisLink: server.hasStasisLink,
+        backdoorInstalled: server.backdoorInstalled,
+        isStationary: server.isStationary,
+        serversOnNetwork: server.serversOnNetwork,
+      });
+    } else if (server.hostname === SpecialServers.Home) {
+      map.set(server.hostname, {
+        hostname: server.hostname,
+        ip: server.ip,
+        isDarknet: false,
+        depth: -1,
+        leftOffset: -1,
+        maxRam: server.maxRam,
+        hasAdminRights: server.hasAdminRights,
+        hasStasisLink: false,
+        backdoorInstalled: false,
+        isStationary: true,
+        serversOnNetwork: server.serversOnNetwork,
+      });
+    }
+  }
+  return map;
+};
+
+export const findDarknetShortestPath = (
+  fromHostname: string,
+  toHostname: string,
+  options?: DarknetPathOptions,
+): DarknetPathResult =>
+  findDarknetShortestPathInGraph(buildDarknetTopologyNodeMap(), fromHostname, toHostname, options);
+
+export const analyzeDarknetTopologyHealth = (): DarknetTopologyHealthSnapshot =>
+  analyzeDarknetTopologyHealthInGraph(buildDarknetTopologyNodeMap(), {
+    labyrinthHostname: getLabyrinthDetails().name || null,
+  });
+
+export const computeDarknetSignalRelayBonus = (targetHostname?: string): DarknetSignalRelayBonus => {
+  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
+    return {
+      active: false,
+      relayHops: 0,
+      relayBackboneSize: 0,
+      authTimeMult: 1,
+      timeoutReductionMult: 1,
+    };
+  }
+  return computeDarknetSignalRelayBonusInGraph(buildDarknetTopologyNodeMap(), targetHostname);
+};
 
 const isOnAirGap = (x: number): boolean => !!x && !(x % AIR_GAP_DEPTH);
 
