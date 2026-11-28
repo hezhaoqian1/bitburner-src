@@ -1,19 +1,18 @@
-import { connectServers, DeleteServer, disconnectServers, GetServer, GetServerOrThrow } from "../../Server/AllServers";
+import { DeleteServer, disconnectServers, GetServer } from "../../Server/AllServers";
 import {
   DarknetEvents,
   DarknetState,
   getServerState,
   storeDarknetCycles,
   triggerNextUpdate,
-} from "../models/DarknetState";
+} from "../models/DarknetStateStore";
 import { createDarknetServer } from "./ServerGenerator";
-import { addServerToNetwork, movePlayerIfNeeded } from "./NetworkGenerator";
+import { addGuaranteedConnection, addServerToNetwork, movePlayerIfNeeded } from "./NetworkTopology";
 import { killServerScripts } from "../../Netscript/killWorkerScript";
 import { SpecialServers } from "../../Server/data/SpecialServers";
-import { getNetDepth, isLabyrinthServer } from "../effects/labyrinth";
+import { getNetDepth, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { LOW_LEVEL_SERVER_DENSITY, MAX_NET_DEPTH, NET_WIDTH, SERVER_DENSITY } from "../Enums";
 import {
-  getAllAdjacentNeighbors,
   getAllDarknetServers,
   getAllMovableDarknetServers,
   getAllOpenPositions,
@@ -24,6 +23,8 @@ import {
 import { DarknetConstants } from "../Constants";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
+
+export { addGuaranteedConnection } from "./NetworkTopology";
 
 export const processDarknet = (cycles: number): void => {
   storeDarknetCycles(cycles);
@@ -281,12 +282,19 @@ export const disconnectServer = (server: DarknetServer, force = false): void => 
   if (isImmutable(server) && !force) {
     return;
   }
-  for (const neighbor of server.serversOnNetwork) {
-    const connectedServer = GetServerOrThrow(neighbor);
+  for (const neighbor of [...server.serversOnNetwork]) {
+    const connectedServer = GetServer(neighbor);
+    if (!connectedServer) {
+      server.serversOnNetwork = server.serversOnNetwork.filter((conn) => conn !== neighbor);
+      continue;
+    }
     const isOkToDisconnect =
-      force || (connectedServer.hostname !== SpecialServers.DarkWeb && !isLabyrinthServer(neighbor));
-    if (connectedServer && isOkToDisconnect) {
+      force || (connectedServer.hostname !== SpecialServers.DarkWeb && !isLabyrinthServer(connectedServer.hostname));
+    if (isOkToDisconnect) {
       disconnectServers(server, connectedServer);
+      if (neighbor !== connectedServer.hostname) {
+        server.serversOnNetwork = server.serversOnNetwork.filter((conn) => conn !== neighbor);
+      }
     }
   }
 };
@@ -320,19 +328,6 @@ const addConnectionsToRandomServer = (): void => {
   }
   const server = servers[Math.floor(Math.random() * servers.length)];
   addGuaranteedConnection(server);
-};
-
-export const addGuaranteedConnection = (server: DarknetServer): void => {
-  if (isLabyrinthServer(server.hostname)) {
-    return;
-  }
-
-  const neighbors = getAllAdjacentNeighbors(server.depth, server.leftOffset);
-  if (neighbors.length === 0) {
-    return;
-  }
-  const neighbor = neighbors[Math.floor(Math.random() * neighbors.length)];
-  connectServers(server, neighbor);
 };
 
 export const validateDarknetNetwork = (): void => {

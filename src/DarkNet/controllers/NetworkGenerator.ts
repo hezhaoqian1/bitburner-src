@@ -1,4 +1,4 @@
-import { DarknetState } from "../models/DarknetState";
+import { DarknetState } from "../models/DarknetStateStore";
 import {
   AddToAllServers,
   connectServers,
@@ -8,46 +8,32 @@ import {
   GetServer,
 } from "../../Server/AllServers";
 import {
-  addGuaranteedConnection,
   addRandomDarknetServers,
   balanceDarknetServers,
   deleteDarknetServer,
   disconnectServer,
 } from "./NetworkMovement";
+import { addGuaranteedConnection, addServerToNetwork, movePlayerIfNeeded } from "./NetworkTopology";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { Player } from "@player";
-import { Terminal } from "../../Terminal";
 import {
   getLabyrinthChaRequirement,
   getLabyrinthDetails,
   getLabyrinthServerNames,
   getNetDepth,
   isLabyrinthServer,
-} from "../effects/labyrinth";
+} from "../utils/darknetLabyrinthMeta";
 import { DarknetServer, type DarknetServerConstructorParams } from "../../Server/DarknetServer";
-import {
-  HORIZONTAL_CONNECTION_CHANCE,
-  MAX_NET_DEPTH,
-  ModelIds,
-  NET_WIDTH,
-  SERVER_DENSITY,
-  VERTICAL_CONNECTION_CHANCE,
-} from "../Enums";
-import { DarknetServerOptions, DnetServerBuilder } from "../models/DarknetServerOptions";
-import {
-  getAllDarknetServers,
-  getAllMovableDarknetServers,
-  getNeighborsOnRow,
-  getServersOnRowAbove,
-  getServersOnRowBelow,
-} from "../utils/darknetNetworkUtils";
+import { MAX_NET_DEPTH, ModelIds, NET_WIDTH, SERVER_DENSITY } from "../Enums";
+import { type DarknetServerOptions, DnetServerBuilder } from "../models/DarknetServerOptions";
+import { getAllDarknetServers, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
 import { getDarknetServer } from "../utils/darknetServerUtils";
-import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
 import { JSONMap } from "../../Types/Jsonable";
 import type { ScriptFilePath } from "../../Paths/ScriptFilePath";
 import type { Script } from "../../Script/Script";
 import type { CodingContract } from "../../CodingContract/Contract";
-import { getTorRouter } from "../../Server/ServerHelpers";
+
+export { addRandomConnections, addServerToNetwork, movePlayerIfNeeded } from "./NetworkTopology";
 
 export function initDarkwebServer(): void {
   const existingServer = GetServer(SpecialServers.DarkWeb);
@@ -84,7 +70,7 @@ export function initDarkwebServer(): void {
   darkweb.scripts = scripts;
   darkweb.contracts = contracts;
   if (hasTOR) {
-    getTorRouter();
+    connectServers(Player.getHomeComputer(), darkweb);
   }
 }
 
@@ -141,14 +127,6 @@ export const clearDarknet = () => {
   DarknetState.serverState = new Map();
 };
 
-export const movePlayerIfNeeded = (server?: DarknetServer) => {
-  const connectedServer = Player.getCurrentServer();
-  if ((!server && connectedServer instanceof DarknetServer) || server?.hostname === connectedServer.hostname) {
-    Terminal.print(`Something seems to have happened to '${connectedServer.hostname}'...`);
-    Terminal.connectToServer(SpecialServers.Home);
-  }
-};
-
 /**
  * Loads all the darknet servers into DarknetState.Network, if it is not already populated
  */
@@ -175,74 +153,6 @@ export const loadDarknet = () => {
       addGuaranteedConnection(server);
     }
   }
-};
-
-export const addRandomConnections = (server: DarknetServer) => {
-  if (isLabyrinthServer(server.hostname)) {
-    return;
-  }
-  const x = server.depth;
-  const y = server.leftOffset;
-  const horizontalNeighbors = getNeighborsOnRow(x, y);
-  const lateralConnectionChance = HORIZONTAL_CONNECTION_CHANCE * (1.1 - server.depth * 0.01);
-  horizontalNeighbors.forEach((neighbor) => {
-    if (Math.random() < lateralConnectionChance) {
-      connectServers(server, neighbor);
-    }
-  });
-
-  const serversAbove = getServersOnRowAbove(x);
-  const serversBelow = getServersOnRowBelow(x);
-  const verticalConnectionChance = VERTICAL_CONNECTION_CHANCE * (1.1 - server.depth * 0.01);
-  [...serversAbove, ...serversBelow].forEach((neighbor) => {
-    const distance = Math.abs(neighbor.depth ?? x - x) + 1;
-    if (Math.random() < verticalConnectionChance / distance) {
-      connectServers(server, neighbor);
-    }
-  });
-};
-
-export const addServerToNetwork = (server: DarknetServer, x: number, y: number): boolean => {
-  if (
-    !Number.isInteger(x) ||
-    x < 0 ||
-    x >= DarknetState.Network.length ||
-    !Number.isInteger(y) ||
-    y < 0 ||
-    y >= DarknetState.Network[x].length
-  ) {
-    console.error(`Invalid Darknet network coordinate for server '${server.hostname}': (${x}, ${y})`);
-    return false;
-  }
-  if (DarknetState.Network[x][y]?.hostname) {
-    exceptionAlert(
-      `Server already exists at this coordinate. Hostname: ${DarknetState.Network[x][y].hostname}. Coordinate: ${x}-${y}`,
-      true,
-    );
-    return false;
-  }
-
-  DarknetState.Network[x][y] = server;
-  server.depth = x;
-  server.leftOffset = y;
-
-  addRandomConnections(server);
-  addGuaranteedConnection(server);
-
-  if (server.depth === 0) {
-    const darkWebRoot = GetServer(SpecialServers.DarkWeb);
-    if (darkWebRoot) {
-      connectServers(server, darkWebRoot);
-    }
-  }
-  const maxDepth = getNetDepth();
-  if (server.depth === maxDepth - 1) {
-    const labyrinth = getLabyrinthDetails().lab;
-    if (labyrinth) {
-      connectServers(server, labyrinth);
-    }
-  }
-  return true;
 };
 
 // Creates all the special servers for use at the bottom of the dark net
