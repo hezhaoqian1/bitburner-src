@@ -12,20 +12,26 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
 import { Player } from "@player";
-import { AugmentationName, CityName, CodingContractName, LocationName } from "@enums";
-import { GetAllServers } from "../Server/AllServers";
-import { StockMarket } from "../StockMarket/StockMarket";
+import { AugmentationName, CityName, CodingContractName, LocationName, StockSymbol } from "@enums";
+import { GetAllServers, GetServer } from "../Server/AllServers";
+import { Script } from "../Script/Script";
+import { Stock } from "../StockMarket/Stock";
+import { StockMarket, SymbolToStockMap } from "../StockMarket/StockMarket";
 import { AwardNFG, v1APIBreak } from "./v1APIBreak";
 import { Settings } from "../Settings/Settings";
 import { defaultMonacoTheme } from "../ScriptEditor/ui/themes";
 import { PlayerOwnedAugmentation } from "../Augmentation/PlayerOwnedAugmentation";
 import { v2APIBreak } from "./v2APIBreak";
 import { Terminal } from "../Terminal";
+import { JSONMap, JSONSet } from "../Types/Jsonable";
 import { getRecordValues } from "../Types/Record";
 import { ServerName } from "../Types/strings";
 import { ContentFilePath, ContentFile, ContentFileMap } from "../Paths/ContentFile";
+import type { ProgramFilePath } from "../Paths/ProgramFilePath";
 import { exportMaterial, upgradeWarehouseCost } from "../Corporation/Actions";
-import type { Corporation } from "../Corporation/Corporation";
+import { hasLegacyArrayDivisions, type Corporation } from "../Corporation/Corporation";
+import { defaultMultipliers } from "../PersonObjects/Multipliers";
+import { isMember } from "./EnumHelper";
 import { getGoSave, loadGo } from "../Go/SaveLoad";
 import { showAPIBreaks } from "./APIBreaks/APIBreak";
 import { breakInfos261 } from "./APIBreaks/2.6.1";
@@ -130,40 +136,195 @@ function countValidRecordEntries(record: unknown): number {
   return count;
 }
 
+function sanitizeServerFileMaps(): void {
+  for (const server of GetAllServers()) {
+    if (!isRecordObject(server)) {
+      continue;
+    }
+    if (!(server.scripts instanceof Map)) {
+      server.scripts = new JSONMap();
+    } else {
+      for (const [key, script] of server.scripts) {
+        const rawScript: unknown = script;
+        const hasValidContent =
+          rawScript instanceof Script || (isRecordObject(rawScript) && typeof rawScript.content === "string");
+        if (
+          !isRecordObject(rawScript) ||
+          typeof rawScript.code !== "string" ||
+          typeof rawScript.filename !== "string" ||
+          !hasValidContent
+        ) {
+          server.scripts.delete(key);
+        }
+      }
+    }
+    if (!(server.textFiles instanceof Map)) {
+      server.textFiles = new JSONMap();
+    } else {
+      for (const [key, textFile] of server.textFiles) {
+        if (!isRecordObject(textFile) || typeof textFile.filename !== "string") {
+          server.textFiles.delete(key);
+        }
+      }
+    }
+  }
+}
+
+function sanitizePlayerAugmentations(anyPlayer: Record<string, unknown>): void {
+  if (!Array.isArray(anyPlayer.augmentations)) {
+    anyPlayer.augmentations = [];
+    return;
+  }
+  const sanitized: PlayerOwnedAugmentation[] = [];
+  const seenNonRepeatable = new Set<AugmentationName>();
+  for (const aug of anyPlayer.augmentations) {
+    if (!isRecordObject(aug) || !isMember("AugmentationName", aug.name)) {
+      continue;
+    }
+    const name = aug.name;
+    const level: unknown = aug.level;
+    if (name === AugmentationName.NeuroFluxGovernor) {
+      if (typeof level === "number" && Number.isInteger(level) && level >= 1) {
+        sanitized.push(aug as unknown as PlayerOwnedAugmentation);
+      }
+      continue;
+    }
+    if (name === AugmentationName.TheThread) {
+      if (typeof level === "number" && Number.isInteger(level) && level >= 1) {
+        sanitized.push(aug as unknown as PlayerOwnedAugmentation);
+      } else {
+        sanitized.push({ name, level: 1 });
+      }
+      continue;
+    }
+    if (seenNonRepeatable.has(name)) {
+      continue;
+    }
+    seenNonRepeatable.add(name);
+    if (level === 1) {
+      sanitized.push(aug as unknown as PlayerOwnedAugmentation);
+    } else {
+      sanitized.push({ name, level: 1 });
+    }
+  }
+  anyPlayer.augmentations = sanitized;
+}
+
+function ensurePersonStatContainers(person: Record<string, unknown>): void {
+  if (!isRecordObject(person.exp)) {
+    person.exp = {
+      hacking: 0,
+      strength: 0,
+      defense: 0,
+      dexterity: 0,
+      agility: 0,
+      charisma: 0,
+      intelligence: 0,
+    };
+  }
+  if (!isRecordObject(person.skills)) {
+    person.skills = {
+      hacking: 1,
+      strength: 1,
+      defense: 1,
+      dexterity: 1,
+      agility: 1,
+      charisma: 1,
+      intelligence: 0,
+    };
+  }
+  if (
+    !isRecordObject(person.hp) ||
+    typeof person.hp.current !== "number" ||
+    !Number.isFinite(person.hp.current) ||
+    typeof person.hp.max !== "number" ||
+    !Number.isFinite(person.hp.max) ||
+    person.hp.max <= 0
+  ) {
+    person.hp = { current: 10, max: 10 };
+  }
+  if (!isRecordObject(person.mults)) {
+    person.mults = defaultMultipliers();
+  }
+  if (!isRecordObject(person.persistentIntelligenceData)) {
+    person.persistentIntelligenceData = { exp: 0 };
+  }
+}
+
+function ensurePlayerSourceFilesAndOptions(anyPlayer: Record<string, unknown>): void {
+  if (!(anyPlayer.sourceFiles instanceof Map)) {
+    anyPlayer.sourceFiles = new JSONMap();
+  }
+  if (!isRecordObject(anyPlayer.bitNodeOptions)) {
+    anyPlayer.bitNodeOptions = {
+      sourceFileOverrides: new JSONMap(),
+      intelligenceOverride: undefined,
+      restrictHomePCUpgrade: false,
+      disableGang: false,
+      disableCorporation: false,
+      disableBladeburner: false,
+      disable4SData: false,
+      disableHacknetServer: false,
+      disableSleeveExpAndAugmentation: false,
+    };
+  } else if (!(anyPlayer.bitNodeOptions.sourceFileOverrides instanceof Map)) {
+    anyPlayer.bitNodeOptions.sourceFileOverrides = new JSONMap();
+  }
+}
+
 // Makes necessary changes to the loaded/imported data to ensure
 // the game stills works with new versions
 export async function evaluateVersionCompatibility(ver: string | number): Promise<void> {
   // We have to do this because ts won't let us otherwise
   const anyPlayer = Player as any;
+  if (typeof ver === "string" || (typeof ver === "number" && ver < 52)) {
+    sanitizeServerFileMaps();
+  }
   if (typeof ver === "string") {
     // This version refactored the Company/job-related code
     if (ver <= "0.41.2") {
       // Player's company position is now a string
       if (anyPlayer.companyPosition != null && typeof anyPlayer.companyPosition !== "string") {
-        anyPlayer.companyPosition = anyPlayer.companyPosition.data.positionName;
-        if (anyPlayer.companyPosition == null) {
-          anyPlayer.companyPosition = "";
-        }
+        const positionName: unknown =
+          isRecordObject(anyPlayer.companyPosition) && isRecordObject(anyPlayer.companyPosition.data)
+            ? anyPlayer.companyPosition.data.positionName
+            : undefined;
+        anyPlayer.companyPosition = typeof positionName === "string" ? positionName : "";
       }
     }
 
     // This version allowed players to hold multiple jobs
     if (ver < "0.43.0") {
-      if (anyPlayer.companyName !== "" && anyPlayer.companyPosition != null && anyPlayer.companyPosition !== "") {
+      if (
+        typeof anyPlayer.companyName === "string" &&
+        anyPlayer.companyName !== "" &&
+        anyPlayer.companyName !== "__proto__" &&
+        anyPlayer.companyName !== "constructor" &&
+        anyPlayer.companyName !== "prototype" &&
+        typeof anyPlayer.companyPosition === "string" &&
+        anyPlayer.companyPosition !== ""
+      ) {
+        if (!isRecordObject(anyPlayer.jobs)) {
+          anyPlayer.jobs = {};
+        }
         anyPlayer.jobs[anyPlayer.companyName] = anyPlayer.companyPosition;
       }
 
       delete anyPlayer.companyPosition;
     }
     if (ver < "0.56.0") {
-      for (const q of anyPlayer.queuedAugmentations) {
-        if (q.name === "Graphene BranchiBlades Upgrade") {
-          q.name = "Graphene BrachiBlades Upgrade";
+      if (Array.isArray(anyPlayer.queuedAugmentations)) {
+        for (const q of anyPlayer.queuedAugmentations) {
+          if (isRecordObject(q) && q.name === "Graphene BranchiBlades Upgrade") {
+            q.name = "Graphene BrachiBlades Upgrade";
+          }
         }
       }
-      for (const q of anyPlayer.augmentations) {
-        if (q.name === "Graphene BranchiBlades Upgrade") {
-          q.name = "Graphene BrachiBlades Upgrade";
+      if (Array.isArray(anyPlayer.augmentations)) {
+        for (const q of anyPlayer.augmentations) {
+          if (isRecordObject(q) && q.name === "Graphene BranchiBlades Upgrade") {
+            q.name = "Graphene BrachiBlades Upgrade";
+          }
         }
       }
     }
@@ -175,10 +336,13 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
         anyPlayer.gang = null;
       }
       // convert all Messages to just filename to save space.
-      const home = anyPlayer.getHomeComputer();
-      for (let i = 0; i < home.messages.length; i++) {
-        if (home.messages[i].filename) {
-          home.messages[i] = home.messages[i].filename;
+      const home: unknown = GetServer("home");
+      if (isRecordObject(home) && Array.isArray(home.messages)) {
+        for (let i = 0; i < home.messages.length; i++) {
+          const msg: unknown = home.messages[i];
+          if (isRecordObject(msg) && typeof msg.filename === "string" && msg.filename) {
+            home.messages[i] = msg.filename;
+          }
         }
       }
     }
@@ -205,36 +369,52 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
         [/purchase4SMarketDataTixApi/g, "stock.purchase4SMarketDataTixApi"],
       ];
       for (const server of GetAllServers()) {
+        if (!isRecordObject(server) || !(server.scripts instanceof Map)) continue;
         for (const script of server.scripts.values()) {
+          if (!isRecordObject(script) || typeof script.code !== "string") continue;
           script.content = convert(script.code, changes);
         }
       }
     }
-    v1APIBreak();
+    if (GetServer("home")) {
+      v1APIBreak();
+    }
     ver = 1;
   }
   if (typeof ver !== "number") return;
   if (ver < 2) {
+    sanitizePlayerAugmentations(anyPlayer);
+    ensurePersonStatContainers(anyPlayer);
+    ensurePlayerSourceFilesAndOptions(anyPlayer);
+    if (!Array.isArray(anyPlayer.factions)) {
+      anyPlayer.factions = [];
+    }
     AwardNFG(10);
     Player.reapplyAllAugmentations();
     Player.reapplyAllSourceFiles();
   }
   if (ver < 3) {
-    anyPlayer.money = parseFloat(anyPlayer.money);
+    const parsedMoney = parseFloat(anyPlayer.money);
+    anyPlayer.money = Number.isFinite(parsedMoney) ? (parsedMoney === 0 ? 0 : parsedMoney) : 0;
   }
   if (ver < 9) {
-    if (Object.hasOwn(StockMarket, "Joes Guns")) {
-      const s = StockMarket["Joes Guns"];
+    if (isRecordObject(StockMarket) && Object.hasOwn(StockMarket, "Joes Guns")) {
+      const s: unknown = StockMarket["Joes Guns"];
       delete StockMarket["Joes Guns"];
-      StockMarket[LocationName.Sector12JoesGuns] = s;
+      if (s instanceof Stock) {
+        (s as { name: string }).name = LocationName.Sector12JoesGuns;
+        StockMarket[LocationName.Sector12JoesGuns] = s;
+        SymbolToStockMap[StockSymbol[LocationName.Sector12JoesGuns]] = s;
+      }
     }
   }
   if (ver < 10) {
     // Augmentation name was changed in 0.56.0 but sleeves aug list was missed.
-    if (anyPlayer.sleeves && anyPlayer.sleeves.length > 0) {
+    if (Array.isArray(anyPlayer.sleeves)) {
       for (const sleeve of anyPlayer.sleeves) {
-        if (!sleeve.augmentations || sleeve.augmentations.length === 0) continue;
+        if (!isRecordObject(sleeve) || !Array.isArray(sleeve.augmentations)) continue;
         for (const augmentation of sleeve.augmentations) {
+          if (!isRecordObject(augmentation)) continue;
           if (augmentation.name !== "Graphene BranchiBlades Upgrade") continue;
           augmentation.name = "Graphene BrachiBlades Upgrade";
         }
@@ -254,7 +434,9 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   if (ver < 16) {
     //Iterate over all contracts on all servers
     for (const server of GetAllServers()) {
+      if (!isRecordObject(server) || !Array.isArray(server.contracts)) continue;
       for (const contract of server.contracts) {
+        if (!isRecordObject(contract)) continue;
         //Rename old "HammingCodes: Integer to encoded Binary" contracts
         //to "HammingCodes: Integer to Encoded Binary"
         if ((contract.type as string) == "HammingCodes: Integer to encoded Binary") {
@@ -340,19 +522,37 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
 
   // Fix bugged NFG accumulation in owned augmentations
   if (ver < 17) {
-    let ownedNFGs = [...Player.augmentations];
-    ownedNFGs = ownedNFGs.filter((aug) => aug.name === AugmentationName.NeuroFluxGovernor);
+    sanitizePlayerAugmentations(anyPlayer);
+    ensurePlayerSourceFilesAndOptions(anyPlayer);
+    if (!isRecordObject(anyPlayer.skills)) {
+      anyPlayer.skills = {
+        hacking: 1,
+        strength: 1,
+        defense: 1,
+        dexterity: 1,
+        agility: 1,
+        charisma: 1,
+        intelligence: 0,
+      };
+    }
+    if (!isRecordObject(anyPlayer.mults)) {
+      anyPlayer.mults = defaultMultipliers();
+    }
+    if (!Array.isArray(anyPlayer.factions)) {
+      anyPlayer.factions = [];
+    }
+    const ownedNFGs = Player.augmentations.filter((aug) => aug.name === AugmentationName.NeuroFluxGovernor);
     const newNFG = new PlayerOwnedAugmentation(AugmentationName.NeuroFluxGovernor);
     newNFG.level = 0;
 
     for (const nfg of ownedNFGs) {
-      newNFG.level += nfg.level;
+      if (typeof nfg.level === "number" && Number.isFinite(nfg.level) && nfg.level > 0) {
+        newNFG.level += nfg.level;
+      }
     }
 
-    Player.augmentations = [
-      ...Player.augmentations.filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor),
-      newNFG,
-    ];
+    const nonNFGs = Player.augmentations.filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor);
+    Player.augmentations = newNFG.level > 0 ? [...nonNFGs, newNFG] : nonNFGs;
 
     v22PlayerBreak();
     Player.reapplyAllAugmentations();
@@ -361,15 +561,42 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
 
   if (ver < 21) {
     // 2.0.0 work rework
+    sanitizePlayerAugmentations(anyPlayer);
     AwardNFG(10);
-    const create = anyPlayer.createProgramName;
-    if (create) Player.getHomeComputer().pushProgram(create);
+    const create: unknown = anyPlayer.createProgramName;
+    if (typeof create === "string" && create) {
+      const home = GetServer("home");
+      if (home && typeof home.pushProgram === "function") {
+        home.pushProgram(create as ProgramFilePath);
+      }
+    }
     const graft = anyPlayer.graftAugmentationName;
-    if (graft) Player.augmentations.push({ name: graft, level: 1 });
+    if (typeof graft === "string" && isMember("AugmentationName", graft)) {
+      const isRepeatable = graft === AugmentationName.NeuroFluxGovernor || graft === AugmentationName.TheThread;
+      if (isRepeatable || !Player.augmentations.some((aug) => aug.name === graft)) {
+        Player.augmentations.push({ name: graft, level: 1 });
+      }
+    }
   }
   if (ver < 22) {
+    if (!isRecordObject(anyPlayer.skills)) {
+      anyPlayer.skills = {
+        hacking: 1,
+        strength: 1,
+        defense: 1,
+        dexterity: 1,
+        agility: 1,
+        charisma: 1,
+        intelligence: 0,
+      };
+    }
+    if (!isRecordObject(anyPlayer.mults)) {
+      anyPlayer.mults = defaultMultipliers();
+    }
     v22PlayerBreak();
-    v2APIBreak();
+    if (GetServer("home")) {
+      v2APIBreak();
+    }
   }
   if (ver < 23) {
     anyPlayer.currentWork = null;
@@ -553,32 +780,47 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   }
   if (ver < 27) {
     // Prior to v2.2.0, sleeve shock was 0 to 100 internally but displayed as 100 to 0. This unifies them as 100 to 0.
-    for (const sleeve of Player.sleeves) sleeve.shock = 100 - sleeve.shock;
+    if (Array.isArray(Player.sleeves)) {
+      for (const sleeve of Player.sleeves) {
+        if (!isRecordObject(sleeve)) continue;
+        if (typeof sleeve.shock === "number" && Number.isFinite(sleeve.shock)) {
+          sleeve.shock = 100 - sleeve.shock;
+        }
+      }
+    }
   }
   // Some 2.3 changes are actually in BaseServer.js fromJSONBase function
   if (ver < 31) {
     Terminal.warn("Migrating to 2.3.0, loading with no scripts.");
     for (const server of GetAllServers()) {
+      if (!isRecordObject(server)) continue;
       // Do not load any saved scripts on migration
       server.savedScripts = [];
     }
-    if (anyPlayer.hashManager?.upgrades) {
+    if (isRecordObject(anyPlayer.hashManager) && isRecordObject(anyPlayer.hashManager.upgrades)) {
       anyPlayer.hashManager.upgrades["Company Favor"] ??= 0;
     }
     if (!anyPlayer.lastAugReset || anyPlayer.lastAugReset === -1) {
-      anyPlayer.lastAugReset = anyPlayer.lastUpdate - anyPlayer.playtimeSinceLastAug;
+      const nextLastAugReset = anyPlayer.lastUpdate - anyPlayer.playtimeSinceLastAug;
+      anyPlayer.lastAugReset = Number.isFinite(nextLastAugReset) ? nextLastAugReset : -1;
     }
     if (!anyPlayer.lastNodeReset || anyPlayer.lastNodeReset === -1) {
-      anyPlayer.lastNodeReset = anyPlayer.lastUpdate - anyPlayer.playtimeSinceLastBitnode;
+      const nextLastNodeReset = anyPlayer.lastUpdate - anyPlayer.playtimeSinceLastBitnode;
+      anyPlayer.lastNodeReset = Number.isFinite(nextLastNodeReset) ? nextLastNodeReset : -1;
     }
 
     // Reset corporation to new format.
     const oldCorp = anyPlayer.corporation;
-    if (oldCorp && Array.isArray(oldCorp.divisions)) {
+    if (isRecordObject(oldCorp) && (Array.isArray(oldCorp.divisions) || hasLegacyArrayDivisions(oldCorp))) {
       // Corp needs to be reset to new format, just keep some valuation data
-      let valuation = oldCorp.valuation * 2 + oldCorp.revenue * 100;
-      if (isNaN(valuation)) valuation = 300e9;
-      Player.startCorporation(String(oldCorp.name), !!oldCorp.seedFunded);
+      let valuation = Number(oldCorp.valuation) * 2 + Number(oldCorp.revenue) * 100;
+      if (!Number.isFinite(valuation) || valuation < 0) valuation = 300e9;
+      const corpName = typeof oldCorp.name === "string" && oldCorp.name.length > 0 ? oldCorp.name : "The Corporation";
+      if (typeof oldCorp.shareSaleCooldown !== "number" || !Number.isFinite(oldCorp.shareSaleCooldown)) {
+        oldCorp.shareSaleCooldown = 0;
+      }
+      ensurePlayerSourceFilesAndOptions(anyPlayer);
+      Player.startCorporation(corpName, !!oldCorp.seedFunded);
       Player.corporation?.gainFunds(valuation, "force majeure");
       Terminal.warn("Loading corporation from version prior to 2.3. Corporation has been reset.");
     }
@@ -588,20 +830,32 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   if (ver < 32) {
     // Sanitize corporation exports
     let anyExportsFailed = false;
-    if (Player.corporation) {
+    if (isRecordObject(Player.corporation) && Player.corporation.divisions instanceof Map) {
       for (const division of Player.corporation.divisions.values()) {
+        if (!isRecordObject(division) || !isRecordObject(division.warehouses)) continue;
         for (const warehouse of getRecordValues(division.warehouses)) {
+          if (!isRecordObject(warehouse) || !isRecordObject(warehouse.materials)) continue;
           for (const material of getRecordValues(warehouse.materials)) {
-            const originalExports = material.exports;
+            if (!isRecordObject(material)) continue;
+            const originalExports: unknown = material.exports;
             // Clear all exports for the material
             material.exports = [];
+            if (!Array.isArray(originalExports)) continue;
             for (const originalExport of originalExports) {
               // Throw if there was a failure re-establishing an export
               try {
+                if (!isRecordObject(originalExport) || typeof originalExport.division !== "string") {
+                  throw new Error("Invalid export entry");
+                }
                 const targetDivision = Player.corporation.divisions.get(originalExport.division);
                 if (!targetDivision) throw new Error(`Target division ${originalExport.division} did not exist`);
                 // Set the export again. ExportMaterial throws on failure
-                exportMaterial(targetDivision, originalExport.city, material, originalExport.amount);
+                exportMaterial(
+                  targetDivision,
+                  originalExport.city as CityName,
+                  material,
+                  originalExport.amount as string,
+                );
               } catch (e) {
                 anyExportsFailed = true;
                 // We just need the text error, not a full stack trace
@@ -625,7 +879,9 @@ Error: ${e}`,
   if (ver < 33) {
     // 2.4.0 fixed what should be the last issue with scripts having the wrong server assigned
     for (const server of GetAllServers()) {
+      if (!isRecordObject(server) || !(server.scripts instanceof Map)) continue;
       for (const script of server.scripts.values()) {
+        if (!isRecordObject(script)) continue;
         if (script.server !== server.hostname) {
           console.warn(
             `Detected script ${script.filename} on ${server.hostname} with incorrect server property: ${script.server}. Repairing.`,
@@ -651,21 +907,30 @@ Error: ${e}`,
     loadGo(JSON.stringify(freshSaveData, Replacer));
   }
   if (ver < 39) {
-    showAPIBreaks("2.6.1", breakInfos261);
+    if (GetServer("home")) {
+      showAPIBreaks("2.6.1", breakInfos261);
+    }
   }
   if (ver < 42) {
     // All whitespace except for spaces was allowed in filenames
     let found = false;
     for (const server of GetAllServers()) {
-      for (const script of server.scripts.values()) {
-        if (!/\s/.test(script.filename)) continue;
-        removeWhitespace(server.hostname, script, server.scripts);
-        found = true;
+      if (!isRecordObject(server)) continue;
+      if (server.scripts instanceof Map) {
+        for (const script of server.scripts.values()) {
+          if (!isRecordObject(script) || typeof script.filename !== "string" || !/\s/.test(script.filename)) continue;
+          removeWhitespace(server.hostname, script, server.scripts);
+          found = true;
+        }
       }
-      for (const textFile of server.textFiles.values()) {
-        if (!/\s/.test(textFile.filename)) continue;
-        removeWhitespace(server.hostname, textFile, server.textFiles);
-        found = true;
+      if (server.textFiles instanceof Map) {
+        for (const textFile of server.textFiles.values()) {
+          if (!isRecordObject(textFile) || typeof textFile.filename !== "string" || !/\s/.test(textFile.filename)) {
+            continue;
+          }
+          removeWhitespace(server.hostname, textFile, server.textFiles);
+          found = true;
+        }
       }
     }
     if (found) Terminal.error("Filenames with whitespace found and corrected, see console for details.");
@@ -841,31 +1106,75 @@ Error: ${e}`,
     }
   }
   if (ver < 45) {
-    initDarkwebServer();
+    if (GetServer("home")) {
+      initDarkwebServer();
+    }
   }
   if (ver < 47) {
-    for (const faction of [...Player.factions, ...Player.factionInvitations]) {
-      Player.factionRumors.add(faction);
+    const factions = Array.isArray(Player.factions) ? Player.factions : [];
+    const invitations = Array.isArray(Player.factionInvitations) ? Player.factionInvitations : [];
+    if (!(Player.factionRumors instanceof Set)) {
+      Player.factionRumors = new JSONSet();
     }
-    for (const person of [Player, ...Player.sleeves]) {
-      person.persistentIntelligenceData.exp = person.exp.intelligence;
-      person.overrideIntelligence();
+    for (const faction of [...factions, ...invitations]) {
+      if (typeof faction === "string") {
+        Player.factionRumors.add(faction);
+      }
+    }
+    ensurePlayerSourceFilesAndOptions(anyPlayer);
+    const people = Array.isArray(Player.sleeves) ? [Player, ...Player.sleeves] : [Player];
+    for (const person of people) {
+      if (!isRecordObject(person)) continue;
+      if (!isRecordObject(person.persistentIntelligenceData)) {
+        person.persistentIntelligenceData = { exp: 0 };
+      }
+      ensureExpObject(person);
+      if (!isRecordObject(person.skills)) {
+        person.skills = {
+          hacking: 1,
+          strength: 1,
+          defense: 1,
+          dexterity: 1,
+          agility: 1,
+          charisma: 1,
+          intelligence: 0,
+        };
+      }
+      person.persistentIntelligenceData.exp = toNonNegativeFinite(person.exp.intelligence) ?? 0;
+      if (typeof person.overrideIntelligence === "function") {
+        person.overrideIntelligence();
+      }
     }
   }
   if (ver < 49) {
-    if (Player.sourceFileLvl(5) === 0 && Player.bitNodeN !== 5) {
-      for (const person of [Player, ...Player.sleeves]) {
-        person.persistentIntelligenceData.exp = 0;
-        person.exp.intelligence = 0;
-        person.skills.intelligence = 0;
+    const sf5Level = Player.sourceFiles instanceof Map ? Player.sourceFileLvl(5) : 0;
+    if (sf5Level === 0 && Player.bitNodeN !== 5) {
+      const people = Array.isArray(Player.sleeves) ? [Player, ...Player.sleeves] : [Player];
+      for (const person of people) {
+        if (!isRecordObject(person)) continue;
+        if (isRecordObject(person.persistentIntelligenceData)) {
+          person.persistentIntelligenceData.exp = 0;
+        }
+        if (isRecordObject(person.exp)) {
+          person.exp.intelligence = 0;
+        }
+        if (isRecordObject(person.skills)) {
+          person.skills.intelligence = 0;
+        }
       }
     }
-    showAPIBreaks("3.0.0", breakingChanges300);
+    if (GetServer("home")) {
+      showAPIBreaks("3.0.0", breakingChanges300);
+    }
   }
   if (ver < 51) {
-    showAPIBreaks("3.0.1", breakingChanges301);
+    if (GetServer("home")) {
+      showAPIBreaks("3.0.1", breakingChanges301);
+    }
   }
   if (ver < 52) {
-    showAPIBreaks("3.0.2", breakingChanges302);
+    if (GetServer("home")) {
+      showAPIBreaks("3.0.2", breakingChanges302);
+    }
   }
 }
