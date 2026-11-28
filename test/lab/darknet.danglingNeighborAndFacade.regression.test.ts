@@ -34,20 +34,33 @@ import {
   addServerToNetwork,
   movePlayerIfNeeded,
 } from "../../src/DarkNet/controllers/NetworkTopology";
-import { getPacketSnifferConfig, serverFactory } from "../../src/DarkNet/controllers/ServerGenerator";
+import {
+  getPacketSnifferConfig,
+  romanNumeralEncoder as romanNumeralEncoderFromServerGenerator,
+  serverFactory,
+} from "../../src/DarkNet/controllers/ServerGenerator";
 import { isAuthenticated as isAuthenticatedFromAuth } from "../../src/DarkNet/effects/authentication";
 import {
   addCacheToServer as addCacheToServerFromEffects,
   generateCacheFilename as generateCacheFilenameFromEffects,
+  getRewardFromCache,
 } from "../../src/DarkNet/effects/cacheFiles";
 import {
   getDarknetVolatilityMult as getDarknetVolatilityMultFromEffects,
   getDarkscapeNavigator,
+  getMultiplierFromCharisma,
+  getServerMigrationChargeValue,
   scaleDarknetVolatilityIncreases as scaleDarknetVolatilityIncreasesFromEffects,
 } from "../../src/DarkNet/effects/effects";
 import { getLabyrinthDetails, getLabyrinthServerNames } from "../../src/DarkNet/effects/labyrinth";
-import { applyRamBlocks, getRamBlock as getRamBlockFromEffects } from "../../src/DarkNet/effects/ramblock";
+import {
+  applyRamBlocks,
+  getRamBlock as getRamBlockFromEffects,
+  getRamBlockRemoved,
+} from "../../src/DarkNet/effects/ramblock";
 import { getDarkNetSave, loadDarkNet } from "../../src/DarkNet/effects/SaveLoad";
+import { handleStormSeed } from "../../src/DarkNet/effects/webstorm";
+import { romanNumeralEncoder } from "../../src/DarkNet/utils/romanNumeral";
 import {
   DarknetEvents as DarknetEventsFromState,
   DarknetState as DarknetStateFromState,
@@ -258,14 +271,25 @@ function collectRuntimeImportInfoFromEmittedJs(code: string, fileName: string): 
   return { specifiers, bindingsByModule };
 }
 
+interface FullRepoRuntimeGraphAnalysis {
+  totalSrcFiles: number;
+  darknetInternalSccs: string[][];
+  dynamicImportsTouchingDarknet: Array<[string, string]>;
+  requireCallsTouchingDarknet: Array<[string, string]>;
+  fullRepoSccsTouchingDarknet: string[][];
+  darknetFilesInFullRepoSccs: string[];
+  extToDarknetEdgesInFullRepoSccs: string[];
+}
+
 interface StaticGraphAnalyzer {
   resolveRuntimeDeps: (filePath: string) => Set<string>;
   getTransitiveClosure: (startFile: string) => Set<string>;
   findElidedNonTypeImports: (files: readonly string[]) => string[];
   findNonTypeMarkedTypeExports: (files: readonly string[]) => string[];
+  analyzeFullRepoRuntimeGraph: () => FullRepoRuntimeGraphAnalysis;
 }
 
-function createStaticGraphAnalyzer(rootDir: string, rootNames: readonly string[]): StaticGraphAnalyzer {
+function createStaticGraphAnalyzer(rootDir: string, extraRootNames: readonly string[] = []): StaticGraphAnalyzer {
   const tsconfigPath = path.join(rootDir, "tsconfig.json");
   const configFile = ts.readConfigFile(tsconfigPath, (p) => ts.sys.readFile(p));
   if (configFile.error) {
@@ -283,8 +307,9 @@ function createStaticGraphAnalyzer(rootDir: string, rootNames: readonly string[]
     module: ts.ModuleKind.Preserve,
   };
   const host = ts.createCompilerHost(compilerOptions, true);
+  const rootNames = [...new Set([...parsedConfig.fileNames, ...extraRootNames])];
   const program = ts.createProgram({
-    rootNames: [...rootNames],
+    rootNames,
     options: compilerOptions,
     host,
   });
@@ -437,7 +462,175 @@ function createStaticGraphAnalyzer(rootDir: string, rootNames: readonly string[]
     return findings;
   };
 
-  return { resolveRuntimeDeps, getTransitiveClosure, findElidedNonTypeImports, findNonTypeMarkedTypeExports };
+  const analyzeFullRepoRuntimeGraph = (): FullRepoRuntimeGraphAnalysis => {
+    const srcRoot = `${normalizePath(path.join(rootDir, "src"))}/`;
+    const dnetRoot = `${normalizePath(path.join(rootDir, "src", "DarkNet"))}/`;
+    const adj = new Map<string, Set<string>>();
+    const nodes: string[] = [];
+    const nodeSet = new Set<string>();
+    const dynamicImportsTouchingDarknet: Array<[string, string]> = [];
+    const requireCallsTouchingDarknet: Array<[string, string]> = [];
+
+    const resolveSrcSpec = (fromFile: string, specifier: string): string | null => {
+      const resolved = ts.resolveModuleName(specifier, fromFile, compilerOptions, host).resolvedModule;
+      if (!resolved || resolved.isExternalLibraryImport) {
+        return null;
+      }
+      const target = normalizePath(resolved.resolvedFileName);
+      if (!target.startsWith(srcRoot) || target.endsWith(".d.ts")) {
+        return null;
+      }
+      return target;
+    };
+
+    const hasRuntimeBinding = (node: ts.ImportDeclaration | ts.ExportDeclaration): boolean => {
+      if (ts.isImportDeclaration(node)) {
+        if (!node.importClause) {
+          return true;
+        }
+        if (node.importClause.isTypeOnly) {
+          return false;
+        }
+        const ids: ts.Identifier[] = [];
+        if (node.importClause.name) {
+          ids.push(node.importClause.name);
+        }
+        if (node.importClause.namedBindings) {
+          if (ts.isNamespaceImport(node.importClause.namedBindings)) {
+            return true;
+          }
+          for (const el of node.importClause.namedBindings.elements) {
+            if (!el.isTypeOnly) {
+              ids.push(el.name);
+            }
+          }
+        }
+        return ids.some((id) => {
+          const sym = checker.getSymbolAtLocation(id);
+          if (!sym) {
+            return true;
+          }
+          const aliased = sym.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
+          return Boolean(aliased.flags & (ts.SymbolFlags.Value | ts.SymbolFlags.ExportValue));
+        });
+      }
+      if (node.isTypeOnly) {
+        return false;
+      }
+      if (!node.exportClause || ts.isNamespaceExport(node.exportClause)) {
+        return true;
+      }
+      return node.exportClause.elements.some((el) => {
+        if (el.isTypeOnly) {
+          return false;
+        }
+        const sym = checker.getSymbolAtLocation(el.name);
+        if (!sym) {
+          return true;
+        }
+        const aliased = sym.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
+        return Boolean(aliased.flags & (ts.SymbolFlags.Value | ts.SymbolFlags.ExportValue));
+      });
+    };
+
+    for (const sf of program.getSourceFiles()) {
+      const f = normalizePath(sf.fileName);
+      if (!f.startsWith(srcRoot) || f.endsWith(".d.ts")) {
+        continue;
+      }
+      if (!nodeSet.has(f)) {
+        nodeSet.add(f);
+        nodes.push(f);
+      }
+      let out = adj.get(f);
+      if (!out) {
+        out = new Set<string>();
+        adj.set(f, out);
+      }
+      const visit = (n: ts.Node): void => {
+        if (
+          (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) &&
+          n.moduleSpecifier &&
+          ts.isStringLiteral(n.moduleSpecifier)
+        ) {
+          if (hasRuntimeBinding(n)) {
+            const target = resolveSrcSpec(f, n.moduleSpecifier.text);
+            if (target && target !== f) {
+              out.add(target);
+            }
+          }
+        } else if (ts.isCallExpression(n) && n.arguments.length > 0 && ts.isStringLiteral(n.arguments[0])) {
+          if (n.expression.kind === ts.SyntaxKind.ImportKeyword) {
+            const target = resolveSrcSpec(f, n.arguments[0].text);
+            if (target) {
+              out.add(target);
+              if (f.startsWith(dnetRoot) || target.startsWith(dnetRoot)) {
+                dynamicImportsTouchingDarknet.push([f.slice(srcRoot.length), target.slice(srcRoot.length)]);
+              }
+            }
+          } else if (ts.isIdentifier(n.expression) && n.expression.text === "require") {
+            const target = resolveSrcSpec(f, n.arguments[0].text);
+            if (target) {
+              out.add(target);
+              if (f.startsWith(dnetRoot) || target.startsWith(dnetRoot)) {
+                requireCallsTouchingDarknet.push([f.slice(srcRoot.length), target.slice(srcRoot.length)]);
+              }
+            }
+          }
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(sf);
+    }
+
+    const dnetNodes = nodes.filter((f) => f.startsWith(dnetRoot));
+    const darknetInternalSccs = findStronglyConnectedComponents(dnetNodes, adj).map((comp) =>
+      comp.map((f) => f.slice(srcRoot.length)).sort(),
+    );
+
+    const fullRepoSccsTouchingDarknet = findStronglyConnectedComponents(nodes, adj)
+      .map((comp) => comp.map((f) => f.slice(srcRoot.length)).sort())
+      .filter((comp) => comp.some((f) => f.startsWith("DarkNet/")));
+
+    const darknetFilesInFullRepoSccs = [
+      ...new Set(fullRepoSccsTouchingDarknet.flatMap((comp) => comp.filter((f) => f.startsWith("DarkNet/")))),
+    ].sort();
+
+    const extToDarknetEdgesInFullRepoSccs: string[] = [];
+    for (const comp of fullRepoSccsTouchingDarknet) {
+      const compSet = new Set(comp);
+      for (const relFrom of comp) {
+        if (relFrom.startsWith("DarkNet/")) {
+          continue;
+        }
+        for (const fullTo of adj.get(`${srcRoot}${relFrom}`) ?? []) {
+          const relTo = fullTo.slice(srcRoot.length);
+          if (relTo.startsWith("DarkNet/") && compSet.has(relTo)) {
+            extToDarknetEdgesInFullRepoSccs.push(`${relFrom} -> ${relTo}`);
+          }
+        }
+      }
+    }
+    extToDarknetEdgesInFullRepoSccs.sort();
+
+    return {
+      totalSrcFiles: nodes.length,
+      darknetInternalSccs,
+      dynamicImportsTouchingDarknet,
+      requireCallsTouchingDarknet,
+      fullRepoSccsTouchingDarknet,
+      darknetFilesInFullRepoSccs,
+      extToDarknetEdgesInFullRepoSccs,
+    };
+  };
+
+  return {
+    resolveRuntimeDeps,
+    getTransitiveClosure,
+    findElidedNonTypeImports,
+    findNonTypeMarkedTypeExports,
+    analyzeFullRepoRuntimeGraph,
+  };
 }
 
 function findStronglyConnectedComponents(nodes: readonly string[], graph: Map<string, Set<string>>): string[][] {
@@ -1102,6 +1295,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(triggerNextUpdateFromState).toBe(triggerNextUpdate);
 
       // Effects & controllers downward re-exports
+      expect(romanNumeralEncoderFromServerGenerator).toBe(romanNumeralEncoder);
+      expect(romanNumeralEncoder(0)).toStrictEqual("nulla");
+      expect(romanNumeralEncoder(1994)).toStrictEqual("MCMXCIV");
       expect(getRamBlockFromEffects).toBe(getRamBlock);
       expect(generateCacheFilenameFromEffects).toBe(generateCacheFilename);
       expect(addCacheToServerFromEffects).toBe(addCacheToServer);
@@ -1130,6 +1326,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.processDarknet).toBe(processDarknet);
       expect(DarknetEngineApi.populateDarknet).toBe(populateDarknet);
       expect(DarknetEngineApi.getDarkscapeNavigator).toBe(getDarkscapeNavigator);
+      expect(DarknetEngineApi.getMultiplierFromCharisma).toBe(getMultiplierFromCharisma);
+      expect(DarknetEngineApi.getRewardFromCache).toBe(getRewardFromCache);
+      expect(DarknetEngineApi.handleStormSeed).toBe(handleStormSeed);
       expect(DarknetEngineApi.hasDarknetAccess).toBe(hasDarknetAccess);
       expect(DarknetEngineApi.hasUsedHeartbleed).toBe(hasUsedHeartbleed);
       expect(DarknetEngineApi.getAllMovableDarknetServers).toBe(getAllMovableDarknetServers);
@@ -1138,6 +1337,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.isAuthenticated).toBe(isAuthenticated);
       expect(DarknetNetscriptApi.markHeartbleedUsed).toBe(markHeartbleedUsed);
       expect(DarknetNetscriptApi.getMigrationProgress).toBe(getMigrationProgress);
+      expect(DarknetNetscriptApi.getServerMigrationChargeValue).toBe(getServerMigrationChargeValue);
+      expect(DarknetNetscriptApi.getRamBlockRemoved).toBe(getRamBlockRemoved);
       expect(DarknetNetscriptApi.addStockPromotion).toBe(addStockPromotion);
       expect(DarknetNetscriptApi.getNextMutationPromise).toBe(getNextMutationPromise);
       expect(DarknetNetscriptApi.getDarknetServer).toBe(getDarknetServer);
@@ -1248,23 +1449,29 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
     const specialServersFile = normalizePath(path.join(repoRoot, "src", "Server", "data", "SpecialServers.ts"));
     const eventEmitterFile = normalizePath(path.join(repoRoot, "src", "utils", "EventEmitter.ts"));
     const featureFlagsFile = normalizePath(path.join(repoRoot, "src", "DarkNet", "DarknetFeatureFlags.ts"));
+    const romanNumeralFile = normalizePath(path.join(repoRoot, "src", "DarkNet", "utils", "romanNumeral.ts"));
+    const augmentationHelpersFile = normalizePath(path.join(repoRoot, "src", "Augmentation", "AugmentationHelpers.ts"));
+    const purchasedAugsFile = normalizePath(
+      path.join(repoRoot, "src", "Augmentation", "ui", "PurchasedAugmentations.tsx"),
+    );
+    const netscriptStockMarketFile = normalizePath(path.join(repoRoot, "src", "NetscriptFunctions", "StockMarket.ts"));
+    const stockTickerHeaderFile = normalizePath(
+      path.join(repoRoot, "src", "StockMarket", "ui", "StockTickerHeaderText.tsx"),
+    );
+    const netscriptFormulasFile = normalizePath(path.join(repoRoot, "src", "NetscriptFunctions", "Formulas.ts"));
+    const netscriptSingularityFile = normalizePath(path.join(repoRoot, "src", "NetscriptFunctions", "Singularity.ts"));
+    const darkWebFile = normalizePath(path.join(repoRoot, "src", "DarkWeb", "DarkWeb.tsx"));
+    const programsFile = normalizePath(path.join(repoRoot, "src", "Programs", "Programs.ts"));
+    const terminalRunFile = normalizePath(path.join(repoRoot, "src", "Terminal", "commands", "run.ts"));
+    const saveDataMigrationFile = normalizePath(path.join(repoRoot, "src", "utils", "SaveDataMigrationUtils.ts"));
+    const workFormulasFile = normalizePath(path.join(repoRoot, "src", "Work", "Formulas.ts"));
 
     let analyzer: StaticGraphAnalyzer;
+    let fullRepoAnalysis: FullRepoRuntimeGraphAnalysis;
 
     beforeAll(() => {
-      analyzer = createStaticGraphAnalyzer(repoRoot, [
-        ...darknetFiles,
-        allServersFile,
-        netscriptHelpersFile,
-        stockMarketFile,
-        darknetDevFile,
-        engineFile,
-        saveObjectFile,
-        prestigeFile,
-        achievementsFile,
-        netscriptDarknetFile,
-        netscriptFunctionsFile,
-      ]);
+      analyzer = createStaticGraphAnalyzer(repoRoot, [...darknetFiles]);
+      fullRepoAnalysis = analyzer.analyzeFullRepoRuntimeGraph();
     });
 
     test("Tarjan SCC count inside src/DarkNet/** is strictly 0 and zero value-syntax imports or exports are elided/type-only", () => {
@@ -1337,7 +1544,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(stateApiClosure.has(darknetDevFile)).toStrictEqual(false);
     });
 
-    test("External engine/save/prestige/achievements and Netscript callers converge onto Layer-4 DarkNet facades", () => {
+    test("External engine/save/prestige/achievements, Netscript, and gameplay callers converge onto Layer-4 DarkNet facades and 0-import utilities", () => {
       const darknetPrefix = `${normalizePath(darknetDir)}/`;
       const darknetDepsOf = (file: string): string[] =>
         [...analyzer.resolveRuntimeDeps(file)].filter((dep) => dep.startsWith(darknetPrefix)).sort();
@@ -1346,8 +1553,63 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(darknetDepsOf(saveObjectFile)).toStrictEqual([engineApiFile]);
       expect(darknetDepsOf(prestigeFile)).toStrictEqual([engineApiFile]);
       expect(darknetDepsOf(achievementsFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(darkWebFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(netscriptSingularityFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(programsFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(serverHelpersFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(terminalRunFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(saveDataMigrationFile)).toStrictEqual([engineApiFile]);
+      expect(darknetDepsOf(workFormulasFile)).toStrictEqual([engineApiFile]);
       expect(darknetDepsOf(netscriptDarknetFile)).toStrictEqual([netscriptApiFile]);
       expect(darknetDepsOf(netscriptFunctionsFile)).toStrictEqual([netscriptApiFile]);
+      expect(darknetDepsOf(netscriptFormulasFile)).toStrictEqual([netscriptApiFile]);
+      expect(darknetDepsOf(netscriptStockMarketFile)).toStrictEqual([stateApiFile]);
+      expect(darknetDepsOf(stockTickerHeaderFile)).toStrictEqual([stateApiFile]);
+      expect(darknetDepsOf(augmentationHelpersFile)).toStrictEqual([romanNumeralFile]);
+      expect(darknetDepsOf(purchasedAugsFile)).toStrictEqual([romanNumeralFile]);
+
+      // romanNumeral leaf module has strictly 0 runtime imports
+      expect([...analyzer.resolveRuntimeDeps(romanNumeralFile)]).toStrictEqual([]);
+    });
+
+    test("Full-repo src/** runtime graph preserves 0 internal DarkNet SCCs, 0 dynamic imports/requires, protected leaf/state/UI non-SCC membership, and 0 bypassing core-SCC edges", () => {
+      expect(fullRepoAnalysis.totalSrcFiles).toBeGreaterThanOrEqual(900);
+      expect(fullRepoAnalysis.darknetInternalSccs).toStrictEqual([]);
+      expect(fullRepoAnalysis.dynamicImportsTouchingDarknet).toStrictEqual([]);
+      expect(fullRepoAnalysis.requireCallsTouchingDarknet).toStrictEqual([]);
+
+      // Protected leaf, state, save/load, utility, and UI DarkNet modules MUST NEVER enter any full-repo SCC
+      const sccDarknetSet = new Set(fullRepoAnalysis.darknetFilesInFullRepoSccs);
+      const protectedNonSccFiles = [
+        "DarkNet/DarknetFeatureFlags.ts",
+        "DarkNet/models/DarknetStateStore.ts",
+        "DarkNet/api/DarknetStateApi.ts",
+        "DarkNet/effects/SaveLoad.ts",
+        "DarkNet/utils/darknetRamBlockUtils.ts",
+        "DarkNet/utils/darknetCacheUtils.ts",
+        "DarkNet/utils/romanNumeral.ts",
+        "DarkNet/DWRoot.tsx",
+      ];
+      for (const relPath of protectedNonSccFiles) {
+        expect(sccDarknetSet.has(relPath)).toStrictEqual(false);
+      }
+
+      // NO src/DarkNet/ui/* file may belong to any full-repo SCC
+      const uiFilesInScc = fullRepoAnalysis.darknetFilesInFullRepoSccs.filter((f) => f.startsWith("DarkNet/ui/"));
+      expect(uiFilesInScc).toStrictEqual([]);
+
+      // Ratchet guard: DarkNet files inside any full-repo SCC must not grow beyond baseline (21)
+      expect(fullRepoAnalysis.darknetFilesInFullRepoSccs.length).toBeLessThanOrEqual(21);
+
+      // Every external-to-DarkNet runtime edge inside any full-repo SCC MUST converge onto Layer-4 API facades
+      // (0 direct internal DarkNet/{controllers,effects,models,utils} imports from the core repo SCC!)
+      const allowedApiTargets = new Set(["DarkNet/api/DarknetEngineApi.ts", "DarkNet/api/DarknetNetscriptApi.ts"]);
+      const bypassingCoreSccEdges = fullRepoAnalysis.extToDarknetEdgesInFullRepoSccs.filter((edge) => {
+        const target = edge.split(" -> ")[1];
+        return !allowedApiTargets.has(target);
+      });
+      expect(bypassingCoreSccEdges).toStrictEqual([]);
+      expect(fullRepoAnalysis.extToDarknetEdgesInFullRepoSccs.length).toBeLessThanOrEqual(14);
     });
   });
 });

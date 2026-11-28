@@ -573,6 +573,90 @@ describe("Darknet Convergence PR-D3 (DEC-027 Step 3) — Experimental Feature Fl
         randSpy.mockRestore();
       }
     });
+
+    test("Flag ON prunes self-loops (by hostname and IP) during loadDarknet(), while Flag OFF leaves darkweb self-loop unchanged", () => {
+      setupPopulatedDarknet();
+      const darkweb = getDarknetServerOrThrow(SpecialServers.DarkWeb);
+      const home = GetServerOrThrow(SpecialServers.Home);
+
+      for (const s of getAllDarknetServers()) {
+        if (!isSpecialStationaryDarknetServer(s)) {
+          DeleteServer(s.hostname);
+        }
+      }
+      prestigeDarknetState(true);
+
+      const d0 = DnetServerBuilder({
+        name: "dnet-selfloop-d0",
+        password: "pw",
+        modelId: ModelIds.NoPassword,
+        staticPasswordHint: "h",
+        depth: 0,
+        leftOffset: 2,
+        difficulty: 1,
+        preventBlockedRam: true,
+      });
+      const peer = DnetServerBuilder({
+        name: "dnet-selfloop-peer",
+        password: "pw",
+        modelId: ModelIds.NoPassword,
+        staticPasswordHint: "h",
+        depth: 1,
+        leftOffset: 2,
+        difficulty: 2,
+        preventBlockedRam: true,
+      });
+
+      connectServers(home, darkweb);
+      darkweb.serversOnNetwork = [SpecialServers.Home, SpecialServers.DarkWeb, darkweb.ip];
+      d0.serversOnNetwork = [d0.hostname, d0.ip, peer.hostname];
+      peer.serversOnNetwork = [peer.hostname, d0.hostname];
+
+      // Flag OFF (vanilla): darkweb is skipped by loadDarknet(), so its self-loop entries remain unchanged
+      expect(isDarknetFlagEnabled("idempotentDarknetLoadPreserveTopology")).toStrictEqual(false);
+      loadDarknet();
+      expect(darkweb.serversOnNetwork).toContain(SpecialServers.DarkWeb);
+
+      // Reset to deterministic state with self-loops on both darkweb and placed servers, then test Flag ON
+      for (const s of getAllDarknetServers()) {
+        if (!isSpecialStationaryDarknetServer(s) && s.hostname !== d0.hostname && s.hostname !== peer.hostname) {
+          DeleteServer(s.hostname);
+        }
+      }
+      prestigeDarknetState(true);
+      d0.depth = 0;
+      d0.leftOffset = 2;
+      peer.depth = 1;
+      peer.leftOffset = 2;
+      darkweb.serversOnNetwork = [SpecialServers.Home, SpecialServers.DarkWeb, darkweb.ip];
+      d0.serversOnNetwork = [d0.hostname, d0.ip, peer.hostname];
+      peer.serversOnNetwork = [peer.hostname, peer.ip, d0.hostname];
+
+      const randSpy = jest.spyOn(Math, "random");
+      try {
+        withDarknetFlag("idempotentDarknetLoadPreserveTopology", true, () => {
+          loadDarknet();
+          expect(randSpy).not.toHaveBeenCalled();
+
+          expect(darkweb.serversOnNetwork).not.toContain(SpecialServers.DarkWeb);
+          expect(darkweb.serversOnNetwork).not.toContain(darkweb.ip);
+          expect(darkweb.serversOnNetwork).toStrictEqual([SpecialServers.Home, d0.hostname]);
+
+          expect(d0.serversOnNetwork).not.toContain(d0.hostname);
+          expect(d0.serversOnNetwork).not.toContain(d0.ip);
+          expect(d0.serversOnNetwork).toStrictEqual([peer.hostname, SpecialServers.DarkWeb]);
+
+          expect(peer.serversOnNetwork).not.toContain(peer.hostname);
+          expect(peer.serversOnNetwork).not.toContain(peer.ip);
+          expect(peer.serversOnNetwork).toStrictEqual([d0.hostname]);
+
+          validateDarknetNetwork();
+          expect(caughtExceptionAlerts).toStrictEqual([]);
+        });
+      } finally {
+        randSpy.mockRestore();
+      }
+    });
   });
 
   describe("Flag 2: strictDarknetTargetValidation", () => {
