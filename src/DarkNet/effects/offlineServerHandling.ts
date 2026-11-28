@@ -6,7 +6,11 @@ import { errorMessage } from "../../Netscript/ErrorMessages";
 import type { BaseServer } from "../../Server/BaseServer";
 import { GetServer } from "../../Server/AllServers";
 import { GenericResponseMessage, ResponseCodeEnum } from "../Enums";
-import { getAllDarknetServers, getBackdooredDarknetServers } from "../utils/darknetNetworkUtils";
+import {
+  computeDarknetSignalRelayBonus,
+  getAllDarknetServers,
+  getBackdooredDarknetServers,
+} from "../utils/darknetNetworkUtils";
 import { hasDarknetAccess } from "../utils/darknetAuthUtils";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { CompletedProgramName } from "../../Enums";
@@ -157,5 +161,10 @@ export function getTimeoutChance() {
   const backdooredDarknetServerCount = getBackdooredDarknetServers().length;
   const frozenServers = getAllDarknetServers().filter((s) => !s.maxRam).length;
   const serversAddingToInstability = frozenServers + Math.max(backdooredDarknetServerCount - 2, 0);
-  return clampNumber(serversAddingToInstability * 0.03, 0, 0.5);
+  const baseChance = clampNumber(serversAddingToInstability * 0.03, 0, 0.5);
+  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
+    return baseChance;
+  }
+  const relayBonus = computeDarknetSignalRelayBonus();
+  return clampNumber(baseChance * relayBonus.timeoutReductionMult, 0, 0.5);
 }

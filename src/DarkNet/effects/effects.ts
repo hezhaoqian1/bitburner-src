@@ -19,12 +19,14 @@ import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
+  computeDarknetSignalRelayBonus,
   getAllMovableDarknetServers,
   getBackdooredDarknetServers,
   getNearbyNonEmptyPasswordServer,
   getStasisLinkServers,
   hasDarknetBonusTime,
 } from "../utils/darknetNetworkUtils";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { getTwoCharsInPassword } from "../utils/darknetAuthUtils";
 import { getTorRouter } from "../../Server/ServerHelpers";
 import { DarknetConstants } from "../Constants";
@@ -82,7 +84,7 @@ export const calculateAuthenticationTime = (
   const hasSf15_2Factor = Player.activeSourceFileLvl(15) >= 2 ? 0.8 : 1;
   const intelligenceFactor = 1 / calculateIntelligenceBonus(person.skills.intelligence, 0.25);
 
-  const time =
+  let time =
     baseTime *
     skillFactor *
     backdoorFactor *
@@ -91,6 +93,16 @@ export const calculateAuthenticationTime = (
     hasSf15_2Factor *
     threadsFactor *
     intelligenceFactor;
+
+  if (
+    isDarknetFlagEnabled("darknetSignalRelay") &&
+    "hostname" in darknetServerData &&
+    typeof darknetServerData.hostname === "string" &&
+    darknetServerData.hostname.length > 0
+  ) {
+    const relayBonus = computeDarknetSignalRelayBonus(darknetServerData.hostname);
+    time *= relayBonus.authTimeMult;
+  }
 
   // Add extra time for timing attack server, per correct character
   const sharedChars = darknetServerData.modelId === ModelIds.TimingAttack ? correctCharsInPassword : 0;
