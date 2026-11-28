@@ -13,4 +13,13 @@ export { getDarkNetSave, loadDarkNet, type DarknetSaveFormat } from "../effects/
 export { handleStormSeed } from "../effects/webstorm";
 export { hasUsedHeartbleed, prestigeDarknetState, storeDarknetCycles } from "../models/DarknetStateStore";
 export { hasDarknetAccess } from "../utils/darknetAuthUtils";
-export { getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
+export {
+  analyzeDarknetTopologyHealth,
+  computeDarknetSignalRelayBonus,
+  findDarknetShortestPath,
+  getAllMovableDarknetServers,
+  type DarknetPathOptions,
+  type DarknetPathResult,
+  type DarknetSignalRelayBonus,
+  type DarknetTopologyHealthSnapshot,
+} from "../utils/darknetNetworkUtils";

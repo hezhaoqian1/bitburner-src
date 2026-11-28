@@ -51,5 +51,14 @@ export {
 export { getServerLogs } from "../models/packetSniffing";
 export { getSharedChars } from "../utils/darknetAuthUtils";
 export { getLabyrinthDetails, isLabyrinthServer, labData } from "../utils/darknetLabyrinthMeta";
-export { getStasisLinkServers } from "../utils/darknetNetworkUtils";
+export {
+  analyzeDarknetTopologyHealth,
+  computeDarknetSignalRelayBonus,
+  findDarknetShortestPath,
+  getStasisLinkServers,
+  type DarknetPathOptions,
+  type DarknetPathResult,
+  type DarknetSignalRelayBonus,
+  type DarknetTopologyHealthSnapshot,
+} from "../utils/darknetNetworkUtils";
 export { getDarknetServer, type DarknetServerData } from "../utils/darknetServerUtils";
