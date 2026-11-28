@@ -852,7 +852,7 @@ describe("Darknet PR-D7 — Pure UI Formatters, Guarded Telemetry UI & DevMenu F
         };
       };
 
-      const findEdgeStroke = (
+      const findUndirectedEdgeStroke = (
         strokes: readonly RecordedStroke[],
         from: typeof r1,
         to: typeof r1,
@@ -861,46 +861,46 @@ describe("Darknet PR-D7 — Pure UI Formatters, Guarded Telemetry UI & DevMenu F
         const end = getPixelPosition(to, true);
         return strokes.find(
           (s) =>
-            s.startLeft === start.left && s.startTop === start.top && s.endLeft === end.left && s.endTop === end.top,
+            (s.startLeft === start.left &&
+              s.startTop === start.top &&
+              s.endLeft === end.left &&
+              s.endTop === end.top) ||
+            (s.startLeft === end.left && s.startTop === end.top && s.endLeft === start.left && s.endTop === start.top),
         );
       };
 
       const backboneSpy = jest.spyOn(darknetNetworkUtils, "getDarknetSignalRelayBackboneHosts");
 
-      // 1. Flag OFF -> 0 calls to backbone builder, only green/grey strokes, never gold or lineWidth mutations
+      // 1. Flag OFF -> 0 calls to backbone builder, 3 deduplicated green/grey strokes, never gold or lineWidth mutations
       const offRun = createRecordingCanvas();
       drawOnCanvas(offRun.canvas, 5, 10);
       expect(backboneSpy).not.toHaveBeenCalled();
-      expect(offRun.strokes.length).toStrictEqual(5);
+      expect(offRun.strokes.length).toStrictEqual(3);
       expect(offRun.strokes.every((s) => s.strokeStyle === "green" || s.strokeStyle === "grey")).toStrictEqual(true);
       expect(offRun.strokes.some((s) => s.strokeStyle === "gold" || s.lineWidth === 3)).toStrictEqual(false);
       expect(offRun.getLineWidthAssignments()).toStrictEqual(0);
 
-      // 2. Flag ON -> (r1, darkweb), (r1, r2), (r2, r1) are gold + lineWidth=3; (r2, target) & (target, r2) are green + lineWidth=1
+      // 2. Flag ON -> (r1, darkweb) and {r1, r2} are gold + lineWidth=3; {r2, target} is green + lineWidth=1 (3 deduplicated strokes)
       setDarknetFlag("darknetSignalRelay", true);
       const onRun = createRecordingCanvas();
       drawOnCanvas(onRun.canvas, 5, 10);
       expect(backboneSpy).toHaveBeenCalledTimes(1);
-      expect(onRun.strokes.length).toStrictEqual(5);
+      expect(onRun.strokes.length).toStrictEqual(3);
 
-      const r1ToDarkweb = findEdgeStroke(onRun.strokes, r1, darkweb);
-      const r1ToR2 = findEdgeStroke(onRun.strokes, r1, r2);
-      const r2ToR1 = findEdgeStroke(onRun.strokes, r2, r1);
-      const r2ToTarget = findEdgeStroke(onRun.strokes, r2, target);
-      const targetToR2 = findEdgeStroke(onRun.strokes, target, r2);
+      const r1ToDarkweb = findUndirectedEdgeStroke(onRun.strokes, r1, darkweb);
+      const r1R2 = findUndirectedEdgeStroke(onRun.strokes, r1, r2);
+      const r2Target = findUndirectedEdgeStroke(onRun.strokes, r2, target);
 
       expect(r1ToDarkweb).toMatchObject({ strokeStyle: "gold", lineWidth: 3 });
-      expect(r1ToR2).toMatchObject({ strokeStyle: "gold", lineWidth: 3 });
-      expect(r2ToR1).toMatchObject({ strokeStyle: "gold", lineWidth: 3 });
-      expect(r2ToTarget).toMatchObject({ strokeStyle: "green", lineWidth: 1 });
-      expect(targetToR2).toMatchObject({ strokeStyle: "green", lineWidth: 1 });
+      expect(r1R2).toMatchObject({ strokeStyle: "gold", lineWidth: 3 });
+      expect(r2Target).toMatchObject({ strokeStyle: "green", lineWidth: 1 });
       expect(onRun.ctxObj.lineWidth).toStrictEqual(1);
 
-      // 3. Freezing r1 (maxRam = 0) breaks the chain -> ALL edges revert to green + lineWidth=1 and ctx.lineWidth resets to 1
+      // 3. Freezing r1 (maxRam = 0) breaks the chain -> ALL 3 edges revert to green + lineWidth=1 and ctx.lineWidth resets to 1
       r1.maxRam = 0;
       const frozenRun = createRecordingCanvas();
       drawOnCanvas(frozenRun.canvas, 5, 10);
-      expect(frozenRun.strokes.length).toStrictEqual(5);
+      expect(frozenRun.strokes.length).toStrictEqual(3);
       expect(frozenRun.strokes.every((s) => s.strokeStyle === "green" && s.lineWidth === 1)).toStrictEqual(true);
       expect(frozenRun.ctxObj.lineWidth).toStrictEqual(1);
 
