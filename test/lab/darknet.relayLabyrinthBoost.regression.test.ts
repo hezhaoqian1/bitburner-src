@@ -676,7 +676,7 @@ describe("Darknet PR-D23 — Relay Labyrinth Resonance (darknetRelayLabyrinthBoo
 
       expect(devHost.textContent).toContain("Experimental: Relay Labyrinth Resonance");
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(12);
+      expect(checkboxes.length).toStrictEqual(13);
       const labSwitch = checkboxes[11];
       expect(labSwitch.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayLabyrinthBoost")).toStrictEqual(false);

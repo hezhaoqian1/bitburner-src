@@ -870,7 +870,7 @@ describe("Darknet PR-D21 — Relay Storm & Drift Shield (darknetRelayStormShield
       expect(devHost.textContent).toContain("Experimental: Relay Storm Shield");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(12);
+      expect(checkboxes.length).toStrictEqual(13);
       const stormShieldCheckbox = checkboxes[10];
       expect(stormShieldCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayStormShield")).toStrictEqual(false);

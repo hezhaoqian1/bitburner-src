@@ -125,6 +125,7 @@ import {
   findDarknetShortestPath,
   getAllMovableDarknetServers,
   getDarknetRelayCoverageMap,
+  getDarknetRelayOverlayState,
   hasDarknetBonusTime,
   planDarknetRelayChain,
   planDarknetRelayExpansion,
@@ -133,9 +134,11 @@ import {
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
 import {
   analyzeDarknetRelayBackboneInGraph,
+  classifyDarknetRelayOverlayEdge,
   computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayLabyrinthBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
+  computeDarknetRelayOverlayStateInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStasisBonusInGraph,
@@ -1443,6 +1446,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
       expect(DarknetEngineApi.planDarknetRelayExpansion).toBe(planDarknetRelayExpansion);
       expect(DarknetEngineApi.planDarknetRelayExpansionInGraph).toBe(planDarknetRelayExpansionInGraph);
+      expect(DarknetEngineApi.getDarknetRelayOverlayState).toBe(getDarknetRelayOverlayState);
+      expect(DarknetEngineApi.computeDarknetRelayOverlayStateInGraph).toBe(computeDarknetRelayOverlayStateInGraph);
+      expect(DarknetEngineApi.classifyDarknetRelayOverlayEdge).toBe(classifyDarknetRelayOverlayEdge);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 

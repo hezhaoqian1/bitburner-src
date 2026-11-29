@@ -592,7 +592,7 @@ describe("Darknet PR-D7 — Pure UI Formatters, Guarded Telemetry UI & DevMenu F
       const netHost = renderInTheme(React.createElement(NetworkDisplayWrapper));
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(12);
+      expect(checkboxes.length).toStrictEqual(13);
       const [showFullCheckbox, signalRelayCheckbox, diagnosticsCheckbox] = checkboxes;
       expect(showFullCheckbox.checked).toStrictEqual(false);
       expect(signalRelayCheckbox.checked).toStrictEqual(false);

@@ -1026,7 +1026,7 @@ describe("Darknet PR-D17 — Relay Heartbleed Synergy (darknetRelayHeartbleedBoo
       expect(devHost.textContent).toContain("Experimental: Relay Heartbleed Synergy");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(12);
+      expect(checkboxes.length).toStrictEqual(13);
       const heartbleedCheckbox = checkboxes[9];
       expect(heartbleedCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayHeartbleedBoost")).toStrictEqual(false);

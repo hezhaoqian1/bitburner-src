@@ -499,7 +499,15 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
         randMoneySpy.mockRestore();
       }
 
-      // 6. Labyrinth augmentation reward (The Thread / lab aug) is NOT altered
+      // 6. Freezing middle relay anchor r2 immediately breaks the chain -> leaf reverts to 1.0x vanilla money
+      // (Verified before lab cache augmentation reward, which may modify Player.skills/mults.)
+      r2.maxRam = 0;
+      const revertedMoneyRes = getMoneyReward(4, leaf);
+      expect(revertedMoneyRes.money).toBeCloseTo(baseMoney, 6);
+      expect(revertedMoneyRes.message).not.toContain("Relay Resonance");
+
+      // 7. Restore r2 and verify Labyrinth augmentation reward (The Thread / lab aug) is NOT altered
+      r2.maxRam = 32;
       const lab = getLabyrinthDetails().lab;
       if (!lab) {
         throw new Error("Expected labyrinth server");
@@ -510,12 +518,6 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       expect(labCacheRes.augmentationName).toBeDefined();
       expect(Object.values(AugmentationName)).toContain(labCacheRes.augmentationName);
       expect(labCacheRes.message).not.toContain("Relay Resonance");
-
-      // 7. Freezing middle relay anchor r2 immediately breaks the chain -> leaf reverts to 1.0x vanilla money
-      r2.maxRam = 0;
-      const revertedMoneyRes = getMoneyReward(4, leaf);
-      expect(revertedMoneyRes.money).toBeCloseTo(baseMoney, 6);
-      expect(revertedMoneyRes.message).not.toContain("Relay Resonance");
     });
 
     test("getCCTReward money fallback, IP lookup, zero/overflow money payouts, and unknown hosts obey fail-closed resonance rules", () => {
@@ -679,7 +681,7 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       expect(devHost.textContent).toContain("Experimental: Relay Cache Resonance");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(12);
+      expect(checkboxes.length).toStrictEqual(13);
       const cacheBoostCheckbox = checkboxes[3];
       expect(cacheBoostCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayCacheBoost")).toStrictEqual(false);
