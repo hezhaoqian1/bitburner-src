@@ -134,6 +134,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayStormShield = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayStormShield", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -338,6 +344,17 @@ export function DarknetDev(): React.ReactElement {
                 Accelerate Heartbleed extraction (up to -25% duration) and capture extra server logs per cycle (+1 at
                 depth 1-2, +2 at depth 3+) on runnable darknet grid servers connected to an active Stasis/Backdoor relay
                 chain from darkweb.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayStormShield")}
+            onChange={(newValue) => toggleRelayStormShield(newValue)}
+            text="Experimental: Relay Storm Shield"
+            tooltip={
+              <>
+                Shield authenticated movable darknet servers connected to an active Stasis/Backdoor relay chain from
+                darkweb against random darknet mutations and Webstorm disruptions (up to 75% resist chance).
               </>
             }
           />

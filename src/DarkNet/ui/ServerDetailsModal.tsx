@@ -25,6 +25,7 @@ import {
   computeDarknetRelayStasisBonus,
   computeDarknetRelayStatus,
   computeDarknetRelayStockPromoBonus,
+  computeDarknetRelayStormShield,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import {
@@ -35,6 +36,7 @@ import {
   formatDarknetRelayRamReallocDetail,
   formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
+  formatDarknetRelayStormShieldDetail,
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
@@ -43,6 +45,7 @@ import {
   type DarknetRelayRamReallocBonus,
   type DarknetRelayStasisBonus,
   type DarknetRelayStockPromoBonus,
+  type DarknetRelayStormShieldBonus,
   type DarknetSignalRelayBonus,
 } from "../utils/darknetPathfinding";
 
@@ -73,6 +76,7 @@ export const ServerDetailsModal = ({
     stockPromoBonus: DarknetRelayStockPromoBonus | null;
     stasisAccelBonus: DarknetRelayStasisBonus | null;
     heartbleedBonus: DarknetRelayHeartbleedBonus | null;
+    stormShieldBonus: DarknetRelayStormShieldBonus | null;
   } | null>(null);
 
   useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
@@ -119,6 +123,7 @@ export const ServerDetailsModal = ({
   const stockPromoBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
   const stasisAccelFlagEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
   const heartbleedBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
+  const stormShieldFlagEnabled = isDarknetFlagEnabled("darknetRelayStormShield");
   const hasCaches = server.caches.length > 0;
   const hasBlockedRam = ramBlock > 0;
   const isMovableServer =
@@ -140,7 +145,7 @@ export const ServerDetailsModal = ({
     migrationBoostFlagEnabled,
   )}|${String(stockPromoBoostFlagEnabled)}|${String(stasisAccelFlagEnabled)}|${String(
     heartbleedBoostFlagEnabled,
-  )}|${topologyRevision}`;
+  )}|${String(stormShieldFlagEnabled)}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
@@ -149,6 +154,7 @@ export const ServerDetailsModal = ({
   let stockPromoBoost: DarknetRelayStockPromoBonus | null;
   let stasisAccel: DarknetRelayStasisBonus | null;
   let heartbleedBoost: DarknetRelayHeartbleedBonus | null;
+  let stormShieldBonus: DarknetRelayStormShieldBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
@@ -158,6 +164,7 @@ export const ServerDetailsModal = ({
     stockPromoBoost = relayCacheRef.current.stockPromoBonus;
     stasisAccel = relayCacheRef.current.stasisAccelBonus;
     heartbleedBoost = relayCacheRef.current.heartbleedBonus;
+    stormShieldBonus = relayCacheRef.current.stormShieldBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
@@ -167,6 +174,7 @@ export const ServerDetailsModal = ({
     const needStockPromoBoost = server.hasAdminRights && isRunnableServer && stockPromoBoostFlagEnabled;
     const needStasisAccel = server.hasAdminRights && isRunnableServer && stasisAccelFlagEnabled;
     const needHeartbleedBoost = server.hasAdminRights && canRelayHeartbleed && heartbleedBoostFlagEnabled;
+    const needStormShield = server.hasAdminRights && isMovableServer && stormShieldFlagEnabled;
     const activeFlagCount =
       Number(needRelay) +
       Number(needCacheBoost) +
@@ -175,7 +183,8 @@ export const ServerDetailsModal = ({
       Number(needMigrationBoost) +
       Number(needStockPromoBoost) +
       Number(needStasisAccel) +
-      Number(needHeartbleedBoost);
+      Number(needHeartbleedBoost) +
+      Number(needStormShield);
     if (activeFlagCount >= 2) {
       const status = computeDarknetRelayStatus(server.hostname, buildDarknetTopologyNodeMap());
       serverRelay = needRelay
@@ -241,6 +250,13 @@ export const ServerDetailsModal = ({
             bonusLogs: status.heartbleedBonusLogs,
           }
         : null;
+      stormShieldBonus = needStormShield
+        ? {
+            active: status.stormShieldActive,
+            relayHops: status.stormShieldHops,
+            shieldChance: status.stormShieldChance,
+          }
+        : null;
     } else {
       serverRelay = needRelay ? computeDarknetSignalRelayBonus(server.hostname) : null;
       cacheBoost = needCacheBoost ? computeDarknetRelayCacheBonus(server.hostname) : null;
@@ -250,6 +266,7 @@ export const ServerDetailsModal = ({
       stockPromoBoost = needStockPromoBoost ? computeDarknetRelayStockPromoBonus(server.hostname) : null;
       stasisAccel = needStasisAccel ? computeDarknetRelayStasisBonus(server.hostname) : null;
       heartbleedBoost = needHeartbleedBoost ? computeDarknetRelayHeartbleedBonus(server.hostname) : null;
+      stormShieldBonus = needStormShield ? computeDarknetRelayStormShield(server.hostname) : null;
     }
     relayCacheRef.current = {
       key: relayCacheKey,
@@ -261,6 +278,7 @@ export const ServerDetailsModal = ({
       stockPromoBonus: stockPromoBoost,
       stasisAccelBonus: stasisAccel,
       heartbleedBonus: heartbleedBoost,
+      stormShieldBonus,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
@@ -271,6 +289,7 @@ export const ServerDetailsModal = ({
   const stockPromoBoostDetail = stockPromoBoost !== null ? formatDarknetRelayStockPromoDetail(stockPromoBoost) : null;
   const stasisAccelDetail = stasisAccel !== null ? formatDarknetRelayStasisDetail(stasisAccel) : null;
   const heartbleedBoostDetail = heartbleedBoost !== null ? formatDarknetRelayHeartbleedDetail(heartbleedBoost) : null;
+  const stormShieldDetail = stormShieldBonus !== null ? formatDarknetRelayStormShieldDetail(stormShieldBonus) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -375,6 +394,13 @@ export const ServerDetailsModal = ({
                   title={`Relay Heartbleed Synergy (depth ${heartbleedBoost.relayHops}) accelerates Heartbleed extraction and captures additional server logs per cycle on this server.`}
                 >
                   <Typography color="secondary">{heartbleedBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {stormShieldBonus !== null && stormShieldDetail !== null && (
+                <Tooltip
+                  title={`Relay Storm Shield (depth ${stormShieldBonus.relayHops}) shields this authenticated movable server against random darknet mutations and Webstorm disruptions.`}
+                >
+                  <Typography color="secondary">{stormShieldDetail}</Typography>
                 </Tooltip>
               )}
               <br />
