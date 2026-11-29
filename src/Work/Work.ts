@@ -1,5 +1,12 @@
 import type { PromisePair } from "../Types/Promises";
 import type { Task } from "@nsdefs";
+import { CONSTANTS } from "../Constants";
+
+/**
+ * Maximum cycles accepted in a single loop-based work tick or on revive (30 days at 200ms/cycle).
+ */
+export const MAX_WORK_CYCLES = 12_960_000;
+export const MAX_WORK_MS = MAX_WORK_CYCLES * CONSTANTS.MilliPerCycle;
 
 export abstract class BaseWork {
   // Make this field private to ensure it's not included in the save data.
@@ -52,11 +59,14 @@ export enum WorkType {
   COMPANY = "COMPANY",
 }
 
-export function sanitizeNonNegativeWorkNumber(value: unknown): number {
+export function sanitizeNonNegativeWorkNumber(value: unknown, max?: number): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     return 0;
   }
-  return value === 0 ? 0 : value;
+  if (value === 0) {
+    return 0;
+  }
+  return max !== undefined && Number.isFinite(max) && max >= 0 ? Math.min(value, max) : value;
 }
 
 export function sanitizePlayerBaseWork(

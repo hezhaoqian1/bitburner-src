@@ -11,7 +11,10 @@ import { CONSTANTS } from "../../../Constants";
 import { scaleWorkStats } from "../../../Work/WorkStats";
 import { loadActionIdentifier } from "../../../Bladeburner/utils/loadActionIdentifier";
 import { invalidWork } from "../../../Work/InvalidWork";
+import { MAX_WORK_CYCLES, sanitizeNonNegativeWorkNumber } from "../../../Work/Work";
 import { assertObject } from "../../../utils/TypeAssertion";
+
+const MAX_SLEEVE_BLADEBURNER_LOOP_ITERATIONS = 10_000;
 
 interface SleeveBladeburnerWorkParams {
   actionId:
@@ -52,28 +55,50 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
   process(sleeve: Sleeve, cycles: number) {
     if (!Player.bladeburner) return sleeve.stopWork();
     if (!Number.isFinite(cycles) || cycles <= 0) return;
+    cycles = Math.min(cycles, MAX_WORK_CYCLES);
     if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
       this.cyclesWorked = 0;
     }
     this.cyclesWorked += cycles;
+    if (!Number.isFinite(this.cyclesWorked)) {
+      this.cyclesWorked = 0;
+      return;
+    }
     if (this.actionId.type === BladeburnerActionType.Contract) {
       const action = Player.bladeburner.getActionObject(this.actionId);
       if (action.count < 1) return sleeve.stopWork();
     }
 
     let needed = this.cyclesNeeded(sleeve);
-    while (Number.isFinite(needed) && needed > 0 && this.cyclesWorked >= needed) {
+    let iterations = 0;
+    while (
+      Number.isFinite(needed) &&
+      needed > 0 &&
+      this.cyclesWorked >= needed &&
+      iterations < MAX_SLEEVE_BLADEBURNER_LOOP_ITERATIONS
+    ) {
       if (this.actionId.type === BladeburnerActionType.Contract) {
         const action = Player.bladeburner.getActionObject(this.actionId);
         if (action.count < 1) return sleeve.stopWork();
       }
+      const prevCyclesWorked = this.cyclesWorked;
       const retValue = Player.bladeburner.completeAction(sleeve, this.actionId, false);
       applySleeveGains(sleeve, scaleWorkStats(retValue, sleeve.shockBonus(), false));
 
       this.tasksCompleted++;
-      this.cyclesWorked -= needed;
+      const nextCyclesWorked = prevCyclesWorked - needed;
+      iterations++;
       this.resolveNextCompletion();
+      if (!Number.isFinite(nextCyclesWorked) || nextCyclesWorked >= prevCyclesWorked) {
+        this.cyclesWorked = 0;
+        break;
+      }
+      this.cyclesWorked = nextCyclesWorked;
       needed = this.cyclesNeeded(sleeve);
+    }
+    if (Number.isFinite(needed) && needed > 0 && this.cyclesWorked >= needed) {
+      const remainder = this.cyclesWorked % needed;
+      this.cyclesWorked = Number.isFinite(remainder) && remainder >= 0 ? remainder : 0;
     }
   }
 
@@ -119,12 +144,8 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
     }
     const work = Generic_fromJSON(SleeveBladeburnerWork, value.data, SleeveBladeburnerWork.includedKeys);
     work.actionId = validActionId;
-    if (typeof work.cyclesWorked !== "number" || !Number.isFinite(work.cyclesWorked) || work.cyclesWorked < 0) {
-      work.cyclesWorked = 0;
-    }
-    if (typeof work.tasksCompleted !== "number" || !Number.isFinite(work.tasksCompleted) || work.tasksCompleted < 0) {
-      work.tasksCompleted = 0;
-    }
+    work.cyclesWorked = sanitizeNonNegativeWorkNumber(work.cyclesWorked, MAX_WORK_CYCLES);
+    work.tasksCompleted = sanitizeNonNegativeWorkNumber(work.tasksCompleted);
     return work;
   }
 

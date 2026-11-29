@@ -7,7 +7,14 @@ import { CONSTANTS } from "../Constants";
 import { determineCrimeSuccess } from "../Crime/CrimeHelpers";
 import { Crimes } from "../Crime/Crimes";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
-import { PlayerBaseWork, WorkType, sanitizeNonNegativeWorkNumber, sanitizePlayerBaseWork } from "./Work";
+import {
+  MAX_WORK_CYCLES,
+  MAX_WORK_MS,
+  PlayerBaseWork,
+  WorkType,
+  sanitizeNonNegativeWorkNumber,
+  sanitizePlayerBaseWork,
+} from "./Work";
 import { scaleWorkStats, WorkStats } from "./WorkStats";
 import { calculateCrimeWorkStats } from "./Formulas";
 import { getEnumHelper } from "../utils/EnumHelper";
@@ -16,6 +23,8 @@ interface CrimeWorkParams {
   crimeType: CrimeType;
   singularity: boolean;
 }
+
+const MAX_CRIME_LOOP_ITERATIONS = 1_296_000;
 
 export const isCrimeWork = (w: PlayerBaseWork | null): w is CrimeWork => w !== null && w.type === WorkType.CRIME;
 
@@ -42,7 +51,7 @@ export class CrimeWork extends PlayerBaseWork {
      * long. 12960000 is the number of cycles in 30 days (5 * 3600 * 24 * 30). On a very old machine, the loop takes
      * ~800-1000 ms to process the "shoplift" crime which is the fastest crime (faster crime = more iteration).
      */
-    cycles = Math.min(cycles, 12960000);
+    cycles = Math.min(cycles, MAX_WORK_CYCLES);
     const time = Object.values(Crimes).find((c) => c.type === this.crimeType)?.time ?? 0;
     if (!Number.isFinite(time) || time <= 0) {
       return false;
@@ -52,9 +61,26 @@ export class CrimeWork extends PlayerBaseWork {
     }
     this.cyclesWorked += cycles;
     this.unitCompleted += CONSTANTS.MilliPerCycle * cycles;
-    while (this.unitCompleted >= time) {
+    if (!Number.isFinite(this.unitCompleted)) {
+      this.unitCompleted = 0;
+      return false;
+    }
+    const maxIterations = Math.min(MAX_CRIME_LOOP_ITERATIONS, Math.max(1, Math.ceil((MAX_WORK_MS + time) / time)));
+    let iterations = 0;
+    while (this.unitCompleted >= time && iterations < maxIterations) {
+      const prevUnitCompleted = this.unitCompleted;
       this.commit();
-      this.unitCompleted -= time;
+      const nextUnitCompleted = prevUnitCompleted - time;
+      iterations++;
+      if (!Number.isFinite(nextUnitCompleted) || nextUnitCompleted >= prevUnitCompleted) {
+        this.unitCompleted = 0;
+        break;
+      }
+      this.unitCompleted = nextUnitCompleted;
+    }
+    if (this.unitCompleted >= time) {
+      const remainder = this.unitCompleted % time;
+      this.unitCompleted = Number.isFinite(remainder) && remainder >= 0 ? remainder : 0;
     }
     return false;
   }
@@ -109,7 +135,7 @@ export class CrimeWork extends PlayerBaseWork {
     const crimeWork = Generic_fromJSON(CrimeWork, value.data, CrimeWork.includedKeys);
     crimeWork.crimeType = getEnumHelper("CrimeType").getMember(crimeWork.crimeType, { alwaysMatch: true });
     sanitizePlayerBaseWork(crimeWork, WorkType.CRIME, true);
-    crimeWork.unitCompleted = sanitizeNonNegativeWorkNumber(crimeWork.unitCompleted);
+    crimeWork.unitCompleted = sanitizeNonNegativeWorkNumber(crimeWork.unitCompleted, MAX_WORK_MS);
     return crimeWork;
   }
 

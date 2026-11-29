@@ -9,6 +9,9 @@ import { Crime } from "../../../Crime/Crime";
 import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { CONSTANTS } from "../../../Constants";
 import { calculateCrimeWorkStats } from "../../../Work/Formulas";
+import { MAX_WORK_CYCLES, sanitizeNonNegativeWorkNumber } from "../../../Work/Work";
+
+const MAX_SLEEVE_CRIME_LOOP_ITERATIONS = 1_296_000;
 
 export const isSleeveCrimeWork = (w: SleeveBaseWork | null): w is SleeveCrimeWork =>
   w !== null && w.type === SleeveWorkType.CRIME;
@@ -38,18 +41,28 @@ export class SleeveCrimeWork extends SleeveBaseWork {
 
   process(sleeve: Sleeve, cycles: number) {
     if (!Number.isFinite(cycles) || cycles <= 0) return;
-    cycles = Math.min(cycles, 12960000);
+    cycles = Math.min(cycles, MAX_WORK_CYCLES);
     const needed = this.cyclesNeeded();
     if (!Number.isFinite(needed) || needed <= 0) return;
     if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
       this.cyclesWorked = 0;
     }
     this.cyclesWorked += cycles;
+    if (!Number.isFinite(this.cyclesWorked)) {
+      this.cyclesWorked = 0;
+      return;
+    }
     if (this.cyclesWorked < needed) return;
 
-    while (this.cyclesWorked >= needed) {
+    const maxIterations = Math.min(
+      MAX_SLEEVE_CRIME_LOOP_ITERATIONS,
+      Math.max(1, Math.ceil((MAX_WORK_CYCLES + needed) / needed)),
+    );
+    let iterations = 0;
+    while (this.cyclesWorked >= needed && iterations < maxIterations) {
       const crime = this.getCrime();
       if (!crime) return;
+      const prevCyclesWorked = this.cyclesWorked;
       const gains = this.getExp(sleeve);
       const success = Math.random() < crime.successRate(sleeve);
       if (success) {
@@ -58,8 +71,18 @@ export class SleeveCrimeWork extends SleeveBaseWork {
       } else gains.money = 0;
       applySleeveGains(sleeve, gains, success ? 1 : 0.25);
       this.tasksCompleted++;
-      this.cyclesWorked -= needed;
+      const nextCyclesWorked = prevCyclesWorked - needed;
+      iterations++;
       this.resolveNextCompletion();
+      if (!Number.isFinite(nextCyclesWorked) || nextCyclesWorked >= prevCyclesWorked) {
+        this.cyclesWorked = 0;
+        break;
+      }
+      this.cyclesWorked = nextCyclesWorked;
+    }
+    if (this.cyclesWorked >= needed) {
+      const remainder = this.cyclesWorked % needed;
+      this.cyclesWorked = Number.isFinite(remainder) && remainder >= 0 ? remainder : 0;
     }
   }
 
@@ -80,20 +103,8 @@ export class SleeveCrimeWork extends SleeveBaseWork {
     if (typeof crimeWork.crimeType !== "string" || !Object.hasOwn(Crimes, crimeWork.crimeType)) {
       crimeWork.crimeType = CrimeType.shoplift;
     }
-    if (
-      typeof crimeWork.cyclesWorked !== "number" ||
-      !Number.isFinite(crimeWork.cyclesWorked) ||
-      crimeWork.cyclesWorked < 0
-    ) {
-      crimeWork.cyclesWorked = 0;
-    }
-    if (
-      typeof crimeWork.tasksCompleted !== "number" ||
-      !Number.isFinite(crimeWork.tasksCompleted) ||
-      crimeWork.tasksCompleted < 0
-    ) {
-      crimeWork.tasksCompleted = 0;
-    }
+    crimeWork.cyclesWorked = sanitizeNonNegativeWorkNumber(crimeWork.cyclesWorked, MAX_WORK_CYCLES);
+    crimeWork.tasksCompleted = sanitizeNonNegativeWorkNumber(crimeWork.tasksCompleted);
     return crimeWork;
   }
 
