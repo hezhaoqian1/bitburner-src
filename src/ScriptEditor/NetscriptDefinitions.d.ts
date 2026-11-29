@@ -4999,6 +4999,62 @@ export interface DarknetRelayBackboneAnalysis {
 }
 
 /**
+ * Optional settings for {@link Darknet.planRelayChain | planRelayChain()}.
+ * @public
+ */
+export interface DarknetRelayChainPlanOptions {
+  /** Only use already-authenticated servers as new relay anchors. Default is `false`. */
+  requireAuthenticated?: boolean;
+  /** Maximum number of new relay anchors allowed in the returned plan (non-negative integer). Default is unlimited. */
+  maxNewAnchors?: number;
+  /** If `true`, the target server itself must become an active backbone anchor. If `false` (default), covering the target directly or via an adjacent relay anchor satisfies the plan. */
+  anchorTarget?: boolean;
+}
+
+/**
+ * Single ordered anchor build step returned inside {@link DarknetRelayChainPlan.steps}.
+ * @public
+ */
+export interface DarknetRelayChainStep {
+  /** Hostname of the darknet grid server to anchor at this step. */
+  hostname: string;
+  /** Grid depth of this server. */
+  depth: number;
+  /** Whether this server currently has root/authenticated access. */
+  isAuthenticated: boolean;
+  /** Whether the player must authenticate on this server before setting a stasis link or backdoor. */
+  requiresAuthentication: boolean;
+  /** Resulting relay hop depth of this anchor after executing steps `0..i` in order. */
+  resultingRelayDepth: number;
+  /** Existing backbone node or `darkweb` from which this anchor receives its shortest relay hop at step `i`. */
+  parentHostname: string;
+}
+
+/**
+ * Read-only minimum-anchor multi-hop relay build plan returned by
+ * {@link Darknet.planRelayChain | planRelayChain()}.
+ * @public
+ */
+export interface DarknetRelayChainPlan {
+  /** Whether a valid relay chain plan exists satisfying the requested options. */
+  found: boolean;
+  /** Resolved canonical hostname of the target server, or `null` if unknown. */
+  targetHostname: string | null;
+  /** Whether the target already satisfies the goal without adding any new relay anchors. */
+  alreadyCovered: boolean;
+  /** Current relay hops covering the target before executing the plan (`0` if uncovered). */
+  currentRelayHops: number;
+  /** Projected live relay hops covering the target after executing all planned steps (`currentRelayHops` if already covered or not found). */
+  projectedRelayHops: number;
+  /** Minimum number of new relay anchors required (`steps.length`). */
+  anchorsNeeded: number;
+  /** Existing backbone node or `darkweb` where `steps[0]` attaches, or `null` if already covered or not found. */
+  anchorRootHostname: string | null;
+  /** Ordered sequence of new relay anchors to build from the current backbone toward the target. */
+  steps: DarknetRelayChainStep[];
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5408,6 +5464,20 @@ export interface Darknet {
    * @returns A {@link DarknetRelayBackboneAnalysis} snapshot containing deterministically sorted backbone nodes, critical bridges, safe relocation candidates, and disconnected anchors.
    */
   analyzeRelayBackbone(): DarknetRelayBackboneAnalysis;
+
+  /**
+   * Plans the minimum-anchor multi-hop Darknet Relay build sequence from `darkweb` or the active relay backbone
+   * to cover (or directly anchor) a target darknet server, automatically reusing any stranded anchors along the route,
+   * without mutating any game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param target - Hostname or IP address of the target darknet server.
+   * @param options - Optional {@link DarknetRelayChainPlanOptions} controlling authentication filtering, anchor budget, and direct target anchoring.
+   * @returns A {@link DarknetRelayChainPlan} containing ordered build steps, projected relay depth, and root attachment point.
+   */
+  planRelayChain(target: string, options?: DarknetRelayChainPlanOptions): DarknetRelayChainPlan;
 }
 
 /**

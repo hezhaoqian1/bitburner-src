@@ -278,6 +278,7 @@ const dnet = {
   getRelayStatus: 0.25,
   recommendNextRelayAnchor: 0.5,
   analyzeRelayBackbone: 0.5,
+  planRelayChain: 0.5,
 } as const;
 
 const format = {
