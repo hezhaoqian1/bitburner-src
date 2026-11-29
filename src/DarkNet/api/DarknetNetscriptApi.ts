@@ -57,6 +57,7 @@ export { getServerLogs } from "../models/packetSniffing";
 export { getSharedChars } from "../utils/darknetAuthUtils";
 export { getLabyrinthDetails, isLabyrinthServer, labData } from "../utils/darknetLabyrinthMeta";
 export {
+  analyzeDarknetRelayBackbone,
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
@@ -74,6 +75,8 @@ export {
   type DarknetPathResult,
   type DarknetRelayAnchorOptions,
   type DarknetRelayAnchorRecommendation,
+  type DarknetRelayBackboneAnalysis,
+  type DarknetRelayBackboneNode,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
@@ -86,6 +89,7 @@ export {
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
 export {
+  analyzeDarknetRelayBackboneInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,

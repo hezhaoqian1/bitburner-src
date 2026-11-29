@@ -1180,6 +1180,46 @@ export function computeDarknetRelayStatusInGraph(
   };
 }
 
+function compareStringsLex(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function collectInboundGridNeighbors(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  ipToHost: ReadonlyMap<string, string>,
+  relayDepthByHost: ReadonlyMap<string, number>,
+): {
+  oldHopsByHost: Map<string, number>;
+  inboundGridNeighborsByHost: Map<string, Set<string>>;
+} {
+  const oldHopsByHost = new Map<string, number>();
+  const inboundGridNeighborsByHost = new Map<string, Set<string>>();
+  for (const node of nodesByHost.values()) {
+    if (!isStandardActiveDarknetGridNode(node)) {
+      continue;
+    }
+    let oldHops = relayDepthByHost.get(node.hostname) ?? 0;
+    for (const rawNeighbor of node.serversOnNetwork) {
+      const neighbor = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (!neighbor || neighbor.hostname === node.hostname) {
+        continue;
+      }
+      const neighborDepth = relayDepthByHost.get(neighbor.hostname);
+      if (neighborDepth !== undefined && neighborDepth > oldHops) {
+        oldHops = neighborDepth;
+      }
+      let inbound = inboundGridNeighborsByHost.get(neighbor.hostname);
+      if (!inbound) {
+        inbound = new Set<string>();
+        inboundGridNeighborsByHost.set(neighbor.hostname, inbound);
+      }
+      inbound.add(node.hostname);
+    }
+    oldHopsByHost.set(node.hostname, oldHops);
+  }
+  return { oldHopsByHost, inboundGridNeighborsByHost };
+}
+
 export interface DarknetRelayAnchorOptions {
   requireAuthenticated?: boolean;
   targetHost?: string;
@@ -1308,31 +1348,11 @@ export function recommendNextDarknetRelayAnchorInGraph(
     };
   }
 
-  const oldHopsByHost = new Map<string, number>();
-  const inboundGridNeighborsByHost = new Map<string, Set<string>>();
-  for (const node of nodesByHost.values()) {
-    if (!isStandardActiveDarknetGridNode(node)) {
-      continue;
-    }
-    let oldHops = relayDepthByHost.get(node.hostname) ?? 0;
-    for (const rawNeighbor of node.serversOnNetwork) {
-      const neighbor = resolveNode(nodesByHost, ipToHost, rawNeighbor);
-      if (!neighbor || neighbor.hostname === node.hostname) {
-        continue;
-      }
-      const neighborDepth = relayDepthByHost.get(neighbor.hostname);
-      if (neighborDepth !== undefined && neighborDepth > oldHops) {
-        oldHops = neighborDepth;
-      }
-      let inboundSet = inboundGridNeighborsByHost.get(neighbor.hostname);
-      if (!inboundSet) {
-        inboundSet = new Set<string>();
-        inboundGridNeighborsByHost.set(neighbor.hostname, inboundSet);
-      }
-      inboundSet.add(node.hostname);
-    }
-    oldHopsByHost.set(node.hostname, oldHops);
-  }
+  const { oldHopsByHost, inboundGridNeighborsByHost } = collectInboundGridNeighbors(
+    nodesByHost,
+    ipToHost,
+    relayDepthByHost,
+  );
 
   const targetNode =
     typeof options.targetHost === "string" && options.targetHost.length > 0
@@ -1402,6 +1422,128 @@ export function recommendNextDarknetRelayAnchorInGraph(
     hopsToTarget: bestCandidate.hopsToTarget,
     currentBackboneSize,
     frontierCandidateCount,
+  };
+}
+
+export interface DarknetRelayBackboneNode {
+  hostname: string;
+  relayDepth: number;
+  hasStasisLink: boolean;
+  backdoorInstalled: boolean;
+  isCriticalBridge: boolean;
+  dependentBackboneCount: number;
+  coveredGridNeighbors: number;
+}
+
+export interface DarknetRelayBackboneAnalysis {
+  backboneSize: number;
+  maxRelayDepth: number;
+  nodes: DarknetRelayBackboneNode[];
+  criticalBridgeHostnames: string[];
+  safeToRelocateHostnames: string[];
+  disconnectedAnchorHostnames: string[];
+}
+
+export function analyzeDarknetRelayBackboneInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayBackboneAnalysis {
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+
+  const disconnectedAnchorHostnames: string[] = [];
+  for (const node of nodesByHost.values()) {
+    if (isRelayAnchor(node) && !relayDepthByHost.has(node.hostname)) {
+      disconnectedAnchorHostnames.push(node.hostname);
+    }
+  }
+  disconnectedAnchorHostnames.sort(compareStringsLex);
+
+  const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
+  const backboneSize = relayDepthByHost.size;
+  if (!darkweb || backboneSize === 0) {
+    return {
+      backboneSize: 0,
+      maxRelayDepth: 0,
+      nodes: [],
+      criticalBridgeHostnames: [],
+      safeToRelocateHostnames: [],
+      disconnectedAnchorHostnames,
+    };
+  }
+
+  const { inboundGridNeighborsByHost } = collectInboundGridNeighbors(nodesByHost, ipToHost, relayDepthByHost);
+
+  const nodes: DarknetRelayBackboneNode[] = [];
+  let maxRelayDepth = 0;
+
+  for (const [excludedHost, relayDepth] of relayDepthByHost.entries()) {
+    const anchorNode = nodesByHost.get(excludedHost);
+    if (!anchorNode) {
+      continue;
+    }
+    if (relayDepth > maxRelayDepth) {
+      maxRelayDepth = relayDepth;
+    }
+
+    const visited = new Set<string>();
+    const queue: DarknetTopologyNode[] = [darkweb];
+    let head = 0;
+    while (head < queue.length) {
+      const curr = queue[head++];
+      for (const rawNeighbor of curr.serversOnNetwork) {
+        const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (
+          !next ||
+          next.hostname === curr.hostname ||
+          next.hostname === excludedHost ||
+          !relayDepthByHost.has(next.hostname) ||
+          visited.has(next.hostname)
+        ) {
+          continue;
+        }
+        visited.add(next.hostname);
+        queue.push(next);
+      }
+    }
+
+    const dependentBackboneCount = Math.max(0, backboneSize - 1 - visited.size);
+    const coveredGridNeighbors = inboundGridNeighborsByHost.get(excludedHost)?.size ?? 0;
+
+    nodes.push({
+      hostname: excludedHost,
+      relayDepth,
+      hasStasisLink: anchorNode.hasStasisLink,
+      backdoorInstalled: anchorNode.backdoorInstalled,
+      isCriticalBridge: dependentBackboneCount > 0,
+      dependentBackboneCount,
+      coveredGridNeighbors,
+    });
+  }
+
+  nodes.sort((a, b) => a.relayDepth - b.relayDepth || compareStringsLex(a.hostname, b.hostname));
+
+  const criticalBridgeHostnames = nodes
+    .filter((node) => node.dependentBackboneCount > 0)
+    .sort((a, b) => b.dependentBackboneCount - a.dependentBackboneCount || compareStringsLex(a.hostname, b.hostname))
+    .map((node) => node.hostname);
+
+  const safeToRelocateHostnames = nodes
+    .filter((node) => node.dependentBackboneCount === 0)
+    .sort(
+      (a, b) =>
+        a.coveredGridNeighbors - b.coveredGridNeighbors ||
+        a.relayDepth - b.relayDepth ||
+        compareStringsLex(a.hostname, b.hostname),
+    )
+    .map((node) => node.hostname);
+
+  return {
+    backboneSize,
+    maxRelayDepth,
+    nodes,
+    criticalBridgeHostnames,
+    safeToRelocateHostnames,
+    disconnectedAnchorHostnames,
   };
 }
 

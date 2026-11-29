@@ -8,6 +8,7 @@ import { CONSTANTS } from "../../Constants";
 import { Player } from "@player";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
+  analyzeDarknetRelayBackboneInGraph,
   analyzeDarknetTopologyHealthInGraph,
   computeDarknetRelayCacheBonusInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
@@ -25,6 +26,7 @@ import {
   type DarknetPathResult,
   type DarknetRelayAnchorOptions,
   type DarknetRelayAnchorRecommendation,
+  type DarknetRelayBackboneAnalysis,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
@@ -38,11 +40,13 @@ import {
   type DarknetTopologyNode,
 } from "./darknetPathfinding";
 
+export type { DarknetRelayBackboneNode } from "./darknetPathfinding";
 export type {
   DarknetPathOptions,
   DarknetPathResult,
   DarknetRelayAnchorOptions,
   DarknetRelayAnchorRecommendation,
+  DarknetRelayBackboneAnalysis,
   DarknetRelayCacheBonus,
   DarknetRelayHeartbleedBonus,
   DarknetRelayMigrationBonus,
@@ -418,6 +422,11 @@ export const recommendNextDarknetRelayAnchor = (
   prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
 ): DarknetRelayAnchorRecommendation =>
   recommendNextDarknetRelayAnchorInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), options);
+
+export const analyzeDarknetRelayBackbone = (
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayBackboneAnalysis =>
+  analyzeDarknetRelayBackboneInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap());
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
   !isDarknetFlagEnabled("darknetSignalRelay")
