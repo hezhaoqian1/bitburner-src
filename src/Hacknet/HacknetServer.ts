@@ -160,7 +160,59 @@ export class HacknetServer extends BaseServer implements IHacknetNode {
 
   // Custom load handling
   static jsonReviver(value: IReviverValue): HacknetServer {
-    return BaseServer.fromJSONBase(value, HacknetServer, HacknetServer.includedKeys);
+    const server = BaseServer.fromJSONBase(value, HacknetServer, HacknetServer.includedKeys);
+    server.level =
+      typeof server.level === "number" && Number.isFinite(server.level)
+        ? Math.min(HacknetServerConstants.MaxLevel, Math.max(1, server.level))
+        : 1;
+    server.cores =
+      typeof server.cores === "number" && Number.isFinite(server.cores)
+        ? Math.min(HacknetServerConstants.MaxCores, Math.max(1, server.cores))
+        : 1;
+    const rawCache = server.cache;
+    const clampedCache =
+      typeof rawCache === "number" && Number.isFinite(rawCache)
+        ? Math.min(HacknetServerConstants.MaxCache, Math.max(1, rawCache))
+        : 1;
+    const cacheWasOutOfRange = clampedCache !== rawCache;
+    server.cache = clampedCache;
+    server.maxRam =
+      typeof server.maxRam === "number" && Number.isFinite(server.maxRam)
+        ? Math.min(HacknetServerConstants.MaxRam, Math.max(1, server.maxRam))
+        : 1;
+    server.hashRate =
+      typeof server.hashRate === "number" && Number.isFinite(server.hashRate) && server.hashRate >= 0
+        ? server.hashRate === 0
+          ? 0
+          : server.hashRate
+        : 0;
+    if (
+      cacheWasOutOfRange ||
+      typeof server.hashCapacity !== "number" ||
+      !Number.isFinite(server.hashCapacity) ||
+      server.hashCapacity < 0
+    ) {
+      server.updateHashCapacity();
+    } else if (server.hashCapacity === 0) {
+      server.hashCapacity = 0;
+    }
+    server.onlineTimeSeconds =
+      typeof server.onlineTimeSeconds === "number" &&
+      Number.isFinite(server.onlineTimeSeconds) &&
+      server.onlineTimeSeconds >= 0
+        ? server.onlineTimeSeconds === 0
+          ? 0
+          : server.onlineTimeSeconds
+        : 0;
+    server.totalHashesGenerated =
+      typeof server.totalHashesGenerated === "number" &&
+      Number.isFinite(server.totalHashesGenerated) &&
+      server.totalHashesGenerated >= 0
+        ? server.totalHashesGenerated === 0
+          ? 0
+          : server.totalHashesGenerated
+        : 0;
+    return server;
   }
 
   static includedKeys = BaseServer.getIncludedKeys(HacknetServer);

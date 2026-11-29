@@ -24,9 +24,11 @@ export class HacknetNode implements IHacknetNode {
   static validationData: ObjectValidator<HacknetNode> = {
     cores: minMax(1, 1, HacknetNodeConstants.MaxCores),
     level: minMax(1, 1, HacknetNodeConstants.MaxLevel),
+    moneyGainRatePerSecond: minMax(0, 0, Number.MAX_VALUE),
+    name: { default: "" },
     ram: minMax(1, 1, HacknetNodeConstants.MaxRam),
-    onlineTimeSeconds: minMax(0, 0, Infinity),
-    totalMoneyGenerated: minMax(0, 0, Infinity),
+    onlineTimeSeconds: minMax(0, 0, Number.MAX_VALUE),
+    totalMoneyGenerated: minMax(0, 0, Number.MAX_VALUE),
   };
 
   // Node's number of cores

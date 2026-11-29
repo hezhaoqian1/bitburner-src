@@ -1,5 +1,7 @@
 import { Fragment, FragmentById } from "./Fragment";
+import { normalizeFragmentRotation } from "./Helper";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 
 export interface IActiveFragmentParams {
   x: number;
@@ -69,6 +71,27 @@ export class ActiveFragment {
 
   copy(): ActiveFragment {
     return Object.assign({}, this);
+  }
+
+  static jsonReviver(value: IReviverValue): ActiveFragment {
+    const af = Generic_fromJSON(ActiveFragment, value.data, ActiveFragment.includedKeys);
+    af.id = typeof af.id === "number" && Number.isInteger(af.id) ? (af.id === 0 ? 0 : af.id) : -1;
+    af.x = typeof af.x === "number" && Number.isInteger(af.x) ? (af.x === 0 ? 0 : af.x) : -1;
+    af.y = typeof af.y === "number" && Number.isInteger(af.y) ? (af.y === 0 ? 0 : af.y) : -1;
+    af.rotation = normalizeFragmentRotation(af.rotation);
+    af.highestCharge =
+      typeof af.highestCharge === "number" && Number.isFinite(af.highestCharge) && af.highestCharge >= 0
+        ? af.highestCharge === 0
+          ? 0
+          : af.highestCharge
+        : 0;
+    af.numCharge =
+      typeof af.numCharge === "number" && Number.isFinite(af.numCharge) && af.numCharge >= 0
+        ? af.numCharge === 0
+          ? 0
+          : af.numCharge
+        : 0;
+    return af;
   }
 
   static includedKeys = makeSerializable("ActiveFragment", ActiveFragment);

@@ -60,20 +60,30 @@ function convert(code: string, changes: [RegExp, string][]): string {
 }
 
 /** Function for removing whitespace from filenames. See 41 for usage */
-function removeWhitespace(hostname: ServerName, file: ContentFile, files: ContentFileMap): void {
+function removeWhitespace(
+  hostname: ServerName,
+  file: ContentFile,
+  files: ContentFileMap,
+  mapKey: ContentFilePath = file.filename,
+): void {
   let filename = file.filename.replace(/\s+/g, "-") as ContentFilePath;
   // avoid filename conflicts
   if (files.has(filename)) {
+    const lastSlash = filename.lastIndexOf("/");
     const idx = filename.lastIndexOf(".");
-    const path = filename.slice(0, idx);
-    const ext = filename.slice(idx);
+    const hasExt = idx > lastSlash + 1;
+    const path = hasExt ? filename.slice(0, idx) : filename;
+    const ext = hasExt ? filename.slice(idx) : "";
     let i = 1;
     do {
       filename = `${path}-${i++}${ext}` as ContentFilePath;
     } while (files.has(filename));
   }
   console.warn(`Renamed "${file.filename}" to "${filename}" on ${hostname}.`);
-  files.delete(file.filename);
+  files.delete(mapKey);
+  if (mapKey !== file.filename && files.get(file.filename) === file) {
+    files.delete(file.filename);
+  }
   file.filename = filename;
   files.set(file.filename, file);
 }
@@ -428,7 +438,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   }
 
   if (ver < 15) {
-    Settings.EditorTheme = { ...defaultMonacoTheme };
+    Settings.EditorTheme = structuredClone(defaultMonacoTheme);
   }
   //Fix contract names
   if (ver < 16) {
@@ -784,7 +794,8 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
       for (const sleeve of Player.sleeves) {
         if (!isRecordObject(sleeve)) continue;
         if (typeof sleeve.shock === "number" && Number.isFinite(sleeve.shock)) {
-          sleeve.shock = 100 - sleeve.shock;
+          const inverted = 100 - sleeve.shock;
+          sleeve.shock = Math.max(0, Math.min(100, inverted));
         }
       }
     }
@@ -821,7 +832,9 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
       }
       ensurePlayerSourceFilesAndOptions(anyPlayer);
       Player.startCorporation(corpName, !!oldCorp.seedFunded);
-      Player.corporation?.gainFunds(valuation, "force majeure");
+      if (Player.corporation) {
+        gainSafeMigrationFunds(Player.corporation, valuation);
+      }
       Terminal.warn("Loading corporation from version prior to 2.3. Corporation has been reset.");
     }
     // End 2.3 changes
@@ -892,15 +905,30 @@ Error: ${e}`,
     }
   }
   v2_60: if (ver < 38 && "go" in Player) {
-    const goData = Player.go;
+    const goData: unknown = Player.go;
     // Remove outdated savedata
     delete Player.go;
     // Attempt to load back in at least the stats object. The current game will not be loaded.
-    if (!goData || typeof goData !== "object") break v2_60;
-    const stats = "status" in goData ? goData.status : "stats" in goData ? goData.stats : null;
-    if (!stats || typeof stats !== "object") break v2_60;
+    if (!isRecordObject(goData)) break v2_60;
+    const stats: unknown = isRecordObject(goData.status)
+      ? goData.status
+      : isRecordObject(goData.stats)
+      ? goData.stats
+      : null;
+    if (!isRecordObject(stats)) break v2_60;
     const freshSaveData = getGoSave();
-    Object.assign(freshSaveData.stats, stats);
+    for (const [opponent, opponentStats] of Object.entries(stats)) {
+      if (
+        opponent === "__proto__" ||
+        opponent === "constructor" ||
+        opponent === "prototype" ||
+        !isMember("GoOpponent", opponent) ||
+        !isRecordObject(opponentStats)
+      ) {
+        continue;
+      }
+      (freshSaveData.stats as Record<string, unknown>)[opponent] = opponentStats;
+    }
     // As of this writing (version 52), Go data does not include any classes
     // so it does not need a replacer. However, the generic replacer is used
     // so that this case isn't missed if this ever changes.
@@ -917,18 +945,18 @@ Error: ${e}`,
     for (const server of GetAllServers()) {
       if (!isRecordObject(server)) continue;
       if (server.scripts instanceof Map) {
-        for (const script of server.scripts.values()) {
+        for (const [key, script] of [...server.scripts.entries()]) {
           if (!isRecordObject(script) || typeof script.filename !== "string" || !/\s/.test(script.filename)) continue;
-          removeWhitespace(server.hostname, script, server.scripts);
+          removeWhitespace(server.hostname, script, server.scripts, key);
           found = true;
         }
       }
       if (server.textFiles instanceof Map) {
-        for (const textFile of server.textFiles.values()) {
+        for (const [key, textFile] of [...server.textFiles.entries()]) {
           if (!isRecordObject(textFile) || typeof textFile.filename !== "string" || !/\s/.test(textFile.filename)) {
             continue;
           }
-          removeWhitespace(server.hostname, textFile, server.textFiles);
+          removeWhitespace(server.hostname, textFile, server.textFiles, key);
           found = true;
         }
       }

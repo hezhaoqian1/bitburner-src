@@ -1,10 +1,10 @@
 import { CodingContractName } from "@enums";
 import { CodingContractTypes } from "./ContractTypes";
 
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import { type IReviverValue } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { ContractFilePath, resolveContractFilePath } from "../Paths/ContractFilePath";
-import { assertObject } from "../utils/TypeAssertion";
+import { assertObject, isObject } from "../utils/TypeAssertion";
 import type { Result } from "@nsdefs";
 import { CodingContractEventEmitter } from "./CodingContractEventEmitter";
 
@@ -176,12 +176,55 @@ export class CodingContract {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): CodingContract {
     assertObject(value.data);
-    // In previous versions, there was a data field instead of a state field.
-    if ("data" in value.data) {
-      value.data.state = value.data.data;
-      delete value.data.data;
+    const raw = value.data;
+    const contract = new CodingContract();
+
+    const rawFn = Object.hasOwn(raw, "fn") ? raw.fn : undefined;
+    if (typeof rawFn === "string" && rawFn.length > 0) {
+      contract.fn = resolveContractFilePath(rawFn) ?? ("default.cct" as ContractFilePath);
     }
-    return Generic_fromJSON(CodingContract, value.data, CodingContract.includedKeys);
+
+    const rawType = Object.hasOwn(raw, "type") ? raw.type : undefined;
+    const normalizedType =
+      rawType === "HammingCodes: Integer to encoded Binary"
+        ? CodingContractName.HammingCodesIntegerToEncodedBinary
+        : rawType;
+    const hasValidType = typeof normalizedType === "string" && Object.hasOwn(CodingContractTypes, normalizedType);
+    contract.type = hasValidType ? (normalizedType as CodingContractName) : CodingContractName.FindLargestPrimeFactor;
+
+    // In previous versions, there was a data field instead of a state field.
+    const rawState = Object.hasOwn(raw, "state") ? raw.state : Object.hasOwn(raw, "data") ? raw.data : undefined;
+    if (hasValidType && rawState !== undefined && rawState !== null) {
+      contract.state = rawState;
+    } else {
+      contract.state = CodingContractTypes[contract.type].generate();
+    }
+
+    const rawReward = Object.hasOwn(raw, "reward") ? raw.reward : null;
+    if (
+      isObject(rawReward) &&
+      (rawReward.type === CodingContractRewardType.FactionReputation ||
+        rawReward.type === CodingContractRewardType.FactionReputationAll ||
+        rawReward.type === CodingContractRewardType.CompanyReputation ||
+        rawReward.type === CodingContractRewardType.Money)
+    ) {
+      contract.reward = { type: rawReward.type };
+    } else {
+      contract.reward = null;
+    }
+
+    const rawRewardScaling = Object.hasOwn(raw, "rewardScaling") ? raw.rewardScaling : undefined;
+    contract.rewardScaling =
+      typeof rawRewardScaling === "number" && Number.isFinite(rawRewardScaling) && rawRewardScaling > 0
+        ? rawRewardScaling
+        : 1;
+
+    const rawTries = Object.hasOwn(raw, "tries") ? raw.tries : undefined;
+    const flooredTries =
+      typeof rawTries === "number" && Number.isFinite(rawTries) && rawTries >= 0 ? Math.floor(rawTries) : 0;
+    contract.tries = flooredTries === 0 ? 0 : flooredTries;
+
+    return contract;
   }
 
   static includedKeys = makeSerializable("CodingContract", CodingContract);

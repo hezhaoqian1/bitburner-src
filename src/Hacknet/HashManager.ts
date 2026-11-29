@@ -10,6 +10,8 @@ import { HashUpgrades } from "./HashUpgrades";
 import { HashUpgrade } from "./HashUpgrade";
 
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { isObject } from "../utils/TypeAssertion";
 import type { HacknetServerHashUpgrade, Result } from "@nsdefs";
 import { HashUpgradeEnum } from "./Enums";
 
@@ -164,6 +166,31 @@ export class HashManager {
     this.upgrades[upgName] += count;
 
     return { success: true };
+  }
+
+  static jsonReviver(value: IReviverValue): HashManager {
+    const manager = Generic_fromJSON(HashManager, value.data, HashManager.includedKeys);
+    manager.capacity =
+      typeof manager.capacity === "number" && Number.isFinite(manager.capacity) && manager.capacity >= 0
+        ? manager.capacity === 0
+          ? 0
+          : manager.capacity
+        : 0;
+    manager.hashes =
+      typeof manager.hashes === "number" && Number.isFinite(manager.hashes) && manager.hashes >= 0
+        ? manager.hashes === 0
+          ? 0
+          : manager.hashes
+        : 0;
+    const rawUpgrades: unknown = manager.upgrades;
+    const sanitizedUpgrades: Record<string, number> = {};
+    for (const name of Object.keys(HashUpgrades)) {
+      const rawVal = isObject(rawUpgrades) && Object.hasOwn(rawUpgrades, name) ? rawUpgrades[name] : undefined;
+      sanitizedUpgrades[name] =
+        typeof rawVal === "number" && Number.isFinite(rawVal) && rawVal >= 0 ? (rawVal === 0 ? 0 : rawVal) : 0;
+    }
+    manager.upgrades = sanitizedUpgrades;
+    return manager;
   }
 
   static includedKeys = makeSerializable("HashManager", HashManager);

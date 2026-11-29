@@ -81,6 +81,11 @@ export function canAcceptStaneksGift(): Result {
  * player input) should also call this function to ensure that the fragment's rotation value stays within the documented
  * range.
  */
-export const normalizeFragmentRotation = (rotation: number): number => {
-  return ((rotation % 4) + 4) % 4;
-};
+export function normalizeFragmentRotation(rotation: number): number {
+  if (typeof rotation !== "number" || !Number.isFinite(rotation)) {
+    return 0;
+  }
+  const intRotation = Math.trunc(rotation);
+  const normalized = ((intRotation % 4) + 4) % 4;
+  return normalized === 0 ? 0 : normalized;
+}

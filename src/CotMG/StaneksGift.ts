@@ -1,7 +1,7 @@
 import { Player } from "@player";
 import type { Multipliers } from "@nsdefs";
 import { AugmentationName, FactionName } from "@enums";
-import { Fragment } from "./Fragment";
+import { Fragment, FragmentById } from "./Fragment";
 import { ActiveFragment } from "./ActiveFragment";
 import { FragmentTypeEnum } from "./FragmentType";
 import { BaseGift } from "./BaseGift";
@@ -9,6 +9,7 @@ import { Factions } from "../Faction/Factions";
 import { CalculateEffect } from "./formulas/effect";
 import { StaneksGiftEvents } from "./StaneksGiftEvents";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 import { StanekConstants } from "./data/Constants";
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { defaultMultipliers, mergeMultipliers, scaleMultipliers } from "../PersonObjects/Multipliers";
@@ -233,6 +234,53 @@ export class StaneksGift extends BaseGift {
   prestigeSourceFile(): void {
     this.clear();
     this.storedCycles = 0;
+  }
+
+  static jsonReviver(value: IReviverValue): StaneksGift {
+    const gift = Generic_fromJSON(StaneksGift, value.data, StaneksGift.includedKeys);
+    gift.justCharged = true;
+    gift.isBonusCharging = typeof gift.isBonusCharging === "boolean" ? gift.isBonusCharging : false;
+    gift.storedCycles =
+      typeof gift.storedCycles === "number" && Number.isFinite(gift.storedCycles) && gift.storedCycles >= 0
+        ? gift.storedCycles === 0
+          ? 0
+          : gift.storedCycles
+        : 0;
+    const rawFragments: unknown = gift.fragments;
+    const sanitized: ActiveFragment[] = [];
+    if (Array.isArray(rawFragments)) {
+      const countsById = new Map<number, number>();
+      for (const entry of rawFragments) {
+        if (!(entry instanceof ActiveFragment)) {
+          continue;
+        }
+        const frag = FragmentById(entry.id);
+        if (frag === null) {
+          continue;
+        }
+        if (
+          !Number.isInteger(entry.x) ||
+          !Number.isInteger(entry.y) ||
+          entry.x < 0 ||
+          entry.y < 0 ||
+          entry.x + frag.width(entry.rotation) > StanekConstants.MaxSize ||
+          entry.y + frag.height(entry.rotation) > StanekConstants.MaxSize
+        ) {
+          continue;
+        }
+        const currentCount = countsById.get(frag.id) ?? 0;
+        if (currentCount >= frag.limit) {
+          continue;
+        }
+        if (sanitized.some((existing) => existing.collide(entry))) {
+          continue;
+        }
+        countsById.set(frag.id, currentCount + 1);
+        sanitized.push(entry);
+      }
+    }
+    gift.fragments = sanitized;
+    return gift;
   }
 
   static includedKeys = makeSerializable("StaneksGift", StaneksGift, { removedKeys: ["justCharged"] });
