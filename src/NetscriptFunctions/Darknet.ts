@@ -931,7 +931,9 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           2,
         )}x, stockPromo=${status.stockPromoMult.toFixed(2)}x, stasis=${status.stasisSpeedMult.toFixed(
           2,
-        )}x, heartbleed=${status.heartbleedSpeedMult.toFixed(2)}x`,
+        )}x, heartbleed=${status.heartbleedSpeedMult.toFixed(2)}x, stormShield=${(
+          status.stormShieldChance * 100
+        ).toFixed(1)}%`,
       );
       return { ...status };
     },

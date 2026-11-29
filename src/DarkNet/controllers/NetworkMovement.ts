@@ -13,6 +13,7 @@ import { SpecialServers } from "../../Server/data/SpecialServers";
 import { getNetDepth, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { LOW_LEVEL_SERVER_DENSITY, MAX_NET_DEPTH, NET_WIDTH, SERVER_DENSITY } from "../Enums";
 import {
+  computeDarknetRelayStormShield,
   getAllDarknetServers,
   getAllMovableDarknetServers,
   getAllOpenPositions,
@@ -100,7 +101,9 @@ export const mutateDarknet = (): void => {
     const backdooredServers = getBackdooredDarknetServers();
     const server = backdooredServers[Math.floor(Math.random() * backdooredServers.length)];
     if (server) {
-      restartServer(server);
+      if (!shouldShieldFromRandomDisruption(server)) {
+        restartServer(server);
+      }
       finishMutation();
       return;
     }
@@ -110,7 +113,9 @@ export const mutateDarknet = (): void => {
     const backdooredServers = getBackdooredDarknetServers();
     const server = backdooredServers[Math.floor(Math.random() * backdooredServers.length)];
     if (server) {
-      deleteDarknetServer(server);
+      if (!shouldShieldFromRandomDisruption(server)) {
+        deleteDarknetServer(server);
+      }
       finishMutation();
       return;
     }
@@ -146,6 +151,9 @@ export const mutateDarknet = (): void => {
 export const restartAllDarknetServers = (): void => {
   const servers = getAllMovableDarknetServers();
   for (const server of servers) {
+    if (shouldShieldFromRandomDisruption(server)) {
+      continue;
+    }
     restartServer(server);
   }
 };
@@ -157,6 +165,9 @@ export const moveRandomDarknetServers = (count = 1): void => {
       break;
     }
     const server = servers[Math.floor(Math.random() * servers.length)];
+    if (shouldShieldFromRandomDisruption(server)) {
+      continue;
+    }
     moveDarknetServer(server);
   }
 };
@@ -168,6 +179,9 @@ export const deleteRandomDarknetServers = (count = 1): void => {
       break;
     }
     const serverToDelete = servers[Math.floor(Math.random() * servers.length)];
+    if (shouldShieldFromRandomDisruption(serverToDelete)) {
+      continue;
+    }
     deleteDarknetServer(serverToDelete);
   }
 };
@@ -249,6 +263,27 @@ export const balanceDarknetServers = (): void => {
 const isImmutable = (server: DarknetServer): boolean =>
   server === DarknetState.openServer || server.isConnectedTo || server.hasStasisLink || !server.maxRam;
 
+const shouldShieldFromRandomDisruption = (server: DarknetServer): boolean => {
+  if (!isDarknetFlagEnabled("darknetRelayStormShield")) {
+    return false;
+  }
+  if (
+    isImmutable(server) ||
+    server.isStationary ||
+    !server.hasAdminRights ||
+    server.hostname === SpecialServers.DarkWeb ||
+    isLabyrinthServer(server.hostname) ||
+    server.depth < 0
+  ) {
+    return false;
+  }
+  const bonus = computeDarknetRelayStormShield(server.hostname);
+  if (!bonus.active || !Number.isFinite(bonus.shieldChance) || bonus.shieldChance <= 0) {
+    return false;
+  }
+  return Math.random() < bonus.shieldChance;
+};
+
 export const moveDarknetServer = (
   server: DarknetServer,
   maxDepthDecrease = 3,
@@ -287,6 +322,9 @@ const disconnectRandomServer = (): void => {
     return;
   }
   const server = servers[Math.floor(Math.random() * servers.length)];
+  if (shouldShieldFromRandomDisruption(server)) {
+    return;
+  }
   disconnectServer(server);
 };
 
@@ -325,7 +363,11 @@ const restartRandomServer = (): void => {
   if (servers.length === 0) {
     return;
   }
-  restartServer(servers[Math.floor(Math.random() * servers.length)]);
+  const server = servers[Math.floor(Math.random() * servers.length)];
+  if (shouldShieldFromRandomDisruption(server)) {
+    return;
+  }
+  restartServer(server);
 };
 
 export const restartServer = (server: DarknetServer): void => {

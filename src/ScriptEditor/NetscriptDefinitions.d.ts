@@ -4851,7 +4851,7 @@ export interface DarknetTopologyHealth {
 }
 
 /**
- * Read-only snapshot of active Darknet Relay chain depth and multipliers across all eight Relay pillars
+ * Read-only snapshot of active Darknet Relay chain depth and multipliers across all nine Relay pillars
  * returned by {@link Darknet.getRelayStatus | getRelayStatus()}.
  * @public
  */
@@ -4918,6 +4918,12 @@ export interface DarknetRelayStatus {
   heartbleedSpeedMult: number;
   /** Bonus log entries extracted per Heartbleed cycle from Relay Heartbleed Synergy (`0` when inactive). */
   heartbleedBonusLogs: number;
+  /** True when Relay Storm Shield is enabled and actively protecting the queried server. */
+  stormShieldActive: boolean;
+  /** Relay hop depth contributing to Relay Storm Shield on the queried server (`0` when inactive). */
+  stormShieldHops: number;
+  /** Probability (`[0, 0.75)`) that Relay Storm Shield resists a random mutation or Webstorm disruption (`0` when inactive). */
+  stormShieldChance: number;
 }
 
 /**
@@ -5430,8 +5436,8 @@ export interface Darknet {
   getTopologyHealth(): DarknetTopologyHealth;
 
   /**
-   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all eight Relay pillars
-   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, Stock Propaganda, Stasis Sync, and Heartbleed Synergy) for the target server.
+   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all nine Relay pillars
+   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, Stock Propaganda, Stasis Sync, Heartbleed Synergy, and Storm Shield) for the target server.
    *
    * @remarks
    * RAM cost: 0.25 GB
