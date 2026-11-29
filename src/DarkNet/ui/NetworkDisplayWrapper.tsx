@@ -65,6 +65,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const isWebstormLocked = Boolean(DarknetState.mutationLock);
   const relayEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const diagnosticsEnabled = isDarknetFlagEnabled("darknetDiagnostics");
+  const overlayEnabled = isDarknetFlagEnabled("darknetRelayTopologyOverlay");
 
   const headerStats = useMemo(() => {
     let nextInstability = 0;
@@ -384,6 +385,11 @@ export function NetworkDisplayWrapper(): React.ReactElement {
                 {topologyHealthText}
               </Typography>
             </Tooltip>
+          )}
+          {overlayEnabled && (
+            <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px", opacity: 0.8 }}>
+              (Overlay: Gold=Relay, Red=Bridge, Cyan=Coverage)
+            </Typography>
           )}
         </Typography>
       )}

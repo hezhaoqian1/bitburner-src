@@ -146,6 +146,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayTopologyOverlay = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayTopologyOverlay", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -373,6 +379,17 @@ export function DarknetDev(): React.ReactElement {
                 Accelerate Labyrinth recon (labreport/labradar up to -30% duration) and expand labradar scan radius (+1
                 at depth 1-2, +2 at depth 3+) when a Labyrinth server is connected to an active Stasis/Backdoor relay
                 chain from darkweb.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayTopologyOverlay")}
+            onChange={(newValue) => toggleRelayTopologyOverlay(newValue)}
+            text="Experimental: Relay Topology Overlay"
+            tooltip={
+              <>
+                Paint a 3-tier tactical signal relay overlay on the Darknet canvas: gold backbone edges, crimson
+                critical-bridge warnings, and dashed cyan active coverage rays.
               </>
             }
           />

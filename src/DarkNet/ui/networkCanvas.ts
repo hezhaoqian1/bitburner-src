@@ -11,8 +11,8 @@ import { getNetDepth, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { NET_WIDTH } from "../Enums";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
-import { getDarknetSignalRelayBackboneHosts } from "../utils/darknetNetworkUtils";
-import { isDarknetSignalRelayEdge } from "../utils/darknetPathfinding";
+import { getDarknetRelayOverlayState, getDarknetSignalRelayBackboneHosts } from "../utils/darknetNetworkUtils";
+import { classifyDarknetRelayOverlayEdge, isDarknetSignalRelayEdge } from "../utils/darknetPathfinding";
 import { getDarknetServer, hasAdminDarknetNeighbor } from "../utils/darknetServerUtils";
 
 export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number, labDepth: number) => {
@@ -23,7 +23,10 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  const relayBackboneHosts = isDarknetFlagEnabled("darknetSignalRelay") ? getDarknetSignalRelayBackboneHosts() : null;
+  const overlayEnabled = isDarknetFlagEnabled("darknetRelayTopologyOverlay");
+  const overlayState = overlayEnabled ? getDarknetRelayOverlayState() : null;
+  const relayBackboneHosts =
+    !overlayEnabled && isDarknetFlagEnabled("darknetSignalRelay") ? getDarknetSignalRelayBackboneHosts() : null;
 
   for (const row of DarknetState.Network) {
     for (const server of row) {
@@ -68,7 +71,27 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
         ctx.beginPath();
         const connectedColor = "green";
         const disconnectedColor = "grey";
-        if (relayBackboneHosts !== null) {
+        if (overlayState !== null) {
+          const edgeKind = classifyDarknetRelayOverlayEdge(server.hostname, connectedServer.hostname, overlayState);
+          if (edgeKind === "criticalBridge") {
+            ctx.setLineDash?.([]);
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = "#ff5252";
+          } else if (edgeKind === "backbone") {
+            ctx.setLineDash?.([]);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "gold";
+          } else if (edgeKind === "coverage") {
+            ctx.setLineDash?.([6, 4]);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#00e5ff";
+          } else {
+            ctx.setLineDash?.([]);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle =
+              server.hasAdminRights || connectedServer.hasAdminRights ? connectedColor : disconnectedColor;
+          }
+        } else if (relayBackboneHosts !== null) {
           const isRelayEdge = isDarknetSignalRelayEdge(server.hostname, connectedServer.hostname, relayBackboneHosts);
           ctx.lineWidth = isRelayEdge ? 3 : 1;
           ctx.strokeStyle = isRelayEdge
@@ -89,8 +112,9 @@ export const drawOnCanvas = (canvas: HTMLCanvasElement, netDisplayDepth: number,
     }
   }
 
-  if (relayBackboneHosts !== null) {
+  if (overlayState !== null || relayBackboneHosts !== null) {
     ctx.lineWidth = 1;
+    ctx.setLineDash?.([]);
   }
 };
 
