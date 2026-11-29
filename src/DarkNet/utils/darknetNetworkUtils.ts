@@ -23,6 +23,7 @@ import {
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
   planDarknetRelayChainInGraph,
+  planDarknetRelaySwapInGraph,
   recommendNextDarknetRelayAnchorInGraph,
   type DarknetPathOptions,
   type DarknetPathResult,
@@ -40,6 +41,8 @@ import {
   type DarknetRelayStatusSnapshot,
   type DarknetRelayStockPromoBonus,
   type DarknetRelayStormShieldBonus,
+  type DarknetRelaySwapOptions,
+  type DarknetRelaySwapPlan,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
   type DarknetTopologyNode,
@@ -63,6 +66,8 @@ export type {
   DarknetRelayStatusSnapshot,
   DarknetRelayStockPromoBonus,
   DarknetRelayStormShieldBonus,
+  DarknetRelaySwapOptions,
+  DarknetRelaySwapPlan,
   DarknetSignalRelayBonus,
   DarknetTopologyHealthSnapshot,
   DarknetTopologyNode,
@@ -460,6 +465,11 @@ export const planDarknetRelayChain = (
   prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
 ): DarknetRelayChainPlan =>
   planDarknetRelayChainInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), targetHostOrIp, options);
+
+export const planDarknetRelaySwap = (
+  options?: DarknetRelaySwapOptions,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelaySwapPlan => planDarknetRelaySwapInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), options);
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
   !isDarknetFlagEnabled("darknetSignalRelay")

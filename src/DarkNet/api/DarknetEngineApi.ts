@@ -44,6 +44,7 @@ export {
   findDarknetShortestPath,
   getAllMovableDarknetServers,
   planDarknetRelayChain,
+  planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
   type DarknetPathOptions,
   type DarknetPathResult,
@@ -63,6 +64,8 @@ export {
   type DarknetRelayStatusSnapshot,
   type DarknetRelayStockPromoBonus,
   type DarknetRelayStormShieldBonus,
+  type DarknetRelaySwapOptions,
+  type DarknetRelaySwapPlan,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
@@ -84,5 +87,6 @@ export {
   formatDarknetRelayStockPromoDetail,
   formatDarknetRelayStormShieldDetail,
   planDarknetRelayChainInGraph,
+  planDarknetRelaySwapInGraph,
   recommendNextDarknetRelayAnchorInGraph,
 } from "../utils/darknetPathfinding";
