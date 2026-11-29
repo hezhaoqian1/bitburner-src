@@ -4851,7 +4851,7 @@ export interface DarknetTopologyHealth {
 }
 
 /**
- * Read-only snapshot of active Darknet Relay chain depth and multipliers across all nine Relay pillars
+ * Read-only snapshot of active Darknet Relay chain depth and multipliers across all ten Relay pillars
  * returned by {@link Darknet.getRelayStatus | getRelayStatus()}.
  * @public
  */
@@ -4924,6 +4924,14 @@ export interface DarknetRelayStatus {
   stormShieldHops: number;
   /** Probability (`[0, 0.75)`) that Relay Storm Shield resists a random mutation or Webstorm disruption (`0` when inactive). */
   stormShieldChance: number;
+  /** True when Relay Labyrinth Resonance is enabled and active on a Labyrinth server. */
+  labyrinthBoostActive: boolean;
+  /** Relay hop depth contributing to Relay Labyrinth Resonance on the queried Labyrinth server (`0` when inactive). */
+  labyrinthRelayHops: number;
+  /** Labyrinth recon (`labreport` / `labradar`) duration multiplier from Relay Labyrinth Resonance (`<= 1`; `1` when inactive). */
+  labyrinthSpeedMult: number;
+  /** Bonus tile radius added to `labradar()` scans from Relay Labyrinth Resonance (`1` at depth 1-2, `2` at depth 3+, `0` when inactive). */
+  labyrinthBonusRadarRadius: number;
 }
 
 /**
@@ -5491,8 +5499,8 @@ export interface Darknet {
   getTopologyHealth(): DarknetTopologyHealth;
 
   /**
-   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all nine Relay pillars
-   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, Stock Propaganda, Stasis Sync, Heartbleed Synergy, and Storm Shield) for the target server.
+   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all ten Relay pillars
+   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, Stock Propaganda, Stasis Sync, Heartbleed Synergy, Storm Shield, and Labyrinth Resonance) for the target server.
    *
    * @remarks
    * RAM cost: 0.25 GB

@@ -20,6 +20,7 @@ import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
   computeDarknetRelayHeartbleedBonus,
+  computeDarknetRelayLabyrinthBonus,
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayStasisBonus,
   computeDarknetRelayStockPromoBonus,
@@ -305,6 +306,42 @@ export const getHeartbleedLogCaptureCount = (
     }
   }
   return { totalLogs: safeRequested, bonusLogs: 0 };
+};
+
+export const getLabyrinthReconDuration = (
+  lab: DarknetServer,
+  threads: number,
+): { durationMs: number; boosted: boolean } => {
+  const rawAuthTime = calculateAuthenticationTime(lab, Player, threads);
+  const baseMs = Number.isFinite(rawAuthTime) ? rawAuthTime : Number.MAX_VALUE;
+  let durationMs = baseMs;
+  let boosted = false;
+  if (isDarknetFlagEnabled("darknetRelayLabyrinthBoost") && isLabyrinthServer(lab.hostname)) {
+    const bonus = computeDarknetRelayLabyrinthBonus(lab.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseMs * bonus.speedMult;
+      if (Number.isFinite(scaled) && scaled > 0) {
+        const candidate = Math.max(Math.min(baseMs, 200), scaled);
+        if (candidate < baseMs) {
+          durationMs = candidate;
+          boosted = true;
+        }
+      }
+    }
+  }
+  return { durationMs, boosted };
+};
+
+export const getLabyrinthRadarRange = (lab: DarknetServer, baseRange = 3): { range: number; bonusRadius: number } => {
+  const safeBase = Number.isInteger(baseRange) && baseRange >= 1 ? baseRange : 3;
+  if (isDarknetFlagEnabled("darknetRelayLabyrinthBoost") && isLabyrinthServer(lab.hostname)) {
+    const bonus = computeDarknetRelayLabyrinthBonus(lab.hostname);
+    if (bonus.active && Number.isInteger(bonus.bonusRadarRadius) && bonus.bonusRadarRadius > 0) {
+      const clampedBonus = Math.min(2, bonus.bonusRadarRadius);
+      return { range: safeBase + clampedBonus, bonusRadius: clampedBonus };
+    }
+  }
+  return { range: safeBase, bonusRadius: 0 };
 };
 
 export const getSetStasisLinkDuration = (server?: DarknetServer): number => {

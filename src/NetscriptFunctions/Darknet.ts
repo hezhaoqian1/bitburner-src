@@ -33,6 +33,8 @@ import {
   getLabMaze,
   getLabyrinthDetails,
   getLabyrinthLocationReport,
+  getLabyrinthRadarRange,
+  getLabyrinthReconDuration,
   getMigrationInductionDuration,
   getMigrationProgress,
   getNextMutationPromise,
@@ -890,7 +892,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
 
       const pid = ctx.workerScript.pid;
-      const authenticationTime = calculateAuthenticationTime(lab, Player, ctx.workerScript.scriptRef.threads);
+      const { durationMs: authenticationTime } = getLabyrinthReconDuration(lab, ctx.workerScript.scriptRef.threads);
       await helpers.netscriptDelay(ctx, authenticationTime);
 
       const postDelayLab = getLabyrinthDetails().lab;
@@ -938,7 +940,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
 
       const pid = ctx.workerScript.pid;
-      const authenticationTime = calculateAuthenticationTime(lab, Player, ctx.workerScript.scriptRef.threads);
+      const { durationMs: authenticationTime } = getLabyrinthReconDuration(lab, ctx.workerScript.scriptRef.threads);
       await helpers.netscriptDelay(ctx, authenticationTime);
 
       const postDelayLab = getLabyrinthDetails().lab;
@@ -960,10 +962,11 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         };
       }
 
+      const { range } = getLabyrinthRadarRange(postDelayLab, 3);
       const [x, y] = getPositionInLab(pid);
       return {
         success: true,
-        message: getSurroundingsVisualized(getLabMaze(), x, y, 3, true, true),
+        message: getSurroundingsVisualized(getLabMaze(), x, y, range, true, true),
       };
     },
     findShortestPath: (ctx: NetscriptContext, _target, _from, _options) => {
@@ -1014,7 +1017,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           2,
         )}x, heartbleed=${status.heartbleedSpeedMult.toFixed(2)}x, stormShield=${(
           status.stormShieldChance * 100
-        ).toFixed(1)}%`,
+        ).toFixed(1)}%, labyrinth=${status.labyrinthSpeedMult.toFixed(2)}x`,
       );
       return { ...status };
     },
