@@ -14,6 +14,7 @@ import {
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStatusInGraph,
+  computeDarknetRelayStockPromoBonusInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
@@ -24,6 +25,7 @@ import {
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
   type DarknetRelayStatusSnapshot,
+  type DarknetRelayStockPromoBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
   type DarknetTopologyNode,
@@ -37,6 +39,7 @@ export type {
   DarknetRelayPhishingBonus,
   DarknetRelayRamReallocBonus,
   DarknetRelayStatusSnapshot,
+  DarknetRelayStockPromoBonus,
   DarknetSignalRelayBonus,
   DarknetTopologyHealthSnapshot,
   DarknetTopologyNode,
@@ -301,6 +304,21 @@ export const computeDarknetRelayMigrationBonus = (
   return computeDarknetRelayMigrationBonusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
 };
 
+export const computeDarknetRelayStockPromoBonus = (
+  targetHostOrIp: string,
+  prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayStockPromoBonus => {
+  if (!isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      promoMult: 1,
+    };
+  }
+  return computeDarknetRelayStockPromoBonusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
+};
+
 export const computeDarknetRelayStatus = (
   targetHostOrIp: string,
   prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
@@ -310,7 +328,8 @@ export const computeDarknetRelayStatus = (
     !isDarknetFlagEnabled("darknetRelayCacheBoost") &&
     !isDarknetFlagEnabled("darknetRelayPhishingBoost") &&
     !isDarknetFlagEnabled("darknetRelayRamReallocBoost") &&
-    !isDarknetFlagEnabled("darknetRelayMigrationBoost")
+    !isDarknetFlagEnabled("darknetRelayMigrationBoost") &&
+    !isDarknetFlagEnabled("darknetRelayStockPromoBoost")
   ) {
     return {
       signalRelayActive: false,
@@ -333,6 +352,10 @@ export const computeDarknetRelayStatus = (
       migrationRelayHops: 0,
       migrationSpeedMult: 1,
       migrationChargeMult: 1,
+      stockPromoBoostActive: false,
+      stockPromoRelayHops: 0,
+      stockPromoSpeedMult: 1,
+      stockPromoMult: 1,
     };
   }
   return computeDarknetRelayStatusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);

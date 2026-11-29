@@ -758,6 +758,85 @@ export function formatDarknetRelayMigrationDetail(bonus: DarknetRelayMigrationBo
   return `Relay Migration Surge: depth ${bonus.relayHops} (-${speedPct}% time, +${chargePct}% charge)`;
 }
 
+export interface DarknetRelayStockPromoBonus {
+  active: boolean;
+  relayHops: number;
+  speedMult: number;
+  promoMult: number;
+}
+
+function isRunnableDarknetTarget(node: DarknetTopologyNode | undefined): boolean {
+  return node !== undefined && node.isDarknet && node.hostname !== SpecialServers.DarkWeb && node.maxRam > 0;
+}
+
+export function computeDarknetRelayStockPromoBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayStockPromoBonus {
+  if (!isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      promoMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const targetNode = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+  if (!isRunnableDarknetTarget(targetNode)) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      promoMult: 1,
+    };
+  }
+
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      promoMult: 1,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const speedMult = Math.max(0.8, 1 - 0.2 * saturation);
+  const promoMult = Math.min(1.45, 1 + 0.45 * saturation);
+
+  return {
+    active: true,
+    relayHops,
+    speedMult,
+    promoMult,
+  };
+}
+
+export function formatDarknetRelayStockPromoDetail(bonus: DarknetRelayStockPromoBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.speedMult) ||
+    bonus.speedMult >= 1 ||
+    bonus.speedMult <= 0 ||
+    !Number.isFinite(bonus.promoMult) ||
+    bonus.promoMult <= 1
+  ) {
+    return null;
+  }
+  const speedPct = Math.min(20, Math.max(0, (1 - bonus.speedMult) * 100)).toFixed(1);
+  const promoPct = Math.min(45, Math.max(0, (bonus.promoMult - 1) * 100)).toFixed(1);
+  if (speedPct === "0.0" || promoPct === "0.0") {
+    return null;
+  }
+  return `Relay Stock Propaganda: depth ${bonus.relayHops} (-${speedPct}% time, +${promoPct}% promo)`;
+}
+
 export interface DarknetRelayStatusSnapshot {
   signalRelayActive: boolean;
   signalRelayHops: number;
@@ -779,6 +858,10 @@ export interface DarknetRelayStatusSnapshot {
   migrationRelayHops: number;
   migrationSpeedMult: number;
   migrationChargeMult: number;
+  stockPromoBoostActive: boolean;
+  stockPromoRelayHops: number;
+  stockPromoSpeedMult: number;
+  stockPromoMult: number;
 }
 
 function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
@@ -803,6 +886,10 @@ function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
     migrationRelayHops: 0,
     migrationSpeedMult: 1,
     migrationChargeMult: 1,
+    stockPromoBoostActive: false,
+    stockPromoRelayHops: 0,
+    stockPromoSpeedMult: 1,
+    stockPromoMult: 1,
   };
 }
 
@@ -815,8 +902,16 @@ export function computeDarknetRelayStatusInGraph(
   const phishingEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
   const ramReallocEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
   const migrationEnabled = isDarknetFlagEnabled("darknetRelayMigrationBoost");
+  const stockPromoEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
 
-  if (!signalEnabled && !cacheEnabled && !phishingEnabled && !ramReallocEnabled && !migrationEnabled) {
+  if (
+    !signalEnabled &&
+    !cacheEnabled &&
+    !phishingEnabled &&
+    !ramReallocEnabled &&
+    !migrationEnabled &&
+    !stockPromoEnabled
+  ) {
     return createNeutralDarknetRelayStatusSnapshot();
   }
 
@@ -853,6 +948,11 @@ export function computeDarknetRelayStatusInGraph(
   const migrationSpeedMult = migrationBoostActive ? Math.max(0.8, 1 - 0.2 * targetSaturation) : 1;
   const migrationChargeMult = migrationBoostActive ? Math.min(1.5, 1 + 0.5 * targetSaturation) : 1;
 
+  const stockPromoBoostActive = stockPromoEnabled && targetHops > 0 && isRunnableDarknetTarget(targetNode);
+  const stockPromoRelayHops = stockPromoBoostActive ? targetHops : 0;
+  const stockPromoSpeedMult = stockPromoBoostActive ? Math.max(0.8, 1 - 0.2 * targetSaturation) : 1;
+  const stockPromoMult = stockPromoBoostActive ? Math.min(1.45, 1 + 0.45 * targetSaturation) : 1;
+
   return {
     signalRelayActive,
     signalRelayHops,
@@ -874,6 +974,10 @@ export function computeDarknetRelayStatusInGraph(
     migrationRelayHops,
     migrationSpeedMult,
     migrationChargeMult,
+    stockPromoBoostActive,
+    stockPromoRelayHops,
+    stockPromoSpeedMult,
+    stockPromoMult,
   };
 }
 
