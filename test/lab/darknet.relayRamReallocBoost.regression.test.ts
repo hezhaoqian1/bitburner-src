@@ -707,7 +707,7 @@ describe("Darknet PR-D11 — Relay-Assisted RAM Liberation (darknetRelayRamReall
       expect(devHost.textContent).toContain("Experimental: Relay RAM Liberation");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(9);
+      expect(checkboxes.length).toStrictEqual(10);
       const ramReallocCheckbox = checkboxes[5];
       expect(ramReallocCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayRamReallocBoost")).toStrictEqual(false);

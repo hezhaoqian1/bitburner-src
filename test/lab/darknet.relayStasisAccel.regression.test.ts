@@ -793,7 +793,7 @@ describe("Darknet PR-D16 — Relay Stasis Sync (darknetRelayStasisAccel)", () =>
       expect(devHost.textContent).toContain("Experimental: Relay Stasis Sync");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(9);
+      expect(checkboxes.length).toStrictEqual(10);
       const stasisCheckbox = checkboxes[8];
       expect(stasisCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayStasisAccel")).toStrictEqual(false);

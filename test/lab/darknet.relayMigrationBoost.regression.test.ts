@@ -904,7 +904,7 @@ describe("Darknet PR-D14 — Relay Migration Surge (darknetRelayMigrationBoost)"
       expect(devHost.textContent).toContain("Experimental: Relay Migration Surge");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(9);
+      expect(checkboxes.length).toStrictEqual(10);
       const migrationCheckbox = checkboxes[6];
       expect(migrationCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayMigrationBoost")).toStrictEqual(false);
