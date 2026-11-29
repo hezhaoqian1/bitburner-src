@@ -671,6 +671,106 @@ export function formatDarknetRelayRamReallocDetail(bonus: DarknetRelayRamRealloc
   return `Relay RAM Liberation: depth ${bonus.relayHops} (-${speedPct}% time, +${ramPct}% RAM)`;
 }
 
+export interface DarknetRelayStatusSnapshot {
+  signalRelayActive: boolean;
+  signalRelayHops: number;
+  relayBackboneSize: number;
+  authTimeMult: number;
+  timeoutReductionMult: number;
+  cacheBoostActive: boolean;
+  cacheRelayHops: number;
+  cacheRewardMult: number;
+  phishingBoostActive: boolean;
+  phishingRelayHops: number;
+  phishingSpeedMult: number;
+  phishingYieldMult: number;
+  ramReallocBoostActive: boolean;
+  ramReallocRelayHops: number;
+  ramReallocSpeedMult: number;
+  ramReallocLiberationMult: number;
+}
+
+function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
+  return {
+    signalRelayActive: false,
+    signalRelayHops: 0,
+    relayBackboneSize: 0,
+    authTimeMult: 1,
+    timeoutReductionMult: 1,
+    cacheBoostActive: false,
+    cacheRelayHops: 0,
+    cacheRewardMult: 1,
+    phishingBoostActive: false,
+    phishingRelayHops: 0,
+    phishingSpeedMult: 1,
+    phishingYieldMult: 1,
+    ramReallocBoostActive: false,
+    ramReallocRelayHops: 0,
+    ramReallocSpeedMult: 1,
+    ramReallocLiberationMult: 1,
+  };
+}
+
+export function computeDarknetRelayStatusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayStatusSnapshot {
+  const signalEnabled = isDarknetFlagEnabled("darknetSignalRelay");
+  const cacheEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
+  const phishingEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
+  const ramReallocEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
+
+  if (!signalEnabled && !cacheEnabled && !phishingEnabled && !ramReallocEnabled) {
+    return createNeutralDarknetRelayStatusSnapshot();
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const backboneSize = relayDepthByHost.size;
+  const targetHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  const targetSaturation = targetHops > 0 ? 1 - 1 / (1 + 0.35 * targetHops) : 0;
+
+  const signalRelayHops = signalEnabled ? targetHops : 0;
+  const relayBackboneSize = signalEnabled ? backboneSize : 0;
+  const authTimeMult = signalEnabled && targetHops > 0 ? Math.max(0.75, 1 - 0.25 * targetSaturation) : 1;
+  const timeoutReductionMult =
+    signalEnabled && backboneSize > 0 ? Math.max(0.6, 1 - 0.4 * (1 - 1 / (1 + 0.35 * backboneSize))) : 1;
+  const signalRelayActive = signalEnabled && (targetHops > 0 || backboneSize > 0);
+
+  const cacheBoostActive = cacheEnabled && targetHops > 0;
+  const cacheRelayHops = cacheEnabled ? targetHops : 0;
+  const cacheRewardMult = cacheBoostActive ? Math.min(1.5, 1 + 0.5 * targetSaturation) : 1;
+
+  const phishingBoostActive = phishingEnabled && targetHops > 0;
+  const phishingRelayHops = phishingBoostActive ? targetHops : 0;
+  const phishingSpeedMult = phishingBoostActive ? Math.max(0.8, 1 - 0.2 * targetSaturation) : 1;
+  const phishingYieldMult = phishingBoostActive ? Math.min(1.35, 1 + 0.35 * targetSaturation) : 1;
+
+  const ramReallocBoostActive = ramReallocEnabled && targetHops > 0;
+  const ramReallocRelayHops = ramReallocBoostActive ? targetHops : 0;
+  const ramReallocSpeedMult = ramReallocBoostActive ? Math.max(0.8, 1 - 0.2 * targetSaturation) : 1;
+  const ramReallocLiberationMult = ramReallocBoostActive ? Math.min(1.4, 1 + 0.4 * targetSaturation) : 1;
+
+  return {
+    signalRelayActive,
+    signalRelayHops,
+    relayBackboneSize,
+    authTimeMult,
+    timeoutReductionMult,
+    cacheBoostActive,
+    cacheRelayHops,
+    cacheRewardMult,
+    phishingBoostActive,
+    phishingRelayHops,
+    phishingSpeedMult,
+    phishingYieldMult,
+    ramReallocBoostActive,
+    ramReallocRelayHops,
+    ramReallocSpeedMult,
+    ramReallocLiberationMult,
+  };
+}
+
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
   if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
     return null;

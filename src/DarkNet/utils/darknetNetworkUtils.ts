@@ -12,6 +12,7 @@ import {
   computeDarknetRelayCacheBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
+  computeDarknetRelayStatusInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
@@ -20,6 +21,7 @@ import {
   type DarknetRelayCacheBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
+  type DarknetRelayStatusSnapshot,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
   type DarknetTopologyNode,
@@ -31,6 +33,7 @@ export type {
   DarknetRelayCacheBonus,
   DarknetRelayPhishingBonus,
   DarknetRelayRamReallocBonus,
+  DarknetRelayStatusSnapshot,
   DarknetSignalRelayBonus,
   DarknetTopologyHealthSnapshot,
   DarknetTopologyNode,
@@ -278,6 +281,38 @@ export const computeDarknetRelayRamReallocBonus = (
     };
   }
   return computeDarknetRelayRamReallocBonusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
+};
+
+export const computeDarknetRelayStatus = (
+  targetHostOrIp: string,
+  prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayStatusSnapshot => {
+  if (
+    !isDarknetFlagEnabled("darknetSignalRelay") &&
+    !isDarknetFlagEnabled("darknetRelayCacheBoost") &&
+    !isDarknetFlagEnabled("darknetRelayPhishingBoost") &&
+    !isDarknetFlagEnabled("darknetRelayRamReallocBoost")
+  ) {
+    return {
+      signalRelayActive: false,
+      signalRelayHops: 0,
+      relayBackboneSize: 0,
+      authTimeMult: 1,
+      timeoutReductionMult: 1,
+      cacheBoostActive: false,
+      cacheRelayHops: 0,
+      cacheRewardMult: 1,
+      phishingBoostActive: false,
+      phishingRelayHops: 0,
+      phishingSpeedMult: 1,
+      phishingYieldMult: 1,
+      ramReallocBoostActive: false,
+      ramReallocRelayHops: 0,
+      ramReallocSpeedMult: 1,
+      ramReallocLiberationMult: 1,
+    };
+  }
+  return computeDarknetRelayStatusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
 };
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>

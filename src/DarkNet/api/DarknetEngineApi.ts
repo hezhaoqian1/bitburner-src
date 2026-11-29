@@ -24,6 +24,7 @@ export {
   computeDarknetRelayCacheBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStatus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
@@ -32,12 +33,14 @@ export {
   type DarknetRelayCacheBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
+  type DarknetRelayStatusSnapshot,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
 export {
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
+  computeDarknetRelayStatusInGraph,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
 } from "../utils/darknetPathfinding";
