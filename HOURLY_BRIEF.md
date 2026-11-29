@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-29 14:39 (+08:00) | **Phase**: **37 Real Bugs Closed (Tracks A/B/C + Audit R5A/B/C) + PR-D12 Read-Only `ns.dnet` Tactical Query API Landed, Full-Repo Jest `112/112` (`5,326` passed, `141/141` snapshots) Green & Live Chrome `16373` Verified | 160 Commits Total (`#1–#27` Pushed, `#28–#160` Local `ahead 133` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `a3bb869` + docs, **160 Commits**)
+- **Updated**: 2026-11-29 15:13 (+08:00) | **Phase**: **37 Real Bugs Closed (Tracks A/B/C + Audit R5A/B/C) + PR-D12/PR-D13 Read-Only `ns.dnet` Tactical & Relay Status APIs Landed, Full-Repo Jest `113/113` (`5,332` passed, `141/141` snapshots) Green & Live Chrome `16373` Verified | 165 Commits Total (`#1–#27` Pushed, `#28–#165` Local `ahead 138` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `38a5728` + docs, **165 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 160 Commits：`#1–#27` 已推 GitHub，`#28–#160` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 165 Commits：`#1–#27` 已推 GitHub，`#28–#165` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -72,12 +72,13 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
   - **Audit Wave R5B（`2227f51` → `232006f`，4 提交）**：修复 `mutateDarknet` 4 处早退及 `handleSuccessfulAuth`/`setStasisLink`/`chargeServerMigration`/`handleLabyrinthPassword`/`freezeServer` 漏发 `DarknetEvents` 导致的 Wave R4 弹窗缓存陈旧回归；修 `PasswordPrompt.tsx` React 17 `useLayoutEffect` 卸载防护与消除双发事件；`NetworkDisplayWrapper` `useMemo` 消除缩放/搜索重复 BFS；加固 `heartbleed` `MAX_VALUE * 1.5` 溢出与 PR-D9/D10/D11 极端 `charisma`/`difficulty`/`depth` 保护（红队 React 17 四场景实测 `APPROVE`，12/12 套件 331/331 全绿）。
   - **测试对齐 & 整仓总扫（`d403fa4` + `da97722`）**：同步校准 `validator.hardening`/`serverReviver.nullFields` 适配 Track A 更严格 reviver 并消除 `relayPhishingBoost` 随机拓扑邻边抖动；**整仓 `111/111` 全绿**。
 - **`#157`–`#160`（单一新机制 `PR-D12`: 只读 `ns.dnet` 战术寻路与拓扑健康查询 API，按层拆 3 提交 + Docs，local `ahead`）**：`1d1a155`（[NetscriptDefinitions.d.ts](file:///D:/oss-labs/bitburner/src/ScriptEditor/NetscriptDefinitions.d.ts) 新增 `@public` `DarknetPathOptions`/`DarknetPathResult`/`DarknetTopologyHealth` 与 1:1 类型声明 + [RamCostGenerator.ts](file:///D:/oss-labs/bitburner/src/Netscript/RamCostGenerator.ts) 注册 `0.5 GB` RAM，不动任何既有方法 RAM）→ `8e9ca5c`（[Darknet.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Darknet.ts) 实现只读 `ns.dnet.findShortestPath(target, from?, options?)` 与 `ns.dnet.getTopologyHealth()`，严格 `Object.hasOwn` 选项校验 + 防御性克隆 + 复用既有 `DarknetNetscriptApi` 零新增模块边）→ `a3bb869`（[darknet.nsTacticalQueryApi.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.nsTacticalQueryApi.regression.test.ts) 6/6 RED→GREEN）。红队一次 `APPROVE`（0 阻塞、0 非阻塞缺陷、920 文件 AST+Emit 0-SCC 零新增边）；整仓全量 Jest 总扫 **`112/112` 套件、`5,326` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**）；实机 Chrome `16373` 真玩家脚本实跑 `run dnet-tactical-check.js` 验收全通（实测静态 RAM `2.7 GB`、2 跳中继路径与 `totalDarknetServers: 31`、全程 **`0` Console Error / `0` Page Error**，截图：[darknet_ns_tactical_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ns_tactical_16373.png)，验完已关闭 Chrome 与 `16373` 服务）。
+- **`#161`–`#165`（单一新机制 `PR-D13`: 只读 `ns.dnet.getRelayStatus(host?)` 单次扫描四支柱中继状态聚合 API，按层拆 4 提交 + Docs，local `ahead`）**：`8d6515e`（纯 0-SCC [darknetPathfinding.ts](file:///D:/oss-labs/bitburner/src/DarkNet/utils/darknetPathfinding.ts) 新增单次扫描聚合器 `computeDarknetRelayStatusInGraph` 与 [darknetNetworkUtils.ts](file:///D:/oss-labs/bitburner/src/DarkNet/utils/darknetNetworkUtils.ts) / [DarknetEngineApi.ts](file:///D:/oss-labs/bitburner/src/DarkNet/api/DarknetEngineApi.ts) / [DarknetNetscriptApi.ts](file:///D:/oss-labs/bitburner/src/DarkNet/api/DarknetNetscriptApi.ts) Layer-4 门面导出，四开关全关 O(1) 零扫描直返中性值）→ `a48ce2f`（[NetscriptDefinitions.d.ts](file:///D:/oss-labs/bitburner/src/ScriptEditor/NetscriptDefinitions.d.ts) 新增 `@public` `DarknetRelayStatus` 与 `getRelayStatus(host?)` 声明 + [RamCostGenerator.ts](file:///D:/oss-labs/bitburner/src/Netscript/RamCostGenerator.ts) 注册 `0.25 GB` RAM，不动既有 RAM 表）→ `8bbf62f`（[Darknet.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Darknet.ts) 实现只读 `ns.dnet.getRelayStatus(host?)`，支持缺省当前主机、hostname 与 IP、未知/非暗网节点安全回退中性值，零新增模块边）→ `38a5728`（[darknet.nsRelayStatusApi.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.nsRelayStatusApi.regression.test.ts) 6/6 RED→GREEN + 门面守卫更新）。红队一次 `APPROVE`（**2,500 张随机图 × 16 组 Flag 组合 = 40,000 次全字段 `Object.is` 对拍 0 误差**，0 阻塞/0 非阻塞缺陷，920 文件 AST+Emit 0-SCC 零新增边）；实机 Chrome `16373` 真玩家脚本 `run dnet-relay-status-check.js` 验收全通（实测静态 RAM `1.95 GB`，四开关全 OFF 精确中性态 → DevMenu 全 ON 精确输出 2 跳骨干四支柱全部 16 字段，全程 **`0` Console Error / `0` Page Error**，截图：[darknet_ns_relay_status_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ns_relay_status_16373.png)，验完已关闭 Chrome 与 `16373` 服务）；整仓全量 Jest 总扫 **`113/113` 套件、`5,332` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**）。
 
 ---
 
-## 3. 暗网新机制设计 & 落地状态（四大中继支柱 `PR-D6`–`PR-D11` + 只读 `ns.dnet` 查询 API `PR-D12` + 37 项真 Bug 清零均已落袋；整仓 `112/112` 全绿）
+## 3. 暗网新机制设计 & 落地状态（四大中继支柱 `PR-D6`–`PR-D11` + 只读 `ns.dnet` 查询与中继状态 API `PR-D12`–`PR-D13` + 37 项真 Bug 清零均已落袋；整仓 `113/113` 全绿）
 
-> **当前状态**：四大暗网中继支柱（`PR-D6`–`PR-D11`）、只读 `ns.dnet` 战术寻路/拓扑健康 API（`PR-D12`）、两轮独立回头审计（`15/15` + `13/13` = **28/28** 真缺陷）及三赛道深度排雷（**24** 组真 Bug）已全部 RED→GREEN 关闭、红队 `APPROVE`、整仓 **`112/112`** Jest（`5,326` passed、`141/141` snapshots）全绿且实机 Chrome `16373` 逐项验屏落袋。当前工作树 100% 干净，严守“一轮一个机制”停步待命。
+> **当前状态**：四大暗网中继支柱（`PR-D6`–`PR-D11`）、只读 `ns.dnet` 战术寻路/拓扑健康/中继状态 API（`PR-D12`–`PR-D13`）、两轮独立回头审计（`15/15` + `13/13` = **28/28** 真缺陷）及三赛道深度排雷（**24** 组真 Bug）已全部 RED→GREEN 关闭、红队 `APPROVE`、整仓 **`113/113`** Jest（`5,332` passed、`141/141` snapshots）全绿且实机 Chrome `16373` 逐项验屏落袋。当前工作树 100% 干净，严守“一轮一个机制”停步待命。
 
 ### 3.1 架构与稳定性红线
 
@@ -105,15 +106,15 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
   - Step 2：[darknet.relayCacheBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayCacheBoost.regression.test.ts)（红队 3,000 组模糊对拍 + Chrome `16373` 验屏）。
   - Step 3：[darknet.relayPhishingBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayPhishingBoost.regression.test.ts)（红队 2,500 组模糊对拍 + Chrome `16373` 三机制并行验屏）。
   - Step 4：[darknet.relayRamReallocBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayRamReallocBoost.regression.test.ts)（红队 2,500 组模糊对拍 + `blockedRam` 舍入防负值证明 + Chrome `16373` 四机制联动验屏 [darknet_ramreallocboost_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ramreallocboost_modal_16373.png)）。
-  - **最新整仓全量 Jest 总扫**：**`112/112` 套件、`5,326` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、920 文件 0-SCC 零违规）。
-  - **PR-D12 只读 `ns.dnet` 查询 API**：[darknet.nsTacticalQueryApi.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.nsTacticalQueryApi.regression.test.ts)（6/6 RED→GREEN + 红队一次 `APPROVE` + 实机 Chrome `16373` 终端真脚本实跑 [darknet_ns_tactical_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ns_tactical_16373.png)）。
-- **后续可选方向（已停在干净基线，等你拍板）**：① `PR-D13` 只读 `ns.dnet.getRelayStatus(host?)`（向脚本暴露当前中继骨干深度与 4 项默认 OFF 机制的实时加成状态）；② 或继续深挖 Corporation / Gang / Bladeburner / IPvGO 等其余子系统的真实 Bug；③ 终端刷新凭据推送本地 `133` 个提交。
+  - **最新整仓全量 Jest 总扫**：**`113/113` 套件、`5,332` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、920 文件 0-SCC 零违规）。
+  - **PR-D12 / PR-D13 只读 `ns.dnet` 查询与中继状态 API**：[darknet.nsTacticalQueryApi.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.nsTacticalQueryApi.regression.test.ts)（6/6 RED→GREEN + 红队一次 `APPROVE` + 实机 Chrome `16373` [darknet_ns_tactical_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ns_tactical_16373.png)）；[darknet.nsRelayStatusApi.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.nsRelayStatusApi.regression.test.ts)（6/6 RED→GREEN + 红队 40,000 次全字段对拍一次 `APPROVE` + 实机 Chrome `16373` [darknet_ns_relay_status_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ns_relay_status_16373.png)）。
+- **后续可选方向（已停在干净基线，等你拍板）**：① 继续深挖 Corporation / Gang / Bladeburner / IPvGO / CodingContract 等其余子系统的真实 Bug（先写复现测试再修）；② 暗网新增单一战术交互机制或只读事件诊断（按需开启，继续严守“一轮一个机制”）；③ 终端刷新凭据推送本地 `138` 个提交。
 
 ---
 
 ## 4. 当前管线状态 & 推送阻塞
 
-- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#160`（`ahead 133`）暂存本地未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
+- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#165`（`ahead 138`）暂存本地未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
 - **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用）**：
-  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D12`、Track C 暗网 8 真 Bug 与 Audit Wave R5B，随时复用。
-  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D12`、Tracks A/B/C 与全部 5 波审计修复审校，随时复用。
+  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D13`、Track C 暗网 8 真 Bug 与 Audit Wave R5B，随时复用。
+  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D13`、Tracks A/B/C 与全部 5 波审计修复审校，随时复用。
