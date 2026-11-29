@@ -138,7 +138,7 @@ export function purchaseAugmentation(faction: Faction, augmentation: Augmentatio
 
 export function processPassiveFactionRepGain(numCycles: number): void {
   // Passive gain is disabled in some BitNodes (e.g., BN2).
-  if (currentNodeMults.FactionPassiveRepGain === 0) {
+  if (currentNodeMults.FactionPassiveRepGain === 0 || !Number.isFinite(numCycles) || numCycles <= 0) {
     return;
   }
   for (const name of getRecordKeys(Factions)) {
@@ -172,7 +172,10 @@ export function processPassiveFactionRepGain(numCycles: number): void {
      * Do not apply Player.mults.faction_rep here. That multiplier was applied in getHackingWorkRepGain and similar
      * functions.
      */
-    faction.playerReputation += rate * numCycles * currentNodeMults.FactionPassiveRepGain;
+    const repGain = rate * numCycles * currentNodeMults.FactionPassiveRepGain;
+    if (Number.isFinite(repGain) && repGain > 0) {
+      faction.playerReputation += repGain;
+    }
   }
 }
 

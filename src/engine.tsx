@@ -278,7 +278,7 @@ const Engine = {
       if (Player.currentWork !== null) {
         Player.focus = !Settings.SuppressLoadPopups;
         Player.processWork(numCyclesOffline);
-      } else if (Player.bitNodeN !== 2) {
+      } else if (Player.bitNodeN !== 2 && numCyclesOffline > 0) {
         for (let i = 0; i < Player.factions.length; i++) {
           const facName = Player.factions[i];
           if (!Object.hasOwn(Factions, facName)) continue;
@@ -297,8 +297,10 @@ const Engine = {
           const reputationRate = Math.max(hRep, sRep, fRep) / Player.factions.length;
 
           const rep = reputationRate * numCyclesOffline;
-          faction.playerReputation += rep;
-          offlineReputation += rep;
+          if (!Number.isNaN(rep)) {
+            faction.playerReputation += rep;
+            offlineReputation += rep;
+          }
         }
       }
 
@@ -313,7 +315,9 @@ const Engine = {
       );
 
       // Passive faction rep gain offline
-      processPassiveFactionRepGain(numCyclesOffline);
+      if (numCyclesOffline > 0) {
+        processPassiveFactionRepGain(numCyclesOffline);
+      }
 
       // Stock Market offline progress
       if (canAccessStockMarket()) {

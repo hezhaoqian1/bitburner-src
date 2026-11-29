@@ -520,7 +520,7 @@ export function determineCheatSuccess(
   const playerColor = playAsWhite ? GoColor.white : GoColor.black;
 
   // If cheat is successful, run callback
-  if ((successRngOverride ?? rng.random()) <= cheatSuccessChance(state.cheatCount, playAsWhite)) {
+  if ((successRngOverride ?? rng.random()) <= cheatSuccessChance(priorCheatCount, playAsWhite)) {
     callback();
   }
   // If there have been prior cheat attempts, and the cheat fails, there is a 10% chance of instantly ending the game
@@ -563,12 +563,20 @@ export function determineCheatSuccess(
  * 12: +534,704%
  * 15: +31,358,645%
  */
-export function cheatSuccessChance(cheatCountOverride: number, playAsWhite = false) {
+export function cheatSuccessChance(cheatCountOverride: number, playAsWhite = false): number {
   const cheatCount =
     cheatCountOverride ?? (playAsWhite ? Go.currentGame.cheatCountForWhite : Go.currentGame.cheatCount);
   const sourceFileBonus = Player.activeSourceFileLvl(14) === 3 ? 0.25 : 0;
-  const cheatCountScalar = (0.7 - 0.02 * cheatCount) ** cheatCount;
-  return Math.max(Math.min(0.6 * cheatCountScalar * Player.mults.crime_success + sourceFileBonus, 1), 0);
+  if (!Number.isFinite(cheatCount)) {
+    return sourceFileBonus;
+  }
+  const safeCount = Math.max(0, cheatCount);
+  const base = Math.max(0, 0.7 - 0.02 * safeCount);
+  const cheatCountScalar = base === 0 && safeCount > 0 ? 0 : base ** safeCount;
+  const crimeSuccess =
+    Number.isFinite(Player.mults.crime_success) && Player.mults.crime_success > 0 ? Player.mults.crime_success : 0;
+  const chance = 0.6 * cheatCountScalar * crimeSuccess + sourceFileBonus;
+  return Number.isFinite(chance) ? Math.max(Math.min(chance, 1), 0) : sourceFileBonus;
 }
 
 /**
