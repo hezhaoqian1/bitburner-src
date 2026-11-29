@@ -11,6 +11,7 @@ import {
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStasisBonus,
   computeDarknetRelayStatus,
   computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
@@ -60,6 +61,9 @@ const NEUTRAL_RELAY_STATUS: DarknetRelayStatus = {
   stockPromoRelayHops: 0,
   stockPromoSpeedMult: 1,
   stockPromoMult: 1,
+  stasisAccelActive: false,
+  stasisRelayHops: 0,
+  stasisSpeedMult: 1,
 };
 
 function isolateServers(targets: readonly DarknetServer[]): void {
@@ -278,9 +282,21 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
       stockPromoSpeedMult: stockPromoExpected.speedMult,
       stockPromoMult: stockPromoExpected.promoMult,
     });
+
+    // 7. darknetRelayStasisAccel only
+    resetDarknetFlags();
+    setDarknetFlag("darknetRelayStasisAccel", true);
+    const stasisExpected = computeDarknetRelayStasisBonus(leaf.hostname);
+    expect(stasisExpected.active).toStrictEqual(true);
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual({
+      ...NEUTRAL_RELAY_STATUS,
+      stasisAccelActive: stasisExpected.active,
+      stasisRelayHops: stasisExpected.relayHops,
+      stasisSpeedMult: stasisExpected.speedMult,
+    });
   });
 
-  test("All 6 flags ON simultaneously: strictly 1 topology scan, hostname/IP parity, bit-for-bit helper parity, isolated/non-darknet/unknown handling, and clean freeze revert", () => {
+  test("All 7 flags ON simultaneously: strictly 1 topology scan, hostname/IP parity, bit-for-bit helper parity, isolated/non-darknet/unknown handling, and clean freeze revert", () => {
     const { r1, r2, leaf, isolated } = setupDeterministicRelayChain();
     const ns = getNS(SpecialServers.DarkWeb);
 
@@ -290,6 +306,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     setDarknetFlag("darknetRelayRamReallocBoost", true);
     setDarknetFlag("darknetRelayMigrationBoost", true);
     setDarknetFlag("darknetRelayStockPromoBoost", true);
+    setDarknetFlag("darknetRelayStasisAccel", true);
 
     const expectedSignal = computeDarknetSignalRelayBonus(leaf.hostname);
     const expectedCache = computeDarknetRelayCacheBonus(leaf.hostname);
@@ -297,6 +314,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     const expectedRamRealloc = computeDarknetRelayRamReallocBonus(leaf.hostname);
     const expectedMigration = computeDarknetRelayMigrationBonus(leaf.hostname);
     const expectedStockPromo = computeDarknetRelayStockPromoBonus(leaf.hostname);
+    const expectedStasis = computeDarknetRelayStasisBonus(leaf.hostname);
 
     const expectedCombined: DarknetRelayStatus = {
       signalRelayActive: expectedSignal.active,
@@ -323,6 +341,9 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
       stockPromoRelayHops: expectedStockPromo.relayHops,
       stockPromoSpeedMult: expectedStockPromo.speedMult,
       stockPromoMult: expectedStockPromo.promoMult,
+      stasisAccelActive: expectedStasis.active,
+      stasisRelayHops: expectedStasis.relayHops,
+      stasisSpeedMult: expectedStasis.speedMult,
     };
 
     const getAllServersSpy = jest.spyOn(AllServersModule, "GetAllServers");
@@ -425,8 +446,11 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     expect(leafAfterR2Freeze.stockPromoRelayHops).toStrictEqual(0);
     expect(leafAfterR2Freeze.stockPromoSpeedMult).toStrictEqual(1);
     expect(leafAfterR2Freeze.stockPromoMult).toStrictEqual(1);
+    expect(leafAfterR2Freeze.stasisAccelActive).toStrictEqual(false);
+    expect(leafAfterR2Freeze.stasisRelayHops).toStrictEqual(0);
+    expect(leafAfterR2Freeze.stasisSpeedMult).toStrictEqual(1);
 
-    // Freezing r1 removes the entire backbone -> all 24 fields (including n00dles / nonexistent / leaf) revert to exact neutral
+    // Freezing r1 removes the entire backbone -> all 27 fields (including n00dles / nonexistent / leaf) revert to exact neutral
     r1.maxRam = 0;
     expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual(NEUTRAL_RELAY_STATUS);
     expect(ns.dnet.getRelayStatus("n00dles")).toStrictEqual(NEUTRAL_RELAY_STATUS);
@@ -443,6 +467,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     setDarknetFlag("darknetRelayRamReallocBoost", true);
     setDarknetFlag("darknetRelayMigrationBoost", true);
     setDarknetFlag("darknetRelayStockPromoBoost", true);
+    setDarknetFlag("darknetRelayStasisAccel", true);
 
     const first = ns.dnet.getRelayStatus();
     const snapshot = { ...first };
@@ -471,6 +496,9 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     first.stockPromoRelayHops = 999;
     first.stockPromoSpeedMult = 999;
     first.stockPromoMult = 999;
+    first.stasisAccelActive = false;
+    first.stasisRelayHops = 999;
+    first.stasisSpeedMult = 999;
 
     const second = ns.dnet.getRelayStatus();
     expect(second).toStrictEqual(snapshot);
@@ -499,13 +527,14 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     expect(staticRam.errorMessage).toBeUndefined();
     expect(staticRam.cost).toBeCloseTo(RamCostConstants.Base + 0.25, 6);
 
-    // Zero side effects & zero save-schema drift with all 6 flags ON
+    // Zero side effects & zero save-schema drift with all 7 flags ON
     setDarknetFlag("darknetSignalRelay", true);
     setDarknetFlag("darknetRelayCacheBoost", true);
     setDarknetFlag("darknetRelayPhishingBoost", true);
     setDarknetFlag("darknetRelayRamReallocBoost", true);
     setDarknetFlag("darknetRelayMigrationBoost", true);
     setDarknetFlag("darknetRelayStockPromoBoost", true);
+    setDarknetFlag("darknetRelayStasisAccel", true);
 
     const saveBefore = JSON.stringify(getDarkNetSave());
     const serverSnapshotBefore = getAllDarknetServers().map((s) => ({

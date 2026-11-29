@@ -831,7 +831,7 @@ describe("Darknet PR-D15 — Relay Stock Propaganda (darknetRelayStockPromoBoost
       expect(devHost.textContent).toContain("Experimental: Relay Stock Propaganda");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(8);
+      expect(checkboxes.length).toStrictEqual(9);
       const stockPromoCheckbox = checkboxes[7];
       expect(stockPromoCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayStockPromoBoost")).toStrictEqual(false);

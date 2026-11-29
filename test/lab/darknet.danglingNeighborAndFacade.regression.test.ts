@@ -52,6 +52,7 @@ import {
   getMigrationInductionDuration,
   getMultiplierFromCharisma,
   getServerMigrationChargeValue,
+  getSetStasisLinkDuration,
   getStockPromotionSpeed,
   scaleDarknetVolatilityIncreases as scaleDarknetVolatilityIncreasesFromEffects,
 } from "../../src/DarkNet/effects/effects";
@@ -109,6 +110,7 @@ import {
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStasisBonus,
   computeDarknetRelayStatus,
   computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
@@ -120,11 +122,13 @@ import {
   computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
+  computeDarknetRelayStasisBonusInGraph,
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
+  formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
 } from "../../src/DarkNet/utils/darknetPathfinding";
 import { applyRamBlocksToDarknetServers, getRamBlock } from "../../src/DarkNet/utils/darknetRamBlockUtils";
@@ -1381,6 +1385,10 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.formatDarknetRelayStockPromoDetail).toBe(formatDarknetRelayStockPromoDetail);
       expect(DarknetEngineApi.getStockPromotionSpeed).toBe(getStockPromotionSpeed);
       expect(DarknetEngineApi.calculateStockPromotionAmount).toBe(calculateStockPromotionAmount);
+      expect(DarknetEngineApi.computeDarknetRelayStasisBonus).toBe(computeDarknetRelayStasisBonus);
+      expect(DarknetEngineApi.computeDarknetRelayStasisBonusInGraph).toBe(computeDarknetRelayStasisBonusInGraph);
+      expect(DarknetEngineApi.formatDarknetRelayStasisDetail).toBe(formatDarknetRelayStasisDetail);
+      expect(DarknetEngineApi.getSetStasisLinkDuration).toBe(getSetStasisLinkDuration);
       expect(DarknetEngineApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetEngineApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
@@ -1420,6 +1428,10 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.formatDarknetRelayStockPromoDetail).toBe(formatDarknetRelayStockPromoDetail);
       expect(DarknetNetscriptApi.getStockPromotionSpeed).toBe(getStockPromotionSpeed);
       expect(DarknetNetscriptApi.calculateStockPromotionAmount).toBe(calculateStockPromotionAmount);
+      expect(DarknetNetscriptApi.computeDarknetRelayStasisBonus).toBe(computeDarknetRelayStasisBonus);
+      expect(DarknetNetscriptApi.computeDarknetRelayStasisBonusInGraph).toBe(computeDarknetRelayStasisBonusInGraph);
+      expect(DarknetNetscriptApi.formatDarknetRelayStasisDetail).toBe(formatDarknetRelayStasisDetail);
+      expect(DarknetNetscriptApi.getSetStasisLinkDuration).toBe(getSetStasisLinkDuration);
       expect(DarknetNetscriptApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetNetscriptApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
