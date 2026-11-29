@@ -11,6 +11,7 @@ import {
   chargeServerMigration,
   checkDarknetServer,
   checkPassword,
+  computeDarknetRelayStatus,
   type DarknetPathOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
@@ -826,6 +827,22 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         ...health,
         islandHostnames: [...health.islandHostnames],
       };
+    },
+    getRelayStatus: (ctx: NetscriptContext, _host) => {
+      expectDarknetAccess(ctx);
+      if (_host != null && typeof _host !== "string") {
+        throw helpers.errorMessage(ctx, `Invalid arguments: "host" expected to be a string.`, "TYPE");
+      }
+      const targetHost = _host ?? ctx.workerScript.hostname;
+      const status = computeDarknetRelayStatus(targetHost);
+      logger(ctx)(
+        `Darknet relay status for ${targetHost}: signal=${status.signalRelayHops} (backbone ${
+          status.relayBackboneSize
+        }), cache=${status.cacheRewardMult.toFixed(2)}x, phishing=${status.phishingYieldMult.toFixed(
+          2,
+        )}x, ramRealloc=${status.ramReallocLiberationMult.toFixed(2)}x`,
+      );
+      return { ...status };
     },
   };
 }
