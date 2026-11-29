@@ -482,7 +482,7 @@ function checkEnvFlags(ctx: NetscriptContext): void {
 function netscriptDelay(ctx: NetscriptContext, time: number): Promise<void> {
   const ws = ctx.workerScript;
   return new Promise(function (resolve, reject) {
-    if (ws.stopFlag) {
+    if (ws.stopFlag || ws.exiting) {
       reject(new ScriptDeath(ws));
       return;
     }
@@ -494,7 +494,7 @@ function netscriptDelay(ctx: NetscriptContext, time: number): Promise<void> {
         ws.delayCancel = null;
         ws.delayReject = undefined;
         ws.runningFn = "";
-        if (ws.stopFlag) reject(new ScriptDeath(ws));
+        if (ws.stopFlag || ws.exiting) reject(new ScriptDeath(ws));
         else resolve();
       },
       time,

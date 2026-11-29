@@ -55,6 +55,7 @@ import {
 } from "./Netscript/SafeTimeout";
 import { workerScripts } from "./Netscript/WorkerScripts";
 import { WorkerScript } from "./Netscript/WorkerScript";
+import { cancellableWorkerPromise } from "./Netscript/WorkerPromise";
 import { helpers, wrapUserNode } from "./Netscript/NetscriptHelpers";
 import {
   formatExp,
@@ -275,7 +276,7 @@ export const ns: InternalAPI<NSFull> = {
     helpers.log(ctx, () => `Sleeping for ${convertTimeMsToTimeElapsedString(time, true)}.`);
     const ws = ctx.workerScript;
     return new Promise((resolve, reject) => {
-      if (ws.stopFlag) {
+      if (ws.stopFlag || ws.exiting) {
         reject(new ScriptDeath(ws));
         return;
       }
@@ -294,7 +295,7 @@ export const ns: InternalAPI<NSFull> = {
         if (settled) return;
         settled = true;
         timers.delete(cancelAndReject);
-        if (ws.stopFlag) {
+        if (ws.stopFlag || ws.exiting) {
           reject(new ScriptDeath(ws));
         } else {
           resolve(true);
@@ -425,10 +426,23 @@ export const ns: InternalAPI<NSFull> = {
     return getWeakenEffect(threads, cores);
   },
   share: (ctx) => {
-    const threads = ctx.workerScript.scriptRef.threads;
-    const hostname = ctx.workerScript.hostname;
+    const ws = ctx.workerScript;
+    if (ws.stopFlag || ws.exiting) {
+      return Promise.reject(new ScriptDeath(ws));
+    }
+    const threads = ws.scriptRef.threads;
+    const hostname = ws.hostname;
     helpers.log(ctx, () => `Sharing ${threads} threads on ${hostname}.`);
-    const end = startSharing(threads, ctx.workerScript.getServer().cpuCores);
+    const stopShare = startSharing(threads, ws.getServer().cpuCores);
+    const timers = (ws.activeTimers ??= new Set());
+    let ended = false;
+    const end = (): void => {
+      if (ended) return;
+      ended = true;
+      timers.delete(end);
+      stopShare();
+    };
+    timers.add(end);
     return helpers.netscriptDelay(ctx, ShareBonusTime).finally(function () {
       helpers.log(ctx, () => `Finished sharing ${threads} threads on ${hostname}.`);
       end();
@@ -1627,10 +1641,13 @@ export const ns: InternalAPI<NSFull> = {
     const script = server.getContentFile(path);
 
     if (!script) throw helpers.errorMessage(ctx, `Script was not found\nPath: ${path}`);
+    if (ctx.workerScript.stopFlag || ctx.workerScript.exiting) {
+      throw new ScriptDeath(ctx.workerScript);
+    }
 
     //We validated the path as ScriptFilePath and made sure script is not null
     //Script **must** be a script at this point
-    return compile(script as Script, server.scripts);
+    return cancellableWorkerPromise(ctx.workerScript, compile(script as Script, server.scripts));
   },
   flags: (ctx, ...args) => Flags(ctx, false)(...args),
   heart: { break: () => Player.karma },

@@ -62,7 +62,14 @@ import { Crimes } from "../Crime/Crimes";
 import { DarknetServer } from "../Server/DarknetServer";
 import { notifyDarknetStateChanged, populateDarknet } from "../DarkNet/api/DarknetEngineApi";
 import { deprecationWarning } from "../utils/DeprecationHelper";
-import { lazyCancellableWorkerPromise } from "../Netscript/WorkerPromise";
+import {
+  registerPendingSpawn,
+  scheduleSafeTimeout,
+  unregisterPendingSpawn,
+  type SafeTimeoutHandle,
+} from "../Netscript/SafeTimeout";
+import { ScriptDeath } from "../Netscript/ScriptDeath";
+import { cancellableWorkerPromise, lazyCancellableWorkerPromise } from "../Netscript/WorkerPromise";
 
 export function NetscriptSingularity(): InternalAPI<ISingularity> {
   const runAfterReset = function (cbScript: ScriptFilePath) {
@@ -82,6 +89,17 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
     // Start script with no args and 1 thread (default).
     const runningScriptObj = new RunningScript(script, ramUsage, []);
     startWorkerScript(runningScriptObj, home);
+  };
+
+  const scheduleRunAfterReset = function (cbScript: ScriptFilePath): void {
+    let handle: SafeTimeoutHandle | null = null;
+    handle = scheduleSafeTimeout(() => {
+      if (handle) unregisterPendingSpawn(handle.cancel);
+      runAfterReset(cbScript);
+    }, 500);
+    if (handle.getTimeoutId() !== null) {
+      registerPendingSpawn(handle.cancel, SpecialServers.Home);
+    }
   };
 
   const singularityAPI: InternalAPI<ISingularity> = {
@@ -201,7 +219,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
 
       helpers.log(ctx, () => "Soft resetting. This will cause this script to be killed");
       installAugmentations(true);
-      if (cbScript) setTimeout(() => runAfterReset(cbScript), 500);
+      if (cbScript) scheduleRunAfterReset(cbScript);
     },
     installAugmentations: (ctx, _cbScript) => {
       helpers.checkSingularityAccess(ctx);
@@ -217,7 +235,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       Player.gainIntelligenceExp(CONSTANTS.IntelligenceSingFnBaseExpGain * 10);
       helpers.log(ctx, () => "Installing Augmentations. This will cause this script to be killed");
       installAugmentations();
-      if (cbScript) setTimeout(() => runAfterReset(cbScript), 500);
+      if (cbScript) scheduleRunAfterReset(cbScript);
     },
 
     goToLocation: (ctx, _locationName) => {
@@ -1130,7 +1148,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       const bitNodeOptions = helpers.validateBitNodeOptions(ctx, _bitNodeOptions);
       enterBitNode(true, Player.bitNodeN, nextBN, bitNodeOptions);
       if (cbScript) {
-        setTimeout(() => runAfterReset(cbScript), 500);
+        scheduleRunAfterReset(cbScript);
       }
     },
     destroyW0r1dD43m0n: (ctx, _nextBN, _cbScript, _bitNodeOptions) => {
@@ -1183,7 +1201,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       }
       enterBitNode(false, Player.bitNodeN, nextBN, bitNodeOptions);
       if (cbScript) {
-        setTimeout(() => runAfterReset(cbScript), 500);
+        scheduleRunAfterReset(cbScript);
       }
     },
     getCurrentWork: (ctx) => {
@@ -1202,7 +1220,10 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
     },
     getSaveData: async (ctx) => {
       helpers.checkSingularityAccess(ctx);
-      const saveData = await getSaveData();
+      if (ctx.workerScript.stopFlag || ctx.workerScript.exiting) {
+        throw new ScriptDeath(ctx.workerScript);
+      }
+      const saveData = await cancellableWorkerPromise(ctx.workerScript, getSaveData());
       if (typeof saveData === "string") {
         // saveData is the base64-encoded json save string. A base64-encoded string only uses ASCII characters, so it's
         // fine to use new TextEncoder().encode() to encode it to a Uint8Array.
@@ -1213,7 +1234,10 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
     },
     exportGame: (ctx) => {
       helpers.checkSingularityAccess(ctx);
-      return exportGame();
+      if (ctx.workerScript.stopFlag || ctx.workerScript.exiting) {
+        return Promise.reject(new ScriptDeath(ctx.workerScript));
+      }
+      return cancellableWorkerPromise(ctx.workerScript, exportGame());
     },
     exportGameBonus: (ctx) => {
       deprecationWarning("ns.singularity.exportGameBonus", "Use ns.singularity.hasExportGameBonus instead.");
