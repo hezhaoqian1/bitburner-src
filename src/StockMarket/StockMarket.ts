@@ -72,6 +72,19 @@ export function placeOrder(
     return false;
   }
   shares = Math.round(shares);
+  if (!Number.isFinite(stock.maxShares) || stock.maxShares <= 0 || shares > stock.maxShares) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () => `Order of '${shares}' shares exceeds ${stock.symbol}'s maximum (${stock.maxShares}) number of shares`,
+      );
+    } else {
+      dialogBoxCreate(
+        `ERROR: Cannot place order for ${shares} shares. ${stock.symbol} has a maximum of ${stock.maxShares} shares.`,
+      );
+    }
+    return false;
+  }
 
   const order = new Order(stock.symbol, shares, price, type, position);
   if (StockMarket.Orders == null || typeof StockMarket.Orders !== "object" || Array.isArray(StockMarket.Orders)) {
@@ -198,19 +211,58 @@ export function loadStockMarket(saveString: string): void {
     }
     const loadedStockMarket = stockMarketData as IStockMarket;
     const stockKeyPattern = /^(?!(lastUpdate|Orders|storedCycles|ticksUntilCycle))/;
+    const stocksBySymbol = new Map<string, Stock>();
     for (const key of Object.keys(loadedStockMarket)) {
       if (!stockKeyPattern.test(key)) {
         continue;
       }
       const entry: unknown = loadedStockMarket[key];
-      if (!(entry instanceof Stock)) {
-        const revivedStock = Stock.jsonReviver({ ctor: "Stock", data: entry });
+      let stockEntry: Stock;
+      if (entry instanceof Stock) {
+        stockEntry = entry;
+      } else {
+        stockEntry = Stock.jsonReviver({ ctor: "Stock", data: entry });
         Object.defineProperty(loadedStockMarket, key, {
-          value: revivedStock,
+          value: stockEntry,
           writable: true,
           enumerable: true,
           configurable: true,
         });
+      }
+      if (typeof stockEntry.symbol === "string") {
+        stocksBySymbol.set(stockEntry.symbol, stockEntry);
+      }
+    }
+    if (hasAnyStock(loadedStockMarket)) {
+      for (const metadata of InitStockMetadata) {
+        const existing: unknown = Object.hasOwn(loadedStockMarket, metadata.name)
+          ? loadedStockMarket[metadata.name]
+          : undefined;
+        if (!(existing instanceof Stock)) {
+          const backfilledStock = new Stock(metadata);
+          Object.defineProperty(loadedStockMarket, metadata.name, {
+            value: backfilledStock,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+          if (!stocksBySymbol.has(metadata.symbol)) {
+            stocksBySymbol.set(metadata.symbol, backfilledStock);
+          }
+        } else {
+          stocksBySymbol.set(metadata.symbol, existing);
+        }
+        if (
+          !Object.hasOwn(loadedStockMarket.Orders, metadata.symbol) ||
+          !Array.isArray(loadedStockMarket.Orders[metadata.symbol])
+        ) {
+          Object.defineProperty(loadedStockMarket.Orders, metadata.symbol, {
+            value: [],
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
       }
     }
     for (const symbol of Object.keys(loadedStockMarket.Orders)) {
@@ -218,15 +270,21 @@ export function loadStockMarket(saveString: string): void {
       if (!Array.isArray(orderBook)) {
         continue;
       }
+      const stockForSymbol = stocksBySymbol.get(symbol);
+      const hasValidStockCap =
+        stockForSymbol === undefined || (Number.isFinite(stockForSymbol.maxShares) && stockForSymbol.maxShares > 0);
       const validOrders: Order[] = [];
       for (let i = 0; i < orderBook.length; ++i) {
         const rawOrder: unknown = orderBook[i];
         const revivedOrder =
           rawOrder instanceof Order ? rawOrder : Order.jsonReviver({ ctor: "Order", data: rawOrder });
+        const roundedShares = Math.round(revivedOrder.shares);
         if (
           revivedOrder.stockSymbol === symbol &&
           Number.isFinite(revivedOrder.shares) &&
-          Math.round(revivedOrder.shares) > 0 &&
+          roundedShares > 0 &&
+          hasValidStockCap &&
+          (stockForSymbol === undefined || roundedShares <= stockForSymbol.maxShares) &&
           Number.isFinite(revivedOrder.price) &&
           revivedOrder.price > 0
         ) {
