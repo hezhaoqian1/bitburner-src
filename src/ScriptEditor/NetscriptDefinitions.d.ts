@@ -4851,7 +4851,7 @@ export interface DarknetTopologyHealth {
 }
 
 /**
- * Read-only snapshot of active Darknet Relay chain depth and multipliers across all five Relay pillars
+ * Read-only snapshot of active Darknet Relay chain depth and multipliers across all six Relay pillars
  * returned by {@link Darknet.getRelayStatus | getRelayStatus()}.
  * @public
  */
@@ -4896,6 +4896,14 @@ export interface DarknetRelayStatus {
   migrationSpeedMult: number;
   /** Migration charge gain multiplier from Relay Migration Surge (`>= 1`; `1` when inactive). */
   migrationChargeMult: number;
+  /** True when Relay Stock Propaganda is enabled and active on the queried server. */
+  stockPromoBoostActive: boolean;
+  /** Relay hop depth contributing to Relay Stock Propaganda on the queried server (`0` when inactive). */
+  stockPromoRelayHops: number;
+  /** Stock promotion duration multiplier from Relay Stock Propaganda (`<= 1`; `1` when inactive). */
+  stockPromoSpeedMult: number;
+  /** Stock promotion amount multiplier from Relay Stock Propaganda (`>= 1`; `1` when inactive). */
+  stockPromoMult: number;
 }
 
 /**
@@ -5274,8 +5282,8 @@ export interface Darknet {
   getTopologyHealth(): DarknetTopologyHealth;
 
   /**
-   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all five Relay pillars
-   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, and Migration Surge) for the target server.
+   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all six Relay pillars
+   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, and Stock Propaganda) for the target server.
    *
    * @remarks
    * RAM cost: 0.25 GB

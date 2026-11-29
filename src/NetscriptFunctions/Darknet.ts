@@ -8,6 +8,7 @@ import {
   analyzeDarknetTopologyHealth,
   calculateAuthenticationTime,
   calculatePasswordAttemptChaGain,
+  calculateStockPromotionAmount,
   chargeServerMigration,
   checkDarknetServer,
   checkPassword,
@@ -39,6 +40,7 @@ import {
   getSharedChars,
   getStasisLinkLimit,
   getStasisLinkServers,
+  getStockPromotionSpeed,
   getSurroundingsVisualized,
   getTimeoutChance,
   handlePhishingAttack,
@@ -651,12 +653,10 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
       const symbol = helpers.string(ctx, "symbol", _symbol);
       const stock = getStockFromSymbol(ctx, symbol);
-      expectRunningOnDarknetServer(ctx);
+      const server = expectRunningOnDarknetServer(ctx);
       expectDarknetAccess(ctx);
 
-      const safeCharisma =
-        Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
-      const waitTime = Math.max(8000 * (600 / (600 + safeCharisma)), 200);
+      const waitTime = getStockPromotionSpeed(server);
       logger(ctx)(
         `Spreading ${stock.name} stock propaganda to raise volatility... (Est: ${formatNumber(waitTime / 1000, 1)}s)`,
       );
@@ -665,13 +665,18 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         const threads = ctx.workerScript.scriptRef.threads;
         const safePostCharisma =
           Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
-        const promotionAmount = threads * ((500 + safePostCharisma) / 500);
+        const {
+          amount: promotionAmount,
+          boosted,
+          promoMult,
+        } = calculateStockPromotionAmount(server, threads, safePostCharisma);
         addStockPromotion(symbol, promotionAmount);
 
         const chaXp = Player.mults.charisma_exp * threads * 10 * ((200 + safePostCharisma) / 200);
         Player.gainCharismaExp(chaXp);
 
-        logger(ctx)(`Spread promotion for ${stock.name}. (Gained ${formatNumber(chaXp, 1)} cha xp)`);
+        const boostSuffix = boosted ? ` (+${((promoMult - 1) * 100).toFixed(1)}% Relay Promo)` : "";
+        logger(ctx)(`Spread promotion for ${stock.name}. (Gained ${formatNumber(chaXp, 1)} cha xp)${boostSuffix}`);
         return {
           success: true,
           code: ResponseCodeEnum.Success,
@@ -851,7 +856,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           2,
         )}x, ramRealloc=${status.ramReallocLiberationMult.toFixed(2)}x, migration=${status.migrationChargeMult.toFixed(
           2,
-        )}x`,
+        )}x, stockPromo=${status.stockPromoMult.toFixed(2)}x`,
       );
       return { ...status };
     },
