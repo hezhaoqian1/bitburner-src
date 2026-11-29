@@ -16,12 +16,14 @@ export { getRewardFromCache } from "../effects/cacheFiles";
 export {
   calculateAuthenticationTime,
   calculatePasswordAttemptChaGain,
+  calculateStockPromotionAmount,
   chargeServerMigration,
   getBackdoorAuthTimeDebuff,
   getMigrationInductionDuration,
   getServerMigrationChargeValue,
   getSetStasisLinkDuration,
   getStasisLinkLimit,
+  getStockPromotionSpeed,
   setStasisLink,
 } from "../effects/effects";
 export {
@@ -59,6 +61,7 @@ export {
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
   computeDarknetRelayStatus,
+  computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getStasisLinkServers,
@@ -69,6 +72,7 @@ export {
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
   type DarknetRelayStatusSnapshot,
+  type DarknetRelayStockPromoBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
@@ -77,8 +81,10 @@ export {
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStatusInGraph,
+  computeDarknetRelayStockPromoBonusInGraph,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
+  formatDarknetRelayStockPromoDetail,
 } from "../utils/darknetPathfinding";
 export { getDarknetServer, type DarknetServerData } from "../utils/darknetServerUtils";

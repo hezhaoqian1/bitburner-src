@@ -8,7 +8,13 @@ export {
   type DarknetNetworkDiagnosticsReport,
 } from "../controllers/NetworkMovement";
 export { getRewardFromCache } from "../effects/cacheFiles";
-export { getDarkscapeNavigator, getMigrationInductionDuration, getMultiplierFromCharisma } from "../effects/effects";
+export {
+  calculateStockPromotionAmount,
+  getDarkscapeNavigator,
+  getMigrationInductionDuration,
+  getMultiplierFromCharisma,
+  getStockPromotionSpeed,
+} from "../effects/effects";
 export { getRamReallocationSpeed } from "../effects/ramblock";
 export { getDarkNetSave, loadDarkNet, type DarknetSaveFormat } from "../effects/SaveLoad";
 export { handleStormSeed } from "../effects/webstorm";
@@ -26,6 +32,7 @@ export {
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
   computeDarknetRelayStatus,
+  computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
@@ -36,6 +43,7 @@ export {
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
   type DarknetRelayStatusSnapshot,
+  type DarknetRelayStockPromoBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
@@ -44,7 +52,9 @@ export {
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStatusInGraph,
+  computeDarknetRelayStockPromoBonusInGraph,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
+  formatDarknetRelayStockPromoDetail,
 } from "../utils/darknetPathfinding";

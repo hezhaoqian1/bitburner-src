@@ -20,6 +20,7 @@ import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
   computeDarknetRelayMigrationBonus,
+  computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
   getAllMovableDarknetServers,
   getBackdooredDarknetServers,
@@ -355,6 +356,47 @@ export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
     DarknetEvents.emit();
   }
   return result;
+};
+
+const isRunnableStockPromoTarget = (server: DarknetServer): boolean =>
+  server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
+
+export const getStockPromotionSpeed = (server?: DarknetServer): number => {
+  const safeCharisma =
+    Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+  const baseDuration = 8000 * (600 / (600 + safeCharisma));
+  let adjustedDuration = baseDuration;
+  if (server && isRunnableStockPromoTarget(server) && isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
+    const bonus = computeDarknetRelayStockPromoBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseDuration * bonus.speedMult;
+      if (Number.isFinite(scaled)) {
+        adjustedDuration = scaled;
+      }
+    }
+  }
+  return Math.max(adjustedDuration, 200);
+};
+
+export const calculateStockPromotionAmount = (
+  server: DarknetServer,
+  threads: number,
+  charisma: number,
+): { amount: number; boosted: boolean; promoMult: number } => {
+  const safeThreads = Number.isFinite(threads) && threads > 0 ? threads : 0;
+  const safeCharisma = Number.isFinite(charisma) && charisma >= 0 ? charisma : 0;
+  const rawBase = safeThreads * ((500 + safeCharisma) / 500);
+  const baseAmount = Number.isFinite(rawBase) && rawBase > 0 ? rawBase : 0;
+  if (baseAmount > 0 && isRunnableStockPromoTarget(server) && isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
+    const bonus = computeDarknetRelayStockPromoBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.promoMult) && bonus.promoMult > 1) {
+      const boostedRaw = baseAmount * bonus.promoMult;
+      if (Number.isFinite(boostedRaw) && boostedRaw > baseAmount) {
+        return { amount: boostedRaw, boosted: true, promoMult: bonus.promoMult };
+      }
+    }
+  }
+  return { amount: baseAmount, boosted: false, promoMult: 1 };
 };
 
 export const getDarkscapeNavigator = () => {
