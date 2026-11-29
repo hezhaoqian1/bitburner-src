@@ -15,11 +15,13 @@ export { hasUsedHeartbleed, prestigeDarknetState, storeDarknetCycles } from "../
 export { hasDarknetAccess } from "../utils/darknetAuthUtils";
 export {
   analyzeDarknetTopologyHealth,
+  computeDarknetRelayCacheBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
   type DarknetPathOptions,
   type DarknetPathResult,
+  type DarknetRelayCacheBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";

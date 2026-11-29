@@ -12,6 +12,8 @@ import type { CacheResult, CacheReward } from "@nsdefs";
 import { addClue, cctCooldownReached } from "./effects";
 import { getBitNodeMultipliers } from "../../BitNode/BitNode";
 import { pluralize } from "../../utils/I18nUtils";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { computeDarknetRelayCacheBonus } from "../utils/darknetNetworkUtils";
 
 export { addCacheToServer, generateCacheFilename } from "../utils/darknetCacheUtils";
 
@@ -69,11 +71,11 @@ export const getRewardFromCache = (server: DarknetServer, cacheName: string, sup
 
 export const getCCTReward = (difficulty: number, server: DarknetServer): InternalCacheReward => {
   if (!cctCooldownReached()) {
-    return getMoneyReward(difficulty);
+    return getMoneyReward(difficulty, server);
   }
   const contractCount = Math.min(Math.floor(Math.min(20, difficulty) * 0.1 - 1.5 + Math.random() * 3), 3);
   if (contractCount < 1) {
-    return getMoneyReward(difficulty);
+    return getMoneyReward(difficulty, server);
   }
   const contractFilePaths = [];
   for (let i = 0; i < contractCount; i++) {
@@ -84,14 +86,14 @@ export const getCCTReward = (difficulty: number, server: DarknetServer): Interna
     contractFilePaths.push(contractFilePath);
   }
   if (contractFilePaths.length === 0) {
-    return getMoneyReward(difficulty);
+    return getMoneyReward(difficulty, server);
   }
   return { message: `New coding contracts are now available on the network!`, contractFilePaths };
 };
 
-export const getMoneyReward = (difficulty: number): InternalCacheReward => {
+export const getMoneyReward = (difficulty: number, server?: DarknetServer): InternalCacheReward => {
   const sf15_3Factor = Player.activeSourceFileLvl(15) >= 3 ? 1.5 : 1;
-  const reward =
+  const baseReward =
     1.2 ** difficulty *
     1e7 *
     ((200 + Player.skills.charisma) / 200) *
@@ -99,11 +101,21 @@ export const getMoneyReward = (difficulty: number): InternalCacheReward => {
     Player.mults.crime_money *
     Player.mults.dnet_money *
     currentNodeMults.DarknetMoneyMultiplier; // TODO: adjust balance
+  let mult = 1;
+  if (server && isDarknetFlagEnabled("darknetRelayCacheBoost")) {
+    const cacheBonus = computeDarknetRelayCacheBonus(server.hostname);
+    if (Number.isFinite(cacheBonus.rewardMult) && cacheBonus.rewardMult > 1) {
+      mult = cacheBonus.rewardMult;
+    }
+  }
+  const boosted = mult > 1 ? baseReward * mult : baseReward;
+  const reward = Number.isFinite(boosted) ? boosted : baseReward;
   Player.gainMoney(reward, "darknet");
-  return { message: `You have discovered a cache with ${formatMoney(reward)}.`, money: reward };
+  const resonanceSuffix = reward > baseReward ? ` (+${((mult - 1) * 100).toFixed(1)}% Relay Resonance)` : "";
+  return { message: `You have discovered a cache with ${formatMoney(reward)}.${resonanceSuffix}`, money: reward };
 };
 
-export const getStockReward = (difficulty: number): InternalCacheReward => {
+export const getStockReward = (difficulty: number, server?: DarknetServer): InternalCacheReward => {
   if (!isStockMarketInitialized()) {
     initStockMarket();
   }
@@ -111,12 +123,22 @@ export const getStockReward = (difficulty: number): InternalCacheReward => {
   const stock = StockMarket[stockSymbols[Math.floor(Math.random() * stockSymbols.length)]];
   const maxNewShares = stock.maxShares - stock.playerShares - stock.playerShortShares;
   if (maxNewShares <= 0) {
-    return getMoneyReward(difficulty);
+    return getMoneyReward(difficulty, server);
   }
-  const shares = Math.min(Math.floor(1 + difficulty * 5 + Math.random() * 10), maxNewShares);
+  let shareMult = 1;
+  if (server && isDarknetFlagEnabled("darknetRelayCacheBoost")) {
+    const cacheBonus = computeDarknetRelayCacheBonus(server.hostname);
+    if (Number.isFinite(cacheBonus.rewardMult) && cacheBonus.rewardMult > 1) {
+      shareMult = cacheBonus.rewardMult;
+    }
+  }
+  const rawShares = 1 + difficulty * 5 + Math.random() * 10;
+  const baseShares = Math.min(Math.floor(rawShares), maxNewShares);
+  const shares = Math.min(Math.floor(shareMult > 1 ? rawShares * shareMult : rawShares), maxNewShares);
   stock.playerShares += shares;
+  const resonanceSuffix = shares > baseShares ? ` (+${((shareMult - 1) * 100).toFixed(1)}% Relay Resonance)` : "";
   return {
-    message: `You have discovered a stock option cache containing ${shares} shares of ${stock.symbol}!`,
+    message: `You have discovered a stock option cache containing ${shares} shares of ${stock.symbol}!${resonanceSuffix}`,
     stockSymbol: stock.symbol,
     stockShares: shares,
   };
@@ -125,7 +147,7 @@ export const getStockReward = (difficulty: number): InternalCacheReward => {
 export const getDataFileReward = (difficulty: number, server: DarknetServer): InternalCacheReward => {
   const dataFiles = [...new Set([...addClue(server), ...addClue(server)])];
   if (dataFiles.length === 0) {
-    return getMoneyReward(difficulty);
+    return getMoneyReward(difficulty, server);
   }
   return {
     message: `You have discovered ${pluralize(dataFiles.length, "data file cache")}: ${dataFiles.join(", ")}.`,
@@ -133,7 +155,10 @@ export const getDataFileReward = (difficulty: number, server: DarknetServer): In
   };
 };
 
-export const getProgramAndStockMarketRelatedRewards = (difficulty: number): InternalCacheReward => {
+export const getProgramAndStockMarketRelatedRewards = (
+  difficulty: number,
+  server?: DarknetServer,
+): InternalCacheReward => {
   const creatingProgram = Player.currentWork instanceof CreateProgramWork ? Player.currentWork.programName : null;
   const programs = [
     CompletedProgramName.serverProfiler,
@@ -173,7 +198,7 @@ export const getProgramAndStockMarketRelatedRewards = (difficulty: number): Inte
     return { message: `You have discovered a cache of stolen 4S Data!`, fourSigmaData: true };
   }
 
-  return getMoneyReward(difficulty);
+  return getMoneyReward(difficulty, server);
 };
 
 const getLabReward = (): InternalCacheReward => {

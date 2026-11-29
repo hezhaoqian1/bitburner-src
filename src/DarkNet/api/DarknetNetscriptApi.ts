@@ -53,11 +53,13 @@ export { getSharedChars } from "../utils/darknetAuthUtils";
 export { getLabyrinthDetails, isLabyrinthServer, labData } from "../utils/darknetLabyrinthMeta";
 export {
   analyzeDarknetTopologyHealth,
+  computeDarknetRelayCacheBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getStasisLinkServers,
   type DarknetPathOptions,
   type DarknetPathResult,
+  type DarknetRelayCacheBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
