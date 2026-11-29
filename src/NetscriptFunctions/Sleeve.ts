@@ -10,6 +10,7 @@ import { InternalAPI, NetscriptContext, setRemovedFunctions } from "../Netscript
 import { isSleeveFactionWork } from "../PersonObjects/Sleeve/Work/SleeveFactionWork";
 import { isSleeveCompanyWork } from "../PersonObjects/Sleeve/Work/SleeveCompanyWork";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { lazyCancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { getAugCost } from "../Augmentation/AugmentationHelpers";
 import { Factions } from "../Faction/Factions";
 import { SleeveWorkType } from "../PersonObjects/Sleeve/Work/Work";
@@ -188,7 +189,16 @@ export function NetscriptSleeve(): InternalAPI<NetscriptSleeve> {
 
       const sl = Player.sleeves[sleeveNumber];
       if (sl.currentWork === null) return null;
-      return sl.currentWork.APICopy(sl);
+      const copy = sl.currentWork.APICopy(sl);
+      const rawNextCompletion: unknown = copy.nextCompletion;
+      if (
+        typeof rawNextCompletion === "object" &&
+        rawNextCompletion !== null &&
+        typeof (rawNextCompletion as PromiseLike<void>).then === "function"
+      ) {
+        copy.nextCompletion = lazyCancellableWorkerPromise(ctx.workerScript, rawNextCompletion as Promise<void>);
+      }
+      return copy;
     },
     getSleeve: (ctx, _sleeveNumber) => {
       const sleeveNumber = helpers.integer(ctx, "sleeveNumber", _sleeveNumber);

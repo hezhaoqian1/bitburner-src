@@ -10,6 +10,7 @@ import { getGraftingAvailableAugs, calculateGraftingTimeWithBonus } from "../Per
 import { Page, Router } from "../ui/Router";
 import { GraftingWork } from "../Work/GraftingWork";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { getEnumHelper } from "../utils/EnumHelper";
 
 export function NetscriptGrafting(): InternalAPI<IGrafting> {
@@ -103,7 +104,7 @@ export function NetscriptGrafting(): InternalAPI<IGrafting> {
           `The current work is not a grafting work. Type of current work: ${Player.currentWork.type}.`,
         );
       }
-      return Player.currentWork.nextCompletion;
+      return cancellableWorkerPromise(ctx.workerScript, Player.currentWork.nextCompletion);
     },
   };
 }

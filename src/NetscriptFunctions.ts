@@ -1441,33 +1441,82 @@ export const ns: InternalAPI<NSFull> = {
     if (!server) {
       return false;
     }
-    let response: Response;
+    const ws = ctx.workerScript;
+    if (ws.stopFlag || ws.exiting) {
+      throw new ScriptDeath(ws);
+    }
+    const controller = new AbortController();
+    let killed = false;
+    let rejectOnKill: ((reason: unknown) => void) | null = null;
+    const cancelFetch = (): void => {
+      killed = true;
+      controller.abort();
+      const rejectFn = rejectOnKill;
+      rejectOnKill = null;
+      rejectFn?.(new ScriptDeath(ws));
+    };
+    if (!ws.activeTimers) {
+      ws.activeTimers = new Set();
+    }
+    ws.activeTimers.add(cancelFetch);
+
     try {
-      response = await fetch(url);
-    } catch (error) {
-      /**
-       * Properties in error are not enumerable, so JSON.stringify(error) returns "{}". We need to explicitly specify
-       * the properties in the "replacer" parameter of JSON.stringify. We can do it by using Object.getOwnPropertyNames.
-       *
-       * Ref:
-       * - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
-       * - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertyNames
-       * - https://stackoverflow.com/q/18391212
-       */
-      helpers.log(ctx, () => JSON.stringify(error, Object.getOwnPropertyNames(error)));
-      return false;
+      let response: Response;
+      try {
+        response = await new Promise<Response>((resolve, reject) => {
+          rejectOnKill = reject;
+          fetch(url, { signal: controller.signal }).then(resolve, reject);
+        });
+      } catch (error) {
+        if (error instanceof ScriptDeath || killed || ws.stopFlag || ws.exiting) {
+          throw new ScriptDeath(ws);
+        }
+        /**
+         * Properties in error are not enumerable, so JSON.stringify(error) returns "{}". We need to explicitly specify
+         * the properties in the "replacer" parameter of JSON.stringify. We can do it by using Object.getOwnPropertyNames.
+         *
+         * Ref:
+         * - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
+         * - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertyNames
+         * - https://stackoverflow.com/q/18391212
+         */
+        helpers.log(ctx, () => JSON.stringify(error, Object.getOwnPropertyNames(error)));
+        return false;
+      }
+      if (killed || ws.stopFlag || ws.exiting) {
+        throw new ScriptDeath(ws);
+      }
+      if (response.status !== 200) {
+        helpers.log(ctx, () => `wget failed. HTTP code: ${response.status}.`);
+        return false;
+      }
+      let content: string;
+      try {
+        content = await new Promise<string>((resolve, reject) => {
+          rejectOnKill = reject;
+          response.text().then(resolve, reject);
+        });
+      } catch (error) {
+        if (error instanceof ScriptDeath || killed || ws.stopFlag || ws.exiting) {
+          throw new ScriptDeath(ws);
+        }
+        helpers.log(ctx, () => JSON.stringify(error, Object.getOwnPropertyNames(error)));
+        return false;
+      }
+      if (killed || ws.stopFlag || ws.exiting) {
+        throw new ScriptDeath(ws);
+      }
+      const writeResult = server.writeToContentFile(target, content);
+      if (writeResult.overwritten) {
+        helpers.log(ctx, () => `Successfully retrieved content and overwrote '${target}' on '${host}'`);
+      } else {
+        helpers.log(ctx, () => `Successfully retrieved content to new file '${target}' on '${host}'`);
+      }
+      return true;
+    } finally {
+      rejectOnKill = null;
+      ws.activeTimers?.delete(cancelFetch);
     }
-    if (response.status !== 200) {
-      helpers.log(ctx, () => `wget failed. HTTP code: ${response.status}.`);
-      return false;
-    }
-    const writeResult = server.writeToContentFile(target, await response.text());
-    if (writeResult.overwritten) {
-      helpers.log(ctx, () => `Successfully retrieved content and overwrote '${target}' on '${host}'`);
-    } else {
-      helpers.log(ctx, () => `Successfully retrieved content to new file '${target}' on '${host}'`);
-    }
-    return true;
   },
   getFavorToDonate: () => {
     return Math.floor(CONSTANTS.BaseFavorToDonate * currentNodeMults.FavorToDonateToFaction);

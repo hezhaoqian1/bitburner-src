@@ -62,6 +62,7 @@ import { Crimes } from "../Crime/Crimes";
 import { DarknetServer } from "../Server/DarknetServer";
 import { populateDarknet } from "../DarkNet/api/DarknetEngineApi";
 import { deprecationWarning } from "../utils/DeprecationHelper";
+import { lazyCancellableWorkerPromise } from "../Netscript/WorkerPromise";
 
 export function NetscriptSingularity(): InternalAPI<ISingularity> {
   const runAfterReset = function (cbScript: ScriptFilePath) {
@@ -1184,7 +1185,16 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
     getCurrentWork: (ctx) => {
       helpers.checkSingularityAccess(ctx);
       if (!Player.currentWork) return null;
-      return Player.currentWork.APICopy();
+      const copy = Player.currentWork.APICopy();
+      const rawNextCompletion: unknown = copy.nextCompletion;
+      if (
+        typeof rawNextCompletion === "object" &&
+        rawNextCompletion !== null &&
+        typeof (rawNextCompletion as PromiseLike<void>).then === "function"
+      ) {
+        copy.nextCompletion = lazyCancellableWorkerPromise(ctx.workerScript, rawNextCompletion as Promise<void>);
+      }
+      return copy;
     },
     getSaveData: async (ctx) => {
       helpers.checkSingularityAccess(ctx);
