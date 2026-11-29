@@ -10,12 +10,14 @@ import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   analyzeDarknetTopologyHealthInGraph,
   computeDarknetRelayCacheBonusInGraph,
+  computeDarknetRelayPhishingBonusInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
+  type DarknetRelayPhishingBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
   type DarknetTopologyNode,
@@ -25,6 +27,7 @@ export type {
   DarknetPathOptions,
   DarknetPathResult,
   DarknetRelayCacheBonus,
+  DarknetRelayPhishingBonus,
   DarknetSignalRelayBonus,
   DarknetTopologyHealthSnapshot,
   DarknetTopologyNode,
@@ -242,6 +245,21 @@ export const computeDarknetRelayCacheBonus = (
     };
   }
   return computeDarknetRelayCacheBonusInGraph(precomputedNodeMap ?? buildDarknetTopologyNodeMap(), targetHostname);
+};
+
+export const computeDarknetRelayPhishingBonus = (
+  targetHostOrIp: string,
+  prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayPhishingBonus => {
+  if (!isDarknetFlagEnabled("darknetRelayPhishingBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      yieldMult: 1,
+    };
+  }
+  return computeDarknetRelayPhishingBonusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
 };
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>

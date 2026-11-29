@@ -547,6 +547,68 @@ export function formatDarknetRelayCacheDetail(bonus: DarknetRelayCacheBonus): st
   return `Relay Cache Resonance: depth ${relayHops} (+${boostPct.toFixed(1)}% cache payout)`;
 }
 
+export interface DarknetRelayPhishingBonus {
+  active: boolean;
+  relayHops: number;
+  speedMult: number;
+  yieldMult: number;
+}
+
+export function computeDarknetRelayPhishingBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayPhishingBonus {
+  if (!isDarknetFlagEnabled("darknetRelayPhishingBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      yieldMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      yieldMult: 1,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const speedMult = Math.max(0.8, 1 - 0.2 * saturation);
+  const yieldMult = Math.min(1.35, 1 + 0.35 * saturation);
+
+  return {
+    active: true,
+    relayHops,
+    speedMult,
+    yieldMult,
+  };
+}
+
+export function formatDarknetRelayPhishingDetail(bonus: DarknetRelayPhishingBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.speedMult) ||
+    bonus.speedMult >= 1 ||
+    bonus.speedMult <= 0 ||
+    !Number.isFinite(bonus.yieldMult) ||
+    bonus.yieldMult <= 1
+  ) {
+    return null;
+  }
+  const speedPct = Math.min(20, Math.max(0, (1 - bonus.speedMult) * 100)).toFixed(1);
+  const yieldPct = Math.min(35, Math.max(0, (bonus.yieldMult - 1) * 100)).toFixed(1);
+  return `Relay Phishing Synergy: depth ${bonus.relayHops} (-${speedPct}% time, +${yieldPct}% yield)`;
+}
+
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
   if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
     return null;
