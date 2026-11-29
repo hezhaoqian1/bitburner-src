@@ -13,6 +13,7 @@ export {
   getDarkscapeNavigator,
   getMigrationInductionDuration,
   getMultiplierFromCharisma,
+  getSetStasisLinkDuration,
   getStockPromotionSpeed,
 } from "../effects/effects";
 export { getRamReallocationSpeed } from "../effects/ramblock";
@@ -31,6 +32,7 @@ export {
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStasisBonus,
   computeDarknetRelayStatus,
   computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
@@ -42,6 +44,7 @@ export {
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
+  type DarknetRelayStasisBonus,
   type DarknetRelayStatusSnapshot,
   type DarknetRelayStockPromoBonus,
   type DarknetSignalRelayBonus,
@@ -51,10 +54,12 @@ export {
   computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
+  computeDarknetRelayStasisBonusInGraph,
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
+  formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
 } from "../utils/darknetPathfinding";

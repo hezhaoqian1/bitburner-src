@@ -20,6 +20,7 @@ import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
   computeDarknetRelayMigrationBonus,
+  computeDarknetRelayStasisBonus,
   computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
   getAllMovableDarknetServers,
@@ -252,10 +253,23 @@ export const getStasisLinkLimit = (): number => {
   return 1 + brokenWingLimitIncrease + hammerLimitIncrease + staffLimitIncrease;
 };
 
-export const getSetStasisLinkDuration = (): number => {
+const isRunnableDarknetServer = (server: DarknetServer): boolean =>
+  server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
+
+export const getSetStasisLinkDuration = (server?: DarknetServer): number => {
   const safeCharisma =
     Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
-  return (1000 / (safeCharisma + 1000)) * 30_000;
+  const baseDuration = (1000 / (safeCharisma + 1000)) * 30_000;
+  if (server && isRunnableDarknetServer(server) && isDarknetFlagEnabled("darknetRelayStasisAccel")) {
+    const bonus = computeDarknetRelayStasisBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseDuration * bonus.speedMult;
+      if (Number.isFinite(scaled) && scaled > 0) {
+        return Math.max(Math.min(baseDuration, 200), scaled);
+      }
+    }
+  }
+  return baseDuration;
 };
 
 export const setStasisLink = (ctx: NetscriptContext, server: DarknetServer, shouldLink: boolean) => {
@@ -358,15 +372,12 @@ export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
   return result;
 };
 
-const isRunnableStockPromoTarget = (server: DarknetServer): boolean =>
-  server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
-
 export const getStockPromotionSpeed = (server?: DarknetServer): number => {
   const safeCharisma =
     Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
   const baseDuration = 8000 * (600 / (600 + safeCharisma));
   let adjustedDuration = baseDuration;
-  if (server && isRunnableStockPromoTarget(server) && isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
+  if (server && isRunnableDarknetServer(server) && isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
     const bonus = computeDarknetRelayStockPromoBonus(server.hostname);
     if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
       const scaled = baseDuration * bonus.speedMult;
@@ -387,7 +398,7 @@ export const calculateStockPromotionAmount = (
   const safeCharisma = Number.isFinite(charisma) && charisma >= 0 ? charisma : 0;
   const rawBase = safeThreads * ((500 + safeCharisma) / 500);
   const baseAmount = Number.isFinite(rawBase) && rawBase > 0 ? rawBase : 0;
-  if (baseAmount > 0 && isRunnableStockPromoTarget(server) && isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
+  if (baseAmount > 0 && isRunnableDarknetServer(server) && isDarknetFlagEnabled("darknetRelayStockPromoBoost")) {
     const bonus = computeDarknetRelayStockPromoBonus(server.hostname);
     if (bonus.active && Number.isFinite(bonus.promoMult) && bonus.promoMult > 1) {
       const boostedRaw = baseAmount * bonus.promoMult;
