@@ -18,6 +18,7 @@ import {
   type DarknetRelayAnchorOptions,
   type DarknetRelayChainPlanOptions,
   type DarknetRelayCoverageMapOptions,
+  type DarknetRelayExpansionOptions,
   type DarknetRelaySwapOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
@@ -65,6 +66,7 @@ import {
   markHeartbleedUsed,
   MAX_PASSWORD_LENGTH,
   planDarknetRelayChain,
+  planDarknetRelayExpansion,
   planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
   ResponseCodeEnum,
@@ -242,6 +244,50 @@ function parseDarknetRelayCoverageMapOptions(ctx: NetscriptContext, opts: unknow
   }
   if (Object.hasOwn(raw, "includeLabyrinth") && raw.includeLabyrinth !== undefined) {
     parsed.includeLabyrinth = helpers.boolean(ctx, "options.includeLabyrinth", raw.includeLabyrinth);
+  }
+  return parsed;
+}
+
+function parseDarknetRelayExpansionOptions(ctx: NetscriptContext, opts: unknown): DarknetRelayExpansionOptions {
+  const defaultBudget = Math.max(0, getStasisLinkLimit() - getStasisLinkServers().length);
+  if (opts == null) {
+    return { maxNewAnchors: defaultBudget };
+  }
+  if (typeof opts !== "object" || Object.prototype.toString.call(opts) !== "[object Object]") {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetRelayExpansionOptions = {};
+  if (Object.hasOwn(raw, "maxNewAnchors") && raw.maxNewAnchors !== undefined) {
+    if (typeof raw.maxNewAnchors !== "number") {
+      throw helpers.errorMessage(
+        ctx,
+        `Invalid arguments: "options.maxNewAnchors" expected to be a non-negative integer.`,
+        "TYPE",
+      );
+    }
+    if (!Number.isInteger(raw.maxNewAnchors) || raw.maxNewAnchors < 0) {
+      throw helpers.errorMessage(
+        ctx,
+        `Invalid arguments: "options.maxNewAnchors" (${raw.maxNewAnchors}) must be a non-negative integer.`,
+        "VALUE",
+      );
+    }
+    parsed.maxNewAnchors = raw.maxNewAnchors;
+  } else {
+    parsed.maxNewAnchors = defaultBudget;
+  }
+  if (Object.hasOwn(raw, "targetHost") && raw.targetHost !== undefined) {
+    if (typeof raw.targetHost !== "string") {
+      throw helpers.errorMessage(ctx, `Invalid arguments: "options.targetHost" expected to be a string.`, "TYPE");
+    }
+    parsed.targetHost = helpers.string(ctx, "options.targetHost", raw.targetHost);
+  }
+  if (Object.hasOwn(raw, "preferLabyrinth") && raw.preferLabyrinth !== undefined) {
+    parsed.preferLabyrinth = helpers.boolean(ctx, "options.preferLabyrinth", raw.preferLabyrinth);
+  }
+  if (Object.hasOwn(raw, "includeUnauthenticated") && raw.includeUnauthenticated !== undefined) {
+    parsed.includeUnauthenticated = helpers.boolean(ctx, "options.includeUnauthenticated", raw.includeUnauthenticated);
   }
   return parsed;
 }
@@ -1136,6 +1182,26 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           ...node,
           adjacentAnchorHostnames: [...node.adjacentAnchorHostnames],
         })),
+      };
+    },
+    planRelayExpansion: (ctx: NetscriptContext, _options) => {
+      expectDarknetAccess(ctx);
+      const options = parseDarknetRelayExpansionOptions(ctx, _options);
+      const plan = planDarknetRelayExpansion(options);
+      logger(ctx)(
+        plan.found
+          ? `Planned darknet relay expansion (${plan.plannedAnchorCount}/${plan.requestedBudget} anchors): ${plan.steps
+              .map((s) => s.hostname)
+              .join(" -> ")} (backbone ${plan.beforeBackboneSize}->${plan.afterBackboneSize}, coveredStd ${
+              plan.beforeCoveredStandardServers
+            }->${plan.afterCoveredStandardServers}, coveredLab ${plan.beforeCoveredLabyrinthServers}->${
+              plan.afterCoveredLabyrinthServers
+            }, maxDepth ${plan.beforeMaxRelayDepth}->${plan.afterMaxRelayDepth})`
+          : `No darknet relay expansion steps planned (budget=${plan.requestedBudget}, backbone=${plan.beforeBackboneSize})`,
+      );
+      return {
+        ...plan,
+        steps: plan.steps.map((step) => ({ ...step })),
       };
     },
   };

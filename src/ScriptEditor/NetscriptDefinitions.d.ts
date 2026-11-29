@@ -5191,6 +5191,87 @@ export interface DarknetRelayCoverageMap {
 }
 
 /**
+ * Options for {@link Darknet.planRelayExpansion}.
+ * @public
+ */
+export interface DarknetRelayExpansionOptions {
+  /** Maximum number of new Stasis Link anchors to plan. Defaults to remaining player Stasis Link slots. */
+  maxNewAnchors?: number;
+  /** Optional hostname or IP address of a darknet server to steer toward until covered before spending remaining budget on general coverage. */
+  targetHost?: string;
+  /** When true (and `targetHost` is omitted), steer toward the nearest uncovered Labyrinth server until at least one Labyrinth server is covered. Default: `false`. */
+  preferLabyrinth?: boolean;
+  /** When true, allow unauthenticated frontier servers as expansion steps (marked with `requiresAuthentication: true`). Default: `false`. */
+  includeUnauthenticated?: boolean;
+}
+
+/**
+ * Single anchor placement step inside a {@link DarknetRelayExpansionPlan}.
+ * @public
+ */
+export interface DarknetRelayExpansionStep {
+  /** 1-based rollout step index. */
+  step: number;
+  /** Canonical hostname of the server to anchor in this step. */
+  hostname: string;
+  /** Parent backbone anchor hostname (or `"darkweb"`) supplying the shortest relay chain into `hostname`. */
+  parentHostname: string;
+  /** Resulting relay chain depth of `hostname` immediately after applying this step. */
+  resultingRelayDepth: number;
+  /** True if `hostname` lacked admin rights prior to this rollout step and must be authenticated before anchoring. */
+  requiresAuthentication: boolean;
+  /** Net increase in active relay backbone anchors from this step (may exceed 1 when reconnecting disconnected stasis anchors). */
+  backboneGain: number;
+  /** Net increase in covered standard active darknet servers from this step. */
+  newlyCoveredStandard: number;
+  /** Net increase in covered Labyrinth servers from this step. */
+  newlyCoveredLabyrinth: number;
+}
+
+/**
+ * Multi-step Stasis-budget relay backbone rollout plan returned by {@link Darknet.planRelayExpansion}.
+ * @public
+ */
+export interface DarknetRelayExpansionPlan {
+  /** True if at least one rollout step was planned (`steps.length > 0`). */
+  found: boolean;
+  /** Non-negative integer anchor budget requested (or auto-derived from remaining Stasis Link slots). */
+  requestedBudget: number;
+  /** Total number of rollout steps planned (`steps.length`). */
+  plannedAnchorCount: number;
+  /** Active relay backbone anchor count before the rollout. */
+  beforeBackboneSize: number;
+  /** Projected active relay backbone anchor count after executing all planned steps. */
+  afterBackboneSize: number;
+  /** Net increase in active relay backbone anchor count (`afterBackboneSize - beforeBackboneSize`). */
+  backboneSizeDelta: number;
+  /** Covered standard active darknet servers before the rollout. */
+  beforeCoveredStandardServers: number;
+  /** Projected covered standard active darknet servers after executing all planned steps. */
+  afterCoveredStandardServers: number;
+  /** Net increase in covered standard active darknet servers (`afterCoveredStandardServers - beforeCoveredStandardServers`). */
+  coveredStandardDelta: number;
+  /** Covered Labyrinth servers before the rollout. */
+  beforeCoveredLabyrinthServers: number;
+  /** Projected covered Labyrinth servers after executing all planned steps. */
+  afterCoveredLabyrinthServers: number;
+  /** Net increase in covered Labyrinth servers (`afterCoveredLabyrinthServers - beforeCoveredLabyrinthServers`). */
+  coveredLabyrinthDelta: number;
+  /** Maximum active relay chain depth before the rollout. */
+  beforeMaxRelayDepth: number;
+  /** Projected maximum active relay chain depth after executing all planned steps. */
+  afterMaxRelayDepth: number;
+  /** Resolved canonical hostname of `options.targetHost`, or `null` if omitted or unresolved. */
+  targetHostname: string | null;
+  /** Effective relay hops covering `targetHostname` before the rollout (`0` if omitted, unresolved, or uncovered). */
+  beforeTargetRelayHops: number;
+  /** Projected effective relay hops covering `targetHostname` after executing all planned steps. */
+  afterTargetRelayHops: number;
+  /** Ordered multi-step rollout sequence. */
+  steps: DarknetRelayExpansionStep[];
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5638,6 +5719,18 @@ export interface Darknet {
    * @returns A {@link DarknetRelayCoverageMap} containing global backbone/coverage summaries and per-server relay coverage entries.
    */
   getRelayCoverageMap(options?: DarknetRelayCoverageMapOptions): DarknetRelayCoverageMap;
+
+  /**
+   * Simulates a multi-step Stasis Link relay backbone rollout up to the requested (or remaining player Stasis Link)
+   * budget without mutating any game state, returning the ordered anchor sequence and cumulative coverage/depth/Labyrinth gains.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param options - Optional {@link DarknetRelayExpansionOptions} controlling anchor budget, target/Labyrinth steering, and authentication filtering.
+   * @returns A {@link DarknetRelayExpansionPlan} describing the ordered rollout steps and exact before/after metrics.
+   */
+  planRelayExpansion(options?: DarknetRelayExpansionOptions): DarknetRelayExpansionPlan;
 }
 
 /**
