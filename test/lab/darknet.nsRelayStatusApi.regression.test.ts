@@ -1,0 +1,442 @@
+import type { DarknetRelayStatus, NS } from "@nsdefs";
+import { Player } from "@player";
+import { clearDarknet } from "../../src/DarkNet/controllers/NetworkGenerator";
+import { resetDarknetFlags, setDarknetFlag } from "../../src/DarkNet/DarknetFeatureFlags";
+import { getDarkscapeNavigator } from "../../src/DarkNet/effects/effects";
+import { getDarkNetSave } from "../../src/DarkNet/effects/SaveLoad";
+import { prestigeDarknetState } from "../../src/DarkNet/models/DarknetStateStore";
+import {
+  buildDarknetTopologyNodeMap,
+  computeDarknetRelayCacheBonus,
+  computeDarknetRelayPhishingBonus,
+  computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStatus,
+  computeDarknetSignalRelayBonus,
+  getAllDarknetServers,
+  getAllMovableDarknetServers,
+} from "../../src/DarkNet/utils/darknetNetworkUtils";
+import { getDarknetServerOrThrow } from "../../src/DarkNet/utils/darknetServerUtils";
+import { RamCostConstants } from "../../src/Netscript/RamCostGenerator";
+import type { ScriptFilePath } from "../../src/Paths/ScriptFilePath";
+import { calculateRamUsage } from "../../src/Script/RamCalculations";
+import * as AllServersModule from "../../src/Server/AllServers";
+import { connectServers, GetAllServers, GetServer } from "../../src/Server/AllServers";
+import { SpecialServers } from "../../src/Server/data/SpecialServers";
+import type { DarknetServer } from "../../src/Server/DarknetServer";
+import {
+  fixDoImportIssue,
+  getFirstDarknetServerAdjacentToDarkWeb,
+  getNS,
+  initGameEnvironment,
+  setupBasicTestingEnvironment,
+} from "../jest/Utilities";
+
+fixDoImportIssue();
+
+const NEUTRAL_RELAY_STATUS: DarknetRelayStatus = {
+  signalRelayActive: false,
+  signalRelayHops: 0,
+  relayBackboneSize: 0,
+  authTimeMult: 1,
+  timeoutReductionMult: 1,
+  cacheBoostActive: false,
+  cacheRelayHops: 0,
+  cacheRewardMult: 1,
+  phishingBoostActive: false,
+  phishingRelayHops: 0,
+  phishingSpeedMult: 1,
+  phishingYieldMult: 1,
+  ramReallocBoostActive: false,
+  ramReallocRelayHops: 0,
+  ramReallocSpeedMult: 1,
+  ramReallocLiberationMult: 1,
+};
+
+function isolateServers(targets: readonly DarknetServer[]): void {
+  const targetSet = new Set(targets.map((s) => s.hostname));
+  for (const server of GetAllServers(true)) {
+    if (targetSet.has(server.hostname)) {
+      server.serversOnNetwork = [];
+    } else if (server.serversOnNetwork.some((neighbor) => targetSet.has(neighbor))) {
+      server.serversOnNetwork = server.serversOnNetwork.filter((neighbor) => !targetSet.has(neighbor));
+    }
+  }
+}
+
+function callGetRelayStatusRaw(ns: Pick<NS, "dnet">, ...args: unknown[]): unknown {
+  return (ns.dnet.getRelayStatus as unknown as (...rawArgs: unknown[]) => unknown)(...args);
+}
+
+/**
+ * Sets up a deterministic 2-anchor relay chain `darkweb <-> r1 <-> r2 <-> leaf` plus an
+ * isolated Darknet server, clearing any non-chain anchors or stray edges so every depth
+ * and freeze transition is 100% deterministic across random Darknet seeds.
+ */
+function setupDeterministicRelayChain(): {
+  r1: DarknetServer;
+  r2: DarknetServer;
+  leaf: DarknetServer;
+  isolated: DarknetServer;
+} {
+  for (const server of getAllDarknetServers()) {
+    if (server.hostname === SpecialServers.DarkWeb) {
+      continue;
+    }
+    server.hasStasisLink = false;
+    server.backdoorInstalled = false;
+    server.hasAdminRights = false;
+  }
+
+  const r1Host = getFirstDarknetServerAdjacentToDarkWeb();
+  const r1 = getDarknetServerOrThrow(r1Host);
+  const movable = getAllMovableDarknetServers().filter((s) => s.hostname !== r1.hostname);
+  expect(movable.length).toBeGreaterThanOrEqual(3);
+  const [r2, leaf, isolated] = movable;
+
+  isolateServers([r2, leaf, isolated]);
+
+  r1.maxRam = 32;
+  r1.hasAdminRights = true;
+  r1.hasStasisLink = true;
+
+  r2.maxRam = 32;
+  r2.hasAdminRights = true;
+  r2.backdoorInstalled = true;
+
+  leaf.maxRam = 32;
+  leaf.hasAdminRights = true;
+
+  isolated.maxRam = 32;
+  isolated.hasAdminRights = true;
+
+  connectServers(r1, r2);
+  connectServers(r2, leaf);
+
+  return { r1, r2, leaf, isolated };
+}
+
+describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () => {
+  beforeAll(() => {
+    initGameEnvironment();
+  });
+
+  beforeEach(() => {
+    resetDarknetFlags();
+    setupBasicTestingEnvironment();
+    prestigeDarknetState(true);
+    Player.sourceFiles.set(15, 1);
+    getDarkscapeNavigator();
+  });
+
+  afterEach(() => {
+    if (GetServer(Player.currentServer) !== null) {
+      clearDarknet();
+    }
+    prestigeDarknetState(true);
+    resetDarknetFlags();
+    jest.restoreAllMocks();
+  });
+
+  test("Access gate and argument validation: throws without Darknet access, rejects non-string host, and defaults omitted/null/undefined host", () => {
+    Player.sourceFiles.delete(15);
+    Player.getHomeComputer().programs = [];
+
+    const nsHome = getNS(SpecialServers.Home);
+    expect(() => nsHome.dnet.getRelayStatus()).toThrow(/You do not have access to the dnet api/);
+
+    getDarkscapeNavigator();
+    const { leaf } = setupDeterministicRelayChain();
+    setDarknetFlag("darknetSignalRelay", true);
+
+    const nsLeaf = getNS(leaf.hostname);
+
+    // Rejects non-string host values (including numbers, objects, arrays, booleans)
+    expect(() => callGetRelayStatusRaw(nsLeaf, 123)).toThrow(/host.*string/i);
+    expect(() => callGetRelayStatusRaw(nsLeaf, {})).toThrow(/host.*string/i);
+    expect(() => callGetRelayStatusRaw(nsLeaf, [])).toThrow(/host.*string/i);
+    expect(() => callGetRelayStatusRaw(nsLeaf, true)).toThrow(/host.*string/i);
+
+    // Accepts omitted, undefined, and null host, defaulting to ctx.workerScript.hostname
+    const omitted = nsLeaf.dnet.getRelayStatus();
+    const withUndefined = nsLeaf.dnet.getRelayStatus(undefined);
+    const withNull = callGetRelayStatusRaw(nsLeaf, null) as DarknetRelayStatus;
+    const explicit = nsLeaf.dnet.getRelayStatus(leaf.hostname);
+
+    expect(omitted.signalRelayActive).toStrictEqual(true);
+    expect(omitted.signalRelayHops).toStrictEqual(2);
+    expect(withUndefined).toStrictEqual(omitted);
+    expect(withNull).toStrictEqual(omitted);
+    expect(explicit).toStrictEqual(omitted);
+  });
+
+  test("All 4 flags OFF: returns exact neutral snapshot with 0 GetAllServers scans", () => {
+    const { leaf } = setupDeterministicRelayChain();
+    const ns = getNS(leaf.hostname);
+
+    const getAllServersSpy = jest.spyOn(AllServersModule, "GetAllServers");
+    try {
+      const status = ns.dnet.getRelayStatus(leaf.hostname);
+      expect(status).toStrictEqual(NEUTRAL_RELAY_STATUS);
+      expect(getAllServersSpy).not.toHaveBeenCalled();
+
+      const statusDefaultHost = ns.dnet.getRelayStatus();
+      expect(statusDefaultHost).toStrictEqual(NEUTRAL_RELAY_STATUS);
+      expect(getAllServersSpy).not.toHaveBeenCalled();
+    } finally {
+      getAllServersSpy.mockRestore();
+    }
+  });
+
+  test("Standalone toggle matrix: each of the 4 flags activates strictly its own pillar and matches individual helpers bit-for-bit", () => {
+    const { leaf } = setupDeterministicRelayChain();
+    const ns = getNS(SpecialServers.DarkWeb);
+
+    // 1. darknetSignalRelay only
+    resetDarknetFlags();
+    setDarknetFlag("darknetSignalRelay", true);
+    const signalExpected = computeDarknetSignalRelayBonus(leaf.hostname);
+    expect(signalExpected.active).toStrictEqual(true);
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual({
+      ...NEUTRAL_RELAY_STATUS,
+      signalRelayActive: signalExpected.active,
+      signalRelayHops: signalExpected.relayHops,
+      relayBackboneSize: signalExpected.relayBackboneSize,
+      authTimeMult: signalExpected.authTimeMult,
+      timeoutReductionMult: signalExpected.timeoutReductionMult,
+    });
+
+    // 2. darknetRelayCacheBoost only
+    resetDarknetFlags();
+    setDarknetFlag("darknetRelayCacheBoost", true);
+    const cacheExpected = computeDarknetRelayCacheBonus(leaf.hostname);
+    expect(cacheExpected.active).toStrictEqual(true);
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual({
+      ...NEUTRAL_RELAY_STATUS,
+      cacheBoostActive: cacheExpected.active,
+      cacheRelayHops: cacheExpected.relayHops,
+      cacheRewardMult: cacheExpected.rewardMult,
+    });
+
+    // 3. darknetRelayPhishingBoost only
+    resetDarknetFlags();
+    setDarknetFlag("darknetRelayPhishingBoost", true);
+    const phishingExpected = computeDarknetRelayPhishingBonus(leaf.hostname);
+    expect(phishingExpected.active).toStrictEqual(true);
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual({
+      ...NEUTRAL_RELAY_STATUS,
+      phishingBoostActive: phishingExpected.active,
+      phishingRelayHops: phishingExpected.relayHops,
+      phishingSpeedMult: phishingExpected.speedMult,
+      phishingYieldMult: phishingExpected.yieldMult,
+    });
+
+    // 4. darknetRelayRamReallocBoost only
+    resetDarknetFlags();
+    setDarknetFlag("darknetRelayRamReallocBoost", true);
+    const ramReallocExpected = computeDarknetRelayRamReallocBonus(leaf.hostname);
+    expect(ramReallocExpected.active).toStrictEqual(true);
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual({
+      ...NEUTRAL_RELAY_STATUS,
+      ramReallocBoostActive: ramReallocExpected.active,
+      ramReallocRelayHops: ramReallocExpected.relayHops,
+      ramReallocSpeedMult: ramReallocExpected.speedMult,
+      ramReallocLiberationMult: ramReallocExpected.liberationMult,
+    });
+  });
+
+  test("All 4 flags ON simultaneously: strictly 1 topology scan, hostname/IP parity, bit-for-bit helper parity, isolated/non-darknet/unknown handling, and clean freeze revert", () => {
+    const { r1, r2, leaf, isolated } = setupDeterministicRelayChain();
+    const ns = getNS(SpecialServers.DarkWeb);
+
+    setDarknetFlag("darknetSignalRelay", true);
+    setDarknetFlag("darknetRelayCacheBoost", true);
+    setDarknetFlag("darknetRelayPhishingBoost", true);
+    setDarknetFlag("darknetRelayRamReallocBoost", true);
+
+    const expectedSignal = computeDarknetSignalRelayBonus(leaf.hostname);
+    const expectedCache = computeDarknetRelayCacheBonus(leaf.hostname);
+    const expectedPhishing = computeDarknetRelayPhishingBonus(leaf.hostname);
+    const expectedRamRealloc = computeDarknetRelayRamReallocBonus(leaf.hostname);
+
+    const expectedCombined: DarknetRelayStatus = {
+      signalRelayActive: expectedSignal.active,
+      signalRelayHops: expectedSignal.relayHops,
+      relayBackboneSize: expectedSignal.relayBackboneSize,
+      authTimeMult: expectedSignal.authTimeMult,
+      timeoutReductionMult: expectedSignal.timeoutReductionMult,
+      cacheBoostActive: expectedCache.active,
+      cacheRelayHops: expectedCache.relayHops,
+      cacheRewardMult: expectedCache.rewardMult,
+      phishingBoostActive: expectedPhishing.active,
+      phishingRelayHops: expectedPhishing.relayHops,
+      phishingSpeedMult: expectedPhishing.speedMult,
+      phishingYieldMult: expectedPhishing.yieldMult,
+      ramReallocBoostActive: expectedRamRealloc.active,
+      ramReallocRelayHops: expectedRamRealloc.relayHops,
+      ramReallocSpeedMult: expectedRamRealloc.speedMult,
+      ramReallocLiberationMult: expectedRamRealloc.liberationMult,
+    };
+
+    const getAllServersSpy = jest.spyOn(AllServersModule, "GetAllServers");
+    try {
+      // Strictly 1 GetAllServers scan when all 4 flags are ON
+      const byHost = ns.dnet.getRelayStatus(leaf.hostname);
+      expect(getAllServersSpy).toHaveBeenCalledTimes(1);
+      expect(byHost).toStrictEqual(expectedCombined);
+      expect(byHost.signalRelayHops).toStrictEqual(2);
+      expect(byHost.relayBackboneSize).toStrictEqual(2);
+      expect(byHost.authTimeMult).toBeLessThan(1);
+      expect(byHost.timeoutReductionMult).toBeLessThan(1);
+      expect(byHost.cacheRewardMult).toBeGreaterThan(1);
+      expect(byHost.phishingSpeedMult).toBeLessThan(1);
+      expect(byHost.phishingYieldMult).toBeGreaterThan(1);
+      expect(byHost.ramReallocSpeedMult).toBeLessThan(1);
+      expect(byHost.ramReallocLiberationMult).toBeGreaterThan(1);
+
+      // IP resolves identically to hostname in strictly 1 scan
+      getAllServersSpy.mockClear();
+      const byIp = ns.dnet.getRelayStatus(leaf.ip);
+      expect(getAllServersSpy).toHaveBeenCalledTimes(1);
+      expect(byIp).toStrictEqual(byHost);
+
+      // Prebuilt node map performs 0 GetAllServers scans
+      const prebuilt = buildDarknetTopologyNodeMap();
+      getAllServersSpy.mockClear();
+      expect(computeDarknetRelayStatus(leaf.hostname, prebuilt)).toStrictEqual(byHost);
+      expect(getAllServersSpy).not.toHaveBeenCalled();
+    } finally {
+      getAllServersSpy.mockRestore();
+    }
+
+    // Isolated Darknet server, non-darknet host ("n00dles"), and nonexistent host have neutral per-target boosts
+    for (const nonChainHost of [isolated.hostname, "n00dles", "nonexistent-darknet-host"]) {
+      const res = ns.dnet.getRelayStatus(nonChainHost);
+      const sigForHost = computeDarknetSignalRelayBonus(nonChainHost);
+      expect(res).toStrictEqual({
+        ...NEUTRAL_RELAY_STATUS,
+        signalRelayActive: sigForHost.active,
+        relayBackboneSize: sigForHost.relayBackboneSize,
+        timeoutReductionMult: sigForHost.timeoutReductionMult,
+      });
+      expect(res.signalRelayHops).toStrictEqual(0);
+      expect(res.authTimeMult).toStrictEqual(1);
+      expect(res.cacheBoostActive).toStrictEqual(false);
+      expect(res.phishingBoostActive).toStrictEqual(false);
+      expect(res.ramReallocBoostActive).toStrictEqual(false);
+    }
+
+    // Freezing middle anchor r2 immediately breaks leaf's relay boost (while r1 remains depth 1)
+    r2.maxRam = 0;
+    const leafAfterR2Freeze = ns.dnet.getRelayStatus(leaf.hostname);
+    expect(leafAfterR2Freeze.signalRelayHops).toStrictEqual(0);
+    expect(leafAfterR2Freeze.relayBackboneSize).toStrictEqual(1);
+    expect(leafAfterR2Freeze.authTimeMult).toStrictEqual(1);
+    expect(leafAfterR2Freeze.cacheBoostActive).toStrictEqual(false);
+    expect(leafAfterR2Freeze.cacheRelayHops).toStrictEqual(0);
+    expect(leafAfterR2Freeze.cacheRewardMult).toStrictEqual(1);
+    expect(leafAfterR2Freeze.phishingBoostActive).toStrictEqual(false);
+    expect(leafAfterR2Freeze.phishingRelayHops).toStrictEqual(0);
+    expect(leafAfterR2Freeze.phishingSpeedMult).toStrictEqual(1);
+    expect(leafAfterR2Freeze.phishingYieldMult).toStrictEqual(1);
+    expect(leafAfterR2Freeze.ramReallocBoostActive).toStrictEqual(false);
+    expect(leafAfterR2Freeze.ramReallocRelayHops).toStrictEqual(0);
+    expect(leafAfterR2Freeze.ramReallocSpeedMult).toStrictEqual(1);
+    expect(leafAfterR2Freeze.ramReallocLiberationMult).toStrictEqual(1);
+
+    // Freezing r1 removes the entire backbone -> all 16 fields (including n00dles / nonexistent / leaf) revert to exact neutral
+    r1.maxRam = 0;
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual(NEUTRAL_RELAY_STATUS);
+    expect(ns.dnet.getRelayStatus("n00dles")).toStrictEqual(NEUTRAL_RELAY_STATUS);
+    expect(ns.dnet.getRelayStatus("nonexistent-darknet-host")).toStrictEqual(NEUTRAL_RELAY_STATUS);
+    expect(ns.dnet.getRelayStatus(isolated.hostname)).toStrictEqual(NEUTRAL_RELAY_STATUS);
+  });
+
+  test("Defensive immutability: mutating returned object does not corrupt subsequent calls", () => {
+    const { leaf } = setupDeterministicRelayChain();
+    const ns = getNS(leaf.hostname);
+    setDarknetFlag("darknetSignalRelay", true);
+    setDarknetFlag("darknetRelayCacheBoost", true);
+    setDarknetFlag("darknetRelayPhishingBoost", true);
+    setDarknetFlag("darknetRelayRamReallocBoost", true);
+
+    const first = ns.dnet.getRelayStatus();
+    const snapshot = { ...first };
+
+    first.signalRelayActive = false;
+    first.signalRelayHops = 999;
+    first.relayBackboneSize = -5;
+    first.authTimeMult = 0;
+    first.timeoutReductionMult = 0;
+    first.cacheBoostActive = false;
+    first.cacheRelayHops = 999;
+    first.cacheRewardMult = 999;
+    first.phishingBoostActive = false;
+    first.phishingRelayHops = 999;
+    first.phishingSpeedMult = 999;
+    first.phishingYieldMult = 999;
+    first.ramReallocBoostActive = false;
+    first.ramReallocRelayHops = 999;
+    first.ramReallocSpeedMult = 999;
+    first.ramReallocLiberationMult = 999;
+
+    const second = ns.dnet.getRelayStatus();
+    expect(second).toStrictEqual(snapshot);
+    expect(second).not.toBe(first);
+  });
+
+  test("RAM parity and zero side effects / zero save-schema drift", () => {
+    const { leaf } = setupDeterministicRelayChain();
+    const ns = getNS(SpecialServers.DarkWeb);
+
+    // Exact RAM cost for getRelayStatus + unchanged existing costs
+    expect(ns.getFunctionRamCost("dnet.getRelayStatus")).toStrictEqual(0.25);
+    expect(ns.getFunctionRamCost("dnet.findShortestPath")).toStrictEqual(0.5);
+    expect(ns.getFunctionRamCost("dnet.getTopologyHealth")).toStrictEqual(0.5);
+    expect(ns.getFunctionRamCost("dnet.authenticate")).toStrictEqual(0.4);
+    expect(ns.getFunctionRamCost("dnet.probe")).toStrictEqual(RamCostConstants.Scan);
+    expect(ns.getFunctionRamCost("dnet.setStasisLink")).toStrictEqual(12);
+
+    // Static RAM calculation: Base (1.6) + 0.25 = 1.85 GB
+    const scriptCode = `
+      export async function main(ns) {
+        return ns.dnet.getRelayStatus();
+      }
+    `;
+    const staticRam = calculateRamUsage(scriptCode, "relay-status.js" as ScriptFilePath, "home", new Map());
+    expect(staticRam.errorMessage).toBeUndefined();
+    expect(staticRam.cost).toBeCloseTo(RamCostConstants.Base + 0.25, 6);
+
+    // Zero side effects & zero save-schema drift with all 4 flags ON
+    setDarknetFlag("darknetSignalRelay", true);
+    setDarknetFlag("darknetRelayCacheBoost", true);
+    setDarknetFlag("darknetRelayPhishingBoost", true);
+    setDarknetFlag("darknetRelayRamReallocBoost", true);
+
+    const saveBefore = JSON.stringify(getDarkNetSave());
+    const serverSnapshotBefore = getAllDarknetServers().map((s) => ({
+      hostname: s.hostname,
+      hasAdminRights: s.hasAdminRights,
+      hasStasisLink: s.hasStasisLink,
+      backdoorInstalled: s.backdoorInstalled,
+      maxRam: s.maxRam,
+      neighbors: [...s.serversOnNetwork],
+    }));
+
+    for (let i = 0; i < 5; i++) {
+      ns.dnet.getRelayStatus(leaf.hostname);
+      ns.dnet.getRelayStatus(leaf.ip);
+      ns.dnet.getRelayStatus();
+    }
+
+    expect(JSON.stringify(getDarkNetSave())).toStrictEqual(saveBefore);
+    const serverSnapshotAfter = getAllDarknetServers().map((s) => ({
+      hostname: s.hostname,
+      hasAdminRights: s.hasAdminRights,
+      hasStasisLink: s.hasStasisLink,
+      backdoorInstalled: s.backdoorInstalled,
+      maxRam: s.maxRam,
+      neighbors: [...s.serversOnNetwork],
+    }));
+    expect(serverSnapshotAfter).toStrictEqual(serverSnapshotBefore);
+  });
+});
