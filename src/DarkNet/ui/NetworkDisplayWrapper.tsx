@@ -62,50 +62,65 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const labyrinth = labDetails.lab;
   const labDepth = labDetails.depth;
 
-  let instability = 0;
-  let backdooredCount = 0;
-  let frozenCount = 0;
-  let relayBonus: DarknetSignalRelayBonus | null = null;
-  let topologyHealth: DarknetTopologyHealthSnapshot | null = null;
+  const isWebstormLocked = Boolean(DarknetState.mutationLock);
+  const relayEnabled = isDarknetFlagEnabled("darknetSignalRelay");
+  const diagnosticsEnabled = isDarknetFlagEnabled("darknetDiagnostics");
 
-  if (!DarknetState.mutationLock) {
-    const relayEnabled = isDarknetFlagEnabled("darknetSignalRelay");
-    const diagnosticsEnabled = isDarknetFlagEnabled("darknetDiagnostics");
-    if (relayEnabled || diagnosticsEnabled) {
-      const sharedNodeMap = buildDarknetTopologyNodeMap();
-      for (const node of sharedNodeMap.values()) {
-        if (!node.isDarknet) {
-          continue;
+  const headerStats = useMemo(() => {
+    let nextInstability = 0;
+    let nextBackdooredCount = 0;
+    let nextFrozenCount = 0;
+    let nextRelayBonus: DarknetSignalRelayBonus | null = null;
+    let nextTopologyHealth: DarknetTopologyHealthSnapshot | null = null;
+
+    if (!isWebstormLocked) {
+      if (relayEnabled || diagnosticsEnabled) {
+        const sharedNodeMap = buildDarknetTopologyNodeMap();
+        for (const node of sharedNodeMap.values()) {
+          if (!node.isDarknet) {
+            continue;
+          }
+          if (!node.isStationary && !node.hasStasisLink && node.backdoorInstalled) {
+            nextBackdooredCount++;
+          }
+          if (!node.maxRam) {
+            nextFrozenCount++;
+          }
         }
-        if (!node.isStationary && !node.hasStasisLink && node.backdoorInstalled) {
-          backdooredCount++;
+        if (relayEnabled) {
+          nextRelayBonus = computeDarknetSignalRelayBonus(undefined, sharedNodeMap);
         }
-        if (!node.maxRam) {
-          frozenCount++;
+        if (diagnosticsEnabled) {
+          nextTopologyHealth = analyzeDarknetTopologyHealth(sharedNodeMap);
+        }
+      } else {
+        for (const server of getAllDarknetServers()) {
+          if (!server.isStationary && !server.hasStasisLink && server.backdoorInstalled) {
+            nextBackdooredCount++;
+          }
+          if (!server.maxRam) {
+            nextFrozenCount++;
+          }
         }
       }
-      if (relayEnabled) {
-        relayBonus = computeDarknetSignalRelayBonus(undefined, sharedNodeMap);
-      }
-      if (diagnosticsEnabled) {
-        topologyHealth = analyzeDarknetTopologyHealth(sharedNodeMap);
-      }
-    } else {
-      for (const server of getAllDarknetServers()) {
-        if (!server.isStationary && !server.hasStasisLink && server.backdoorInstalled) {
-          backdooredCount++;
-        }
-        if (!server.maxRam) {
-          frozenCount++;
-        }
-      }
+      nextInstability = getTimeoutChance({
+        backdooredCount: nextBackdooredCount,
+        frozenCount: nextFrozenCount,
+        relayBonus: nextRelayBonus ?? undefined,
+      });
     }
-    instability = getTimeoutChance({
-      backdooredCount,
-      frozenCount,
-      relayBonus: relayBonus ?? undefined,
-    });
-  }
+
+    return {
+      rev: topologyRev,
+      instability: nextInstability,
+      backdooredCount: nextBackdooredCount,
+      frozenCount: nextFrozenCount,
+      relayBonus: nextRelayBonus,
+      topologyHealth: nextTopologyHealth,
+    };
+  }, [topologyRev, isWebstormLocked, relayEnabled, diagnosticsEnabled]);
+
+  const { instability, backdooredCount, frozenCount, relayBonus, topologyHealth } = headerStats;
 
   const instabilityText = instability > 0.01 ? `${(instability * 100).toFixed(1)}%` : "< 1%";
   const relayHeaderText = relayBonus !== null ? formatDarknetSignalRelayHeader(relayBonus) : null;

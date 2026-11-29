@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useLayoutEffect, useState, useRef } from "react";
 import { Button, Container, Card, TextField, Typography } from "@mui/material";
 import { getPasswordType } from "../controllers/ServerGenerator";
 import { dnetStyles } from "./dnetStyles";
@@ -26,6 +26,13 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
   const { classes } = dnetStyles({});
 
   const passwordInput = useRef<HTMLInputElement>(null);
+  const isMountedRef = useRef(true);
+  useLayoutEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const isLabServer = isLabyrinthServer(server.hostname);
   const canEnterLabManually = getLabyrinthDetails().manual;
   const disablePasswordInput = (!canEnterLabManually && isLabServer) || server.hasAdminRights;
@@ -65,21 +72,42 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
     const responseTime = 500 + sharedChars * 150;
     await sleep(responseTime);
     // Cancel if the component unmounted while waiting
-    if (passwordInput.current === null) {
+    if (!isMountedRef.current || passwordInput.current === null) {
       return;
     }
 
+    const hadAdminRightsBefore = server.hasAdminRights;
     // Manual password entry counts as having two threads, to increase the cha xp slightly during early exploration
     const authResult = getAuthResult(server, passwordAttempted, 2, responseTime);
+    const alreadyEmittedByAuth = authResult.result.success && !hadAdminRightsBefore && server.hasAdminRights;
+
+    // getAuthResult() may synchronously emit DarknetEvents when hasAdminRights flips false -> true,
+    // causing ServerDetailsModal to unmount PasswordPrompt before control returns here.
+    if (!isMountedRef.current) {
+      if (!alreadyEmittedByAuth) {
+        DarknetEvents.emit();
+      }
+      return;
+    }
 
     // Do NOT carelessly move these setters, especially when moving them to after DarknetEvents.emit().
     // DarknetEvents.emit() makes the parent component rerender, so this component may be unmounted. In that case,
     // these calls will set the states of an unmounted component.
     setIsAuthenticating(false);
+    // In React 17, setIsAuthenticating(false) synchronously flushes pending passive effects (such as Modal's
+    // useEffect updating content after DarknetEvents.emit()), which can unmount PasswordPrompt before the next setter.
+    if (!isMountedRef.current) {
+      if (!alreadyEmittedByAuth) {
+        DarknetEvents.emit();
+      }
+      return;
+    }
     setLastDarknetResultFromAuth(authResult.result);
 
     if (authResult.result.success) {
-      DarknetEvents.emit();
+      if (!alreadyEmittedByAuth) {
+        DarknetEvents.emit();
+      }
     } else {
       // This selects the text inside the password input field so that the player can immediately start typing a new
       // guess without needing to clear out the old one.
