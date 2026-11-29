@@ -2049,6 +2049,326 @@ export function planDarknetRelayChainInGraph(
   );
 }
 
+export interface DarknetRelaySwapOptions {
+  targetHost?: string;
+  includeUnauthenticated?: boolean;
+  allowBackboneShrink?: boolean;
+}
+
+export interface DarknetRelaySwapPlan {
+  found: boolean;
+  removeHostname: string | null;
+  addHostname: string | null;
+  removeWasDisconnected: boolean;
+  beforeBackboneSize: number;
+  afterBackboneSize: number;
+  backboneSizeDelta: number;
+  beforeCoveredCount: number;
+  afterCoveredCount: number;
+  coveredCountDelta: number;
+  beforeMaxRelayDepth: number;
+  afterMaxRelayDepth: number;
+  addResultingRelayDepth: number;
+  targetHostname: string | null;
+  beforeTargetRelayHops: number;
+  afterTargetRelayHops: number;
+  evaluatedSwapCount: number;
+}
+
+interface EvaluatedRelaySwapCandidate {
+  removeHostname: string;
+  addHostname: string;
+  removeWasDisconnected: boolean;
+  afterBackboneSize: number;
+  backboneSizeDelta: number;
+  afterCoveredCount: number;
+  coveredCountDelta: number;
+  afterMaxRelayDepth: number;
+  addResultingRelayDepth: number;
+  afterTargetRelayHops: number;
+  afterTargetDist: number;
+}
+
+function getMaxRelayDepth(depthMap: ReadonlyMap<string, number>): number {
+  let maxDepth = 0;
+  for (const depth of depthMap.values()) {
+    if (depth > maxDepth) {
+      maxDepth = depth;
+    }
+  }
+  return maxDepth;
+}
+
+function countCoveredDarknetNodes(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  ipToHost: ReadonlyMap<string, string>,
+  depthMap: ReadonlyMap<string, number>,
+): number {
+  let covered = 0;
+  for (const node of nodesByHost.values()) {
+    if (
+      node.isDarknet &&
+      node.hostname !== SpecialServers.DarkWeb &&
+      node.maxRam > 0 &&
+      resolveRelayHopsForTarget(nodesByHost, ipToHost, depthMap, node.hostname) > 0
+    ) {
+      covered++;
+    }
+  }
+  return covered;
+}
+
+function computeShortestDistanceFromBackboneToTarget(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  ipToHost: ReadonlyMap<string, string>,
+  depthMap: ReadonlyMap<string, number>,
+  targetHostname: string,
+): number {
+  if (targetHostname === SpecialServers.DarkWeb) {
+    return 0;
+  }
+  const visited = new Set<string>();
+  const queue: Array<{ node: DarknetTopologyNode; dist: number }> = [];
+
+  const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
+  if (darkweb) {
+    visited.add(darkweb.hostname);
+    queue.push({ node: darkweb, dist: 0 });
+  }
+  for (const host of depthMap.keys()) {
+    if (host === targetHostname) {
+      return 0;
+    }
+    if (visited.has(host)) {
+      continue;
+    }
+    const node = nodesByHost.get(host);
+    if (node) {
+      visited.add(host);
+      queue.push({ node, dist: 0 });
+    }
+  }
+
+  let head = 0;
+  while (head < queue.length) {
+    const { node: curr, dist } = queue[head++];
+    for (const rawNeighbor of curr.serversOnNetwork) {
+      const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (!next || next.hostname === curr.hostname || visited.has(next.hostname)) {
+        continue;
+      }
+      if (next.hostname === targetHostname) {
+        return dist + 1;
+      }
+      if (!isStandardActiveDarknetGridNode(next)) {
+        continue;
+      }
+      visited.add(next.hostname);
+      queue.push({ node: next, dist: dist + 1 });
+    }
+  }
+
+  return Number.POSITIVE_INFINITY;
+}
+
+function isBetterRelaySwapCandidate(
+  candidate: EvaluatedRelaySwapCandidate,
+  best: EvaluatedRelaySwapCandidate,
+  hasTarget: boolean,
+): boolean {
+  if (hasTarget) {
+    const candidateCovers = candidate.afterTargetRelayHops > 0;
+    const bestCovers = best.afterTargetRelayHops > 0;
+    if (candidateCovers !== bestCovers) {
+      return candidateCovers;
+    }
+    if (candidateCovers) {
+      if (candidate.afterTargetRelayHops !== best.afterTargetRelayHops) {
+        return candidate.afterTargetRelayHops > best.afterTargetRelayHops;
+      }
+    } else if (candidate.afterTargetDist !== best.afterTargetDist) {
+      return candidate.afterTargetDist < best.afterTargetDist;
+    }
+  }
+  if (candidate.backboneSizeDelta !== best.backboneSizeDelta) {
+    return candidate.backboneSizeDelta > best.backboneSizeDelta;
+  }
+  if (candidate.coveredCountDelta !== best.coveredCountDelta) {
+    return candidate.coveredCountDelta > best.coveredCountDelta;
+  }
+  if (candidate.afterMaxRelayDepth !== best.afterMaxRelayDepth) {
+    return candidate.afterMaxRelayDepth > best.afterMaxRelayDepth;
+  }
+  if (candidate.addResultingRelayDepth !== best.addResultingRelayDepth) {
+    return candidate.addResultingRelayDepth > best.addResultingRelayDepth;
+  }
+  const remCmp = compareStringsLex(candidate.removeHostname, best.removeHostname);
+  if (remCmp !== 0) {
+    return remCmp < 0;
+  }
+  return compareStringsLex(candidate.addHostname, best.addHostname) < 0;
+}
+
+export function planDarknetRelaySwapInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  options: DarknetRelaySwapOptions = {},
+): DarknetRelaySwapPlan {
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const beforeDepthMap = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const beforeBackboneSize = beforeDepthMap.size;
+  const beforeMaxRelayDepth = getMaxRelayDepth(beforeDepthMap);
+  const beforeCoveredCount = countCoveredDarknetNodes(nodesByHost, ipToHost, beforeDepthMap);
+
+  const makeNotFound = (targetHostname: string | null, beforeTargetRelayHops: number): DarknetRelaySwapPlan => ({
+    found: false,
+    removeHostname: null,
+    addHostname: null,
+    removeWasDisconnected: false,
+    beforeBackboneSize,
+    afterBackboneSize: beforeBackboneSize,
+    backboneSizeDelta: 0,
+    beforeCoveredCount,
+    afterCoveredCount: beforeCoveredCount,
+    coveredCountDelta: 0,
+    beforeMaxRelayDepth,
+    afterMaxRelayDepth: beforeMaxRelayDepth,
+    addResultingRelayDepth: 0,
+    targetHostname,
+    beforeTargetRelayHops,
+    afterTargetRelayHops: beforeTargetRelayHops,
+    evaluatedSwapCount: 0,
+  });
+
+  let targetHostname: string | null = null;
+  let beforeTargetRelayHops = 0;
+  if (options.targetHost !== undefined && options.targetHost.length > 0) {
+    const targetNode = resolveNode(nodesByHost, ipToHost, options.targetHost);
+    if (!targetNode || !targetNode.isDarknet) {
+      return makeNotFound(null, 0);
+    }
+    targetHostname = targetNode.hostname;
+    beforeTargetRelayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, beforeDepthMap, targetHostname);
+  }
+
+  const includeUnauthenticated = options.includeUnauthenticated === true;
+  const allowBackboneShrink = options.allowBackboneShrink === true;
+
+  const removeCandidates: DarknetTopologyNode[] = [];
+  const addCandidates: DarknetTopologyNode[] = [];
+  for (const node of nodesByHost.values()) {
+    if (!node.isDarknet || node.hostname === SpecialServers.DarkWeb) {
+      continue;
+    }
+    if (node.hasStasisLink) {
+      removeCandidates.push(node);
+    } else if (isStandardActiveDarknetGridNode(node) && (includeUnauthenticated || node.hasAdminRights)) {
+      addCandidates.push(node);
+    }
+  }
+
+  if (removeCandidates.length === 0 || addCandidates.length === 0) {
+    return makeNotFound(targetHostname, beforeTargetRelayHops);
+  }
+
+  removeCandidates.sort((a, b) => compareStringsLex(a.hostname, b.hostname));
+  addCandidates.sort((a, b) => compareStringsLex(a.hostname, b.hostname));
+
+  const simGraph = new Map<string, DarknetTopologyNode>(nodesByHost);
+  const hasTarget = targetHostname !== null;
+  let evaluatedSwapCount = 0;
+  let best: EvaluatedRelaySwapCandidate | null = null;
+
+  for (const rem of removeCandidates) {
+    const remSim: DarknetTopologyNode = { ...rem, hasStasisLink: false, backdoorInstalled: false };
+    const removeWasDisconnected = !beforeDepthMap.has(rem.hostname);
+    for (const add of addCandidates) {
+      if (rem.hostname === add.hostname) {
+        continue;
+      }
+      const addSim: DarknetTopologyNode = {
+        ...add,
+        hasStasisLink: true,
+        backdoorInstalled: true,
+        hasAdminRights: true,
+      };
+      simGraph.set(rem.hostname, remSim);
+      simGraph.set(add.hostname, addSim);
+      try {
+        const afterDepthMap = computeRelayDepthMapInGraph(simGraph, ipToHost);
+        const addResultingRelayDepth = afterDepthMap.get(add.hostname) ?? 0;
+        if (addResultingRelayDepth < 1) {
+          continue;
+        }
+        const afterBackboneSize = afterDepthMap.size;
+        const backboneSizeDelta = afterBackboneSize - beforeBackboneSize;
+        if (!allowBackboneShrink && backboneSizeDelta < 0) {
+          continue;
+        }
+
+        evaluatedSwapCount++;
+
+        const afterCoveredCount = countCoveredDarknetNodes(simGraph, ipToHost, afterDepthMap);
+        const coveredCountDelta = afterCoveredCount - beforeCoveredCount;
+        const afterMaxRelayDepth = getMaxRelayDepth(afterDepthMap);
+        let afterTargetRelayHops = 0;
+        let afterTargetDist = Number.POSITIVE_INFINITY;
+        if (targetHostname !== null) {
+          afterTargetRelayHops = resolveRelayHopsForTarget(simGraph, ipToHost, afterDepthMap, targetHostname);
+          afterTargetDist =
+            afterTargetRelayHops > 0
+              ? 0
+              : computeShortestDistanceFromBackboneToTarget(simGraph, ipToHost, afterDepthMap, targetHostname);
+        }
+
+        const candidate: EvaluatedRelaySwapCandidate = {
+          removeHostname: rem.hostname,
+          addHostname: add.hostname,
+          removeWasDisconnected,
+          afterBackboneSize,
+          backboneSizeDelta,
+          afterCoveredCount,
+          coveredCountDelta,
+          afterMaxRelayDepth,
+          addResultingRelayDepth,
+          afterTargetRelayHops,
+          afterTargetDist,
+        };
+
+        if (best === null || isBetterRelaySwapCandidate(candidate, best, hasTarget)) {
+          best = candidate;
+        }
+      } finally {
+        simGraph.set(rem.hostname, rem);
+        simGraph.set(add.hostname, add);
+      }
+    }
+  }
+
+  if (best === null || evaluatedSwapCount === 0) {
+    return makeNotFound(targetHostname, beforeTargetRelayHops);
+  }
+
+  return {
+    found: true,
+    removeHostname: best.removeHostname,
+    addHostname: best.addHostname,
+    removeWasDisconnected: best.removeWasDisconnected,
+    beforeBackboneSize,
+    afterBackboneSize: best.afterBackboneSize,
+    backboneSizeDelta: best.backboneSizeDelta,
+    beforeCoveredCount,
+    afterCoveredCount: best.afterCoveredCount,
+    coveredCountDelta: best.coveredCountDelta,
+    beforeMaxRelayDepth,
+    afterMaxRelayDepth: best.afterMaxRelayDepth,
+    addResultingRelayDepth: best.addResultingRelayDepth,
+    targetHostname,
+    beforeTargetRelayHops,
+    afterTargetRelayHops: best.afterTargetRelayHops,
+    evaluatedSwapCount,
+  };
+}
+
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
   if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
     return null;
