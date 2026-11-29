@@ -20,6 +20,7 @@ import {
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStasisBonus,
   computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
@@ -28,12 +29,14 @@ import {
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
+  formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
+  type DarknetRelayStasisBonus,
   type DarknetRelayStockPromoBonus,
   type DarknetSignalRelayBonus,
 } from "../utils/darknetPathfinding";
@@ -87,6 +90,7 @@ export const ServerDetailsModal = ({
     ramReallocBonus: DarknetRelayRamReallocBonus | null;
     migrationBonus: DarknetRelayMigrationBonus | null;
     stockPromoBonus: DarknetRelayStockPromoBonus | null;
+    stasisAccelBonus: DarknetRelayStasisBonus | null;
   } | null>(null);
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
@@ -94,6 +98,7 @@ export const ServerDetailsModal = ({
   const ramReallocBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
   const migrationBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayMigrationBoost");
   const stockPromoBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
+  const stasisAccelFlagEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
   const hasCaches = server.caches.length > 0;
   const hasBlockedRam = ramBlock > 0;
   const isMovableServer =
@@ -103,22 +108,23 @@ export const ServerDetailsModal = ({
     server.hostname !== SpecialServers.DarkWeb &&
     server.depth >= 0 &&
     server.maxRam > 0;
-  const canRunStockPromo = server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
+  const isRunnableServer = server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
     server.isStationary,
-  )}|${String(isMovableServer)}|${String(canRunStockPromo)}|${String(server.backdoorInstalled)}|${
+  )}|${String(isMovableServer)}|${String(isRunnableServer)}|${String(server.backdoorInstalled)}|${
     server.maxRam
   }|${String(hasCaches)}|${String(hasBlockedRam)}|${String(relayFlagEnabled)}|${String(cacheBoostFlagEnabled)}|${String(
     phishingBoostFlagEnabled,
   )}|${String(ramReallocBoostFlagEnabled)}|${String(migrationBoostFlagEnabled)}|${String(
     stockPromoBoostFlagEnabled,
-  )}|${topologyRevision}`;
+  )}|${String(stasisAccelFlagEnabled)}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
   let ramReallocBoost: DarknetRelayRamReallocBonus | null;
   let migrationBoost: DarknetRelayMigrationBonus | null;
   let stockPromoBoost: DarknetRelayStockPromoBonus | null;
+  let stasisAccel: DarknetRelayStasisBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
@@ -126,20 +132,23 @@ export const ServerDetailsModal = ({
     ramReallocBoost = relayCacheRef.current.ramReallocBonus;
     migrationBoost = relayCacheRef.current.migrationBonus;
     stockPromoBoost = relayCacheRef.current.stockPromoBonus;
+    stasisAccel = relayCacheRef.current.stasisAccelBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
     const needPhishingBoost = server.hasAdminRights && phishingBoostFlagEnabled;
     const needRamReallocBoost = server.hasAdminRights && hasBlockedRam && ramReallocBoostFlagEnabled;
     const needMigrationBoost = server.hasAdminRights && isMovableServer && migrationBoostFlagEnabled;
-    const needStockPromoBoost = server.hasAdminRights && canRunStockPromo && stockPromoBoostFlagEnabled;
+    const needStockPromoBoost = server.hasAdminRights && isRunnableServer && stockPromoBoostFlagEnabled;
+    const needStasisAccel = server.hasAdminRights && isRunnableServer && stasisAccelFlagEnabled;
     const activeFlagCount =
       Number(needRelay) +
       Number(needCacheBoost) +
       Number(needPhishingBoost) +
       Number(needRamReallocBoost) +
       Number(needMigrationBoost) +
-      Number(needStockPromoBoost);
+      Number(needStockPromoBoost) +
+      Number(needStasisAccel);
     const sharedNodeMap = activeFlagCount >= 2 ? buildDarknetTopologyNodeMap() : undefined;
     serverRelay = needRelay
       ? sharedNodeMap
@@ -171,6 +180,11 @@ export const ServerDetailsModal = ({
         ? computeDarknetRelayStockPromoBonus(server.hostname, sharedNodeMap)
         : computeDarknetRelayStockPromoBonus(server.hostname)
       : null;
+    stasisAccel = needStasisAccel
+      ? sharedNodeMap
+        ? computeDarknetRelayStasisBonus(server.hostname, sharedNodeMap)
+        : computeDarknetRelayStasisBonus(server.hostname)
+      : null;
     relayCacheRef.current = {
       key: relayCacheKey,
       relayBonus: serverRelay,
@@ -179,6 +193,7 @@ export const ServerDetailsModal = ({
       ramReallocBonus: ramReallocBoost,
       migrationBonus: migrationBoost,
       stockPromoBonus: stockPromoBoost,
+      stasisAccelBonus: stasisAccel,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
@@ -187,6 +202,7 @@ export const ServerDetailsModal = ({
   const ramReallocBoostDetail = ramReallocBoost !== null ? formatDarknetRelayRamReallocDetail(ramReallocBoost) : null;
   const migrationBoostDetail = migrationBoost !== null ? formatDarknetRelayMigrationDetail(migrationBoost) : null;
   const stockPromoBoostDetail = stockPromoBoost !== null ? formatDarknetRelayStockPromoDetail(stockPromoBoost) : null;
+  const stasisAccelDetail = stasisAccel !== null ? formatDarknetRelayStasisDetail(stasisAccel) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -277,6 +293,13 @@ export const ServerDetailsModal = ({
                   title={`Relay Stock Propaganda (depth ${stockPromoBoost.relayHops}) accelerates stock promotion campaigns and increases stock volatility boost gained per cycle on this server.`}
                 >
                   <Typography color="secondary">{stockPromoBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {stasisAccel !== null && stasisAccelDetail !== null && (
+                <Tooltip
+                  title={`Relay Stasis Sync (depth ${stasisAccel.relayHops}) accelerates stasis link deployment and removal on this server.`}
+                >
+                  <Typography color="secondary">{stasisAccelDetail}</Typography>
                 </Tooltip>
               )}
               <br />

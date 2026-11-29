@@ -122,6 +122,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayStasisAccel = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayStasisAccel", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -303,6 +309,17 @@ export function DarknetDev(): React.ReactElement {
                 Accelerate stock promotion campaigns (up to -20% duration) and amplify stock volatility boost gained per
                 cycle (up to +45%) on runnable darknet servers connected to an active Stasis/Backdoor relay chain from
                 darkweb.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayStasisAccel")}
+            onChange={(newValue) => toggleRelayStasisAccel(newValue)}
+            text="Experimental: Relay Stasis Sync"
+            tooltip={
+              <>
+                Accelerate stasis link deployment and removal (up to -35% duration) on runnable darknet servers
+                connected to an active Stasis/Backdoor relay chain from darkweb.
               </>
             }
           />
