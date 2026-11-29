@@ -1542,21 +1542,38 @@ export class Bladeburner implements OperationTeam {
     const bladeburner = Generic_fromJSON(Bladeburner, value.data, Bladeburner.keysToLoad);
 
     /**
-     * Handle migration from pre-v2.6.1 versions:
-     * - pre-v2.6.1:
-     *   - action is an instance of the ActionIdentifier class. It cannot be null.
-     *   - action.type is a number.
-     * - 2.6.1:
-     *   - action is a nullable plain object. ActionIdentifier is a "type".
-     *   - action.type is a string.
+     * Normalize action identifiers unconditionally for both pre-v2.6.1 saves (including idle
+     * saves where `action` is null while `automateActionHigh`/`automateActionLow` use legacy
+     * numeric types) and malformed/invalid action objects.
      */
-    if (bladeburner.action && typeof bladeburner.action.type === "number") {
-      bladeburner.action = loadActionIdentifier(bladeburner.action);
-      if (bladeburner.automateActionHigh) {
-        bladeburner.automateActionHigh = loadActionIdentifier(bladeburner.automateActionHigh);
+    bladeburner.action = loadActionIdentifier(bladeburner.action);
+    bladeburner.automateActionHigh = loadActionIdentifier(bladeburner.automateActionHigh);
+    bladeburner.automateActionLow = loadActionIdentifier(bladeburner.automateActionLow);
+    if (!bladeburner.action) {
+      bladeburner.actionTimeToComplete = 0;
+      bladeburner.actionTimeCurrent = 0;
+      bladeburner.actionTimeOverflow = 0;
+    } else {
+      if (
+        typeof bladeburner.actionTimeToComplete !== "number" ||
+        !Number.isFinite(bladeburner.actionTimeToComplete) ||
+        bladeburner.actionTimeToComplete < 0
+      ) {
+        bladeburner.actionTimeToComplete = 0;
       }
-      if (bladeburner.automateActionLow) {
-        bladeburner.automateActionLow = loadActionIdentifier(bladeburner.automateActionLow);
+      if (
+        typeof bladeburner.actionTimeCurrent !== "number" ||
+        !Number.isFinite(bladeburner.actionTimeCurrent) ||
+        bladeburner.actionTimeCurrent < 0
+      ) {
+        bladeburner.actionTimeCurrent = 0;
+      }
+      if (
+        typeof bladeburner.actionTimeOverflow !== "number" ||
+        !Number.isFinite(bladeburner.actionTimeOverflow) ||
+        bladeburner.actionTimeOverflow < 0
+      ) {
+        bladeburner.actionTimeOverflow = 0;
       }
     }
     // Sanitize structural containers before reconstructing actions/multipliers
@@ -1584,7 +1601,11 @@ export class Bladeburner implements OperationTeam {
     } else {
       bladeburner.cities = createEnumKeyedRecord(CityName, (name) => {
         const existing = Object.hasOwn(rawCities, name) ? rawCities[name] : undefined;
-        return existing instanceof City ? existing : new City(name);
+        if (existing instanceof City) {
+          existing.name = name;
+          return existing;
+        }
+        return new City(name);
       });
     }
     if (!Object.values(CityName).includes(bladeburner.city)) {

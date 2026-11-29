@@ -9,6 +9,8 @@ import { Factions } from "../Faction/Factions";
 
 import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { assertObject } from "../utils/TypeAssertion";
 
 import { exceptionAlert } from "../utils/helpers/exceptionAlert";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
@@ -18,7 +20,7 @@ import { GangConstants } from "./data/Constants";
 import { GangMemberTasks } from "./GangMemberTasks";
 import { IAscensionResult } from "./IAscensionResult";
 
-import { AllGangs, getClashWinChance } from "./AllGangs";
+import { AllGangs, getClashWinChance, getDefaultAllGangs } from "./AllGangs";
 import { GangMember } from "./GangMember";
 
 import { WorkerScript } from "../Netscript/WorkerScript";
@@ -96,15 +98,23 @@ export class Gang {
   }
 
   getPower(): number {
-    return AllGangs[this.facName].power;
+    const entry = Object.hasOwn(AllGangs, this.facName) ? AllGangs[this.facName] : undefined;
+    const power = entry?.power;
+    return typeof power === "number" && Number.isFinite(power) && power >= 0 ? power : 1;
   }
 
   getTerritory(): number {
-    return AllGangs[this.facName].territory;
+    const entry = Object.hasOwn(AllGangs, this.facName) ? AllGangs[this.facName] : undefined;
+    const territory = entry?.territory;
+    return typeof territory === "number" && Number.isFinite(territory) && territory >= 0 ? territory : 0;
   }
 
   /** Main process function called by the engine loop every game cycle */
   process(numCycles = 1): void {
+    if (!Number.isFinite(numCycles) || numCycles <= 0) return;
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
     this.storedCycles += numCycles;
     if (this.storedCycles < GangConstants.minCyclesToProcess) return;
 
@@ -372,7 +382,27 @@ export class Gang {
 
   // Money and Respect gains multiplied by this number (< 1)
   getWantedPenalty(): number {
-    return this.respect / (this.respect + this.wanted);
+    const rawRespect: unknown = this.respect;
+    const rawWanted: unknown = this.wanted;
+    const respect = typeof rawRespect === "number" && !Number.isNaN(rawRespect) && rawRespect >= 0 ? rawRespect : 0;
+    const wanted = typeof rawWanted === "number" && !Number.isNaN(rawWanted) && rawWanted >= 0 ? rawWanted : 0;
+    if (!Number.isFinite(respect)) {
+      return Number.isFinite(wanted) ? 1 : 0.5;
+    }
+    if (!Number.isFinite(wanted)) {
+      return 0;
+    }
+    const denom = respect + wanted;
+    if (denom <= 0) {
+      return 0;
+    }
+    if (!Number.isFinite(denom)) {
+      const halfRespect = respect / 2;
+      const halfWanted = wanted / 2;
+      const halfDenom = halfRespect + halfWanted;
+      return halfDenom > 0 && Number.isFinite(halfDenom) ? halfRespect / halfDenom : 0.5;
+    }
+    return respect / denom;
   }
 
   //Calculates power GAIN, which is added onto the Gang's existing power
@@ -422,14 +452,16 @@ export class Gang {
 
   // Cost of upgrade gets cheaper as gang increases in respect + power
   getDiscount(): number {
-    const power = this.getPower();
-    const respect = this.respect;
+    const rawPower = this.getPower();
+    const rawRespect: unknown = this.respect;
+    const power = typeof rawPower === "number" && Number.isFinite(rawPower) && rawPower >= 0 ? rawPower : 0;
+    const respect = typeof rawRespect === "number" && Number.isFinite(rawRespect) && rawRespect >= 0 ? rawRespect : 0;
 
     const respectLinearFac = 5e6;
     const powerLinearFac = 1e6;
     const discount =
       Math.pow(respect, 0.01) + respect / respectLinearFac + Math.pow(power, 0.01) + power / powerLinearFac - 1;
-    return Math.max(1, discount);
+    return Number.isFinite(discount) ? Math.max(1, discount) : 1;
   }
 
   /** Returns only valid tasks for this gang. Excludes 'Unassigned' */
@@ -447,6 +479,59 @@ export class Gang {
       return Infinity;
     }
     return upg.cost / this.getDiscount();
+  }
+
+  static jsonReviver(value: IReviverValue): Gang {
+    assertObject(value.data);
+    const gang = Generic_fromJSON(Gang, value.data, Gang.includedKeys);
+    const validFactions = getDefaultAllGangs();
+    if (typeof gang.facName !== "string" || !Object.hasOwn(validFactions, gang.facName)) {
+      gang.facName = FactionName.SlumSnakes;
+    }
+    const rawMembers: unknown = gang.members;
+    gang.members = Array.isArray(rawMembers)
+      ? rawMembers.filter((member): member is GangMember => member instanceof GangMember)
+      : [];
+    if (typeof gang.respect !== "number" || !Number.isFinite(gang.respect) || gang.respect < 1) {
+      gang.respect = 1;
+    }
+    if (typeof gang.wanted !== "number" || !Number.isFinite(gang.wanted) || gang.wanted < 1) {
+      gang.wanted = 1;
+    }
+    if (typeof gang.isHackingGang !== "boolean") {
+      gang.isHackingGang = gang.facName === FactionName.NiteSec || gang.facName === FactionName.TheBlackHand;
+    }
+    if (typeof gang.respectGainRate !== "number" || !Number.isFinite(gang.respectGainRate)) {
+      gang.respectGainRate = 0;
+    }
+    if (typeof gang.wantedGainRate !== "number" || !Number.isFinite(gang.wantedGainRate)) {
+      gang.wantedGainRate = 0;
+    }
+    if (typeof gang.moneyGainRate !== "number" || !Number.isFinite(gang.moneyGainRate)) {
+      gang.moneyGainRate = 0;
+    }
+    if (typeof gang.storedCycles !== "number" || !Number.isFinite(gang.storedCycles) || gang.storedCycles < 0) {
+      gang.storedCycles = 0;
+    }
+    if (
+      typeof gang.storedTerritoryAndPowerCycles !== "number" ||
+      !Number.isFinite(gang.storedTerritoryAndPowerCycles) ||
+      gang.storedTerritoryAndPowerCycles < 0
+    ) {
+      gang.storedTerritoryAndPowerCycles = 0;
+    }
+    if (typeof gang.territoryClashChance !== "number" || !Number.isFinite(gang.territoryClashChance)) {
+      gang.territoryClashChance = 0;
+    } else {
+      gang.territoryClashChance = Math.min(1, Math.max(0, gang.territoryClashChance));
+    }
+    if (typeof gang.territoryWarfareEngaged !== "boolean") {
+      gang.territoryWarfareEngaged = false;
+    }
+    if (typeof gang.notifyMemberDeath !== "boolean") {
+      gang.notifyMemberDeath = true;
+    }
+    return gang;
   }
 
   static includedKeys = makeSerializable("Gang", Gang);

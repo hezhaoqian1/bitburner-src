@@ -2,6 +2,8 @@ import { CityName } from "@enums";
 import { BladeburnerConstants } from "./data/Constants";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { assertObject } from "../utils/TypeAssertion";
 import { addOffset } from "../utils/helpers/addOffset";
 import { clampInteger, clampNumber } from "../utils/helpers/clampNumber";
 
@@ -88,6 +90,27 @@ export class City {
 
   changeChaosByCount(n: number): void {
     this.chaos = clampNumber(this.chaos + n, 0);
+  }
+
+  static jsonReviver(value: IReviverValue): City {
+    assertObject(value.data);
+    const city = Generic_fromJSON(City, value.data, City.includedKeys);
+    if (!Object.values(CityName).includes(city.name)) {
+      city.name = CityName.Sector12;
+    }
+    if (typeof city.pop !== "number" || !Number.isFinite(city.pop) || city.pop < 0) {
+      city.pop = 0;
+    }
+    if (typeof city.popEst !== "number" || !Number.isFinite(city.popEst) || city.popEst < 0) {
+      city.popEst = 0;
+    }
+    if (typeof city.comms !== "number" || !Number.isFinite(city.comms) || city.comms < 0) {
+      city.comms = 0;
+    }
+    if (typeof city.chaos !== "number" || !Number.isFinite(city.chaos) || city.chaos < 0) {
+      city.chaos = 0;
+    }
+    return city;
   }
 
   static includedKeys = makeSerializable("City", City);
