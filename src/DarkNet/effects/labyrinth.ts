@@ -44,15 +44,17 @@ const MULTI_MAZE_THRESHOLD = 5;
  * @returns a 2D char array representing the maze, where "█" is a wall, " " is a path, "S" is the start, and "E" is the end
  */
 export const generateMaze = (width: number = 41, height: number = 29): string[] => {
+  const safeWidth = Number.isFinite(width) ? Math.max(3, Math.floor(width)) : 41;
+  const safeHeight = Number.isFinite(height) ? Math.max(3, Math.floor(height)) : 29;
   // Make a simple maze below the threshold
-  if (width < MULTI_MAZE_THRESHOLD) {
-    return mazeMaker(width, height).map((row) => row.join(""));
+  if (safeWidth < MULTI_MAZE_THRESHOLD || safeHeight < MULTI_MAZE_THRESHOLD) {
+    return mazeMaker(safeWidth, safeHeight).map((row) => row.join(""));
   }
 
   // Stitch together 4 mazes for more interesting geometry
 
-  const halfWidth = Math.ceil(width / 2);
-  const halfHeight = Math.ceil(height / 2);
+  const halfWidth = Math.ceil(safeWidth / 2);
+  const halfHeight = Math.ceil(safeHeight / 2);
 
   // Above the threshold, join together 4 mazes and make some breaks in the walls
   const maze1 = mazeMaker(halfWidth, halfHeight);
@@ -84,8 +86,10 @@ export const generateMaze = (width: number = 41, height: number = 29): string[] 
 };
 
 const mazeMaker = (setWidth: number, setHeight: number): string[][] => {
-  const width = setWidth % 2 === 0 ? setWidth + 1 : setWidth;
-  const height = setHeight % 2 === 0 ? setHeight + 1 : setHeight;
+  const clampedWidth = Math.max(3, Math.floor(setWidth));
+  const clampedHeight = Math.max(3, Math.floor(setHeight));
+  const width = clampedWidth % 2 === 0 ? clampedWidth + 1 : clampedWidth;
+  const height = clampedHeight % 2 === 0 ? clampedHeight + 1 : clampedHeight;
   const maze: string[][] = Array.from({ length: height }, () => Array<string>(width).fill(WALL));
   const stack: [number, number][] = [];
   stack.push([1, 1]);
@@ -108,6 +112,7 @@ const mazeMaker = (setWidth: number, setHeight: number): string[][] => {
     }
   }
 
+  maze[1][1] = PATH;
   return maze;
 };
 

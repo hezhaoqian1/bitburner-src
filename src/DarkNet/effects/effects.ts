@@ -143,16 +143,18 @@ export const getMultiplierFromCharisma = (scalar = 1) => {
 };
 
 export const calculatePasswordAttemptChaGain = (server: DarknetServerData, threads: number = 1, success = false) => {
-  if (!server.maxRam) {
+  if (!server.maxRam || !Number.isFinite(threads) || threads <= 0) {
     return 0;
   }
+  const safeDifficulty = Number.isFinite(server.difficulty) && server.difficulty >= 0 ? server.difficulty : 0;
   const baseXpGain = 2.5;
   const difficultyBase = 1.07;
-  const xpGain = baseXpGain + difficultyBase ** server.difficulty;
+  const xpGain = baseXpGain + difficultyBase ** safeDifficulty;
   const alreadyHackedMult = server.hasAdminRights ? 0.2 : 1;
   const successMult = success && !server.hasAdminRights ? 10 : 1;
   const bonusTimeMult = hasDarknetBonusTime() ? 1.5 : 1;
-  return xpGain * alreadyHackedMult * successMult * bonusTimeMult * threads * Player.mults.charisma_exp;
+  const total = xpGain * alreadyHackedMult * successMult * bonusTimeMult * threads * Player.mults.charisma_exp;
+  return Number.isFinite(total) && total > 0 ? total : 0;
 };
 
 export const addClue = (server: DarknetServer): string[] => {
@@ -253,7 +255,7 @@ export const getSetStasisLinkDuration = (): number => {
 export const setStasisLink = (ctx: NetscriptContext, server: DarknetServer, shouldLink: boolean) => {
   const stasisLinkCount = getStasisLinkServers().length;
   const stasisLinkLimit = getStasisLinkLimit();
-  if (shouldLink && stasisLinkCount >= stasisLinkLimit) {
+  if (shouldLink && !server.hasStasisLink && stasisLinkCount >= stasisLinkLimit) {
     helpers.log(ctx, () => `Stasis link limit reached. (${stasisLinkCount}/${stasisLinkLimit})`);
     return {
       success: false,
@@ -264,8 +266,9 @@ export const setStasisLink = (ctx: NetscriptContext, server: DarknetServer, shou
 
   server.hasStasisLink = shouldLink;
   server.backdoorInstalled = shouldLink;
+  const updatedStasisLinkCount = getStasisLinkServers().length;
   const message = `Stasis link ${shouldLink ? "applied to" : "removed from"} server ${server.hostname}.`;
-  helpers.log(ctx, () => `${message}. (${stasisLinkCount}/${stasisLinkLimit} links in use)`);
+  helpers.log(ctx, () => `${message} (${updatedStasisLinkCount}/${stasisLinkLimit} links in use)`);
   return {
     success: true,
     code: ResponseCodeEnum.Success,
@@ -291,11 +294,15 @@ export const getServerMigrationChargeValue = (
 };
 
 export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
-  const chargeIncrease = getServerMigrationChargeValue(server, Player, threads);
+  const safeThreads = Number.isFinite(threads) && threads > 0 ? threads : 0;
+  const safeDifficulty = Number.isFinite(server.difficulty) && server.difficulty >= 0 ? server.difficulty : 0;
+  const chargeIncrease = getServerMigrationChargeValue(server, Player, safeThreads);
 
-  const xpGained = Player.mults.charisma_exp * 5 * threads * server.difficulty;
+  const rawXp = Player.mults.charisma_exp * 5 * safeThreads * safeDifficulty;
+  const xpGained = Number.isFinite(rawXp) && rawXp > 0 ? rawXp : 0;
   Player.gainCharismaExp(xpGained);
-  const currentCharge = getMigrationProgress(server.hostname);
+  const rawCurrentCharge = getMigrationProgress(server.hostname);
+  const currentCharge = Number.isFinite(rawCurrentCharge) && rawCurrentCharge > 0 ? rawCurrentCharge : 0;
   const newCharge = Math.min(currentCharge + chargeIncrease, 1);
   setMigrationProgress(server.hostname, newCharge);
   const result = {

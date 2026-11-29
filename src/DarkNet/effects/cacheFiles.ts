@@ -13,6 +13,7 @@ import { addClue, cctCooldownReached } from "./effects";
 import { getBitNodeMultipliers } from "../../BitNode/BitNode";
 import { pluralize } from "../../utils/I18nUtils";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { DarknetState } from "../models/DarknetStateStore";
 import { computeDarknetRelayCacheBonus } from "../utils/darknetNetworkUtils";
 
 export { addCacheToServer, generateCacheFilename } from "../utils/darknetCacheUtils";
@@ -88,6 +89,7 @@ export const getCCTReward = (difficulty: number, server: DarknetServer): Interna
   if (contractFilePaths.length === 0) {
     return getMoneyReward(difficulty, server);
   }
+  DarknetState.lastCctRewardTime = new Date();
   return { message: `New coding contracts are now available on the network!`, contractFilePaths };
 };
 

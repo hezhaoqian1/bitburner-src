@@ -303,8 +303,11 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
             logs: [],
           };
         }
-        const capturedLogs = getServerLogs(server, options.logsToCapture, options.peek);
-        logger(ctx)(`Extracted log data from ${server.hostname}... (Gained ${formatNumber(xpGained, 1)} cha xp)`);
+        const refreshedServer = serverCheck.server;
+        const capturedLogs = getServerLogs(refreshedServer, options.logsToCapture, options.peek);
+        logger(ctx)(
+          `Extracted log data from ${refreshedServer.hostname}... (Gained ${formatNumber(xpGained, 1)} cha xp)`,
+        );
 
         return {
           success: true,
@@ -370,7 +373,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       const server = serverCheck.server;
       const stasisLinkCount = getStasisLinkServers().length;
       const stasisLinkLimit = getStasisLinkLimit();
-      if (shouldLink && stasisLinkCount >= stasisLinkLimit) {
+      if (shouldLink && !server.hasStasisLink && stasisLinkCount >= stasisLinkLimit) {
         helpers.log(ctx, () => `Stasis link limit reached. (${stasisLinkCount}/${stasisLinkLimit})`);
         return helpers.netscriptDelay(ctx, 100).then(() => ({
           success: false,
@@ -682,6 +685,25 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       const authenticationTime = calculateAuthenticationTime(lab, Player, ctx.workerScript.scriptRef.threads);
       await helpers.netscriptDelay(ctx, authenticationTime);
 
+      const postDelayLab = getLabyrinthDetails().lab;
+      if (!postDelayLab) {
+        const status = "You feel lost...";
+        logger(ctx)(status);
+        return {
+          success: false,
+          message: status,
+        };
+      }
+
+      if (!isDirectConnected(currentServer, postDelayLab)) {
+        const status = "You feel disconnected...";
+        logger(ctx)(status);
+        return {
+          success: false,
+          message: status,
+        };
+      }
+
       return getLabyrinthLocationReport(pid);
     },
     labradar: async (ctx) => {
@@ -710,6 +732,25 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       const pid = ctx.workerScript.pid;
       const authenticationTime = calculateAuthenticationTime(lab, Player, ctx.workerScript.scriptRef.threads);
       await helpers.netscriptDelay(ctx, authenticationTime);
+
+      const postDelayLab = getLabyrinthDetails().lab;
+      if (!postDelayLab) {
+        const status = "You feel blind...";
+        logger(ctx)(status);
+        return {
+          success: false,
+          message: status,
+        };
+      }
+
+      if (!isDirectConnected(currentServer, postDelayLab)) {
+        const status = "You feel disconnected...";
+        logger(ctx)(status);
+        return {
+          success: false,
+          message: status,
+        };
+      }
 
       const [x, y] = getPositionInLab(pid);
       return {
