@@ -9,6 +9,7 @@ import { Page, Router } from "../../ui/Router";
 import { processFactionInvitations } from "../../Faction/FactionHelpers";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { calculateHackingTime } from "../../Hacking";
+import { notifyDarknetStateChanged } from "../../DarkNet/api/DarknetStateApi";
 
 export function backdoor(args: (string | number | boolean)[], server: BaseServer): undefined | TerminalAction {
   if (args.length !== 0) {
@@ -52,7 +53,11 @@ export function backdoor(args: (string | number | boolean)[], server: BaseServer
     throw new Error("server should be normal server");
   }
   return Terminal.timedAction(calculateHackingTime(server, Player) / 4, "backdoor", () => {
+    const wasBackdoored = server.backdoorInstalled;
     server.backdoorInstalled = true;
+    if (!wasBackdoored && server instanceof DarknetServer) {
+      notifyDarknetStateChanged();
+    }
     if (SpecialServers.WorldDaemon === server.hostname) {
       if (Player.bitNodeN == null) {
         Player.bitNodeN = 1;

@@ -60,7 +60,7 @@ import { validBitNodes } from "../BitNode/Constants";
 import { cat } from "../Terminal/commands/cat";
 import { Crimes } from "../Crime/Crimes";
 import { DarknetServer } from "../Server/DarknetServer";
-import { populateDarknet } from "../DarkNet/api/DarknetEngineApi";
+import { notifyDarknetStateChanged, populateDarknet } from "../DarkNet/api/DarknetEngineApi";
 import { deprecationWarning } from "../utils/DeprecationHelper";
 import { lazyCancellableWorkerPromise } from "../Netscript/WorkerPromise";
 
@@ -530,7 +530,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
 
       return helpers.netscriptDelay(ctx, installTime).then(function () {
         helpers.log(ctx, () => `Successfully installed backdoor on '${server.hostname}'`);
+        const wasBackdoored = server.backdoorInstalled;
         server.backdoorInstalled = true;
+        if (!wasBackdoored && server instanceof DarknetServer) {
+          notifyDarknetStateChanged();
+        }
 
         if (SpecialServers.WorldDaemon === server.hostname) {
           return Router.toPage(Page.BitVerse, { flume: false, quick: false });

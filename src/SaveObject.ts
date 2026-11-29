@@ -1,13 +1,16 @@
 import { Skills } from "@nsdefs";
 
 import { loadAliases, loadGlobalAliases, Aliases, GlobalAliases } from "./Alias";
+import { resetBladeburnerPromise } from "./Bladeburner/Bladeburner";
 import { getCompaniesSave, loadCompanies } from "./Company/Companies";
 import { CONSTANTS } from "./Constants";
+import { resetCorporationPromise } from "./Corporation/Corporation";
 import { resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
 import { getFactionsSave, loadFactions } from "./Faction/Factions";
 import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
+import { resetGangPromise } from "./Gang/Gang";
 import { Player, setPlayer, loadPlayer } from "./Player";
-import { saveAllServers, loadAllServers } from "./Server/AllServers";
+import { saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
 import { Settings } from "./Settings/Settings";
 import { loadStockMarket, StockMarket } from "./StockMarket/StockMarket";
 import { staneksGift, loadStaneksGift } from "./CotMG/Helper";
@@ -468,15 +471,21 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
 
   assertBitburnerSaveObjectType(saveObj);
 
-  // "Mandatory"
+  // "Mandatory" — validate AllServersSave & PlayerSave before committing global state
+  const validatedServers = parseAllServersSave(saveObj.AllServersSave);
+  const loadedPlayer = loadPlayer(saveObj.PlayerSave);
   resetIndustryResearchTrees();
-  setPlayer(loadPlayer(saveObj.PlayerSave));
+  setPlayer(loadedPlayer);
   initBitNodeMultipliers();
   Player.updateSkillLevels();
+  Player.bladeburner?.recalculatePostLoadStamina(Player);
   for (const sleeve of Player.sleeves) {
     sleeve.updateSkillLevels();
   }
-  loadAllServers(saveObj.AllServersSave);
+  commitAllServers(validatedServers);
+  resetCorporationPromise();
+  resetGangPromise();
+  resetBladeburnerPromise();
   loadCompanies(saveObj.CompaniesSave);
   loadFactions(saveObj.FactionsSave, Player);
   loadGo(saveObj.GoSave);

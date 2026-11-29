@@ -12,7 +12,12 @@ export { getDarkscapeNavigator, getMultiplierFromCharisma } from "../effects/eff
 export { getRamReallocationSpeed } from "../effects/ramblock";
 export { getDarkNetSave, loadDarkNet, type DarknetSaveFormat } from "../effects/SaveLoad";
 export { handleStormSeed } from "../effects/webstorm";
-export { hasUsedHeartbleed, prestigeDarknetState, storeDarknetCycles } from "../models/DarknetStateStore";
+export {
+  hasUsedHeartbleed,
+  notifyDarknetStateChanged,
+  prestigeDarknetState,
+  storeDarknetCycles,
+} from "../models/DarknetStateStore";
 export { hasDarknetAccess } from "../utils/darknetAuthUtils";
 export {
   analyzeDarknetTopologyHealth,

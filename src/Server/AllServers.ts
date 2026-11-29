@@ -138,7 +138,7 @@ export function prestigeAllServers(): void {
   AllServers.clear();
 }
 
-export function loadAllServers(saveString: string): void {
+export function parseAllServersSave(saveString: string): (Server | HacknetServer | DarknetServer)[] {
   const allServersData: unknown = JSON.parse(saveString, Reviver);
   assertObject(allServersData);
   const entries = Object.entries(allServersData);
@@ -155,7 +155,10 @@ export function loadAllServers(saveString: string): void {
     }
     validatedServers.push(server);
   }
+  return validatedServers;
+}
 
+export function commitAllServers(validatedServers: (Server | HacknetServer | DarknetServer)[]): void {
   AllServers.clear();
   for (const server of validatedServers) {
     // Sanitize hostname
@@ -185,6 +188,10 @@ export function loadAllServers(saveString: string): void {
   applyRamBlocksToDarknetServers(
     GetAllServers(true).filter((server): server is DarknetServer => server instanceof DarknetServer),
   );
+}
+
+export function loadAllServers(saveString: string): void {
+  commitAllServers(parseAllServersSave(saveString));
 }
 
 export function saveAllServers(excludeRunningScripts?: boolean): string {
