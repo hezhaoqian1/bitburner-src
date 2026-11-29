@@ -10,7 +10,10 @@ import { getFactionsSave, loadFactions } from "./Faction/Factions";
 import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { resetGangPromise } from "./Gang/Gang";
 import { Player, setPlayer, loadPlayer } from "./Player";
-import { saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
+import { GetServer, saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
+import { SpecialServers } from "./Server/data/SpecialServers";
+import { cancelAllPendingSpawns } from "./Netscript/SafeTimeout";
+import { LogBoxClearEvents } from "./ui/React/LogBoxManager";
 import { Settings } from "./Settings/Settings";
 import { loadStockMarket, StockMarket } from "./StockMarket/StockMarket";
 import { staneksGift, loadStaneksGift } from "./CotMG/Helper";
@@ -483,6 +486,11 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
     sleeve.updateSkillLevels();
   }
   commitAllServers(validatedServers);
+  if (GetServer(Player.currentServer) === null) {
+    Player.currentServer = SpecialServers.Home;
+  }
+  cancelAllPendingSpawns();
+  LogBoxClearEvents.emit();
   resetCorporationPromise();
   resetGangPromise();
   resetBladeburnerPromise();
@@ -574,6 +582,12 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
       createNewUpdateText();
     }
   } else {
+    try {
+      // Pre-v0.20.0 saves have empty/omitted VersionSave; still run legacy migrations without mutating mini-dump.
+      await evaluateVersionCompatibility("0.19.0");
+    } catch (e) {
+      console.error("Error upgrading pre-v0.20.0 save:", e);
+    }
     createNewUpdateText();
   }
 

@@ -77,8 +77,22 @@ export class SleeveCrimeWork extends SleeveBaseWork {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveCrimeWork {
     const crimeWork = Generic_fromJSON(SleeveCrimeWork, value.data, SleeveCrimeWork.includedKeys);
-    if (!(crimeWork.crimeType in Crimes)) {
+    if (typeof crimeWork.crimeType !== "string" || !Object.hasOwn(Crimes, crimeWork.crimeType)) {
       crimeWork.crimeType = CrimeType.shoplift;
+    }
+    if (
+      typeof crimeWork.cyclesWorked !== "number" ||
+      !Number.isFinite(crimeWork.cyclesWorked) ||
+      crimeWork.cyclesWorked < 0
+    ) {
+      crimeWork.cyclesWorked = 0;
+    }
+    if (
+      typeof crimeWork.tasksCompleted !== "number" ||
+      !Number.isFinite(crimeWork.tasksCompleted) ||
+      crimeWork.tasksCompleted < 0
+    ) {
+      crimeWork.tasksCompleted = 0;
     }
     return crimeWork;
   }

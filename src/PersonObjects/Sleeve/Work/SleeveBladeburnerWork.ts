@@ -106,8 +106,26 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
         return invalidWork();
       }
     }
-    value.data.actionId = actionId;
-    return Generic_fromJSON(SleeveBladeburnerWork, value.data, SleeveBladeburnerWork.includedKeys);
+    let validActionId: SleeveBladeburnerWork["actionId"];
+    if (actionId.type === BladeburnerActionType.Contract) {
+      validActionId = actionId;
+    } else if (
+      actionId.type === BladeburnerActionType.General &&
+      actionId.name !== BladeburnerGeneralActionName.InciteViolence
+    ) {
+      validActionId = { type: actionId.type, name: actionId.name };
+    } else {
+      return invalidWork();
+    }
+    const work = Generic_fromJSON(SleeveBladeburnerWork, value.data, SleeveBladeburnerWork.includedKeys);
+    work.actionId = validActionId;
+    if (typeof work.cyclesWorked !== "number" || !Number.isFinite(work.cyclesWorked) || work.cyclesWorked < 0) {
+      work.cyclesWorked = 0;
+    }
+    if (typeof work.tasksCompleted !== "number" || !Number.isFinite(work.tasksCompleted) || work.tasksCompleted < 0) {
+      work.tasksCompleted = 0;
+    }
+    return work;
   }
 
   static includedKeys = makeSerializable("SleeveBladeburnerWork", SleeveBladeburnerWork);

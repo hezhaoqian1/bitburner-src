@@ -53,13 +53,14 @@ export class SleeveClassWork extends SleeveBaseWork {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveClassWork {
     assertObject(value.data);
-    if (typeof value.data.classType !== "string" || !(value.data.classType in Classes)) {
-      value.data.classType = "Computer Science";
+    const work = Generic_fromJSON(SleeveClassWork, value.data, SleeveClassWork.includedKeys);
+    if (typeof work.classType !== "string" || !Object.hasOwn(Classes, work.classType)) {
+      work.classType = UniversityClassType.computerScience;
     }
-    if (typeof value.data.location !== "string" || !(value.data.location in Locations)) {
-      value.data.location = LocationName.Sector12RothmanUniversity;
+    if (typeof work.location !== "string" || !Object.hasOwn(Locations, work.location)) {
+      work.location = LocationName.Sector12RothmanUniversity;
     }
-    return Generic_fromJSON(SleeveClassWork, value.data, SleeveClassWork.includedKeys);
+    return work;
   }
 
   static includedKeys = makeSerializable("SleeveClassWork", SleeveClassWork);
