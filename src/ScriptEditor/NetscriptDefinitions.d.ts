@@ -5061,6 +5061,61 @@ export interface DarknetRelayChainPlan {
 }
 
 /**
+ * Optional settings for {@link Darknet.planRelaySwap | planRelaySwap()}.
+ * @public
+ */
+export interface DarknetRelaySwapOptions {
+  /** Optional hostname or IP of a darknet goal server to prioritize covering or steering toward. */
+  targetHost?: string;
+  /** If `true`, allow unauthenticated live darknet servers as destination candidates (assuming authentication before linking). Default is `false`. */
+  includeUnauthenticated?: boolean;
+  /** If `true`, allow swaps that reduce the active relay backbone size (e.g., removing a critical bridge). Default is `false`. */
+  allowBackboneShrink?: boolean;
+}
+
+/**
+ * Read-only optimal single Stasis Link relocation plan returned by
+ * {@link Darknet.planRelaySwap | planRelaySwap()}.
+ * @public
+ */
+export interface DarknetRelaySwapPlan {
+  /** Whether a feasible stasis link swap was found satisfying the requested constraints. */
+  found: boolean;
+  /** Hostname of the existing stasis-linked server to unlink, or `null` if no swap was found. */
+  removeHostname: string | null;
+  /** Hostname of the destination server to place the stasis link on, or `null` if no swap was found. */
+  addHostname: string | null;
+  /** True if `removeHostname` was not part of the active relay backbone prior to swapping (e.g., stranded or frozen). */
+  removeWasDisconnected: boolean;
+  /** Active relay backbone anchor count before the swap. */
+  beforeBackboneSize: number;
+  /** Projected active relay backbone anchor count after the swap. */
+  afterBackboneSize: number;
+  /** Net change in active relay backbone anchor count (`afterBackboneSize - beforeBackboneSize`). */
+  backboneSizeDelta: number;
+  /** Number of live non-darkweb darknet servers covered at relay depth >= 1 before the swap. */
+  beforeCoveredCount: number;
+  /** Projected number of live non-darkweb darknet servers covered at relay depth >= 1 after the swap. */
+  afterCoveredCount: number;
+  /** Net change in covered live darknet server count (`afterCoveredCount - beforeCoveredCount`). */
+  coveredCountDelta: number;
+  /** Maximum active relay chain depth before the swap. */
+  beforeMaxRelayDepth: number;
+  /** Projected maximum active relay chain depth after the swap. */
+  afterMaxRelayDepth: number;
+  /** Resulting relay chain depth of `addHostname` after the swap (`0` if not found). */
+  addResultingRelayDepth: number;
+  /** Resolved canonical hostname of `options.targetHost`, or `null` if omitted or unknown. */
+  targetHostname: string | null;
+  /** Relay hops covering `targetHostname` before the swap (`0` if omitted, unknown, or uncovered). */
+  beforeTargetRelayHops: number;
+  /** Projected relay hops covering `targetHostname` after the swap (`0` if omitted, unknown, or uncovered). */
+  afterTargetRelayHops: number;
+  /** Total number of feasible `(removeHostname, addHostname)` swap pairs evaluated. */
+  evaluatedSwapCount: number;
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5484,6 +5539,18 @@ export interface Darknet {
    * @returns A {@link DarknetRelayChainPlan} containing ordered build steps, projected relay depth, and root attachment point.
    */
   planRelayChain(target: string, options?: DarknetRelayChainPlanOptions): DarknetRelayChainPlan;
+
+  /**
+   * Exhaustively evaluates valid single Stasis Link relocations (`removeHostname` -> `addHostname`) on the current
+   * darknet topology and returns the optimal swap plan without mutating any game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param options - Optional {@link DarknetRelaySwapOptions} controlling target steering, authentication filtering, and backbone-shrink tolerance.
+   * @returns A {@link DarknetRelaySwapPlan} describing the optimal anchor swap and exact before/after backbone, coverage, depth, and target metrics.
+   */
+  planRelaySwap(options?: DarknetRelaySwapOptions): DarknetRelaySwapPlan;
 }
 
 /**

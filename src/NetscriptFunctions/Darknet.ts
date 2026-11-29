@@ -17,6 +17,7 @@ import {
   type DarknetPathOptions,
   type DarknetRelayAnchorOptions,
   type DarknetRelayChainPlanOptions,
+  type DarknetRelaySwapOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
   expectDarknetAccess,
@@ -60,6 +61,7 @@ import {
   markHeartbleedUsed,
   MAX_PASSWORD_LENGTH,
   planDarknetRelayChain,
+  planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
   ResponseCodeEnum,
   setStasisLink,
@@ -188,6 +190,30 @@ function parseDarknetRelayChainPlanOptions(ctx: NetscriptContext, opts: unknown)
       );
     }
     parsed.maxNewAnchors = maxNewAnchors;
+  }
+  return parsed;
+}
+
+function parseDarknetRelaySwapOptions(ctx: NetscriptContext, opts: unknown): DarknetRelaySwapOptions {
+  if (opts == null) {
+    return {};
+  }
+  if (typeof opts !== "object" || Object.prototype.toString.call(opts) !== "[object Object]") {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetRelaySwapOptions = {};
+  if (Object.hasOwn(raw, "targetHost") && raw.targetHost !== undefined) {
+    if (typeof raw.targetHost !== "string") {
+      throw helpers.errorMessage(ctx, `Invalid arguments: "options.targetHost" expected to be a string.`, "TYPE");
+    }
+    parsed.targetHost = helpers.string(ctx, "options.targetHost", raw.targetHost);
+  }
+  if (Object.hasOwn(raw, "includeUnauthenticated") && raw.includeUnauthenticated !== undefined) {
+    parsed.includeUnauthenticated = helpers.boolean(ctx, "options.includeUnauthenticated", raw.includeUnauthenticated);
+  }
+  if (Object.hasOwn(raw, "allowBackboneShrink") && raw.allowBackboneShrink !== undefined) {
+    parsed.allowBackboneShrink = helpers.boolean(ctx, "options.allowBackboneShrink", raw.allowBackboneShrink);
   }
   return parsed;
 }
@@ -990,6 +1016,17 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         anchorRootHostname: plan.anchorRootHostname,
         steps: plan.steps.map((step) => ({ ...step })),
       };
+    },
+    planRelaySwap: (ctx: NetscriptContext, _options) => {
+      expectDarknetAccess(ctx);
+      const options = parseDarknetRelaySwapOptions(ctx, _options);
+      const plan = planDarknetRelaySwap(options);
+      logger(ctx)(
+        plan.found
+          ? `Planned darknet relay swap: remove ${plan.removeHostname} -> add ${plan.addHostname} (backbone ${plan.beforeBackboneSize}->${plan.afterBackboneSize}, covered ${plan.beforeCoveredCount}->${plan.afterCoveredCount}, maxDepth ${plan.beforeMaxRelayDepth}->${plan.afterMaxRelayDepth}, evaluated=${plan.evaluatedSwapCount})`
+          : `No feasible darknet relay swap found (backbone=${plan.beforeBackboneSize}, evaluated=${plan.evaluatedSwapCount})`,
+      );
+      return { ...plan };
     },
   };
 }
