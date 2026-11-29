@@ -26,6 +26,7 @@ import {
   getLabMaze,
   getLabyrinthDetails,
   getLabyrinthLocationReport,
+  getMigrationInductionDuration,
   getMigrationProgress,
   getNextMutationPromise,
   getPasswordType,
@@ -500,10 +501,18 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         }));
       }
       const server = serverCheck.server;
-      logger(ctx)(`Inducing server migration of ${server.hostname}... (Est: 6s)`);
+      const durationMs = getMigrationInductionDuration(server);
+      logger(ctx)(
+        durationMs < 6000
+          ? `Inducing server migration of ${server.hostname}... (Est: ${formatNumber(
+              durationMs / 1000,
+              1,
+            )}s, Relay Boost)`
+          : `Inducing server migration of ${server.hostname}... (Est: 6s)`,
+      );
 
-      // induceServerMigration's delay is hardcoded at 6s. We should skip this delay in Jest tests.
-      return helpers.netscriptDelay(ctx, !CONSTANTS.isInTestEnvironment ? 6000 : 0).then(() => {
+      // induceServerMigration's delay is normally 6s (or shorter with darknetRelayMigrationBoost). We should skip this delay in Jest tests.
+      return helpers.netscriptDelay(ctx, !CONSTANTS.isInTestEnvironment ? durationMs : 0).then(() => {
         const serverCheck = checkDarknetServer(ctx, targetHost, {
           requireDirectConnection: true,
           preventUseOnStationaryServers: true,
@@ -840,7 +849,9 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           status.relayBackboneSize
         }), cache=${status.cacheRewardMult.toFixed(2)}x, phishing=${status.phishingYieldMult.toFixed(
           2,
-        )}x, ramRealloc=${status.ramReallocLiberationMult.toFixed(2)}x`,
+        )}x, ramRealloc=${status.ramReallocLiberationMult.toFixed(2)}x, migration=${status.migrationChargeMult.toFixed(
+          2,
+        )}x`,
       );
       return { ...status };
     },

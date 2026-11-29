@@ -4851,7 +4851,7 @@ export interface DarknetTopologyHealth {
 }
 
 /**
- * Read-only snapshot of active Darknet Relay chain depth and multipliers across all four Relay pillars
+ * Read-only snapshot of active Darknet Relay chain depth and multipliers across all five Relay pillars
  * returned by {@link Darknet.getRelayStatus | getRelayStatus()}.
  * @public
  */
@@ -4888,6 +4888,14 @@ export interface DarknetRelayStatus {
   ramReallocSpeedMult: number;
   /** Blocked RAM liberated multiplier from Relay RAM Liberation (`>= 1`; `1` when inactive). */
   ramReallocLiberationMult: number;
+  /** True when Relay Migration Surge is enabled and active on the queried server. */
+  migrationBoostActive: boolean;
+  /** Relay hop depth contributing to Relay Migration Surge on the queried server (`0` when inactive). */
+  migrationRelayHops: number;
+  /** Migration induction duration multiplier from Relay Migration Surge (`<= 1`; `1` when inactive). */
+  migrationSpeedMult: number;
+  /** Migration charge gain multiplier from Relay Migration Surge (`>= 1`; `1` when inactive). */
+  migrationChargeMult: number;
 }
 
 /**
@@ -5266,8 +5274,8 @@ export interface Darknet {
   getTopologyHealth(): DarknetTopologyHealth;
 
   /**
-   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all four Relay pillars
-   * (Signal Relay, Cache Resonance, Phishing Synergy, and RAM Liberation) for the target server.
+   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all five Relay pillars
+   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, and Migration Surge) for the target server.
    *
    * @remarks
    * RAM cost: 0.25 GB
