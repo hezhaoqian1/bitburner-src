@@ -111,8 +111,28 @@ export function prestigeDarknetState(prestigeSourceFile: boolean): void {
   DarknetState.zoomIndex = 7;
   DarknetState.netViewTopScroll = 0;
   DarknetState.netViewLeftScroll = 0;
+  DarknetState.nextMutationResolver = null;
+  DarknetState.nextMutation = new Promise((resolve) => {
+    DarknetState.nextMutationResolver = resolve;
+  });
   darknetTopologyRevision++;
 }
+
+export const cleanupDarknetPidState = (pid: number): void => {
+  if (!Number.isInteger(pid) || pid < 0) {
+    return;
+  }
+  if (Object.hasOwn(DarknetState.labLocations, pid)) {
+    Reflect.deleteProperty(DarknetState.labLocations, pid);
+  }
+  for (const state of DarknetState.serverState.values()) {
+    const pids = state.authenticatedPIDs;
+    if (pids.length === 0 || !pids.includes(pid)) {
+      continue;
+    }
+    state.authenticatedPIDs = pids.filter((authPid) => authPid !== pid);
+  }
+};
 
 /**
  * Get the server state. It will initialize the state if it does not exist in DarknetState.serverState.

@@ -186,9 +186,8 @@ export const deleteDarknetServer = (server: DarknetServer, force = false): void 
     DarknetState.offlineServers.add(server.hostname);
   }
   DeleteServer(server.hostname);
-  const serverState = getServerState(server.hostname);
-  serverState.authenticatedPIDs = [];
-  serverState.serverLogs.length = 0;
+  DarknetState.serverState.delete(server.hostname);
+  DarknetState.migrationInductionServers.delete(server.hostname);
 };
 
 export const addRandomDarknetServers = (count = 1, difficulty?: number, fixedDepth?: boolean): void => {

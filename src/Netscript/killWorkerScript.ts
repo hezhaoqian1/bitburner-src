@@ -13,6 +13,7 @@ import { handleUnknownError } from "../utils/ErrorHandler";
 import { roundToTwo } from "../utils/helpers/roundToTwo";
 import { BaseServer } from "../Server/BaseServer";
 import { scriptKey } from "../utils/helpers/scriptKey";
+import { cleanupDarknetPidState } from "../DarkNet/api/DarknetStateApi";
 
 export function killWorkerScript(ws: WorkerScript): void {
   stopAndCleanUpWorkerScript(ws);
@@ -204,6 +205,7 @@ function removeWorkerScript(workerScript: WorkerScript): void {
   // Always delete from the global active pool even if the host server no longer exists
   // (e.g., deleted purchased, hacknet, or darknet server).
   workerScripts.delete(workerScript.pid);
+  cleanupDarknetPidState(workerScript.pid);
 
   // Get the server on which the script runs
   const server = GetServer(ip);

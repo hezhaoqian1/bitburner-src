@@ -7,6 +7,7 @@
  */
 export {
   addStockPromotion,
+  cleanupDarknetPidState,
   getDarknetVolatilityMult,
   getMigrationProgress,
   getNextMutationPromise,
