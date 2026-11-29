@@ -18,6 +18,7 @@ export {
   calculatePasswordAttemptChaGain,
   chargeServerMigration,
   getBackdoorAuthTimeDebuff,
+  getMigrationInductionDuration,
   getServerMigrationChargeValue,
   getSetStasisLinkDuration,
   getStasisLinkLimit,
@@ -54,6 +55,7 @@ export { getLabyrinthDetails, isLabyrinthServer, labData } from "../utils/darkne
 export {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
   computeDarknetRelayStatus,
@@ -63,6 +65,7 @@ export {
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
+  type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
   type DarknetRelayStatusSnapshot,
@@ -70,9 +73,11 @@ export {
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
 export {
+  computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStatusInGraph,
+  formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
 } from "../utils/darknetPathfinding";

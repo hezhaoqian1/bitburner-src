@@ -19,6 +19,7 @@ import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
+  computeDarknetRelayMigrationBonus,
   computeDarknetSignalRelayBonus,
   getAllMovableDarknetServers,
   getBackdooredDarknetServers,
@@ -29,6 +30,7 @@ import {
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { getTwoCharsInPassword } from "../utils/darknetAuthUtils";
 import { getTorRouter } from "../../Server/ServerHelpers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { DarknetConstants } from "../Constants";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import type { NetscriptContext } from "../../Netscript/APIWrapper";
@@ -300,10 +302,40 @@ export const getServerMigrationChargeValue = (
   return Number.isFinite(chargeIncrease) ? chargeIncrease : 0;
 };
 
+const isMovableMigrationTarget = (server: DarknetServer): boolean =>
+  !server.isStationary &&
+  !server.hasStasisLink &&
+  !isLabyrinthServer(server.hostname) &&
+  server.hostname !== SpecialServers.DarkWeb &&
+  server.depth >= 0 &&
+  server.maxRam > 0;
+
+export const getMigrationInductionDuration = (server?: DarknetServer): number => {
+  const baseDuration = 6000;
+  if (server && isMovableMigrationTarget(server) && isDarknetFlagEnabled("darknetRelayMigrationBoost")) {
+    const bonus = computeDarknetRelayMigrationBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseDuration * bonus.speedMult;
+      return Math.max(200, Number.isFinite(scaled) ? scaled : baseDuration);
+    }
+  }
+  return baseDuration;
+};
+
 export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
   const safeThreads = Number.isFinite(threads) && threads > 0 ? threads : 0;
   const safeDifficulty = Number.isFinite(server.difficulty) && server.difficulty >= 0 ? server.difficulty : 0;
-  const chargeIncrease = getServerMigrationChargeValue(server, Player, safeThreads);
+  const baseCharge = getServerMigrationChargeValue(server, Player, safeThreads);
+  let chargeIncrease = baseCharge;
+  if (baseCharge > 0 && isMovableMigrationTarget(server) && isDarknetFlagEnabled("darknetRelayMigrationBoost")) {
+    const bonus = computeDarknetRelayMigrationBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.chargeMult) && bonus.chargeMult > 1) {
+      const boosted = baseCharge * bonus.chargeMult;
+      if (Number.isFinite(boosted) && boosted > baseCharge) {
+        chargeIncrease = boosted;
+      }
+    }
+  }
 
   const rawXp = Player.mults.charisma_exp * 5 * safeThreads * safeDifficulty;
   const xpGained = Number.isFinite(rawXp) && rawXp > 0 ? rawXp : 0;
