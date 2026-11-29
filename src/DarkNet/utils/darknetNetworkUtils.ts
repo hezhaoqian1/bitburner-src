@@ -18,6 +18,7 @@ import {
   computeDarknetRelayStasisBonusInGraph,
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
+  computeDarknetRelayStormShieldInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
@@ -38,6 +39,7 @@ import {
   type DarknetRelayStasisBonus,
   type DarknetRelayStatusSnapshot,
   type DarknetRelayStockPromoBonus,
+  type DarknetRelayStormShieldBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
   type DarknetTopologyNode,
@@ -60,6 +62,7 @@ export type {
   DarknetRelayStasisBonus,
   DarknetRelayStatusSnapshot,
   DarknetRelayStockPromoBonus,
+  DarknetRelayStormShieldBonus,
   DarknetSignalRelayBonus,
   DarknetTopologyHealthSnapshot,
   DarknetTopologyNode,
@@ -371,6 +374,20 @@ export const computeDarknetRelayHeartbleedBonus = (
   );
 };
 
+export const computeDarknetRelayStormShield = (
+  targetHostOrIp: string,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayStormShieldBonus => {
+  if (!isDarknetFlagEnabled("darknetRelayStormShield")) {
+    return {
+      active: false,
+      relayHops: 0,
+      shieldChance: 0,
+    };
+  }
+  return computeDarknetRelayStormShieldInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
+};
+
 export const computeDarknetRelayStatus = (
   targetHostOrIp: string,
   prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
@@ -383,7 +400,8 @@ export const computeDarknetRelayStatus = (
     !isDarknetFlagEnabled("darknetRelayMigrationBoost") &&
     !isDarknetFlagEnabled("darknetRelayStockPromoBoost") &&
     !isDarknetFlagEnabled("darknetRelayStasisAccel") &&
-    !isDarknetFlagEnabled("darknetRelayHeartbleedBoost")
+    !isDarknetFlagEnabled("darknetRelayHeartbleedBoost") &&
+    !isDarknetFlagEnabled("darknetRelayStormShield")
   ) {
     return {
       signalRelayActive: false,
@@ -417,6 +435,9 @@ export const computeDarknetRelayStatus = (
       heartbleedRelayHops: 0,
       heartbleedSpeedMult: 1,
       heartbleedBonusLogs: 0,
+      stormShieldActive: false,
+      stormShieldHops: 0,
+      stormShieldChance: 0,
     };
   }
   return computeDarknetRelayStatusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);

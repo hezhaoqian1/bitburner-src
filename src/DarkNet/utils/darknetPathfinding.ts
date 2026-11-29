@@ -694,7 +694,7 @@ const LABYRINTH_HOSTNAMES: ReadonlySet<string> = new Set([
   SpecialServers.BonusLab,
 ]);
 
-function isMovableDarknetTarget(node: DarknetTopologyNode | undefined): boolean {
+function isMovableDarknetTarget(node: DarknetTopologyNode | undefined): node is DarknetTopologyNode {
   return (
     node !== undefined &&
     node.isDarknet &&
@@ -1007,6 +1007,76 @@ export function formatDarknetRelayHeartbleedDetail(bonus: DarknetRelayHeartbleed
   return `Relay Heartbleed Synergy: depth ${bonus.relayHops} (-${speedPct}% time, +${clampedBonusLogs} ${logWord})`;
 }
 
+function isStormShieldRelayTarget(node: DarknetTopologyNode | undefined): node is DarknetTopologyNode {
+  return isMovableDarknetTarget(node) && node.hasAdminRights;
+}
+
+export interface DarknetRelayStormShieldBonus {
+  active: boolean;
+  relayHops: number;
+  shieldChance: number;
+}
+
+export function computeDarknetRelayStormShieldInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayStormShieldBonus {
+  if (!isDarknetFlagEnabled("darknetRelayStormShield")) {
+    return {
+      active: false,
+      relayHops: 0,
+      shieldChance: 0,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const targetNode = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+  if (!isStormShieldRelayTarget(targetNode)) {
+    return {
+      active: false,
+      relayHops: 0,
+      shieldChance: 0,
+    };
+  }
+
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      shieldChance: 0,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const shieldChance = Math.min(0.75, Math.max(0, 0.75 * saturation));
+
+  return {
+    active: true,
+    relayHops,
+    shieldChance,
+  };
+}
+
+export function formatDarknetRelayStormShieldDetail(bonus: DarknetRelayStormShieldBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.shieldChance) ||
+    bonus.shieldChance <= 0 ||
+    bonus.shieldChance > 0.75
+  ) {
+    return null;
+  }
+  const resistPct = Math.min(75, Math.max(0, bonus.shieldChance * 100)).toFixed(1);
+  if (resistPct === "0.0") {
+    return null;
+  }
+  return `Relay Storm Shield: depth ${bonus.relayHops} (${resistPct}% storm/drift resist)`;
+}
+
 export interface DarknetRelayStatusSnapshot {
   signalRelayActive: boolean;
   signalRelayHops: number;
@@ -1039,6 +1109,9 @@ export interface DarknetRelayStatusSnapshot {
   heartbleedRelayHops: number;
   heartbleedSpeedMult: number;
   heartbleedBonusLogs: number;
+  stormShieldActive: boolean;
+  stormShieldHops: number;
+  stormShieldChance: number;
 }
 
 function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
@@ -1074,6 +1147,9 @@ function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
     heartbleedRelayHops: 0,
     heartbleedSpeedMult: 1,
     heartbleedBonusLogs: 0,
+    stormShieldActive: false,
+    stormShieldHops: 0,
+    stormShieldChance: 0,
   };
 }
 
@@ -1089,6 +1165,7 @@ export function computeDarknetRelayStatusInGraph(
   const stockPromoEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
   const stasisEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
   const heartbleedEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
+  const stormShieldEnabled = isDarknetFlagEnabled("darknetRelayStormShield");
 
   if (
     !signalEnabled &&
@@ -1098,7 +1175,8 @@ export function computeDarknetRelayStatusInGraph(
     !migrationEnabled &&
     !stockPromoEnabled &&
     !stasisEnabled &&
-    !heartbleedEnabled
+    !heartbleedEnabled &&
+    !stormShieldEnabled
   ) {
     return createNeutralDarknetRelayStatusSnapshot();
   }
@@ -1150,6 +1228,10 @@ export function computeDarknetRelayStatusInGraph(
   const heartbleedSpeedMult = heartbleedBoostActive ? Math.max(0.75, 1 - 0.25 * targetSaturation) : 1;
   const heartbleedBonusLogs = heartbleedBoostActive ? (targetHops >= 3 ? 2 : 1) : 0;
 
+  const stormShieldActive = stormShieldEnabled && targetHops > 0 && isStormShieldRelayTarget(targetNode);
+  const stormShieldHops = stormShieldActive ? targetHops : 0;
+  const stormShieldChance = stormShieldActive ? Math.min(0.75, Math.max(0, 0.75 * targetSaturation)) : 0;
+
   return {
     signalRelayActive,
     signalRelayHops,
@@ -1182,6 +1264,9 @@ export function computeDarknetRelayStatusInGraph(
     heartbleedRelayHops,
     heartbleedSpeedMult,
     heartbleedBonusLogs,
+    stormShieldActive,
+    stormShieldHops,
+    stormShieldChance,
   };
 }
 
