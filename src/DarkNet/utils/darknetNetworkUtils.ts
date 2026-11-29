@@ -22,6 +22,7 @@ import {
   computeDarknetRelayStormShieldInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
+  getDarknetRelayCoverageMapInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
   planDarknetRelayChainInGraph,
   planDarknetRelaySwapInGraph,
@@ -34,6 +35,8 @@ import {
   type DarknetRelayCacheBonus,
   type DarknetRelayChainPlan,
   type DarknetRelayChainPlanOptions,
+  type DarknetRelayCoverageMap,
+  type DarknetRelayCoverageMapOptions,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayLabyrinthBonus,
   type DarknetRelayMigrationBonus,
@@ -61,6 +64,10 @@ export type {
   DarknetRelayCacheBonus,
   DarknetRelayChainPlan,
   DarknetRelayChainPlanOptions,
+  DarknetRelayCoverageMap,
+  DarknetRelayCoverageMapOptions,
+  DarknetRelayCoverageNode,
+  DarknetRelayCoverageRole,
   DarknetRelayHeartbleedBonus,
   DarknetRelayLabyrinthBonus,
   DarknetRelayMigrationBonus,
@@ -494,6 +501,12 @@ export const planDarknetRelaySwap = (
   options?: DarknetRelaySwapOptions,
   prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
 ): DarknetRelaySwapPlan => planDarknetRelaySwapInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), options);
+
+export const getDarknetRelayCoverageMap = (
+  options?: DarknetRelayCoverageMapOptions,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayCoverageMap =>
+  getDarknetRelayCoverageMapInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), options);
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
   !isDarknetFlagEnabled("darknetSignalRelay")
