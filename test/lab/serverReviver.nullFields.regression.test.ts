@@ -520,9 +520,19 @@ describe("BaseServer & DarknetServer Null-Field Save-Reviver Crash Regressions (
       expect(nonFinite.moneyAvailable).toBe(0);
       expect(nonFinite.hackDifficulty).toBe(1);
 
-      // loadAllServers() calls server.hostname.isWellFormed() — null hostname must NOT throw
+      // loadAllServers() calls server.hostname.isWellFormed() — null hostname on a server must NOT throw
       const loadPayload = JSON.stringify({
         home: {
+          ctor: "Server",
+          data: {
+            hostname: "home",
+            ip: "10.0.0.1",
+            maxRam: 64,
+            hasAdminRights: true,
+            purchasedByPlayer: true,
+          },
+        },
+        corruptNode: {
           ctor: "Server",
           data: {
             hostname: null,
