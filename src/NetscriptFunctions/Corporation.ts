@@ -1,4 +1,5 @@
 import { Player } from "@player";
+import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 
 import { OfficeSpace } from "../Corporation/OfficeSpace";
 import { Product } from "../Corporation/Product";
@@ -795,7 +796,7 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       checkAccess(ctx);
       if (!CorporationPromise.promise)
         CorporationPromise.promise = new Promise<CorpStateName>((res) => (CorporationPromise.resolve = res));
-      return CorporationPromise.promise;
+      return cancellableWorkerPromise(ctx.workerScript, CorporationPromise.promise);
     },
     sellDivision: (ctx, _divisionName) => {
       checkAccess(ctx);

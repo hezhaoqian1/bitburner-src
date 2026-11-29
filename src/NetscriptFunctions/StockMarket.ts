@@ -23,6 +23,7 @@ import { Stock } from "../StockMarket/Stock";
 import type { StockOrder, Stock as StockAPI } from "@nsdefs";
 import { setRemovedFunctions, type InternalAPI, type NetscriptContext } from "../Netscript/APIWrapper";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { StockMarketConstants } from "../StockMarket/data/Constants";
 import { getEnumHelper } from "../utils/EnumHelper";
 import { CONSTANTS } from "../Constants";
@@ -358,7 +359,7 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       checkTixApiAccess(ctx);
       if (!StockMarketPromise.promise)
         StockMarketPromise.promise = new Promise<number>((res) => (StockMarketPromise.resolve = res));
-      return StockMarketPromise.promise;
+      return cancellableWorkerPromise(ctx.workerScript, StockMarketPromise.promise);
     },
   };
 

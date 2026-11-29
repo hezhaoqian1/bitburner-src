@@ -13,6 +13,7 @@ import {
 import { Bladeburner, BladeburnerPromise } from "../Bladeburner/Bladeburner";
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { getEnumHelper } from "../utils/EnumHelper";
 import { Skills } from "../Bladeburner/data/Skills";
 import { assertStringWithNSContext } from "../Netscript/TypeAssertion";
@@ -370,7 +371,7 @@ export function NetscriptBladeburner(): InternalAPI<INetscriptBladeburner> {
       checkBladeburnerAccess(ctx);
       if (!BladeburnerPromise.promise)
         BladeburnerPromise.promise = new Promise<number>((res) => (BladeburnerPromise.resolve = res));
-      return BladeburnerPromise.promise;
+      return cancellableWorkerPromise(ctx.workerScript, BladeburnerPromise.promise);
     },
   };
 }

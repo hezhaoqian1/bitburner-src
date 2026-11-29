@@ -27,6 +27,8 @@ import { newOpponentStats } from "../Constants";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import { errorMessage } from "../../Netscript/ErrorMessages";
+import { ScriptDeath } from "../../Netscript/ScriptDeath";
+import { cancellableWorkerPromise } from "../../Netscript/WorkerPromise";
 
 /**
  * Check the move based on the current settings
@@ -149,7 +151,7 @@ export function handlePassTurn(ctx: NetscriptContext, passAsWhite = false) {
   if (Go.currentGame.previousPlayer === null) {
     logEndGame(ctx);
   }
-  return handleNextTurn(Go.currentGame, true);
+  return cancellableWorkerPromise(ctx.workerScript, handleNextTurn(Go.currentGame, true));
 }
 
 /**
@@ -166,7 +168,7 @@ export function makePlayerMove(ctx: NetscriptContext, x: number, y: number, play
   }
 
   helpers.log(ctx, () => `Go move played: ${x}, ${y}${playAsWhite ? " (White)" : ""}`);
-  return handleNextTurn(boardState, true);
+  return cancellableWorkerPromise(ctx.workerScript, handleNextTurn(boardState, true));
 }
 
 /**
@@ -174,10 +176,13 @@ export function makePlayerMove(ctx: NetscriptContext, x: number, y: number, play
  */
 export function getOpponentNextMove(ctx: NetscriptContext, logOpponentMove = true, playAsWhite = false) {
   const playerColor = playAsWhite ? GoColor.white : GoColor.black;
-  const nextTurn = getNextTurn(playerColor);
+  const nextTurn = cancellableWorkerPromise(ctx.workerScript, getNextTurn(playerColor));
   // Only asynchronously log the opponent move if not disabled by the player
   if (logOpponentMove) {
     return nextTurn.then((move) => {
+      if (ctx.workerScript?.stopFlag || ctx.workerScript?.exiting) {
+        throw new ScriptDeath(ctx.workerScript);
+      }
       if (move.type === GoPlayType.gameOver) {
         logEndGame(ctx);
       } else if (move.type === GoPlayType.pass) {
@@ -523,7 +528,7 @@ export function determineCheatSuccess(
     helpers.log(ctx, () => `Cheat failed! You have been ejected from the subnet.`);
     forceEndGoGame(state);
     Player.giveAchievement("IPVGO_ANTICHEAT");
-    return handleNextTurn(state, true);
+    return cancellableWorkerPromise(ctx.workerScript, handleNextTurn(state, true));
   } else {
     // If the cheat fails, your turn is skipped
     helpers.log(ctx, () => `Cheat failed. Your turn has been skipped.`);
@@ -538,7 +543,7 @@ export function determineCheatSuccess(
   Go.currentGame.previousPlayer = playerColor;
   updateCaptures(Go.currentGame.board, playerColor, true);
 
-  return handleNextTurn(state, true);
+  return cancellableWorkerPromise(ctx.workerScript, handleNextTurn(state, true));
 }
 
 /**

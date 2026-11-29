@@ -1,6 +1,7 @@
 import type { InternalAPI, NetscriptContext } from "../Netscript/APIWrapper";
 import type { CacheResult, Darknet as DarknetAPI, DarknetResult } from "@nsdefs";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import {
   addSessionToServer,
   addStockPromotion,
@@ -643,7 +644,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     },
     nextMutation: (ctx) => {
       expectDarknetAccess(ctx);
-      return getNextMutationPromise();
+      return cancellableWorkerPromise(ctx.workerScript, getNextMutationPromise());
     },
     getServerRequiredCharismaLevel: (ctx, _host): number => {
       const targetHost = helpers.string(ctx, "host", _host);
