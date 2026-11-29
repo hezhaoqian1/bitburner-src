@@ -3,11 +3,56 @@ import { makeSerializable } from "../utils/GenericReviver";
 import type { IReviverValue } from "../utils/JSONReviver";
 import { assertObject } from "../utils/TypeAssertion";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
+import { InitStockMetadata } from "./data/InitStockMetadata";
 
 export const StockForecastInfluenceLimit = 5;
 export const StockPriceHistoryMaxLength = 10;
 
 const MaxValidDateTimeMs = 8.64e15;
+const MaxValidSpreadPerc = 99.99;
+
+let initStockMetadataByName: Map<string, IConstructorParams> | null = null;
+let initStockMetadataBySymbol: Map<string, IConstructorParams> | null = null;
+
+function findInitStockMetadata(name: unknown, symbol: unknown): IConstructorParams | undefined {
+  if (initStockMetadataByName === null || initStockMetadataBySymbol === null) {
+    initStockMetadataByName = new Map<string, IConstructorParams>();
+    initStockMetadataBySymbol = new Map<string, IConstructorParams>();
+    for (const meta of InitStockMetadata) {
+      initStockMetadataByName.set(meta.name, meta);
+      initStockMetadataBySymbol.set(meta.symbol, meta);
+    }
+  }
+  if (typeof name === "string") {
+    const byName = initStockMetadataByName.get(name);
+    if (byName !== undefined) {
+      return byName;
+    }
+  }
+  if (typeof symbol === "string") {
+    return initStockMetadataBySymbol.get(symbol);
+  }
+  return undefined;
+}
+
+function getFallbackNumber(n: number | IMinMaxRange): number {
+  if (typeof n === "number") {
+    return n;
+  }
+  const mid = (n.min + n.max) / 2;
+  return typeof n.divisor === "number" && n.divisor > 0 ? mid / n.divisor : mid;
+}
+
+function getFallbackTotalShares(meta: IConstructorParams): number {
+  const initPrice = getFallbackNumber(meta.initPrice);
+  const unrounded = meta.marketCap / initPrice;
+  return Math.max(1e5, Math.round(unrounded / 1e5) * 1e5);
+}
+
+function getFallbackMaxShares(meta: IConstructorParams): number {
+  const totalShares = getFallbackTotalShares(meta);
+  return Math.max(1e5, Math.round((totalShares * 0.2) / 1e5) * 1e5);
+}
 
 const StockSerializedKeys = [
   "name",
@@ -394,6 +439,100 @@ export class Stock {
         }
       }
     }
+
+    if (typeof stock.name !== "string") {
+      target.name = "";
+    }
+    if (typeof stock.symbol !== "string") {
+      target.symbol = "";
+    }
+    const initMeta = findInitStockMetadata(stock.name, stock.symbol);
+    if (typeof stock.b !== "boolean") {
+      stock.b = initMeta ? initMeta.b : defaultConstructorParams.b;
+    }
+
+    if (typeof stock.price !== "number" || !Number.isFinite(stock.price) || stock.price <= 0) {
+      stock.price = initMeta ? getFallbackNumber(initMeta.initPrice) : 1;
+    }
+    if (typeof stock.lastPrice !== "number" || !Number.isFinite(stock.lastPrice) || stock.lastPrice <= 0) {
+      stock.lastPrice = stock.price;
+    }
+    if (typeof stock.maxShares !== "number" || !Number.isFinite(stock.maxShares) || stock.maxShares <= 0) {
+      target.maxShares = initMeta ? getFallbackMaxShares(initMeta) : 1;
+    }
+    if (typeof stock.totalShares !== "number" || !Number.isFinite(stock.totalShares) || stock.totalShares <= 0) {
+      target.totalShares = initMeta ? getFallbackTotalShares(initMeta) : stock.maxShares;
+    }
+    if (typeof stock.cap !== "number" || !Number.isFinite(stock.cap) || stock.cap <= 0) {
+      const candidateCap = initMeta ? getFallbackNumber(initMeta.initPrice) * 1e3 : stock.price * 10;
+      target.cap = Number.isFinite(candidateCap) && candidateCap > 0 ? candidateCap : stock.price;
+    }
+    if (typeof stock.mv !== "number" || !Number.isFinite(stock.mv) || stock.mv < 0) {
+      target.mv = initMeta ? getFallbackNumber(initMeta.mv) : 0;
+    }
+    if (
+      typeof stock.spreadPerc !== "number" ||
+      !Number.isFinite(stock.spreadPerc) ||
+      stock.spreadPerc < 0 ||
+      stock.spreadPerc > MaxValidSpreadPerc
+    ) {
+      target.spreadPerc = initMeta ? getFallbackNumber(initMeta.spreadPerc) : 0;
+    }
+    if (typeof stock.otlkMag !== "number" || !Number.isFinite(stock.otlkMag)) {
+      stock.otlkMag = initMeta ? initMeta.otlkMag : 0;
+    } else if (stock.otlkMag < 0) {
+      stock.b = !stock.b;
+      stock.otlkMag = Math.min(-stock.otlkMag, 50);
+    } else if (stock.otlkMag > 50) {
+      stock.otlkMag = 50;
+    }
+    if (typeof stock.otlkMagForecast !== "number" || !Number.isFinite(stock.otlkMagForecast)) {
+      stock.otlkMagForecast = stock.getAbsoluteForecast();
+    } else if (stock.otlkMagForecast < 0) {
+      stock.otlkMagForecast = 0;
+    } else if (stock.otlkMagForecast > 100) {
+      stock.otlkMagForecast = 100;
+    }
+    if (typeof stock.playerShares !== "number" || !Number.isFinite(stock.playerShares) || stock.playerShares < 0) {
+      stock.playerShares = 0;
+      stock.playerAvgPx = 0;
+    }
+    if (typeof stock.playerAvgPx !== "number" || !Number.isFinite(stock.playerAvgPx) || stock.playerAvgPx < 0) {
+      stock.playerAvgPx = 0;
+    }
+    if (
+      typeof stock.playerShortShares !== "number" ||
+      !Number.isFinite(stock.playerShortShares) ||
+      stock.playerShortShares < 0
+    ) {
+      stock.playerShortShares = 0;
+      stock.playerAvgShortPx = 0;
+    }
+    if (
+      typeof stock.playerAvgShortPx !== "number" ||
+      !Number.isFinite(stock.playerAvgShortPx) ||
+      stock.playerAvgShortPx < 0
+    ) {
+      stock.playerAvgShortPx = 0;
+    }
+    if (
+      typeof stock.shareTxForMovement !== "number" ||
+      !Number.isFinite(stock.shareTxForMovement) ||
+      stock.shareTxForMovement <= 0
+    ) {
+      target.shareTxForMovement = initMeta
+        ? getFallbackNumber(initMeta.shareTxForMovement)
+        : getFallbackNumber(defaultConstructorParams.shareTxForMovement);
+    }
+    if (
+      typeof stock.shareTxUntilMovement !== "number" ||
+      !Number.isFinite(stock.shareTxUntilMovement) ||
+      stock.shareTxUntilMovement < 0 ||
+      stock.shareTxUntilMovement > stock.shareTxForMovement
+    ) {
+      stock.shareTxUntilMovement = stock.shareTxForMovement;
+    }
+
     stock.priceHistory = sanitizePriceHistory(stock.priceHistory);
     return stock;
   }

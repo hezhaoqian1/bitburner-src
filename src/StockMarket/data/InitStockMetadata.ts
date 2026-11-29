@@ -9,7 +9,7 @@
  *  - Share tx required for movement used for balancing
  */
 import { LocationName, StockSymbol } from "@enums";
-import { IConstructorParams } from "../Stock";
+import type { IConstructorParams } from "../Stock";
 
 export const InitStockMetadata: IConstructorParams[] = [
   {
