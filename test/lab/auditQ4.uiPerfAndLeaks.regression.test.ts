@@ -6,6 +6,7 @@ import { TTheme } from "../../src/Themes/ui/Theme";
 import { Player } from "@player";
 import { GameCycleEvents } from "../../src/GameCycleEvents";
 import { initStockMarket, StockMarket } from "../../src/StockMarket/StockMarket";
+import { StockMarketConstants } from "../../src/StockMarket/data/Constants";
 import { StockMarketRoot } from "../../src/StockMarket/ui/StockMarketRoot";
 import { PriceHistoryChart } from "../../src/StockMarket/ui/PriceHistoryChart";
 import { Stock } from "../../src/StockMarket/Stock";
@@ -16,6 +17,7 @@ import { ShareOption } from "../../src/Faction/ui/ShareOption";
 import { calculateCurrentShareBonus, pendingUIShareJobIds, ShareBonusTime } from "../../src/NetworkShare/Share";
 import { clearDarknet } from "../../src/DarkNet/controllers/NetworkGenerator";
 import { resetDarknetFlags, setDarknetFlag } from "../../src/DarkNet/DarknetFeatureFlags";
+import { addStockPromotion } from "../../src/DarkNet/api/DarknetStateApi";
 import { getDarkscapeNavigator } from "../../src/DarkNet/effects/effects";
 import { prestigeDarknetState } from "../../src/DarkNet/models/DarknetStateStore";
 import * as darknetNetworkUtils from "../../src/DarkNet/utils/darknetNetworkUtils";
@@ -165,6 +167,74 @@ describe("Audit Wave Q4 — High-Frequency UI Re-render Frame-Drop & Listener/Ti
       });
       chartHost.remove();
     }
+  });
+
+  test("Q4-1b: StockMarketRoot re-renders immediately on Darknet volatility boost, otlkMag/lastPrice changes, and commission affordability threshold", () => {
+    Player.hasWseAccount = true;
+    Player.hasTixApiAccess = true;
+    Player.has4SData = true;
+    Player.has4SDataTixApi = true;
+    Player.money = StockMarketConstants.StockMarketCommission - 10;
+    initStockMarket();
+
+    const firstStock = Object.values(StockMarket).find((v): v is Stock => v instanceof Stock);
+    if (!firstStock) {
+      throw new Error("Expected initialized StockMarket stocks");
+    }
+    firstStock.b = true;
+    firstStock.otlkMag = 5;
+    firstStock.lastPrice = firstStock.price;
+
+    let renders = 0;
+    act(() => {
+      ReactDOM.render(
+        withTheme(
+          React.createElement(
+            React.Profiler,
+            {
+              id: "stock-root-freshness",
+              onRender: () => {
+                renders++;
+              },
+            },
+            React.createElement(StockMarketRoot, { stockMarket: StockMarket }),
+          ),
+        ),
+        host,
+      );
+    });
+    let expectedRenders = renders;
+
+    // 1. Darknet promoteStock increases 4S displayed volatility without changing StockMarket.lastUpdate or stock.mv
+    act(() => {
+      addStockPromotion(firstStock.symbol, 1000);
+      GameCycleEvents.emit();
+    });
+    expect(renders).toBe(expectedRenders + 1);
+    expectedRenders = renders;
+
+    // 2. Forecast magnitude (otlkMag) change without flipping stock.b must re-render
+    act(() => {
+      firstStock.otlkMag = 35;
+      GameCycleEvents.emit();
+    });
+    expect(renders).toBe(expectedRenders + 1);
+    expectedRenders = renders;
+
+    // 3. lastPrice delta change (price color green/secondary/red) without changing stock.price must re-render
+    act(() => {
+      firstStock.lastPrice = firstStock.price + 10;
+      GameCycleEvents.emit();
+    });
+    expect(renders).toBe(expectedRenders + 1);
+    expectedRenders = renders;
+
+    // 4. Crossing StockMarketCommission ($100k) when all 4 upgrades are already owned must re-render commission affordability color
+    act(() => {
+      Player.money = StockMarketConstants.StockMarketCommission + 10;
+      GameCycleEvents.emit();
+    });
+    expect(renders).toBe(expectedRenders + 1);
   });
 
   test("Q4-2: ServerDetailsModal does not re-render on 5Hz ticks when closed and uses single-BFS status computation when multiple relay flags are enabled", () => {

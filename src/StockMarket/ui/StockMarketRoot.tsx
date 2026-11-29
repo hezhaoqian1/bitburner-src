@@ -6,6 +6,7 @@ import { StockTickers } from "./StockTickers";
 import { IStockMarket } from "../IStockMarket";
 import { Order } from "../Order";
 import { Stock } from "../Stock";
+import { StockMarketConstants } from "../data/Constants";
 import {
   canAffordStockMarketCost,
   getStockMarket4SDataCost,
@@ -15,6 +16,7 @@ import {
 } from "../StockMarketCosts";
 
 import { Player } from "@player";
+import { getDarknetVolatilityMult } from "../../DarkNet/api/DarknetStateApi";
 import { GameCycleEvents } from "../../GameCycleEvents";
 import { useRerender } from "../../ui/React/hooks";
 import Container from "@mui/material/Container";
@@ -37,6 +39,7 @@ function getStockMarketUiFingerprint(stockMarket: IStockMarket): string {
     String(!Player.hasTixApiAccess && canAffordStockMarketCost(getStockMarketTixApiCost())),
     String(!Player.has4SData && canAffordStockMarketCost(getStockMarket4SDataCost())),
     String(!Player.has4SDataTixApi && canAffordStockMarketCost(getStockMarket4STixApiCost())),
+    String(canAffordStockMarketCost(StockMarketConstants.StockMarketCommission)),
   ];
 
   if (Player.hasWseAccount) {
@@ -48,10 +51,14 @@ function getStockMarketUiFingerprint(stockMarket: IStockMarket): string {
       }
       const histLen = Array.isArray(val.priceHistory) ? val.priceHistory.length : 0;
       const lastHist = histLen > 0 ? val.priceHistory[histLen - 1] : undefined;
+      const darknetVolMult =
+        Player.has4SData && typeof val.symbol === "string" ? getDarknetVolatilityMult(val.symbol) : 1;
       parts.push(
-        `${val.symbol}:${val.price}:${val.playerShares}:${val.playerAvgPx}:${val.playerShortShares}:${
+        `${val.symbol}:${val.price}:${val.lastPrice}:${val.playerShares}:${val.playerAvgPx}:${val.playerShortShares}:${
           val.playerAvgShortPx
-        }:${val.mv}:${val.b}:${histLen}:${lastHist?.timeMs ?? 0}:${lastHist?.price ?? 0}`,
+        }:${val.mv}:${val.b}:${val.otlkMag}:${darknetVolMult}:${histLen}:${lastHist?.timeMs ?? 0}:${
+          lastHist?.price ?? 0
+        }`,
       );
       const rawOrders: unknown =
         orderBook != null &&
