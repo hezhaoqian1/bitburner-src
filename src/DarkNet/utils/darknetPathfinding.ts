@@ -391,6 +391,7 @@ export function analyzeDarknetTopologyHealthInGraph(
 function computeRelayDepthMapInGraph(
   nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
   ipToHost: ReadonlyMap<string, string> = buildIpToHostMap(nodesByHost),
+  extraAnchors?: ReadonlySet<string>,
 ): Map<string, number> {
   const relayDepthByHost = new Map<string, number>();
   const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
@@ -402,7 +403,11 @@ function computeRelayDepthMapInGraph(
       const { node: curr, depth: currDepth } = queue[head++];
       for (const rawNeighbor of curr.serversOnNetwork) {
         const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
-        if (!next || next.hostname === curr.hostname || !isRelayAnchor(next) || relayDepthByHost.has(next.hostname)) {
+        const isEffectiveAnchor =
+          next !== undefined &&
+          (isRelayAnchor(next) ||
+            (extraAnchors !== undefined && extraAnchors.has(next.hostname) && isStandardActiveDarknetGridNode(next)));
+        if (!next || next.hostname === curr.hostname || !isEffectiveAnchor || relayDepthByHost.has(next.hostname)) {
           continue;
         }
         const nextDepth = currDepth + 1;
@@ -1545,6 +1550,418 @@ export function analyzeDarknetRelayBackboneInGraph(
     safeToRelocateHostnames,
     disconnectedAnchorHostnames,
   };
+}
+
+export interface DarknetRelayChainPlanOptions {
+  requireAuthenticated?: boolean;
+  maxNewAnchors?: number;
+  anchorTarget?: boolean;
+}
+
+export interface DarknetRelayChainStep {
+  hostname: string;
+  depth: number;
+  isAuthenticated: boolean;
+  requiresAuthentication: boolean;
+  resultingRelayDepth: number;
+  parentHostname: string;
+}
+
+export interface DarknetRelayChainPlan {
+  found: boolean;
+  targetHostname: string | null;
+  alreadyCovered: boolean;
+  currentRelayHops: number;
+  projectedRelayHops: number;
+  anchorsNeeded: number;
+  anchorRootHostname: string | null;
+  steps: DarknetRelayChainStep[];
+}
+
+interface RelayChainSearchState {
+  host: string;
+  cost: number;
+  effectiveRootDepth: number;
+  unauthCount: number;
+  hopLen: number;
+  path: string[];
+}
+
+function compareRelayChainSearchStates(a: RelayChainSearchState, b: RelayChainSearchState): number {
+  if (a.cost !== b.cost) {
+    return a.cost - b.cost;
+  }
+  if (a.effectiveRootDepth !== b.effectiveRootDepth) {
+    return b.effectiveRootDepth - a.effectiveRootDepth;
+  }
+  if (a.unauthCount !== b.unauthCount) {
+    return a.unauthCount - b.unauthCount;
+  }
+  if (a.hopLen !== b.hopLen) {
+    return a.hopLen - b.hopLen;
+  }
+  return comparePathsLex(a.path, b.path);
+}
+
+interface EvaluatedRelayChainCandidate {
+  plan: DarknetRelayChainPlan;
+  unauthCount: number;
+  hopLen: number;
+  stepHostnames: string[];
+}
+
+function isBetterEvaluatedRelayChain(
+  candidate: EvaluatedRelayChainCandidate,
+  best: EvaluatedRelayChainCandidate,
+): boolean {
+  if (candidate.plan.anchorsNeeded !== best.plan.anchorsNeeded) {
+    return candidate.plan.anchorsNeeded < best.plan.anchorsNeeded;
+  }
+  if (candidate.plan.projectedRelayHops !== best.plan.projectedRelayHops) {
+    return candidate.plan.projectedRelayHops > best.plan.projectedRelayHops;
+  }
+  if (candidate.unauthCount !== best.unauthCount) {
+    return candidate.unauthCount < best.unauthCount;
+  }
+  if (candidate.hopLen !== best.hopLen) {
+    return candidate.hopLen < best.hopLen;
+  }
+  return comparePathsLex(candidate.stepHostnames, best.stepHostnames) < 0;
+}
+
+export function planDarknetRelayChainInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+  options: DarknetRelayChainPlanOptions = {},
+): DarknetRelayChainPlan {
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const target = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+  if (!target) {
+    return {
+      found: false,
+      targetHostname: null,
+      alreadyCovered: false,
+      currentRelayHops: 0,
+      projectedRelayHops: 0,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    };
+  }
+
+  const darkweb = nodesByHost.get(SpecialServers.DarkWeb);
+  if (!darkweb) {
+    return {
+      found: false,
+      targetHostname: target.hostname,
+      alreadyCovered: false,
+      currentRelayHops: 0,
+      projectedRelayHops: 0,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    };
+  }
+
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const currentRelayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, target.hostname);
+  const requireAuthenticated = options.requireAuthenticated === true;
+  const anchorTarget = options.anchorTarget === true;
+
+  let maxNewAnchorsLimit: number | undefined;
+  if (options.maxNewAnchors !== undefined) {
+    if (Number.isNaN(options.maxNewAnchors) || options.maxNewAnchors < 0) {
+      maxNewAnchorsLimit = 0;
+    } else if (Number.isFinite(options.maxNewAnchors)) {
+      maxNewAnchorsLimit = Math.floor(options.maxNewAnchors);
+    }
+  }
+
+  const alreadyCovered = anchorTarget ? relayDepthByHost.has(target.hostname) : currentRelayHops > 0;
+  if (alreadyCovered) {
+    return {
+      found: true,
+      targetHostname: target.hostname,
+      alreadyCovered: true,
+      currentRelayHops,
+      projectedRelayHops: currentRelayHops,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    };
+  }
+
+  if (maxNewAnchorsLimit === 0) {
+    return {
+      found: false,
+      targetHostname: target.hostname,
+      alreadyCovered: false,
+      currentRelayHops,
+      projectedRelayHops: currentRelayHops,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    };
+  }
+
+  const isEligibleNewAnchor = (node: DarknetTopologyNode | undefined): node is DarknetTopologyNode =>
+    isStandardActiveDarknetGridNode(node) &&
+    !relayDepthByHost.has(node.hostname) &&
+    !isRelayAnchor(node) &&
+    (!requireAuthenticated || node.hasAdminRights);
+
+  const canTraverseOrEnd = (node: DarknetTopologyNode | undefined): node is DarknetTopologyNode =>
+    node !== undefined && !relayDepthByHost.has(node.hostname) && (isRelayAnchor(node) || isEligibleNewAnchor(node));
+
+  const goalAnchors = new Set<string>();
+  if (canTraverseOrEnd(target)) {
+    goalAnchors.add(target.hostname);
+  }
+  if (!anchorTarget) {
+    for (const rawNeighbor of target.serversOnNetwork) {
+      const neighbor = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (neighbor && neighbor.hostname !== target.hostname && canTraverseOrEnd(neighbor)) {
+        goalAnchors.add(neighbor.hostname);
+      }
+    }
+  }
+
+  if (goalAnchors.size === 0) {
+    return {
+      found: false,
+      targetHostname: target.hostname,
+      alreadyCovered: false,
+      currentRelayHops,
+      projectedRelayHops: currentRelayHops,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    };
+  }
+
+  // Precompute each frontier candidate's true minimum active parent depth (shortcut-to-darkweb theorem).
+  const activeSourceDepthByHost = new Map<string, number>([[darkweb.hostname, 0]]);
+  for (const [host, depth] of relayDepthByHost.entries()) {
+    activeSourceDepthByHost.set(host, depth);
+  }
+
+  const minActiveParentDepth = new Map<string, number>();
+  for (const [sourceHost, sourceDepth] of activeSourceDepthByHost.entries()) {
+    const sourceNode = nodesByHost.get(sourceHost);
+    if (!sourceNode) {
+      continue;
+    }
+    for (const rawNeighbor of sourceNode.serversOnNetwork) {
+      const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (!next || next.hostname === sourceNode.hostname || !canTraverseOrEnd(next)) {
+        continue;
+      }
+      const prev = minActiveParentDepth.get(next.hostname);
+      if (prev === undefined || sourceDepth < prev) {
+        minActiveParentDepth.set(next.hostname, sourceDepth);
+      }
+    }
+  }
+
+  const bestByHost = new Map<string, RelayChainSearchState>();
+  const settled = new Set<string>();
+  for (const [sourceHost, sourceDepth] of activeSourceDepthByHost.entries()) {
+    bestByHost.set(sourceHost, {
+      host: sourceHost,
+      cost: 0,
+      effectiveRootDepth: sourceDepth,
+      unauthCount: 0,
+      hopLen: 0,
+      path: [sourceHost],
+    });
+  }
+
+  while (settled.size < bestByHost.size) {
+    let curr: RelayChainSearchState | null = null;
+    for (const state of bestByHost.values()) {
+      if (settled.has(state.host)) {
+        continue;
+      }
+      if (curr === null || compareRelayChainSearchStates(state, curr) < 0) {
+        curr = state;
+      }
+    }
+    if (curr === null) {
+      break;
+    }
+    if (maxNewAnchorsLimit !== undefined && curr.cost > maxNewAnchorsLimit) {
+      break;
+    }
+    settled.add(curr.host);
+
+    const currNode = nodesByHost.get(curr.host);
+    if (!currNode) {
+      continue;
+    }
+
+    for (const rawNeighbor of currNode.serversOnNetwork) {
+      const next = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (!next || next.hostname === currNode.hostname || !canTraverseOrEnd(next) || settled.has(next.hostname)) {
+        continue;
+      }
+      const stepCost = isRelayAnchor(next) ? 0 : 1;
+      const nextCost = curr.cost + stepCost;
+      if (maxNewAnchorsLimit !== undefined && nextCost > maxNewAnchorsLimit) {
+        continue;
+      }
+      const nextEffectiveRootDepth =
+        curr.hopLen === 0
+          ? minActiveParentDepth.get(next.hostname) ?? curr.effectiveRootDepth
+          : curr.effectiveRootDepth;
+      const nextUnauthCount = curr.unauthCount + (stepCost === 1 && !next.hasAdminRights ? 1 : 0);
+      const candidate: RelayChainSearchState = {
+        host: next.hostname,
+        cost: nextCost,
+        effectiveRootDepth: nextEffectiveRootDepth,
+        unauthCount: nextUnauthCount,
+        hopLen: curr.hopLen + 1,
+        path: [...curr.path, next.hostname],
+      };
+
+      const existing = bestByHost.get(next.hostname);
+      if (!existing || compareRelayChainSearchStates(candidate, existing) < 0) {
+        bestByHost.set(next.hostname, candidate);
+      }
+    }
+  }
+
+  let minGoalCost: number | null = null;
+  for (const goalHost of goalAnchors) {
+    const state = bestByHost.get(goalHost);
+    if (!state) {
+      continue;
+    }
+    if (minGoalCost === null || state.cost < minGoalCost) {
+      minGoalCost = state.cost;
+    }
+  }
+
+  if (minGoalCost === null) {
+    return {
+      found: false,
+      targetHostname: target.hostname,
+      alreadyCovered: false,
+      currentRelayHops,
+      projectedRelayHops: currentRelayHops,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    };
+  }
+
+  const findExactStepParent = (
+    prevDepths: ReadonlyMap<string, number>,
+    stepHost: string,
+    targetParentDepth: number,
+  ): string => {
+    let bestParent: string | null = null;
+    if (targetParentDepth === 0) {
+      for (const rawNeighbor of darkweb.serversOnNetwork) {
+        const nb = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (nb && nb.hostname === stepHost) {
+          return darkweb.hostname;
+        }
+      }
+    }
+    for (const [parentHost, parentDepth] of prevDepths.entries()) {
+      if (parentDepth !== targetParentDepth) {
+        continue;
+      }
+      const parentNode = nodesByHost.get(parentHost);
+      if (!parentNode) {
+        continue;
+      }
+      for (const rawNeighbor of parentNode.serversOnNetwork) {
+        const nb = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+        if (nb && nb.hostname === stepHost) {
+          if (bestParent === null || compareStringsLex(parentHost, bestParent) < 0) {
+            bestParent = parentHost;
+          }
+          break;
+        }
+      }
+    }
+    return bestParent ?? darkweb.hostname;
+  };
+
+  let bestEvaluated: EvaluatedRelayChainCandidate | null = null;
+  for (const goalHost of goalAnchors) {
+    const state = bestByHost.get(goalHost);
+    if (!state || state.cost !== minGoalCost) {
+      continue;
+    }
+
+    const stepHosts: string[] = [];
+    for (let i = 1; i < state.path.length; i++) {
+      const node = nodesByHost.get(state.path[i]);
+      if (node && !isRelayAnchor(node)) {
+        stepHosts.push(node.hostname);
+      }
+    }
+
+    const simulatedExtraAnchors = new Set<string>();
+    let prevDepths = relayDepthByHost;
+    const steps: DarknetRelayChainStep[] = [];
+    for (const stepHost of stepHosts) {
+      const stepNode = nodesByHost.get(stepHost);
+      if (!stepNode) {
+        continue;
+      }
+      simulatedExtraAnchors.add(stepHost);
+      const nextDepths = computeRelayDepthMapInGraph(nodesByHost, ipToHost, simulatedExtraAnchors);
+      const resultingRelayDepth = nextDepths.get(stepHost) ?? 0;
+      const parentHostname = findExactStepParent(prevDepths, stepHost, Math.max(0, resultingRelayDepth - 1));
+      steps.push({
+        hostname: stepHost,
+        depth: stepNode.depth,
+        isAuthenticated: stepNode.hasAdminRights,
+        requiresAuthentication: !stepNode.hasAdminRights,
+        resultingRelayDepth,
+        parentHostname,
+      });
+      prevDepths = nextDepths;
+    }
+
+    const projectedRelayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, prevDepths, target.hostname);
+    const anchorRootHostname = steps.length > 0 ? steps[0].parentHostname : null;
+    const evaluated: EvaluatedRelayChainCandidate = {
+      plan: {
+        found: true,
+        targetHostname: target.hostname,
+        alreadyCovered: false,
+        currentRelayHops,
+        projectedRelayHops,
+        anchorsNeeded: steps.length,
+        anchorRootHostname,
+        steps,
+      },
+      unauthCount: state.unauthCount,
+      hopLen: state.hopLen,
+      stepHostnames: stepHosts,
+    };
+
+    if (bestEvaluated === null || isBetterEvaluatedRelayChain(evaluated, bestEvaluated)) {
+      bestEvaluated = evaluated;
+    }
+  }
+
+  return (
+    bestEvaluated?.plan ?? {
+      found: false,
+      targetHostname: target.hostname,
+      alreadyCovered: false,
+      currentRelayHops,
+      projectedRelayHops: currentRelayHops,
+      anchorsNeeded: 0,
+      anchorRootHostname: null,
+      steps: [],
+    }
+  );
 }
 
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {

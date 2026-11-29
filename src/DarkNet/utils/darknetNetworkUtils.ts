@@ -21,6 +21,7 @@ import {
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
+  planDarknetRelayChainInGraph,
   recommendNextDarknetRelayAnchorInGraph,
   type DarknetPathOptions,
   type DarknetPathResult,
@@ -28,6 +29,8 @@ import {
   type DarknetRelayAnchorRecommendation,
   type DarknetRelayBackboneAnalysis,
   type DarknetRelayCacheBonus,
+  type DarknetRelayChainPlan,
+  type DarknetRelayChainPlanOptions,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
@@ -40,7 +43,7 @@ import {
   type DarknetTopologyNode,
 } from "./darknetPathfinding";
 
-export type { DarknetRelayBackboneNode } from "./darknetPathfinding";
+export type { DarknetRelayBackboneNode, DarknetRelayChainStep } from "./darknetPathfinding";
 export type {
   DarknetPathOptions,
   DarknetPathResult,
@@ -48,6 +51,8 @@ export type {
   DarknetRelayAnchorRecommendation,
   DarknetRelayBackboneAnalysis,
   DarknetRelayCacheBonus,
+  DarknetRelayChainPlan,
+  DarknetRelayChainPlanOptions,
   DarknetRelayHeartbleedBonus,
   DarknetRelayMigrationBonus,
   DarknetRelayPhishingBonus,
@@ -427,6 +432,13 @@ export const analyzeDarknetRelayBackbone = (
   prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
 ): DarknetRelayBackboneAnalysis =>
   analyzeDarknetRelayBackboneInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap());
+
+export const planDarknetRelayChain = (
+  targetHostOrIp: string,
+  options?: DarknetRelayChainPlanOptions,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayChainPlan =>
+  planDarknetRelayChainInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), targetHostOrIp, options);
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
   !isDarknetFlagEnabled("darknetSignalRelay")
