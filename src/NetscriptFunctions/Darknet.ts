@@ -420,11 +420,17 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           message: GenericResponseMessage.StasisLinkLimitReached,
         }));
       }
-      helpers.log(
-        ctx,
-        () => `Beginning stasis ${shouldLink ? "" : "removal "}procedure on ${server.hostname}... (Est: 30s)`,
+      const baseDuration = getSetStasisLinkDuration();
+      const durationMs = getSetStasisLinkDuration(server);
+      helpers.log(ctx, () =>
+        durationMs < baseDuration
+          ? `Beginning stasis ${shouldLink ? "" : "removal "}procedure on ${server.hostname}... (Est: ${formatNumber(
+              durationMs / 1000,
+              1,
+            )}s, Relay Sync)`
+          : `Beginning stasis ${shouldLink ? "" : "removal "}procedure on ${server.hostname}... (Est: 30s)`,
       );
-      return helpers.netscriptDelay(ctx, getSetStasisLinkDuration()).then(() => setStasisLink(ctx, server, shouldLink));
+      return helpers.netscriptDelay(ctx, durationMs).then(() => setStasisLink(ctx, server, shouldLink));
     },
     getStasisLinkLimit: (ctx: NetscriptContext): number => {
       expectDarknetAccess(ctx);
@@ -856,7 +862,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           2,
         )}x, ramRealloc=${status.ramReallocLiberationMult.toFixed(2)}x, migration=${status.migrationChargeMult.toFixed(
           2,
-        )}x, stockPromo=${status.stockPromoMult.toFixed(2)}x`,
+        )}x, stockPromo=${status.stockPromoMult.toFixed(2)}x, stasis=${status.stasisSpeedMult.toFixed(2)}x`,
       );
       return { ...status };
     },
