@@ -120,6 +120,7 @@ import {
   findDarknetShortestPath,
   getAllMovableDarknetServers,
   hasDarknetBonusTime,
+  recommendNextDarknetRelayAnchor,
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
 import {
   computeDarknetRelayHeartbleedBonusInGraph,
@@ -135,6 +136,7 @@ import {
   formatDarknetRelayRamReallocDetail,
   formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
+  recommendNextDarknetRelayAnchorInGraph,
 } from "../../src/DarkNet/utils/darknetPathfinding";
 import { applyRamBlocksToDarknetServers, getRamBlock } from "../../src/DarkNet/utils/darknetRamBlockUtils";
 import {
@@ -1403,6 +1405,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.getHeartbleedLogCaptureCount).toBe(getHeartbleedLogCaptureCount);
       expect(DarknetEngineApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetEngineApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
+      expect(DarknetEngineApi.recommendNextDarknetRelayAnchor).toBe(recommendNextDarknetRelayAnchor);
+      expect(DarknetEngineApi.recommendNextDarknetRelayAnchorInGraph).toBe(recommendNextDarknetRelayAnchorInGraph);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
@@ -1453,6 +1457,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.getHeartbleedLogCaptureCount).toBe(getHeartbleedLogCaptureCount);
       expect(DarknetNetscriptApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetNetscriptApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
+      expect(DarknetNetscriptApi.recommendNextDarknetRelayAnchor).toBe(recommendNextDarknetRelayAnchor);
+      expect(DarknetNetscriptApi.recommendNextDarknetRelayAnchorInGraph).toBe(recommendNextDarknetRelayAnchorInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
