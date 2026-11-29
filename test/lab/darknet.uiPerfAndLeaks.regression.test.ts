@@ -382,10 +382,12 @@ describe("Wave R4 (Findings 4.1–4.4) — Darknet UI Perf, Listener Leaks & Dea
       setDarknetFlag("darknetDiagnostics", true);
 
       const getAllServersSpy = jest.spyOn(AllServersModule, "GetAllServers");
+      const buildNodeMapSpy = jest.spyOn(darknetNetworkUtils, "buildDarknetTopologyNodeMap");
       const host = renderInTheme(React.createElement(NetworkDisplayWrapper));
 
-      // Clear mount + initial updateDisplay calls, then trigger ONE clean re-render via ZoomIn
+      // Clear mount + initial updateDisplay calls, then trigger ZoomIn (memoized -> 0 scans) and DarknetEvents.emit() (1 header nodeMap scan)
       getAllServersSpy.mockClear();
+      buildNodeMapSpy.mockClear();
       const zoomInBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
         btn.querySelector('[data-testid="ZoomInIcon"]'),
       );
@@ -395,8 +397,16 @@ describe("Wave R4 (Findings 4.1–4.4) — Darknet UI Perf, Listener Leaks & Dea
           zoomInBtn.click();
         });
       }
+      expect(getAllServersSpy).toHaveBeenCalledTimes(0);
+      expect(buildNodeMapSpy).toHaveBeenCalledTimes(0);
 
-      expect(getAllServersSpy).toHaveBeenCalledTimes(1);
+      act(() => {
+        DarknetEvents.emit();
+      });
+      // NetworkDisplayWrapper shares strictly 1 nodeMap scan across instability + Signal Relay + Diagnostics
+      expect(buildNodeMapSpy).toHaveBeenCalledTimes(1);
+      // Total GetAllServers calls = 1 (canvas relay backbone redraw) + 1 (header shared nodeMap)
+      expect(getAllServersSpy).toHaveBeenCalledTimes(2);
     });
 
     test("ServerStatusBox is wrapped in React.memo and still updates on DarknetEvents.emit() after server mutation", () => {
