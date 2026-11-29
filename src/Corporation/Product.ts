@@ -195,7 +195,9 @@ export class Product {
         0.05 * this.creationJobFactors[CorpEmployeeJob.Operations] +
         0.05 * this.creationJobFactors[CorpEmployeeJob.Business]);
     this.calculateRating(division);
-    const advMult = 1 + Math.pow(this.advertisingInvestment, 0.1) / 100;
+    const safeAdvInv =
+      Number.isFinite(this.advertisingInvestment) && this.advertisingInvestment > 0 ? this.advertisingInvestment : 0;
+    const advMult = 1 + Math.pow(safeAdvInv, 0.1) / 100;
     const busmgtgRatio = Math.max(busRatio + mgmtRatio, 1 / totalProd);
     this.markup = 100 / (advMult * Math.pow(this.stats.quality + 0.001, 0.65) * busmgtgRatio);
 
@@ -253,7 +255,7 @@ export class Product {
       }
       const effectiveRating =
         typeof rawEntry.effectiveRating === "number" && Number.isFinite(rawEntry.effectiveRating)
-          ? rawEntry.effectiveRating
+          ? Math.max(0, rawEntry.effectiveRating)
           : 0.001;
       const productionLimit =
         typeof rawEntry.productionLimit === "number" && Number.isFinite(rawEntry.productionLimit)
@@ -312,26 +314,59 @@ export class Product {
       };
     }
 
+    const sanitizeNonNegFinite = (candidate: unknown, fallback = 0): number =>
+      typeof candidate === "number" && Number.isFinite(candidate) && candidate >= 0 ? candidate : fallback;
+
     const rawFactors: unknown = product.creationJobFactors;
-    if (!isRecord(rawFactors)) {
-      product.creationJobFactors = {
-        [CorpEmployeeJob.Operations]: 0,
-        [CorpEmployeeJob.Engineer]: 0,
-        [CorpEmployeeJob.Business]: 0,
-        [CorpEmployeeJob.Management]: 0,
-        [CorpEmployeeJob.RandD]: 0,
-        total: 0,
-      };
-    }
+    const readFactor = (key: string): number =>
+      isRecord(rawFactors) && Object.hasOwn(rawFactors, key) ? sanitizeNonNegFinite(rawFactors[key]) : 0;
+    product.creationJobFactors = {
+      [CorpEmployeeJob.Operations]: readFactor(CorpEmployeeJob.Operations),
+      [CorpEmployeeJob.Engineer]: readFactor(CorpEmployeeJob.Engineer),
+      [CorpEmployeeJob.Business]: readFactor(CorpEmployeeJob.Business),
+      [CorpEmployeeJob.Management]: readFactor(CorpEmployeeJob.Management),
+      [CorpEmployeeJob.RandD]: readFactor(CorpEmployeeJob.RandD),
+      total: readFactor("total"),
+    };
 
     const rawRequiredMaterials: unknown = product.requiredMaterials;
-    if (!isRecord(rawRequiredMaterials)) {
-      product.requiredMaterials = {};
+    const sanitizedRequiredMaterials: PartialRecord<CorpMaterialName, number> = {};
+    if (isRecord(rawRequiredMaterials)) {
+      for (const [matName, qty] of Object.entries(rawRequiredMaterials)) {
+        if (Object.hasOwn(MaterialInfo, matName) && typeof qty === "number" && Number.isFinite(qty) && qty >= 0) {
+          sanitizedRequiredMaterials[matName as CorpMaterialName] = qty;
+        }
+      }
     }
+    product.requiredMaterials = sanitizedRequiredMaterials;
 
     const rawUiMarketPrice: unknown = product.uiMarketPrice;
-    if (!isRecord(rawUiMarketPrice)) {
-      product.uiMarketPrice = createEnumKeyedRecord(CityName, () => 0);
+    product.uiMarketPrice = createEnumKeyedRecord(CityName, (cityName) => {
+      if (!isRecord(rawUiMarketPrice) || !Object.hasOwn(rawUiMarketPrice, cityName)) {
+        return 0;
+      }
+      return sanitizeNonNegFinite(rawUiMarketPrice[cityName]);
+    });
+
+    product.designInvestment = sanitizeNonNegFinite(product.designInvestment);
+    product.advertisingInvestment = sanitizeNonNegFinite(product.advertisingInvestment);
+    if (typeof product.markup !== "number" || !Number.isFinite(product.markup) || product.markup < 0) {
+      product.markup = product.finished ? 1 : 0;
+    } else if (product.finished && product.markup === 0) {
+      product.markup = 1;
+    }
+    product.rating = sanitizeNonNegFinite(product.rating);
+    product.demand = sanitizeNonNegFinite(product.demand);
+    product.competition = sanitizeNonNegFinite(product.competition);
+    product.size = sanitizeNonNegFinite(product.size);
+    if (
+      typeof product.developmentProgress !== "number" ||
+      !Number.isFinite(product.developmentProgress) ||
+      product.developmentProgress < 0
+    ) {
+      product.developmentProgress = 0;
+    } else if (product.developmentProgress > 100) {
+      product.developmentProgress = 100;
     }
 
     return product;

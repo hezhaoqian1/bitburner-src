@@ -38,6 +38,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+const addFiniteCap = (a: number, b: number): number => {
+  const sum = a + b;
+  if (Number.isFinite(sum)) {
+    return sum;
+  }
+  if (Number.isNaN(sum)) {
+    return Number.isFinite(a) ? a : Number.isFinite(b) ? b : 0;
+  }
+  return sum >= 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
+};
+
 function isAllowedIndustry(value: unknown): value is IndustryType {
   // Preserve legacy pre-v3.0 "Spring Water" so ver < 44 migration can refund and delete it.
   return isMember("IndustryType", value) || value === "Spring Water";
@@ -345,14 +356,14 @@ export class Division {
     // Process production, purchase, and import/export of materials
     let res = this.processMaterials(marketCycles, corporation);
     if (Array.isArray(res)) {
-      this.thisCycleRevenue = this.thisCycleRevenue + res[0];
+      this.thisCycleRevenue = addFiniteCap(this.thisCycleRevenue, res[0]);
       this.thisCycleExpenses = this.thisCycleExpenses + res[1];
     }
 
     // Process creation, production & sale of products
     res = this.processProducts(marketCycles, corporation);
     if (Array.isArray(res)) {
-      this.thisCycleRevenue = this.thisCycleRevenue + res[0];
+      this.thisCycleRevenue = addFiniteCap(this.thisCycleRevenue, res[0]);
       this.thisCycleExpenses = this.thisCycleExpenses + res[1];
     }
   }
@@ -457,12 +468,18 @@ export class Division {
       marketTa1 = item.marketTa1;
       marketTa2 = item.marketTa2;
       marketPrice = item.cityData[city].productionCost;
-      if (item.markup === 0) {
-        exceptionAlert(new Error(`Markup of product ${item.name} is 0`));
+      if (!Number.isFinite(item.markup) || item.markup <= 0) {
+        if (item.markup === 0) {
+          exceptionAlert(new Error(`Markup of product ${item.name} is 0`));
+        }
         item.markup = 1;
       }
-      markupLimit = Math.max(item.cityData[city].effectiveRating, 0.001) / item.markup;
-      qualityAndEffectiveRatingFactor = 0.5 * Math.pow(item.cityData[city].effectiveRating, 0.65);
+      const safeEffectiveRating =
+        Number.isFinite(item.cityData[city].effectiveRating) && item.cityData[city].effectiveRating >= 0
+          ? item.cityData[city].effectiveRating
+          : 0;
+      markupLimit = Math.max(safeEffectiveRating, 0.001) / item.markup;
+      qualityAndEffectiveRatingFactor = 0.5 * Math.pow(safeEffectiveRating, 0.65);
     }
 
     // Sale multipliers
@@ -852,7 +869,10 @@ export class Division {
         case "SALE":
           /* Process sale of materials */
           for (const material of getRecordValues(warehouse.materials)) {
-            revenue += this.processSaleState(marketCycles, material, corporation, office, warehouse);
+            revenue = addFiniteCap(
+              revenue,
+              this.processSaleState(marketCycles, material, corporation, office, warehouse),
+            );
           }
           break;
 
@@ -878,7 +898,7 @@ export class Division {
 
                 let amt = 0;
                 try {
-                  amt = evaluateCorpFormula(exp.amount, {
+                  amt = evaluateCorpFormula(String(exp.amount), {
                     MAX: mat.stored / (corpConstants.secondsPerMarketCycle * marketCycles),
                     EPROD: mat.productionAmount,
                     IPROD: tempMaterial.productionAmount,
@@ -975,7 +995,7 @@ export class Division {
         developedOne = true;
         continue;
       } else {
-        revenue += this.processProduct(marketCycles, product, corporation);
+        revenue = addFiniteCap(revenue, this.processProduct(marketCycles, product, corporation));
       }
     }
     return [revenue, expenses];
@@ -1097,7 +1117,10 @@ export class Division {
           break;
         }
         case "SALE":
-          totalProfit += this.processSaleState(marketCycles, product, corporation, office, warehouse);
+          totalProfit = addFiniteCap(
+            totalProfit,
+            this.processSaleState(marketCycles, product, corporation, office, warehouse),
+          );
           break;
         case "START":
         case "PURCHASE":

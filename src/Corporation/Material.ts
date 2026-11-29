@@ -1,3 +1,4 @@
+import { CityName } from "@enums";
 import { CorpMaterialName } from "@nsdefs";
 import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
@@ -177,21 +178,28 @@ export class Material {
     if (!Array.isArray(material.exports)) {
       material.exports = [];
     } else {
+      const validCities = Object.values(CityName);
       const sanitizedExports: Export[] = [];
       for (let i = 0; i < material.exports.length; ++i) {
         if (!(i in material.exports)) continue;
         const exp: unknown = material.exports[i];
-        if (
-          typeof exp === "object" &&
-          exp !== null &&
-          !Array.isArray(exp) &&
-          typeof (exp as Record<string, unknown>).division === "string" &&
-          typeof (exp as Record<string, unknown>).city === "string" &&
-          (typeof (exp as Record<string, unknown>).amount === "string" ||
-            typeof (exp as Record<string, unknown>).amount === "number")
-        ) {
-          sanitizedExports.push(exp as Export);
+        if (typeof exp !== "object" || exp === null || Array.isArray(exp)) continue;
+        const rawExp = exp as Record<string, unknown>;
+        if (typeof rawExp.division !== "string") continue;
+        if (typeof rawExp.city !== "string" || !validCities.includes(rawExp.city as CityName)) continue;
+        let amount: string;
+        if (typeof rawExp.amount === "string") {
+          amount = rawExp.amount;
+        } else if (typeof rawExp.amount === "number" && Number.isFinite(rawExp.amount)) {
+          amount = String(rawExp.amount);
+        } else {
+          continue;
         }
+        sanitizedExports.push({
+          division: rawExp.division,
+          city: rawExp.city as CityName,
+          amount,
+        });
       }
       material.exports = sanitizedExports;
     }
