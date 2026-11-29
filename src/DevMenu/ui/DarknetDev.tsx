@@ -104,6 +104,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayRamReallocBoost = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayRamReallocBoost", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -251,6 +257,17 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Accelerate phishing attacks (up to -20% duration) and boost phishing cache chance and money yields (up
                 to +35%) on servers connected to an active Stasis/Backdoor relay chain from darkweb.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayRamReallocBoost")}
+            onChange={(newValue) => toggleRelayRamReallocBoost(newValue)}
+            text="Experimental: Relay RAM Liberation"
+            tooltip={
+              <>
+                Accelerate RAM reallocation (up to -20% duration) and liberate more blocked RAM per cycle (up to +40%)
+                on servers connected to an active Stasis/Backdoor relay chain from darkweb.
               </>
             }
           />

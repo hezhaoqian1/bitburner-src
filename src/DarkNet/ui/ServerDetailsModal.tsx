@@ -17,14 +17,17 @@ import {
   buildDarknetTopologyNodeMap,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayPhishingBonus,
+  computeDarknetRelayRamReallocBonus,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import {
   formatDarknetRelayCacheDetail,
   formatDarknetRelayPhishingDetail,
+  formatDarknetRelayRamReallocDetail,
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
   type DarknetRelayPhishingBonus,
+  type DarknetRelayRamReallocBonus,
   type DarknetSignalRelayBonus,
 } from "../utils/darknetPathfinding";
 
@@ -74,28 +77,35 @@ export const ServerDetailsModal = ({
     relayBonus: DarknetSignalRelayBonus | null;
     cacheBonus: DarknetRelayCacheBonus | null;
     phishingBonus: DarknetRelayPhishingBonus | null;
+    ramReallocBonus: DarknetRelayRamReallocBonus | null;
   } | null>(null);
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
   const phishingBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
+  const ramReallocBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
   const hasCaches = server.caches.length > 0;
+  const hasBlockedRam = ramBlock > 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
     server.backdoorInstalled,
-  )}|${server.maxRam}|${String(hasCaches)}|${String(relayFlagEnabled)}|${String(cacheBoostFlagEnabled)}|${String(
-    phishingBoostFlagEnabled,
-  )}|${topologyRevision}`;
+  )}|${server.maxRam}|${String(hasCaches)}|${String(hasBlockedRam)}|${String(relayFlagEnabled)}|${String(
+    cacheBoostFlagEnabled,
+  )}|${String(phishingBoostFlagEnabled)}|${String(ramReallocBoostFlagEnabled)}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
+  let ramReallocBoost: DarknetRelayRamReallocBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
     phishingBoost = relayCacheRef.current.phishingBonus;
+    ramReallocBoost = relayCacheRef.current.ramReallocBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
     const needPhishingBoost = server.hasAdminRights && phishingBoostFlagEnabled;
-    const activeFlagCount = Number(needRelay) + Number(needCacheBoost) + Number(needPhishingBoost);
+    const needRamReallocBoost = server.hasAdminRights && hasBlockedRam && ramReallocBoostFlagEnabled;
+    const activeFlagCount =
+      Number(needRelay) + Number(needCacheBoost) + Number(needPhishingBoost) + Number(needRamReallocBoost);
     const sharedNodeMap = activeFlagCount >= 2 ? buildDarknetTopologyNodeMap() : undefined;
     serverRelay = needRelay
       ? sharedNodeMap
@@ -112,16 +122,23 @@ export const ServerDetailsModal = ({
         ? computeDarknetRelayPhishingBonus(server.hostname, sharedNodeMap)
         : computeDarknetRelayPhishingBonus(server.hostname)
       : null;
+    ramReallocBoost = needRamReallocBoost
+      ? sharedNodeMap
+        ? computeDarknetRelayRamReallocBonus(server.hostname, sharedNodeMap)
+        : computeDarknetRelayRamReallocBonus(server.hostname)
+      : null;
     relayCacheRef.current = {
       key: relayCacheKey,
       relayBonus: serverRelay,
       cacheBonus: cacheBoost,
       phishingBonus: phishingBoost,
+      ramReallocBonus: ramReallocBoost,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
   const cacheBoostDetail = cacheBoost !== null ? formatDarknetRelayCacheDetail(cacheBoost) : null;
   const phishingBoostDetail = phishingBoost !== null ? formatDarknetRelayPhishingDetail(phishingBoost) : null;
+  const ramReallocBoostDetail = ramReallocBoost !== null ? formatDarknetRelayRamReallocDetail(ramReallocBoost) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -191,6 +208,13 @@ export const ServerDetailsModal = ({
                   title={`Relay Phishing Synergy (depth ${phishingBoost.relayHops}) accelerates phishing attacks and increases cache discovery chance and money payouts on this server.`}
                 >
                   <Typography color="secondary">{phishingBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {ramReallocBoost !== null && ramReallocBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay RAM Liberation (depth ${ramReallocBoost.relayHops}) accelerates RAM reallocation and liberates more blocked RAM per cycle on this server.`}
+                >
+                  <Typography color="secondary">{ramReallocBoostDetail}</Typography>
                 </Tooltip>
               )}
               <br />
