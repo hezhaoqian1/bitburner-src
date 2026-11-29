@@ -32,7 +32,7 @@ import { Go } from "./Go/Go";
 import { calculateExp } from "./PersonObjects/formulas/skill";
 import { currentNodeMults } from "./BitNode/BitNodeMultipliers";
 import { canAccessBitNodeFeature } from "./BitNode/BitNodeUtils";
-import { pendingUIShareJobIds } from "./NetworkShare/Share";
+import { clearPendingUIShareJobs } from "./NetworkShare/Share";
 import { getDarkscapeNavigator, prestigeDarknetState } from "./DarkNet/api/DarknetEngineApi";
 import { CodingContractEventEmitter } from "./CodingContract/CodingContractEventEmitter";
 import { showLiterature } from "./Literature/LiteratureHelpers";
@@ -85,8 +85,8 @@ export function prestigeAugmentation(): void {
   AddToAllServers(homeComp);
   prestigeHomeComputer(homeComp);
 
-  // Clear all pending share jobs created via UI
-  pendingUIShareJobIds.length = 0;
+  // Clear and cancel all pending share jobs created via UI
+  clearPendingUIShareJobs();
 
   // Receive starting money and programs from installed augmentations
   for (const ownedAug of Player.augmentations) {
@@ -235,8 +235,8 @@ export function prestigeSourceFile(isFlume: boolean): void {
   AddToAllServers(homeComp);
   prestigeHomeComputer(homeComp);
 
-  // Clear all pending share jobs created via UI
-  pendingUIShareJobIds.length = 0;
+  // Clear and cancel all pending share jobs created via UI
+  clearPendingUIShareJobs();
 
   // Ram usage needs to be cleared for bitnode-level resets, due to possible change in singularity cost.
   for (const script of homeComp.scripts.values()) script.ramUsage = null;

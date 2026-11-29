@@ -103,13 +103,19 @@ export function Overview({ children, mode }: IProps): React.ReactElement {
   );
 
   // Trigger fakeDrag once to make sure loaded data is not outside bounds
-  useEffect(() => fakeDrag(), [fakeDrag]);
+  useEffect(() => {
+    fakeDrag();
+    return () => {
+      fakeDrag.cancel();
+    };
+  }, [fakeDrag]);
 
   // And trigger fakeDrag when the window is resized
   useEffect(() => {
     window.addEventListener("resize", fakeDrag);
     return () => {
       window.removeEventListener("resize", fakeDrag);
+      fakeDrag.cancel();
     };
   }, [fakeDrag]);
 

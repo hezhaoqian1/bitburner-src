@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { TextField } from "@mui/material";
 import Button from "@mui/material/Button";
@@ -11,18 +11,25 @@ import { Player } from "@player";
 import {
   calculateCurrentShareBonus,
   calculateShareBonusWithAdditionalThreads,
-  pendingUIShareJobIds,
+  completePendingUIShareJob,
+  registerPendingUIShareJob,
   ShareBonusTime,
   startSharing,
 } from "../../NetworkShare/Share";
 import { formatRam, formatNumber } from "../../ui/formatNumber";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
-import { useCycleRerender } from "../../ui/React/hooks";
 import { roundToTwo } from "../../utils/helpers/roundToTwo";
 
 export function ShareOption({ rerender }: { rerender: () => void }): React.ReactElement {
   const [ram, setRam] = useState<number>(0);
-  useCycleRerender();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const home = Player.getHomeComputer();
   const threads = Math.floor(ram / 4);
@@ -44,14 +51,27 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
 
     home.updateRamUsed(roundToTwo(home.ramUsed + ramUsage));
     const end = startSharing(threads, home.cpuCores);
-    const jobId = window.setTimeout(() => {
+    let finished = false;
+    const finishSharing = (): void => {
+      if (finished) {
+        return;
+      }
+      finished = true;
       end();
-      if (pendingUIShareJobIds.includes(jobId)) {
+    };
+    const jobId = window.setTimeout(() => {
+      finishSharing();
+      if (completePendingUIShareJob(jobId)) {
         home.updateRamUsed(roundToTwo(home.ramUsed - ramUsage));
       }
-      rerender();
+      if (mountedRef.current) {
+        rerender();
+      }
     }, ShareBonusTime);
-    pendingUIShareJobIds.push(jobId);
+    registerPendingUIShareJob(jobId, () => {
+      window.clearTimeout(jobId);
+      finishSharing();
+    });
     rerender();
   }
 

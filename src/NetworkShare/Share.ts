@@ -19,6 +19,40 @@ export const ShareBonusTime = 10000;
  */
 export const pendingUIShareJobIds: number[] = [];
 
+const pendingUIShareCleanups = new Map<number, () => void>();
+
+export function registerPendingUIShareJob(jobId: number, onCancel: () => void): void {
+  pendingUIShareJobIds.push(jobId);
+  pendingUIShareCleanups.set(jobId, onCancel);
+}
+
+export function completePendingUIShareJob(jobId: number): boolean {
+  pendingUIShareCleanups.delete(jobId);
+  const idx = pendingUIShareJobIds.indexOf(jobId);
+  if (idx === -1) {
+    return false;
+  }
+  pendingUIShareJobIds.splice(idx, 1);
+  return true;
+}
+
+export function clearPendingUIShareJobs(): void {
+  const ids = pendingUIShareJobIds.splice(0, pendingUIShareJobIds.length);
+  for (const id of ids) {
+    const cancel = pendingUIShareCleanups.get(id);
+    pendingUIShareCleanups.delete(id);
+    if (cancel) {
+      cancel();
+    } else if (typeof window !== "undefined") {
+      window.clearTimeout(id);
+    }
+  }
+  for (const [id, cancel] of pendingUIShareCleanups) {
+    pendingUIShareCleanups.delete(id);
+    cancel();
+  }
+}
+
 export function calculateEffectiveSharedThreads(threads: number, cpuCores: number): number {
   const coreBonus = getCoreBonus(cpuCores);
   return threads * calculateIntelligenceBonus(Player.skills.intelligence, 2) * coreBonus;
