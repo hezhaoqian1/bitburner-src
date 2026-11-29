@@ -43,7 +43,9 @@ export class BlackOperation extends ActionClass implements TeamActionWithCasualt
   }
 
   getAvailability(bladeburner: Bladeburner): Availability {
-    if (bladeburner.numBlackOpsComplete < this.n) return { error: "Have not completed the previous Black Operation" };
+    if (!Number.isFinite(bladeburner.numBlackOpsComplete) || bladeburner.numBlackOpsComplete < this.n) {
+      return { error: "Have not completed the previous Black Operation" };
+    }
     if (bladeburner.numBlackOpsComplete > this.n) return { error: "Already completed" };
     if (bladeburner.rank < this.reqdRank) return { error: "Insufficient rank" };
     return { available: true };

@@ -61,6 +61,12 @@ export function ActionHeader({ bladeburner, action, rerender }: ActionHeaderProp
   }
 
   const allowTeam = action instanceof Operation || action instanceof BlackOperation;
+  const progress =
+    Number.isFinite(bladeburner.actionTimeToComplete) &&
+    bladeburner.actionTimeToComplete > 0 &&
+    Number.isFinite(computedActionTimeCurrent)
+      ? computedActionTimeCurrent / bladeburner.actionTimeToComplete
+      : 0;
 
   if (isActive) {
     return (
@@ -76,7 +82,7 @@ export function ActionHeader({ bladeburner, action, rerender }: ActionHeaderProp
         <Box display="flex" flexDirection="row" alignItems="center">
           <Typography>
             {createProgressBarText({
-              progress: computedActionTimeCurrent / bladeburner.actionTimeToComplete,
+              progress,
             })}
           </Typography>
           <Typography marginLeft="1rem">

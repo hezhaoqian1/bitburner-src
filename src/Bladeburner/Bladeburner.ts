@@ -1286,9 +1286,15 @@ export class Bladeburner implements OperationTeam {
     if (isNaN(change)) {
       throw new Error("NaN passed into Bladeburner.changeRank()");
     }
+    if (!Number.isFinite(this.rank) || this.rank < 0) {
+      this.rank = 0;
+    }
     this.rank += change;
     if (this.rank < 0) {
       this.rank = 0;
+    }
+    if (!Number.isFinite(this.maxRank) || this.maxRank < 0) {
+      this.maxRank = 0;
     }
     this.maxRank = Math.max(this.rank, this.maxRank);
 
@@ -1300,6 +1306,9 @@ export class Bladeburner implements OperationTeam {
     }
 
     // Gain skill points
+    if (!Number.isFinite(this.totalSkillPoints) || this.totalSkillPoints < 0) {
+      this.totalSkillPoints = 0;
+    }
     const rankNeededForSp = (this.totalSkillPoints + 1) * BladeburnerConstants.RanksPerSkillPoint;
     if (this.maxRank >= rankNeededForSp) {
       // Calculate how many skill points to gain
@@ -1314,9 +1323,19 @@ export class Bladeburner implements OperationTeam {
   processAction(seconds: number): void {
     // Store action to avoid losing reference to it is action is reset during this function
     if (!this.action) return; // Idle
+    if (!Number.isFinite(this.actionTimeToComplete) || this.actionTimeToComplete <= 0) {
+      return this.resetAction();
+    }
     const action = this.getActionObject(this.action);
     // If the action is no longer valid, discontinue the action
     if (!action.getAvailability(this).available) return this.resetAction();
+
+    if (!Number.isFinite(this.actionTimeCurrent) || this.actionTimeCurrent < 0) {
+      this.actionTimeCurrent = 0;
+    }
+    if (!Number.isFinite(this.actionTimeOverflow) || this.actionTimeOverflow < 0) {
+      this.actionTimeOverflow = 0;
+    }
 
     // If the previous action went past its completion time, add to the next action
     // This is not added immediately in case the automation changes the action
@@ -1549,18 +1568,17 @@ export class Bladeburner implements OperationTeam {
     bladeburner.action = loadActionIdentifier(bladeburner.action);
     bladeburner.automateActionHigh = loadActionIdentifier(bladeburner.automateActionHigh);
     bladeburner.automateActionLow = loadActionIdentifier(bladeburner.automateActionLow);
-    if (!bladeburner.action) {
+    if (
+      !bladeburner.action ||
+      typeof bladeburner.actionTimeToComplete !== "number" ||
+      !Number.isFinite(bladeburner.actionTimeToComplete) ||
+      bladeburner.actionTimeToComplete <= 0
+    ) {
+      bladeburner.action = null;
       bladeburner.actionTimeToComplete = 0;
       bladeburner.actionTimeCurrent = 0;
       bladeburner.actionTimeOverflow = 0;
     } else {
-      if (
-        typeof bladeburner.actionTimeToComplete !== "number" ||
-        !Number.isFinite(bladeburner.actionTimeToComplete) ||
-        bladeburner.actionTimeToComplete < 0
-      ) {
-        bladeburner.actionTimeToComplete = 0;
-      }
       if (
         typeof bladeburner.actionTimeCurrent !== "number" ||
         !Number.isFinite(bladeburner.actionTimeCurrent) ||
@@ -1653,12 +1671,77 @@ export class Bladeburner implements OperationTeam {
     if (typeof bladeburner.rank !== "number" || !Number.isFinite(bladeburner.rank) || bladeburner.rank < 0) {
       bladeburner.rank = 0;
     }
+    if (typeof bladeburner.maxRank !== "number" || !Number.isFinite(bladeburner.maxRank) || bladeburner.maxRank < 0) {
+      bladeburner.maxRank = bladeburner.rank;
+    }
     if (
       typeof bladeburner.skillPoints !== "number" ||
       !Number.isFinite(bladeburner.skillPoints) ||
       bladeburner.skillPoints < 0
     ) {
       bladeburner.skillPoints = 0;
+    }
+    if (
+      typeof bladeburner.totalSkillPoints !== "number" ||
+      !Number.isFinite(bladeburner.totalSkillPoints) ||
+      bladeburner.totalSkillPoints < 0
+    ) {
+      bladeburner.totalSkillPoints = 0;
+    } else {
+      bladeburner.totalSkillPoints = Math.floor(bladeburner.totalSkillPoints);
+    }
+    const maxBlackOps = bladeburner.blackOperationArray.length;
+    if (
+      typeof bladeburner.numBlackOpsComplete !== "number" ||
+      !Number.isFinite(bladeburner.numBlackOpsComplete) ||
+      bladeburner.numBlackOpsComplete < 0
+    ) {
+      bladeburner.numBlackOpsComplete = 0;
+    } else {
+      bladeburner.numBlackOpsComplete = Math.min(Math.floor(bladeburner.numBlackOpsComplete), maxBlackOps);
+    }
+    if (typeof bladeburner.randomEventCounter !== "number" || !Number.isFinite(bladeburner.randomEventCounter)) {
+      bladeburner.randomEventCounter = getRandomIntInclusive(240, 600);
+    } else {
+      bladeburner.randomEventCounter = clampNumber(bladeburner.randomEventCounter, 0, 600);
+    }
+    if (
+      typeof bladeburner.teamLost !== "number" ||
+      !Number.isFinite(bladeburner.teamLost) ||
+      bladeburner.teamLost < 0
+    ) {
+      bladeburner.teamLost = 0;
+    } else {
+      bladeburner.teamLost = Math.floor(Math.min(bladeburner.teamLost, Number.MAX_SAFE_INTEGER));
+    }
+    if (typeof bladeburner.numHosp !== "number" || !Number.isFinite(bladeburner.numHosp) || bladeburner.numHosp < 0) {
+      bladeburner.numHosp = 0;
+    } else {
+      bladeburner.numHosp = Math.floor(Math.min(bladeburner.numHosp, Number.MAX_SAFE_INTEGER));
+    }
+    if (
+      typeof bladeburner.moneyLost !== "number" ||
+      !Number.isFinite(bladeburner.moneyLost) ||
+      bladeburner.moneyLost < 0
+    ) {
+      bladeburner.moneyLost = 0;
+    }
+    if (typeof bladeburner.automateEnabled !== "boolean") {
+      bladeburner.automateEnabled = false;
+    }
+    if (
+      typeof bladeburner.automateThreshHigh !== "number" ||
+      !Number.isFinite(bladeburner.automateThreshHigh) ||
+      bladeburner.automateThreshHigh < 0
+    ) {
+      bladeburner.automateThreshHigh = 0;
+    }
+    if (
+      typeof bladeburner.automateThreshLow !== "number" ||
+      !Number.isFinite(bladeburner.automateThreshLow) ||
+      bladeburner.automateThreshLow < 0
+    ) {
+      bladeburner.automateThreshLow = 0;
     }
     if (
       typeof bladeburner.storedCycles !== "number" ||
@@ -1689,10 +1772,18 @@ export class Bladeburner implements OperationTeam {
     } else if (bladeburner.stamina > bladeburner.maxStamina) {
       bladeburner.stamina = bladeburner.maxStamina;
     }
-    // "_teamSize" was "teamSize" in pre-v3 versions.
-    if ("teamSize" in value.data && Number.isFinite(value.data.teamSize)) {
-      bladeburner.teamSize = value.data.teamSize as number;
-    }
+    // "_teamSize" was "teamSize" in pre-v3 versions. Sanitize both paths and force the setter
+    // to run so Operation/BlackOperation teamCounts are always clamped <= teamSize.
+    const rawTeamSize: unknown =
+      Object.hasOwn(value.data, "teamSize") && value.data.teamSize !== undefined
+        ? value.data.teamSize
+        : bladeburner._teamSize;
+    const sanitizedTeamSize =
+      typeof rawTeamSize === "number" && Number.isFinite(rawTeamSize) && rawTeamSize >= 0
+        ? Math.floor(Math.min(rawTeamSize, Number.MAX_SAFE_INTEGER))
+        : 0;
+    bladeburner._teamSize = -1;
+    bladeburner.teamSize = sanitizedTeamSize;
     return bladeburner;
   }
 }

@@ -26,11 +26,22 @@ export function createProgressBarText(params: IProgressBarConfiguration): string
   };
 
   const derived: IProgressBarConfigurationMaterialized = Object.assign({}, defaultParams, params);
-  // Ensure it is 0..1
-  derived.progress = Math.max(Math.min(derived.progress, 1), 0);
+  const rawProgress = derived.progress;
+  const safeProgress = typeof rawProgress === "number" && !Number.isNaN(rawProgress) ? rawProgress : 0;
+  // Ensure it is 0..1 (NaN -> 0, -Infinity -> 0, +Infinity -> 1)
+  derived.progress = Math.max(Math.min(safeProgress, 1), 0);
+
+  const rawTotalTicks = derived.totalTicks;
+  derived.totalTicks =
+    typeof rawTotalTicks === "number" && Number.isFinite(rawTotalTicks) && rawTotalTicks >= 1
+      ? Math.floor(rawTotalTicks)
+      : defaultParams.totalTicks;
 
   // This way there is always at least one bar filled in...
-  const bars: number = Math.max(Math.floor(derived.progress / (1 / derived.totalTicks)), 1);
+  const bars: number = Math.min(
+    Math.max(Math.floor(derived.progress / (1 / derived.totalTicks)), 1),
+    derived.totalTicks,
+  );
   const dashes: number = Math.max(derived.totalTicks - bars, 0);
 
   // String.prototype.repeat isn't completely supported, but good enough for our purposes
