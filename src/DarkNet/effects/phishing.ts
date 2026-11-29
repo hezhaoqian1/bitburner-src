@@ -29,12 +29,14 @@ export const getPhishingAttackSpeed = (server?: DarknetServer): number => {
 };
 
 export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServer) => {
-  const threads = ctx.workerScript.scriptRef.threads;
+  const rawThreads = ctx.workerScript.scriptRef.threads;
+  const safeThreads = Number.isFinite(rawThreads) && rawThreads > 0 ? rawThreads : 0;
   const safeCharisma =
     Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
-  const xpReward = Player.mults.charisma_exp * threads * 50;
+  const rawXpReward = Player.mults.charisma_exp * safeThreads * 50;
+  const xpReward = Number.isFinite(rawXpReward) && rawXpReward > 0 ? rawXpReward : 0;
 
-  const rewardCacheChance = 0.005 * Player.mults.crime_success * threads * ((400 + safeCharisma) / 400);
+  const rewardCacheChance = 0.005 * Player.mults.crime_success * safeThreads * ((400 + safeCharisma) / 400);
   const moneyRewardChance = 0.05 * Player.mults.crime_success * ((200 + safeCharisma) / 200);
   const isLabServer = isLabyrinthServer(server.hostname);
 
@@ -73,7 +75,7 @@ export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServe
       Player.mults.crime_money *
       Player.mults.dnet_money *
       depthFactor *
-      threads *
+      safeThreads *
       ((400 + safeCharisma) / 400) *
       bonusTimeFactor *
       randomFactor *

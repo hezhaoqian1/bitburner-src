@@ -50,7 +50,6 @@ export function checkDarknetServer(
 ):
   | { success: true; code: DarknetResponseCode; message: string; server: DarknetServer }
   | { success: false; code: DarknetResponseCode; message: string } {
-  const currentServer = ctx.workerScript.getServer();
   const [targetServer, host] = helpers.getServer(ctx, _host);
   if (!targetServer) {
     // Because servers going offline is timing-sensitive, it is outside of
@@ -91,21 +90,30 @@ export function checkDarknetServer(
     const result = `${host} is not a valid target: it is a stationary server.`;
     throw errorMessage(ctx, result);
   }
-  if (
-    options.requireDirectConnection &&
-    !isDirectConnected(currentServer, targetServer) &&
-    !(options.backdoorBypasses && targetServer.backdoorInstalled)
-  ) {
-    let result = `${host} is not connected to the current server ${currentServer.hostname}. It may have moved.`;
-    if (options.backdoorBypasses) {
-      result += " You can also use a backdoor or stasis link on the target to allow remote access.";
+  if (options.requireDirectConnection) {
+    const currentServer = GetServer(ctx.workerScript.hostname);
+    if (!currentServer) {
+      return {
+        success: false,
+        code: ResponseCodeEnum.ServiceUnavailable,
+        message: GenericResponseMessage.ServiceUnavailable,
+      };
     }
-    logger(ctx)(result);
-    return {
-      success: false,
-      code: ResponseCodeEnum.DirectConnectionRequired,
-      message: GenericResponseMessage.DirectConnectionRequired,
-    };
+    if (
+      !isDirectConnected(currentServer, targetServer) &&
+      !(options.backdoorBypasses && targetServer.backdoorInstalled)
+    ) {
+      let result = `${host} is not connected to the current server ${currentServer.hostname}. It may have moved.`;
+      if (options.backdoorBypasses) {
+        result += " You can also use a backdoor or stasis link on the target to allow remote access.";
+      }
+      logger(ctx)(result);
+      return {
+        success: false,
+        code: ResponseCodeEnum.DirectConnectionRequired,
+        message: GenericResponseMessage.DirectConnectionRequired,
+      };
+    }
   }
   if (ctx.workerScript.hostname === targetServer.hostname || targetServer.hostname === SpecialServers.DarkWeb) {
     // We always are authed to ourselves and DarkWeb. Early-out past the last checks.

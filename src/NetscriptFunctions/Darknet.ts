@@ -413,9 +413,6 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
 
       return helpers.netscriptDelay(ctx, networkDelay).then(() => {
-        const xpGained = Player.mults.charisma_exp * 50 * ((500 + Player.skills.charisma) / 500);
-        Player.gainCharismaExp(xpGained);
-
         const serverCheck = checkDarknetServer(ctx, targetHost, { requireDirectConnection: true });
         if (!serverCheck.success) {
           return {
@@ -425,6 +422,12 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
             logs: [],
           };
         }
+        const safeCharisma =
+          Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+        const rawXpGained = Player.mults.charisma_exp * 50 * ((500 + safeCharisma) / 500);
+        const xpGained = Number.isFinite(rawXpGained) && rawXpGained > 0 ? rawXpGained : 0;
+        Player.gainCharismaExp(xpGained);
+
         const refreshedServer = serverCheck.server;
         const { totalLogs, bonusLogs } = getHeartbleedLogCaptureCount(refreshedServer, options.logsToCapture);
         const capturedLogs = getServerLogs(refreshedServer, totalLogs, options.peek);
@@ -465,8 +468,8 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         throw helpers.errorMessage(ctx, `Cache file not found: ${fileName} on server ${server.hostname}`);
       }
 
-      server.caches = server.caches.filter((cache) => cache !== path);
       const result = getRewardFromCache(server, path, suppressToast);
+      server.caches = server.caches.filter((cache) => cache !== path);
       logger(ctx)(`Data file ${path} opened. ${result.message}.`);
       return result;
     },
@@ -522,7 +525,25 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
             )}s, Relay Sync)`
           : `Beginning stasis ${shouldLink ? "" : "removal "}procedure on ${server.hostname}... (Est: 30s)`,
       );
-      return helpers.netscriptDelay(ctx, durationMs).then(() => setStasisLink(ctx, server, shouldLink));
+      return helpers.netscriptDelay(ctx, durationMs).then(() => {
+        const postCheck = checkDarknetServer(ctx, targetHost);
+        if (!postCheck.success) {
+          return {
+            success: false,
+            code: postCheck.code,
+            message: postCheck.message,
+          };
+        }
+        const postServer = postCheck.server;
+        if (shouldLink && postServer.maxRam <= 0) {
+          return {
+            success: false,
+            code: ResponseCodeEnum.ServiceUnavailable,
+            message: GenericResponseMessage.ServiceUnavailable,
+          };
+        }
+        return setStasisLink(ctx, postServer, shouldLink);
+      });
     },
     getStasisLinkLimit: (ctx: NetscriptContext): number => {
       expectDarknetAccess(ctx);
@@ -753,6 +774,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       const stock = getStockFromSymbol(ctx, symbol);
       const server = expectRunningOnDarknetServer(ctx);
       expectDarknetAccess(ctx);
+      const targetHost = server.hostname;
 
       const waitTime = getStockPromotionSpeed(server);
       logger(ctx)(
@@ -760,6 +782,22 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       );
 
       return helpers.netscriptDelay(ctx, waitTime).then(() => {
+        const postCheck = checkDarknetServer(ctx, targetHost);
+        if (!postCheck.success) {
+          return {
+            success: false,
+            code: postCheck.code,
+            message: postCheck.message,
+          };
+        }
+        const postServer = postCheck.server;
+        if (postServer.maxRam <= 0) {
+          return {
+            success: false,
+            code: ResponseCodeEnum.ServiceUnavailable,
+            message: GenericResponseMessage.ServiceUnavailable,
+          };
+        }
         const threads = ctx.workerScript.scriptRef.threads;
         const safePostCharisma =
           Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
@@ -767,7 +805,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           amount: promotionAmount,
           boosted,
           promoMult,
-        } = calculateStockPromotionAmount(server, threads, safePostCharisma);
+        } = calculateStockPromotionAmount(postServer, threads, safePostCharisma);
         addStockPromotion(symbol, promotionAmount);
 
         const rawChaXp = Player.mults.charisma_exp * threads * 10 * ((200 + safePostCharisma) / 200);
@@ -786,10 +824,27 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     phishingAttack: (ctx: NetscriptContext): Promise<DarknetResult> => {
       const server = expectRunningOnDarknetServer(ctx);
       expectDarknetAccess(ctx);
+      const targetHost = server.hostname;
       const waitTime = getPhishingAttackSpeed(server);
 
       return helpers.netscriptDelay(ctx, waitTime).then(() => {
-        return handlePhishingAttack(ctx, server);
+        const postCheck = checkDarknetServer(ctx, targetHost);
+        if (!postCheck.success) {
+          return {
+            success: false,
+            code: postCheck.code,
+            message: postCheck.message,
+          };
+        }
+        const postServer = postCheck.server;
+        if (postServer.maxRam <= 0) {
+          return {
+            success: false,
+            code: ResponseCodeEnum.ServiceUnavailable,
+            message: GenericResponseMessage.ServiceUnavailable,
+          };
+        }
+        return handlePhishingAttack(ctx, postServer);
       });
     },
     getDarknetInstability: (ctx) => {
