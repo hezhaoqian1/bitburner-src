@@ -127,6 +127,7 @@ import {
   getDarknetRelayCoverageMap,
   hasDarknetBonusTime,
   planDarknetRelayChain,
+  planDarknetRelayExpansion,
   planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
@@ -151,6 +152,7 @@ import {
   formatDarknetRelayStormShieldDetail,
   getDarknetRelayCoverageMapInGraph,
   planDarknetRelayChainInGraph,
+  planDarknetRelayExpansionInGraph,
   planDarknetRelaySwapInGraph,
   recommendNextDarknetRelayAnchorInGraph,
 } from "../../src/DarkNet/utils/darknetPathfinding";
@@ -1439,6 +1441,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.planDarknetRelaySwapInGraph).toBe(planDarknetRelaySwapInGraph);
       expect(DarknetEngineApi.getDarknetRelayCoverageMap).toBe(getDarknetRelayCoverageMap);
       expect(DarknetEngineApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
+      expect(DarknetEngineApi.planDarknetRelayExpansion).toBe(planDarknetRelayExpansion);
+      expect(DarknetEngineApi.planDarknetRelayExpansionInGraph).toBe(planDarknetRelayExpansionInGraph);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
@@ -1509,6 +1513,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.planDarknetRelaySwapInGraph).toBe(planDarknetRelaySwapInGraph);
       expect(DarknetNetscriptApi.getDarknetRelayCoverageMap).toBe(getDarknetRelayCoverageMap);
       expect(DarknetNetscriptApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
+      expect(DarknetNetscriptApi.planDarknetRelayExpansion).toBe(planDarknetRelayExpansion);
+      expect(DarknetNetscriptApi.planDarknetRelayExpansionInGraph).toBe(planDarknetRelayExpansionInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
