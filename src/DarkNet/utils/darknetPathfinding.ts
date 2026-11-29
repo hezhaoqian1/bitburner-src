@@ -609,6 +609,68 @@ export function formatDarknetRelayPhishingDetail(bonus: DarknetRelayPhishingBonu
   return `Relay Phishing Synergy: depth ${bonus.relayHops} (-${speedPct}% time, +${yieldPct}% yield)`;
 }
 
+export interface DarknetRelayRamReallocBonus {
+  active: boolean;
+  relayHops: number;
+  speedMult: number;
+  liberationMult: number;
+}
+
+export function computeDarknetRelayRamReallocBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayRamReallocBonus {
+  if (!isDarknetFlagEnabled("darknetRelayRamReallocBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      liberationMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      liberationMult: 1,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const speedMult = Math.max(0.8, 1 - 0.2 * saturation);
+  const liberationMult = Math.min(1.4, 1 + 0.4 * saturation);
+
+  return {
+    active: true,
+    relayHops,
+    speedMult,
+    liberationMult,
+  };
+}
+
+export function formatDarknetRelayRamReallocDetail(bonus: DarknetRelayRamReallocBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.speedMult) ||
+    bonus.speedMult >= 1 ||
+    bonus.speedMult <= 0 ||
+    !Number.isFinite(bonus.liberationMult) ||
+    bonus.liberationMult <= 1
+  ) {
+    return null;
+  }
+  const speedPct = Math.min(20, Math.max(0, (1 - bonus.speedMult) * 100)).toFixed(1);
+  const ramPct = Math.min(40, Math.max(0, (bonus.liberationMult - 1) * 100)).toFixed(1);
+  return `Relay RAM Liberation: depth ${bonus.relayHops} (-${speedPct}% time, +${ramPct}% RAM)`;
+}
+
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
   if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
     return null;
