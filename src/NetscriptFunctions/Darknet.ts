@@ -17,6 +17,7 @@ import {
   type DarknetPathOptions,
   type DarknetRelayAnchorOptions,
   type DarknetRelayChainPlanOptions,
+  type DarknetRelayCoverageMapOptions,
   type DarknetRelaySwapOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
@@ -27,6 +28,7 @@ import {
   GenericResponseMessage,
   getAuthResult,
   getBackdoorAuthTimeDebuff,
+  getDarknetRelayCoverageMap,
   getDarknetServer,
   getHeartbleedDuration,
   getHeartbleedLogCaptureCount,
@@ -216,6 +218,30 @@ function parseDarknetRelaySwapOptions(ctx: NetscriptContext, opts: unknown): Dar
   }
   if (Object.hasOwn(raw, "allowBackboneShrink") && raw.allowBackboneShrink !== undefined) {
     parsed.allowBackboneShrink = helpers.boolean(ctx, "options.allowBackboneShrink", raw.allowBackboneShrink);
+  }
+  return parsed;
+}
+
+function parseDarknetRelayCoverageMapOptions(ctx: NetscriptContext, opts: unknown): DarknetRelayCoverageMapOptions {
+  if (opts == null) {
+    return {};
+  }
+  if (typeof opts !== "object" || Object.prototype.toString.call(opts) !== "[object Object]") {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetRelayCoverageMapOptions = {};
+  if (Object.hasOwn(raw, "coveredOnly") && raw.coveredOnly !== undefined) {
+    parsed.coveredOnly = helpers.boolean(ctx, "options.coveredOnly", raw.coveredOnly);
+  }
+  if (Object.hasOwn(raw, "authenticatedOnly") && raw.authenticatedOnly !== undefined) {
+    parsed.authenticatedOnly = helpers.boolean(ctx, "options.authenticatedOnly", raw.authenticatedOnly);
+  }
+  if (Object.hasOwn(raw, "includeFrozen") && raw.includeFrozen !== undefined) {
+    parsed.includeFrozen = helpers.boolean(ctx, "options.includeFrozen", raw.includeFrozen);
+  }
+  if (Object.hasOwn(raw, "includeLabyrinth") && raw.includeLabyrinth !== undefined) {
+    parsed.includeLabyrinth = helpers.boolean(ctx, "options.includeLabyrinth", raw.includeLabyrinth);
   }
   return parsed;
 }
@@ -1085,6 +1111,32 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           : `No feasible darknet relay swap found (backbone=${plan.beforeBackboneSize}, evaluated=${plan.evaluatedSwapCount})`,
       );
       return { ...plan };
+    },
+    getRelayCoverageMap: (ctx: NetscriptContext, _options) => {
+      expectDarknetAccess(ctx);
+      const options = parseDarknetRelayCoverageMapOptions(ctx, _options);
+      const coverageMap = getDarknetRelayCoverageMap(options);
+      logger(ctx)(
+        `Darknet relay coverage map: backbone=${coverageMap.backboneSize}, maxDepth=${
+          coverageMap.maxRelayDepth
+        }, coveredStd=${coverageMap.coveredStandardServers}/${
+          coverageMap.coveredStandardServers + coverageMap.uncoveredStandardServers
+        }, coveredLab=${coverageMap.coveredLabyrinthServers}, returned=${coverageMap.nodes.length}/${
+          coverageMap.totalServers
+        }`,
+      );
+      return {
+        backboneSize: coverageMap.backboneSize,
+        maxRelayDepth: coverageMap.maxRelayDepth,
+        totalServers: coverageMap.totalServers,
+        coveredStandardServers: coverageMap.coveredStandardServers,
+        uncoveredStandardServers: coverageMap.uncoveredStandardServers,
+        coveredLabyrinthServers: coverageMap.coveredLabyrinthServers,
+        nodes: coverageMap.nodes.map((node) => ({
+          ...node,
+          adjacentAnchorHostnames: [...node.adjacentAnchorHostnames],
+        })),
+      };
     },
   };
 }

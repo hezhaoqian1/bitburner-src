@@ -5124,6 +5124,73 @@ export interface DarknetRelaySwapPlan {
 }
 
 /**
+ * Mutually exclusive relay coverage role of a non-darkweb darknet server returned by {@link Darknet.getRelayCoverageMap}.
+ * @public
+ */
+export type DarknetRelayCoverageRole = "anchor" | "covered" | "uncovered" | "labyrinth" | "frozen";
+
+/**
+ * Filter options for {@link Darknet.getRelayCoverageMap}.
+ * @public
+ */
+export interface DarknetRelayCoverageMapOptions {
+  /** When true, only include servers with `relayHops >= 1`. Default: `false`. */
+  coveredOnly?: boolean;
+  /** When true, only include authenticated servers (`hasAdminRights === true`). Default: `false`. */
+  authenticatedOnly?: boolean;
+  /** When true, include frozen (`maxRam <= 0`) non-labyrinth servers in `nodes`. Default: `false`. */
+  includeFrozen?: boolean;
+  /** When true, include Labyrinth servers in `nodes`. Default: `true`. */
+  includeLabyrinth?: boolean;
+}
+
+/**
+ * Per-server relay coverage entry returned by {@link Darknet.getRelayCoverageMap}.
+ * @public
+ */
+export interface DarknetRelayCoverageNode {
+  /** Canonical hostname of the darknet server. */
+  hostname: string;
+  /** Darknet depth of the server (`-1` for special Labyrinth servers). */
+  depth: number;
+  /** Mutually exclusive relay coverage classification. */
+  role: DarknetRelayCoverageRole;
+  /** Effective relay depth covering this server (`0` for uncovered or frozen non-labyrinth servers). */
+  relayHops: number;
+  /** Whether the player has authenticated (admin rights) on this server. */
+  isAuthenticated: boolean;
+  /** Whether this server is a movable standard darknet grid target. */
+  isMovable: boolean;
+  /** Whether this server currently has a Stasis Link installed. */
+  hasStasisLink: boolean;
+  /** Whether this server currently has a backdoor installed. */
+  backdoorInstalled: boolean;
+  /** Deduplicated, lexicographically sorted hostnames of directly adjacent active relay backbone anchors. */
+  adjacentAnchorHostnames: string[];
+}
+
+/**
+ * Single-BFS network-wide darknet relay coverage map returned by {@link Darknet.getRelayCoverageMap}.
+ * @public
+ */
+export interface DarknetRelayCoverageMap {
+  /** Number of active relay backbone anchors connected to `darkweb`. */
+  backboneSize: number;
+  /** Maximum relay depth across active relay backbone anchors (`0` if backbone is empty). */
+  maxRelayDepth: number;
+  /** Total count of non-darkweb darknet servers across the network (unaffected by filter options). */
+  totalServers: number;
+  /** Total count of active non-labyrinth servers with `relayHops >= 1` (unaffected by filter options). */
+  coveredStandardServers: number;
+  /** Total count of active non-labyrinth servers with `relayHops === 0` (unaffected by filter options). */
+  uncoveredStandardServers: number;
+  /** Total count of Labyrinth servers with `relayHops >= 1` (unaffected by filter options). */
+  coveredLabyrinthServers: number;
+  /** Deterministically sorted, filtered list of per-server relay coverage entries. */
+  nodes: DarknetRelayCoverageNode[];
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5559,6 +5626,18 @@ export interface Darknet {
    * @returns A {@link DarknetRelaySwapPlan} describing the optimal anchor swap and exact before/after backbone, coverage, depth, and target metrics.
    */
   planRelaySwap(options?: DarknetRelaySwapOptions): DarknetRelaySwapPlan;
+
+  /**
+   * Performs a single-BFS network-wide scan of the darknet relay topology and returns a deterministically sorted,
+   * filterable fleet coverage map without mutating any game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param options - Optional {@link DarknetRelayCoverageMapOptions} filtering `nodes` while keeping global summary counts invariant.
+   * @returns A {@link DarknetRelayCoverageMap} containing global backbone/coverage summaries and per-server relay coverage entries.
+   */
+  getRelayCoverageMap(options?: DarknetRelayCoverageMapOptions): DarknetRelayCoverageMap;
 }
 
 /**
