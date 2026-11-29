@@ -247,7 +247,7 @@ export abstract class BaseServer implements IServer {
   hasAdminRights = false;
 
   // Hostname. Must be unique
-  hostname: ServerName = "home";
+  hostname: ServerName = "";
 
   // Flag indicating whether HTTP Port is open
   httpPortOpen = false;
@@ -320,7 +320,7 @@ export abstract class BaseServer implements IServer {
   constructor(params: BaseServerConstructorParams = { hostname: "", ip: createRandomIp() }) {
     this.ip = params.ip ? params.ip : createRandomIp();
 
-    this.hostname = params.hostname;
+    this.hostname = params.hostname ?? "";
     this.organizationName = params.organizationName != null ? params.organizationName : "";
     this.isConnectedTo = params.isConnectedTo != null ? params.isConnectedTo : false;
 

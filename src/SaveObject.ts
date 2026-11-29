@@ -13,6 +13,7 @@ import { Player, setPlayer, loadPlayer } from "./Player";
 import { GetServer, saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
 import { SpecialServers } from "./Server/data/SpecialServers";
 import { cancelAllPendingSpawns } from "./Netscript/SafeTimeout";
+import { clearPendingUIShareJobs } from "./NetworkShare/Share";
 import { LogBoxClearEvents } from "./ui/React/LogBoxManager";
 import { Settings } from "./Settings/Settings";
 import { loadStockMarket, StockMarket } from "./StockMarket/StockMarket";
@@ -486,10 +487,18 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
     sleeve.updateSkillLevels();
   }
   commitAllServers(validatedServers);
-  if (GetServer(Player.currentServer) === null) {
+  let currentServer = GetServer(Player.currentServer);
+  if (currentServer === null) {
     Player.currentServer = SpecialServers.Home;
+    currentServer = GetServer(SpecialServers.Home);
+  }
+  if (currentServer !== null) {
+    for (const server of validatedServers) {
+      server.isConnectedTo = server === currentServer;
+    }
   }
   cancelAllPendingSpawns();
+  clearPendingUIShareJobs();
   LogBoxClearEvents.emit();
   resetCorporationPromise();
   resetGangPromise();

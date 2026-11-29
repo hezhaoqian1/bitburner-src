@@ -153,27 +153,31 @@ export function parseAllServersSave(
   // Validate every entry before mutating global AllServers so a corrupt save
   // cannot wipe or leave previously valid servers half-populated.
   const validatedServers: (Server | HacknetServer | DarknetServer)[] = [];
-  let finalHomeOccupant: Server | HacknetServer | DarknetServer | null = null;
+  let homeServer: Server | null = null;
+  let homeOccupantCount = 0;
   for (const [serverName, server] of entries) {
     if (!(server instanceof Server) && !(server instanceof HacknetServer) && !(server instanceof DarknetServer)) {
       throw new Error(`Server ${serverName} is not an instance of Server or HacknetServer or DarknetServer.`);
     }
     const normalizedHostname = server.hostname.isWellFormed() ? server.hostname : server.hostname.toWellFormed();
+    const normalizedKey = serverName.isWellFormed() ? serverName : serverName.toWellFormed();
     if (normalizedHostname === SpecialServers.Home || server.ip === SpecialServers.Home) {
-      finalHomeOccupant = server;
+      homeOccupantCount++;
+      if (
+        server instanceof Server &&
+        normalizedKey === SpecialServers.Home &&
+        normalizedHostname === SpecialServers.Home &&
+        server.ip !== SpecialServers.Home
+      ) {
+        homeServer = server;
+      } else {
+        throw new Error(`Server "${serverName}" cannot occupy "${SpecialServers.Home}".`);
+      }
     }
     validatedServers.push(server);
   }
-  if (requireHome) {
-    const finalHomeHostname =
-      finalHomeOccupant !== null
-        ? finalHomeOccupant.hostname.isWellFormed()
-          ? finalHomeOccupant.hostname
-          : finalHomeOccupant.hostname.toWellFormed()
-        : null;
-    if (!(finalHomeOccupant instanceof Server) || finalHomeHostname !== SpecialServers.Home) {
-      throw new Error(`Server list does not contain a valid "${SpecialServers.Home}" Server.`);
-    }
+  if (requireHome && (homeServer === null || homeOccupantCount !== 1)) {
+    throw new Error(`Server list does not contain a valid "${SpecialServers.Home}" Server.`);
   }
   return validatedServers;
 }
