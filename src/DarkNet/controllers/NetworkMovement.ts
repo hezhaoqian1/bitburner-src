@@ -81,12 +81,18 @@ export const mutateDarknet = (): void => {
     deleteRandomDarknetServers(Math.random() * 3 + 1);
   }
 
+  const finishMutation = (): void => {
+    validateDarknetNetwork();
+    DarknetEvents.emit();
+  };
+
   if (Math.random() < 0.1) {
     // Add some servers
     const serversToAdd = Math.random() * 3 + 1;
     for (let i = 0; i < serversToAdd; i++) {
       addRandomDarknetServers();
     }
+    finishMutation();
     return;
   }
 
@@ -95,6 +101,7 @@ export const mutateDarknet = (): void => {
     const server = backdooredServers[Math.floor(Math.random() * backdooredServers.length)];
     if (server) {
       restartServer(server);
+      finishMutation();
       return;
     }
   }
@@ -104,6 +111,7 @@ export const mutateDarknet = (): void => {
     const server = backdooredServers[Math.floor(Math.random() * backdooredServers.length)];
     if (server) {
       deleteDarknetServer(server);
+      finishMutation();
       return;
     }
   }
@@ -119,6 +127,7 @@ export const mutateDarknet = (): void => {
 
   if (Math.random() < 0.5) {
     addConnectionsToRandomServer();
+    finishMutation();
     return;
   }
 
@@ -131,8 +140,7 @@ export const mutateDarknet = (): void => {
     // balance network to stay at a certain density
     balanceDarknetServers();
   }
-  validateDarknetNetwork();
-  DarknetEvents.emit();
+  finishMutation();
 };
 
 export const restartAllDarknetServers = (): void => {
@@ -508,6 +516,7 @@ export const getDarknetNetworkDiagnostics = (): DarknetNetworkDiagnosticsReport 
 };
 
 export const freezeServer = (server: DarknetServer): void => {
+  const changed = server.maxRam !== 0 || server.blockedRam !== 0 || server.ramUsed !== 0 || !server.isStationary;
   killServerScripts(server, "Server was frozen.");
   server.maxRam = 0;
   server.blockedRam = 0;
@@ -517,4 +526,7 @@ export const freezeServer = (server: DarknetServer): void => {
   // set ramUsed to 0.
   server.updateRamUsed(0);
   server.isStationary = true;
+  if (changed) {
+    DarknetEvents.emit();
+  }
 };

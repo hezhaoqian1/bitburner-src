@@ -12,7 +12,7 @@ import { resolveTextFilePath, type TextFilePath } from "../../Paths/TextFilePath
 import { moveDarknetServer } from "../controllers/NetworkMovement";
 import { calculateIntelligenceBonus } from "../../PersonObjects/formulas/intelligence";
 import { addSessionToServer } from "../models/DarknetState";
-import { DarknetState, getMigrationProgress, setMigrationProgress } from "../models/DarknetStateStore";
+import { DarknetEvents, DarknetState, getMigrationProgress, setMigrationProgress } from "../models/DarknetStateStore";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { GenericResponseMessage, ModelIds, NET_WIDTH, ResponseCodeEnum } from "../Enums";
 import { addCacheToServer } from "../utils/darknetCacheUtils";
@@ -47,6 +47,7 @@ export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid
   if (Math.random() < chance && !isLabyrinthServer(server.hostname) && server.maxRam) {
     addCacheToServer(server, false);
   }
+  DarknetEvents.emit();
 };
 
 export const handleFailedAuth = (server: DarknetServer, threads: number) => {
@@ -249,7 +250,9 @@ export const getStasisLinkLimit = (): number => {
 };
 
 export const getSetStasisLinkDuration = (): number => {
-  return (1000 / (Player.skills.charisma + 1000)) * 30_000;
+  const safeCharisma =
+    Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+  return (1000 / (safeCharisma + 1000)) * 30_000;
 };
 
 export const setStasisLink = (ctx: NetscriptContext, server: DarknetServer, shouldLink: boolean) => {
@@ -264,8 +267,12 @@ export const setStasisLink = (ctx: NetscriptContext, server: DarknetServer, shou
     };
   }
 
+  const changed = server.hasStasisLink !== shouldLink || server.backdoorInstalled !== shouldLink;
   server.hasStasisLink = shouldLink;
   server.backdoorInstalled = shouldLink;
+  if (changed) {
+    DarknetEvents.emit();
+  }
   const updatedStasisLinkCount = getStasisLinkServers().length;
   const message = `Stasis link ${shouldLink ? "applied to" : "removed from"} server ${server.hostname}.`;
   helpers.log(ctx, () => `${message} (${updatedStasisLinkCount}/${stasisLinkLimit} links in use)`);
@@ -313,6 +320,7 @@ export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
   if (newCharge >= 1) {
     moveDarknetServer(server, 2, 4);
     setMigrationProgress(server.hostname, 0);
+    DarknetEvents.emit();
   }
   return result;
 };

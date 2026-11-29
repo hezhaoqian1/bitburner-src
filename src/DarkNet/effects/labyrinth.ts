@@ -1,6 +1,6 @@
 import type { PasswordResponse } from "../models/DarknetServerOptions";
 import { addSessionToServer } from "../models/DarknetState";
-import { DarknetState } from "../models/DarknetStateStore";
+import { DarknetEvents, DarknetState } from "../models/DarknetStateStore";
 import { calculatePasswordAttemptChaGain } from "./effects";
 import { Player } from "@player";
 import { SpecialServers } from "../../Server/data/SpecialServers";
@@ -237,12 +237,16 @@ export const handleLabyrinthPassword = (
   DarknetState.labLocations[pid] = newLocation;
 
   if (newLocation[0] == end[0] && newLocation[1] == end[1]) {
+    const gainedAdminRights = !server.hasAdminRights;
     Player.gainCharismaExp(calculatePasswordAttemptChaGain(server, 32, true));
     server.hasAdminRights = true;
     for (let i = 0; i < getCacheCount(); i++) {
       addCacheToServer(server, false, LAB_CACHE_NAME);
     }
     addSessionToServer(labServer, pid);
+    if (gainedAdminRights) {
+      DarknetEvents.emit();
+    }
 
     return {
       passwordAttempted: attemptedPassword,
