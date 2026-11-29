@@ -124,6 +124,7 @@ import {
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
+  getDarknetRelayCoverageMap,
   hasDarknetBonusTime,
   planDarknetRelayChain,
   planDarknetRelaySwap,
@@ -148,6 +149,7 @@ import {
   formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
   formatDarknetRelayStormShieldDetail,
+  getDarknetRelayCoverageMapInGraph,
   planDarknetRelayChainInGraph,
   planDarknetRelaySwapInGraph,
   recommendNextDarknetRelayAnchorInGraph,
@@ -1435,6 +1437,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.planDarknetRelayChainInGraph).toBe(planDarknetRelayChainInGraph);
       expect(DarknetEngineApi.planDarknetRelaySwap).toBe(planDarknetRelaySwap);
       expect(DarknetEngineApi.planDarknetRelaySwapInGraph).toBe(planDarknetRelaySwapInGraph);
+      expect(DarknetEngineApi.getDarknetRelayCoverageMap).toBe(getDarknetRelayCoverageMap);
+      expect(DarknetEngineApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
@@ -1503,6 +1507,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.planDarknetRelayChainInGraph).toBe(planDarknetRelayChainInGraph);
       expect(DarknetNetscriptApi.planDarknetRelaySwap).toBe(planDarknetRelaySwap);
       expect(DarknetNetscriptApi.planDarknetRelaySwapInGraph).toBe(planDarknetRelaySwapInGraph);
+      expect(DarknetNetscriptApi.getDarknetRelayCoverageMap).toBe(getDarknetRelayCoverageMap);
+      expect(DarknetNetscriptApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
