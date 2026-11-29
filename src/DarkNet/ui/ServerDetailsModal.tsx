@@ -19,6 +19,7 @@ import {
   buildDarknetTopologyNodeMap,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
+  computeDarknetRelayLabyrinthBonus,
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
@@ -31,6 +32,7 @@ import {
 import {
   formatDarknetRelayCacheDetail,
   formatDarknetRelayHeartbleedDetail,
+  formatDarknetRelayLabyrinthDetail,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
@@ -40,6 +42,7 @@ import {
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
+  type DarknetRelayLabyrinthBonus,
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
@@ -77,6 +80,7 @@ export const ServerDetailsModal = ({
     stasisAccelBonus: DarknetRelayStasisBonus | null;
     heartbleedBonus: DarknetRelayHeartbleedBonus | null;
     stormShieldBonus: DarknetRelayStormShieldBonus | null;
+    labyrinthBonus: DarknetRelayLabyrinthBonus | null;
   } | null>(null);
 
   useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
@@ -124,6 +128,7 @@ export const ServerDetailsModal = ({
   const stasisAccelFlagEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
   const heartbleedBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
   const stormShieldFlagEnabled = isDarknetFlagEnabled("darknetRelayStormShield");
+  const labyrinthBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayLabyrinthBoost");
   const hasCaches = server.caches.length > 0;
   const hasBlockedRam = ramBlock > 0;
   const isMovableServer =
@@ -137,15 +142,17 @@ export const ServerDetailsModal = ({
   const canRelayHeartbleed = isRunnableServer && !isLabServer && server.depth >= 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
     server.isStationary,
-  )}|${String(isMovableServer)}|${String(isRunnableServer)}|${String(canRelayHeartbleed)}|${String(
-    server.backdoorInstalled,
-  )}|${server.maxRam}|${String(hasCaches)}|${String(hasBlockedRam)}|${String(relayFlagEnabled)}|${String(
-    cacheBoostFlagEnabled,
-  )}|${String(phishingBoostFlagEnabled)}|${String(ramReallocBoostFlagEnabled)}|${String(
-    migrationBoostFlagEnabled,
-  )}|${String(stockPromoBoostFlagEnabled)}|${String(stasisAccelFlagEnabled)}|${String(
-    heartbleedBoostFlagEnabled,
-  )}|${String(stormShieldFlagEnabled)}|${topologyRevision}`;
+  )}|${String(isLabServer)}|${String(isMovableServer)}|${String(isRunnableServer)}|${String(
+    canRelayHeartbleed,
+  )}|${String(server.backdoorInstalled)}|${server.maxRam}|${String(hasCaches)}|${String(hasBlockedRam)}|${String(
+    relayFlagEnabled,
+  )}|${String(cacheBoostFlagEnabled)}|${String(phishingBoostFlagEnabled)}|${String(
+    ramReallocBoostFlagEnabled,
+  )}|${String(migrationBoostFlagEnabled)}|${String(stockPromoBoostFlagEnabled)}|${String(
+    stasisAccelFlagEnabled,
+  )}|${String(heartbleedBoostFlagEnabled)}|${String(stormShieldFlagEnabled)}|${String(
+    labyrinthBoostFlagEnabled,
+  )}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
@@ -155,6 +162,7 @@ export const ServerDetailsModal = ({
   let stasisAccel: DarknetRelayStasisBonus | null;
   let heartbleedBoost: DarknetRelayHeartbleedBonus | null;
   let stormShieldBonus: DarknetRelayStormShieldBonus | null;
+  let labyrinthBonus: DarknetRelayLabyrinthBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
@@ -165,6 +173,7 @@ export const ServerDetailsModal = ({
     stasisAccel = relayCacheRef.current.stasisAccelBonus;
     heartbleedBoost = relayCacheRef.current.heartbleedBonus;
     stormShieldBonus = relayCacheRef.current.stormShieldBonus;
+    labyrinthBonus = relayCacheRef.current.labyrinthBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
@@ -175,6 +184,7 @@ export const ServerDetailsModal = ({
     const needStasisAccel = server.hasAdminRights && isRunnableServer && stasisAccelFlagEnabled;
     const needHeartbleedBoost = server.hasAdminRights && canRelayHeartbleed && heartbleedBoostFlagEnabled;
     const needStormShield = server.hasAdminRights && isMovableServer && stormShieldFlagEnabled;
+    const needLabyrinthBoost = isLabServer && labyrinthBoostFlagEnabled;
     const activeFlagCount =
       Number(needRelay) +
       Number(needCacheBoost) +
@@ -184,7 +194,8 @@ export const ServerDetailsModal = ({
       Number(needStockPromoBoost) +
       Number(needStasisAccel) +
       Number(needHeartbleedBoost) +
-      Number(needStormShield);
+      Number(needStormShield) +
+      Number(needLabyrinthBoost);
     if (activeFlagCount >= 2) {
       const status = computeDarknetRelayStatus(server.hostname, buildDarknetTopologyNodeMap());
       serverRelay = needRelay
@@ -257,6 +268,14 @@ export const ServerDetailsModal = ({
             shieldChance: status.stormShieldChance,
           }
         : null;
+      labyrinthBonus = needLabyrinthBoost
+        ? {
+            active: status.labyrinthBoostActive,
+            relayHops: status.labyrinthRelayHops,
+            speedMult: status.labyrinthSpeedMult,
+            bonusRadarRadius: status.labyrinthBonusRadarRadius,
+          }
+        : null;
     } else {
       serverRelay = needRelay ? computeDarknetSignalRelayBonus(server.hostname) : null;
       cacheBoost = needCacheBoost ? computeDarknetRelayCacheBonus(server.hostname) : null;
@@ -267,6 +286,7 @@ export const ServerDetailsModal = ({
       stasisAccel = needStasisAccel ? computeDarknetRelayStasisBonus(server.hostname) : null;
       heartbleedBoost = needHeartbleedBoost ? computeDarknetRelayHeartbleedBonus(server.hostname) : null;
       stormShieldBonus = needStormShield ? computeDarknetRelayStormShield(server.hostname) : null;
+      labyrinthBonus = needLabyrinthBoost ? computeDarknetRelayLabyrinthBonus(server.hostname) : null;
     }
     relayCacheRef.current = {
       key: relayCacheKey,
@@ -279,6 +299,7 @@ export const ServerDetailsModal = ({
       stasisAccelBonus: stasisAccel,
       heartbleedBonus: heartbleedBoost,
       stormShieldBonus,
+      labyrinthBonus,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
@@ -290,6 +311,7 @@ export const ServerDetailsModal = ({
   const stasisAccelDetail = stasisAccel !== null ? formatDarknetRelayStasisDetail(stasisAccel) : null;
   const heartbleedBoostDetail = heartbleedBoost !== null ? formatDarknetRelayHeartbleedDetail(heartbleedBoost) : null;
   const stormShieldDetail = stormShieldBonus !== null ? formatDarknetRelayStormShieldDetail(stormShieldBonus) : null;
+  const labyrinthBoostDetail = labyrinthBonus !== null ? formatDarknetRelayLabyrinthDetail(labyrinthBonus) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -403,6 +425,13 @@ export const ServerDetailsModal = ({
                   <Typography color="secondary">{stormShieldDetail}</Typography>
                 </Tooltip>
               )}
+              {labyrinthBonus !== null && labyrinthBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay Labyrinth Resonance (depth ${labyrinthBonus.relayHops}) accelerates Labyrinth recon (labreport/labradar) and expands labradar scan radius on this Labyrinth server.`}
+                >
+                  <Typography color="secondary">{labyrinthBoostDetail}</Typography>
+                </Tooltip>
+              )}
               <br />
               <div style={{ maxWidth: "300px" }}>
                 <ServerSummary server={server} enableAuth={true} showDetails={true} classes={classes} />
@@ -416,7 +445,16 @@ export const ServerDetailsModal = ({
               )}
             </>
           ) : (
-            <PasswordPrompt server={server} onClose={onClose} />
+            <>
+              {isLabServer && labyrinthBonus !== null && labyrinthBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay Labyrinth Resonance (depth ${labyrinthBonus.relayHops}) accelerates Labyrinth recon (labreport/labradar) and expands labradar scan radius on this Labyrinth server.`}
+                >
+                  <Typography color="secondary">{labyrinthBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              <PasswordPrompt server={server} onClose={onClose} />
+            </>
           )}
           {!isLabServer && (
             <>

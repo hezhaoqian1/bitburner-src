@@ -140,6 +140,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayLabyrinthBoost = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayLabyrinthBoost", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -355,6 +361,18 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Shield authenticated movable darknet servers connected to an active Stasis/Backdoor relay chain from
                 darkweb against random darknet mutations and Webstorm disruptions (up to 75% resist chance).
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayLabyrinthBoost")}
+            onChange={(newValue) => toggleRelayLabyrinthBoost(newValue)}
+            text="Experimental: Relay Labyrinth Resonance"
+            tooltip={
+              <>
+                Accelerate Labyrinth recon (labreport/labradar up to -30% duration) and expand labradar scan radius (+1
+                at depth 1-2, +2 at depth 3+) when a Labyrinth server is connected to an active Stasis/Backdoor relay
+                chain from darkweb.
               </>
             }
           />
