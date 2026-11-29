@@ -556,6 +556,9 @@ export class PlayerObject extends Person implements IPlayer {
     player.augmentations = sanitizeAugmentations(player.augmentations);
     player.queuedAugmentations = sanitizeAugmentations(player.queuedAugmentations);
     player.updateSkillLevels();
+    if (player.bladeburner && player.bladeburner.needsStaminaRecalc()) {
+      player.bladeburner.calculateMaxStamina(player);
+    }
     // Conversion code for Player.sourceFiles is here instead of normal save conversion area because it needs
     // to happen earlier for use in the savegame comparison tool.
     if (Array.isArray(player.sourceFiles)) {

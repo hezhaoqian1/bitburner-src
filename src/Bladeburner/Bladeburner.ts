@@ -125,6 +125,8 @@ export class Bladeburner implements OperationTeam {
   staminaBonus = 0;
   maxStamina = 1;
   stamina = 1;
+  #needsStaminaRecalc = false;
+  #needsPostLoadStaminaRecalc = false;
   // Contracts, operations and blackOps are stored on the Bladeburner object even though they are global so that they
   // can utilize save/load of the main bladeburner object
   contracts: Record<BladeburnerContractName, Contract>;
@@ -1342,15 +1344,44 @@ export class Bladeburner implements OperationTeam {
     );
   }
 
-  calculateMaxStamina(): void {
-    const baseStamina = Math.pow(this.getEffectiveSkillLevel(Player, "agility"), 0.8);
+  needsStaminaRecalc(): boolean {
+    return this.#needsStaminaRecalc;
+  }
+
+  needsPostLoadStaminaRecalc(): boolean {
+    return this.#needsPostLoadStaminaRecalc;
+  }
+
+  recalculatePostLoadStamina(player: Person): void {
+    if (!this.#needsPostLoadStaminaRecalc) {
+      return;
+    }
+    this.#needsPostLoadStaminaRecalc = false;
+    this.#needsStaminaRecalc = false;
+    this.calculateMaxStamina(player);
+    this.stamina = clampNumber(this.maxStamina, 0, this.maxStamina);
+  }
+
+  calculateMaxStamina(player: Person = Player): void {
+    this.#needsStaminaRecalc = false;
+    const effAgility = this.getEffectiveSkillLevel(player, "agility");
+    const safeEffAgility = Number.isFinite(effAgility) && effAgility >= 0 ? effAgility : 0;
+    const baseStamina = Math.pow(safeEffAgility, 0.8);
+    const safeStaminaBonus = Number.isFinite(this.staminaBonus) && this.staminaBonus >= 0 ? this.staminaBonus : 0;
+    const skillMult = this.getSkillMult(BladeburnerMultName.Stamina);
+    const safeSkillMult = Number.isFinite(skillMult) && skillMult >= 0 ? skillMult : 1;
+    const playerStaminaMult =
+      Number.isFinite(player.mults.bladeburner_max_stamina) && player.mults.bladeburner_max_stamina >= 0
+        ? player.mults.bladeburner_max_stamina
+        : 1;
+    // Guard against Infinity * 0 === NaN when baseStamina + safeStaminaBonus overflows while a multiplier is 0.
+    const rawMax =
+      playerStaminaMult === 0 || safeSkillMult === 0
+        ? 0
+        : (baseStamina + safeStaminaBonus) * safeSkillMult * playerStaminaMult;
+    const finiteMax = Number.isFinite(rawMax) ? rawMax : rawMax > 0 ? Number.MAX_VALUE : 1e-9;
     // Min value of maxStamina is an arbitrarily small positive value. It must not be 0 to avoid NaN stamina penalty.
-    const maxStamina = clampNumber(
-      (baseStamina + this.staminaBonus) *
-        this.getSkillMult(BladeburnerMultName.Stamina) *
-        Player.mults.bladeburner_max_stamina,
-      1e-9,
-    );
+    const maxStamina = clampNumber(finiteMax, 1e-9);
     if (this.maxStamina === maxStamina) {
       return;
     }
@@ -1360,7 +1391,8 @@ export class Bladeburner implements OperationTeam {
     if (!Number.isFinite(oldMax) || oldMax <= 0 || !Number.isFinite(this.stamina)) {
       this.stamina = maxStamina;
     } else {
-      this.stamina = clampNumber((this.maxStamina * this.stamina) / oldMax, 0, maxStamina);
+      const scaled = (this.maxStamina * this.stamina) / oldMax;
+      this.stamina = Number.isFinite(scaled) ? clampNumber(scaled, 0, maxStamina) : maxStamina;
     }
   }
 
@@ -1589,17 +1621,52 @@ export class Bladeburner implements OperationTeam {
     loadContractsData(contractsData, bladeburner.contracts);
     loadOperationsData(operationsData, bladeburner.operations);
     loadBlackOperationsData(blackOperationsData, bladeburner.blackOperations);
+    // Sanitize numeric fields against malformed/corrupt save values
+    if (
+      typeof bladeburner.staminaBonus !== "number" ||
+      !Number.isFinite(bladeburner.staminaBonus) ||
+      bladeburner.staminaBonus < 0
+    ) {
+      bladeburner.staminaBonus = 0;
+    }
+    if (typeof bladeburner.rank !== "number" || !Number.isFinite(bladeburner.rank) || bladeburner.rank < 0) {
+      bladeburner.rank = 0;
+    }
+    if (
+      typeof bladeburner.skillPoints !== "number" ||
+      !Number.isFinite(bladeburner.skillPoints) ||
+      bladeburner.skillPoints < 0
+    ) {
+      bladeburner.skillPoints = 0;
+    }
+    if (
+      typeof bladeburner.storedCycles !== "number" ||
+      !Number.isFinite(bladeburner.storedCycles) ||
+      bladeburner.storedCycles < 0
+    ) {
+      bladeburner.storedCycles = 0;
+    }
+
     // Regenerate skill multiplier data, which is not included in savedata
     bladeburner.updateSkillMultipliers();
-    // If stamina or maxStamina is invalid, we set both of them to 1 and recalculate them.
-    if (
-      !Number.isFinite(bladeburner.stamina) ||
-      !Number.isFinite(bladeburner.maxStamina) ||
-      bladeburner.maxStamina === 0
-    ) {
+    // If stamina or maxStamina is missing or invalid, set safe finite fallback values and defer
+    // player-dependent recalculation to PlayerObject.jsonReviver (avoiding stale global Player reads).
+    const hasValidStamina =
+      Object.hasOwn(value.data, "stamina") &&
+      Object.hasOwn(value.data, "maxStamina") &&
+      typeof bladeburner.stamina === "number" &&
+      Number.isFinite(bladeburner.stamina) &&
+      bladeburner.stamina >= 0 &&
+      typeof bladeburner.maxStamina === "number" &&
+      Number.isFinite(bladeburner.maxStamina) &&
+      bladeburner.maxStamina > 0;
+    if (!hasValidStamina) {
       bladeburner.stamina = 1;
       bladeburner.maxStamina = 1;
-      bladeburner.calculateMaxStamina();
+      bladeburner.#needsStaminaRecalc = true;
+      bladeburner.#needsPostLoadStaminaRecalc = true;
+    } else if (bladeburner.stamina > bladeburner.maxStamina) {
+      bladeburner.stamina = bladeburner.maxStamina;
     }
     // "_teamSize" was "teamSize" in pre-v3 versions.
     if ("teamSize" in value.data && Number.isFinite(value.data.teamSize)) {

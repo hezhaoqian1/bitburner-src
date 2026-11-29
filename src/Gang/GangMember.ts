@@ -317,8 +317,10 @@ export class GangMember {
     this.agi_mult = 1;
     this.cha_mult = 1;
     for (let i = 0; i < this.augmentations.length; ++i) {
-      const aug = GangMemberUpgrades[this.augmentations[i]];
-      this.applyUpgrade(aug);
+      const augName = this.augmentations[i];
+      if (Object.hasOwn(GangMemberUpgrades, augName)) {
+        this.applyUpgrade(GangMemberUpgrades[augName]);
+      }
     }
 
     // Clear exp and recalculate stats
@@ -381,10 +383,11 @@ export class GangMember {
         if (!(i in rawUpgrades)) continue;
         const memberUpgrade: unknown = rawUpgrades[i];
         if (typeof memberUpgrade !== "string") continue;
-        if ((RenamedV2GangEquipmentNames as readonly string[]).includes(memberUpgrade)) {
-          sanitizedUpgrades.push(convertV2GangEquipmentNames(memberUpgrade as RenamedV2GangEquipmentName));
-        } else {
-          sanitizedUpgrades.push(memberUpgrade as GangMemberUpgradeName);
+        const normalizedName = (RenamedV2GangEquipmentNames as readonly string[]).includes(memberUpgrade)
+          ? convertV2GangEquipmentNames(memberUpgrade as RenamedV2GangEquipmentName)
+          : memberUpgrade;
+        if (Object.hasOwn(GangMemberUpgrades, normalizedName)) {
+          sanitizedUpgrades.push(normalizedName as GangMemberUpgradeName);
         }
       }
       member.upgrades = sanitizedUpgrades;
@@ -398,7 +401,7 @@ export class GangMember {
       for (let i = 0; i < rawAugmentations.length; ++i) {
         if (!(i in rawAugmentations)) continue;
         const aug: unknown = rawAugmentations[i];
-        if (typeof aug === "string") {
+        if (typeof aug === "string" && Object.hasOwn(GangMemberUpgrades, aug)) {
           sanitizedAugs.push(aug as GangMemberUpgradeName);
         }
       }
