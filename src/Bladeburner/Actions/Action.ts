@@ -109,14 +109,27 @@ export abstract class ActionClass {
 
     const effAgility = bladeburner.getEffectiveSkillLevel(person, "agility");
     const effDexterity = bladeburner.getEffectiveSkillLevel(person, "dexterity");
+    const safeAgility = Number.isNaN(effAgility) ? Number.NaN : Math.max(0, effAgility);
+    const safeDexterity = Number.isNaN(effDexterity) ? Number.NaN : Math.max(0, effDexterity);
     const statFac =
       0.5 *
-      (Math.pow(effAgility, BladeburnerConstants.EffAgiExponentialFactor) +
-        Math.pow(effDexterity, BladeburnerConstants.EffDexExponentialFactor) +
-        effAgility / BladeburnerConstants.EffAgiLinearFactor +
-        effDexterity / BladeburnerConstants.EffDexLinearFactor); // Always > 1
+      (Math.pow(safeAgility, BladeburnerConstants.EffAgiExponentialFactor) +
+        Math.pow(safeDexterity, BladeburnerConstants.EffDexExponentialFactor) +
+        safeAgility / BladeburnerConstants.EffAgiLinearFactor +
+        safeDexterity / BladeburnerConstants.EffDexLinearFactor); // Always > 1
 
-    baseTime = Math.max(1, (baseTime * skillFac) / statFac);
+    const numerator = !Number.isFinite(skillFac) || skillFac <= 0 ? 0 : baseTime === 0 ? 0 : baseTime * skillFac;
+    let adjustedTime: number;
+    if (Number.isNaN(numerator) || Number.isNaN(statFac)) {
+      adjustedTime = 1;
+    } else if (statFac <= 0) {
+      adjustedTime = numerator > 0 ? numerator : 1;
+    } else if (!Number.isFinite(numerator) && !Number.isFinite(statFac)) {
+      adjustedTime = 1;
+    } else {
+      adjustedTime = numerator / statFac;
+    }
+    baseTime = Math.max(1, Number.isNaN(adjustedTime) ? 1 : adjustedTime);
 
     return Math.ceil(baseTime * this.getActionTimePenalty());
   }
@@ -167,31 +180,56 @@ export abstract class ActionClass {
   }
 
   getSuccessChance(inst: Bladeburner, person: Person, { est }: SuccessChanceParams = { est: false }): number {
+    const multiplyFactor = (value: number, factor: number): number => {
+      if ((value === 0 || factor === 0) && !Number.isNaN(value) && !Number.isNaN(factor)) {
+        return 0;
+      }
+      return value * factor;
+    };
+
     let difficulty = this.getDifficulty();
     let competence = 0;
     for (const stat of getRecordKeys(person.skills)) {
-      competence += this.weights[stat] * Math.pow(inst.getEffectiveSkillLevel(person, stat), this.decays[stat]);
+      const weight = this.weights[stat];
+      if (weight === 0) {
+        continue;
+      }
+      competence += multiplyFactor(weight, Math.pow(inst.getEffectiveSkillLevel(person, stat), this.decays[stat]));
     }
-    competence *= calculateIntelligenceBonus(person.skills.intelligence, 0.75);
-    competence *= inst.calculateStaminaPenalty();
+    competence = multiplyFactor(competence, calculateIntelligenceBonus(person.skills.intelligence, 0.75));
+    competence = multiplyFactor(competence, inst.calculateStaminaPenalty());
 
-    competence *= this.getTeamSuccessBonus(inst);
+    competence = multiplyFactor(competence, this.getTeamSuccessBonus(inst));
 
-    competence *= this.getPopulationSuccessFactor(inst, { est });
-    difficulty *= this.getChaosSuccessFactor(inst);
+    competence = multiplyFactor(competence, this.getPopulationSuccessFactor(inst, { est }));
+    difficulty = multiplyFactor(difficulty, this.getChaosSuccessFactor(inst));
 
     // Factor skill multipliers into success chance
-    competence *= inst.getSkillMult(BladeburnerMultName.SuccessChanceAll);
-    competence *= this.getActionTypeSkillSuccessBonus(inst);
-    if (this.isStealth) competence *= inst.getSkillMult(BladeburnerMultName.SuccessChanceStealth);
-    if (this.isKill) competence *= inst.getSkillMult(BladeburnerMultName.SuccessChanceKill);
+    competence = multiplyFactor(competence, inst.getSkillMult(BladeburnerMultName.SuccessChanceAll));
+    competence = multiplyFactor(competence, this.getActionTypeSkillSuccessBonus(inst));
+    if (this.isStealth) {
+      competence = multiplyFactor(competence, inst.getSkillMult(BladeburnerMultName.SuccessChanceStealth));
+    }
+    if (this.isKill) {
+      competence = multiplyFactor(competence, inst.getSkillMult(BladeburnerMultName.SuccessChanceKill));
+    }
 
     // Augmentation multiplier
-    competence *= person.mults.bladeburner_success_chance;
+    competence = multiplyFactor(competence, person.mults.bladeburner_success_chance);
 
     if (isNaN(competence)) {
       throw new Error("Competence calculated as NaN in Action.getSuccessChance()");
     }
-    return Math.min(1, competence / difficulty);
+    if (competence <= 0) {
+      return 0;
+    }
+    if (!Number.isFinite(difficulty)) {
+      return 0;
+    }
+    if (difficulty <= 0) {
+      return 1;
+    }
+    const chance = competence / difficulty;
+    return Math.max(0, Math.min(1, Number.isNaN(chance) ? 0 : chance));
   }
 }

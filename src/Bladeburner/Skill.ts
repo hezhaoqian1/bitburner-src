@@ -6,6 +6,36 @@ import { Availability } from "./Types";
 import { PositiveInteger, PositiveNumber, isPositiveInteger } from "../types";
 import { PartialRecord, getRecordEntries } from "../Types/Record";
 
+const f64View = new Float64Array(1);
+const u64View = new BigUint64Array(f64View.buffer);
+
+function floatToBits(x: number): bigint {
+  f64View[0] = x;
+  return u64View[0];
+}
+
+function bitsToFloat(bits: bigint): number {
+  u64View[0] = bits;
+  return f64View[0];
+}
+
+function stepCountUp(x: number): number {
+  if (x < Number.MAX_SAFE_INTEGER) {
+    return x + 1;
+  }
+  return bitsToFloat(floatToBits(x) + 1n);
+}
+
+function stepCountDown(x: number): number {
+  if (x <= 1) {
+    return 0;
+  }
+  if (x <= Number.MAX_SAFE_INTEGER + 1) {
+    return x - 1;
+  }
+  return bitsToFloat(floatToBits(x) - 1n);
+}
+
 interface SkillParams {
   name: BladeburnerSkillName;
   desc: string;
@@ -81,6 +111,48 @@ export class Skill {
   }
 
   calculateMaxUpgradeCount(currentLevel: number, cost: PositiveNumber): number {
+    if (
+      !Number.isFinite(cost) ||
+      cost <= 0 ||
+      !Number.isFinite(currentLevel) ||
+      currentLevel < 0 ||
+      currentLevel >= this.maxLvl ||
+      !Number.isFinite(this.baseCost) ||
+      this.baseCost < 0 ||
+      !Number.isFinite(this.costInc) ||
+      this.costInc <= 0 ||
+      !Number.isFinite(currentNodeMults.BladeburnerSkillCost) ||
+      currentNodeMults.BladeburnerSkillCost <= 0
+    ) {
+      return 0;
+    }
+
+    const maxCount = Math.floor(this.maxLvl - currentLevel);
+    if (!Number.isFinite(maxCount) || maxCount <= 0) {
+      return 0;
+    }
+
+    const isAffordable = (count: number): boolean => {
+      if (!Number.isFinite(count) || count <= 0) {
+        return false;
+      }
+      const nextLevel = currentLevel + count;
+      if (!Number.isFinite(nextLevel) || nextLevel > this.maxLvl) {
+        return false;
+      }
+      const actualCount = nextLevel - currentLevel;
+      if (actualCount <= 0) {
+        return false;
+      }
+      const totalCost = this.calculateCost(currentLevel, count as PositiveInteger);
+      return Number.isFinite(totalCost) && totalCost <= cost;
+    };
+
+    const canonicalize = (count: number): number => {
+      const actualCount = currentLevel + count - currentLevel;
+      return actualCount > 0 && isAffordable(actualCount) ? actualCount : count;
+    };
+
     /**
      * Define:
      * - x = count
@@ -90,49 +162,113 @@ export class Skill {
      * - d = currentLevel
      * - y = cost
      *
-     * We have:
+     * Solving y = x * a * (b + c * (d + (x - 1) / 2)) for x >= 0 via the
+     * overflow-safe rationalized quadratic form:
      *
-     * $$ y = \mathrm{Round}(x \ast a \ast (b + c \ast (d + \frac{x - 1}{2})))$$
-     *
-     * To simplify the calculation, let's ignore the Math.round part:
-     *
-     * $$ y = x \ast a \ast (b + c \ast (d + \frac{x - 1}{2}))$$
-     *
-     * Solve for x in terms of y:
-     *
-     * Define:
-     *
-     * $$ m = -b - c \ast d + \frac{c}{2} $$
-     *
-     * $$ Delta = \sqrt{{m ^ 2} + \frac{2 \ast c \ast y}{a}} $$
-     *
-     * Solutions:
-     *
-     * $$ x_1 = \frac{m + Delta}{c} $$
-     *
-     * $$ x_2 = \frac{m - Delta}{c} $$
-     *
-     * $a$, $c$ and $y$ are always greater than 0, so $x_2$ is always less than 0. Therefore, $x_1$ is the only
-     * solution.
+     * u = b / c + d - 0.5
+     * v = sqrt(2) * sqrt(y) / (sqrt(c) * sqrt(a))
+     * x1 = u >= 0 ? (v / (hypot(u, v) + u)) * v : hypot(u, v) - u
      */
-    const m = -this.baseCost - this.costInc * currentLevel + this.costInc / 2;
-    const delta = Math.sqrt(m * m + (2 * this.costInc * cost) / currentNodeMults.BladeburnerSkillCost);
-    const result = Math.round((m + delta) / this.costInc);
-    /**
-     * Due to floating-point rounding and edge-cases, we cannot ensure that rounding x_1 will give us the correct
-     * integer. In other words, we cannot be sure that x_1 is within 0.5 of the integer value we want. However, we can
-     * be sure that it is within 1 of the value we want, which means that checking the numbers above and below the
-     * rounded value are sufficient to find our correct integer.
-     */
-    const costOfResultPlus1 = this.calculateCost(currentLevel, (result + 1) as PositiveInteger);
-    if (costOfResultPlus1 <= cost) {
-      return result + 1;
+    const u = this.baseCost / this.costInc + currentLevel - 0.5;
+    const v =
+      (Math.SQRT2 * Math.sqrt(cost)) / (Math.sqrt(this.costInc) * Math.sqrt(currentNodeMults.BladeburnerSkillCost));
+    let x1: number;
+    if (!Number.isFinite(v)) {
+      x1 = maxCount;
+    } else if (u >= 0) {
+      const h = Math.hypot(u, v);
+      const denom = h + u;
+      x1 = Number.isFinite(denom) ? (v / denom) * v : (v / (h / 2 + u / 2)) * (v / 2);
+    } else {
+      x1 = Math.hypot(u, v) - u;
     }
-    const costOfResult = this.calculateCost(currentLevel, result as PositiveInteger);
-    if (costOfResult <= cost) {
-      return result;
+
+    const est = Number.isFinite(x1) ? Math.min(Math.max(0, Math.round(x1)), maxCount) : 0;
+
+    // Fast O(1) path for exact-integer levels and counts.
+    if (currentLevel < 4503599627370496 && est < Number.MAX_SAFE_INTEGER) {
+      if (isAffordable(est + 1) && !isAffordable(est + 2)) {
+        return est + 1;
+      }
+      if (isAffordable(est) && !isAffordable(est + 1)) {
+        return est;
+      }
+      if (est === 0 && !isAffordable(1)) {
+        return 0;
+      }
+      if (est >= 1 && isAffordable(est - 1) && !isAffordable(est)) {
+        return est - 1;
+      }
     }
-    return result - 1;
+
+    const minNextLevel =
+      currentLevel < 4503599627370496 ? currentLevel + 1 : bitsToFloat(floatToBits(currentLevel) + 1n);
+    if (!Number.isFinite(minNextLevel) || minNextLevel > this.maxLvl) {
+      return 0;
+    }
+    const minCount = minNextLevel - currentLevel;
+    if (!isAffordable(minCount)) {
+      return 0;
+    }
+
+    let lo = minCount;
+    let hi = maxCount;
+    if (est > lo) {
+      if (isAffordable(est)) {
+        lo = est;
+        if (!isAffordable(stepCountUp(lo))) {
+          return canonicalize(lo);
+        }
+        if (isAffordable(maxCount)) {
+          return canonicalize(maxCount);
+        }
+      } else {
+        const down1 = stepCountDown(est);
+        if (down1 >= lo && isAffordable(down1)) {
+          return canonicalize(down1);
+        }
+        hi = est;
+      }
+    } else if (!isAffordable(stepCountUp(lo))) {
+      return lo;
+    } else if (isAffordable(maxCount)) {
+      return canonicalize(maxCount);
+    }
+
+    if (hi > Number.MAX_SAFE_INTEGER && lo < Number.MAX_SAFE_INTEGER) {
+      if (isAffordable(Number.MAX_SAFE_INTEGER)) {
+        lo = Number.MAX_SAFE_INTEGER;
+      } else {
+        hi = Number.MAX_SAFE_INTEGER;
+      }
+    }
+
+    let ans: number;
+    if (hi <= Number.MAX_SAFE_INTEGER) {
+      while (lo + 1 < hi) {
+        const mid = lo + Math.floor((hi - lo) / 2);
+        if (isAffordable(mid)) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      ans = lo;
+    } else {
+      let loBits = floatToBits(lo);
+      let hiBits = floatToBits(hi);
+      while (loBits + 1n < hiBits) {
+        const midBits = loBits + ((hiBits - loBits) >> 1n);
+        if (isAffordable(bitsToFloat(midBits))) {
+          loBits = midBits;
+        } else {
+          hiBits = midBits;
+        }
+      }
+      ans = bitsToFloat(loBits);
+    }
+
+    return canonicalize(ans);
   }
 
   canUpgrade(bladeburner: Bladeburner, count = 1): Availability<{ actualCount: number; cost: number }> {

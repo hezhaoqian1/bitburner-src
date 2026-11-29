@@ -10,7 +10,33 @@ export interface FormulaGang {
 }
 
 export function calculateWantedPenalty(gang: FormulaGang): number {
-  return gang.respect / (gang.respect + gang.wantedLevel);
+  const { respect, wantedLevel } = gang;
+  if (
+    typeof respect !== "number" ||
+    typeof wantedLevel !== "number" ||
+    Number.isNaN(respect) ||
+    Number.isNaN(wantedLevel)
+  ) {
+    return 0;
+  }
+  const safeRespect = Math.max(0, respect);
+  const safeWantedLevel = Math.max(0, wantedLevel);
+  if (safeRespect === 0) {
+    return 0;
+  }
+  if (!Number.isFinite(safeRespect)) {
+    return Number.isFinite(safeWantedLevel) ? 1 : 0.5;
+  }
+  if (!Number.isFinite(safeWantedLevel)) {
+    return 0;
+  }
+  const denom = safeRespect + safeWantedLevel;
+  if (!Number.isFinite(denom)) {
+    const halfRespect = safeRespect / 2;
+    const halfWanted = safeWantedLevel / 2;
+    return halfRespect / (halfRespect + halfWanted);
+  }
+  return safeRespect / denom;
 }
 
 export function calculateRespectGain(gang: FormulaGang, member: GangMember, task: GangMemberTask): number {
@@ -83,5 +109,11 @@ export function calculateAscensionPointsGain(exp: number): number {
 }
 
 export function calculateAscensionMult(points: number): number {
+  if (points === Infinity) {
+    return Infinity;
+  }
+  if (!Number.isFinite(points) || points <= 0) {
+    return 1;
+  }
   return Math.max(Math.pow(points / 2000, 0.5), 1);
 }
