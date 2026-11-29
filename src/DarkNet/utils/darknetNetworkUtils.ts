@@ -14,6 +14,7 @@ import {
   computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayLabyrinthBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
+  computeDarknetRelayOverlayStateInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStasisBonusInGraph,
@@ -43,6 +44,7 @@ import {
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayLabyrinthBonus,
   type DarknetRelayMigrationBonus,
+  type DarknetRelayOverlayGraphState,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
   type DarknetRelayStasisBonus,
@@ -56,7 +58,11 @@ import {
   type DarknetTopologyNode,
 } from "./darknetPathfinding";
 
-export { formatDarknetRelayLabyrinthDetail } from "./darknetPathfinding";
+export {
+  classifyDarknetRelayOverlayEdge,
+  computeDarknetRelayOverlayStateInGraph,
+  formatDarknetRelayLabyrinthDetail,
+} from "./darknetPathfinding";
 export type { DarknetRelayBackboneNode, DarknetRelayChainStep } from "./darknetPathfinding";
 export type {
   DarknetPathOptions,
@@ -71,12 +77,14 @@ export type {
   DarknetRelayCoverageMapOptions,
   DarknetRelayCoverageNode,
   DarknetRelayCoverageRole,
+  DarknetRelayEdgeVisualKind,
   DarknetRelayExpansionOptions,
   DarknetRelayExpansionPlan,
   DarknetRelayExpansionStep,
   DarknetRelayHeartbleedBonus,
   DarknetRelayLabyrinthBonus,
   DarknetRelayMigrationBonus,
+  DarknetRelayOverlayGraphState,
   DarknetRelayPhishingBonus,
   DarknetRelayRamReallocBonus,
   DarknetRelayStasisBonus,
@@ -524,6 +532,11 @@ export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
   !isDarknetFlagEnabled("darknetSignalRelay")
     ? new Set<string>()
     : getDarknetSignalRelayBackboneHostsInGraph(buildDarknetTopologyNodeMap());
+
+export const getDarknetRelayOverlayState = (
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayOverlayGraphState =>
+  computeDarknetRelayOverlayStateInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap());
 
 const isOnAirGap = (x: number): boolean => !!x && !(x % AIR_GAP_DEPTH);
 
