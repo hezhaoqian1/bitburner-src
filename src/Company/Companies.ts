@@ -2,7 +2,7 @@
 import { getCompaniesMetadata } from "./data/CompaniesMetadata";
 import { Company } from "./Company";
 import { Reviver } from "../utils/GenericReviver";
-import { assertLoadingType } from "../utils/TypeAssertion";
+import { assertLoadingType, isObject } from "../utils/TypeAssertion";
 import { CompanyName } from "./Enums";
 import { PartialRecord, createEnumKeyedRecord } from "../Types/Record";
 import { getEnumHelper } from "../utils/EnumHelper";
@@ -17,17 +17,24 @@ type SavegameCompany = { favor?: number; playerReputation?: number };
 
 // Used to load Companies map from a save
 export function loadCompanies(saveString: string): void {
-  const loadedCompanies = JSON.parse(saveString, Reviver) as unknown;
   for (const companyName of getEnumHelper("CompanyName").valueArray) {
     Companies[companyName].prestigeSourceFile();
   }
+  if (typeof saveString !== "string" || saveString.trim() === "") {
+    return;
+  }
+  let loadedCompanies: unknown;
+  try {
+    loadedCompanies = JSON.parse(saveString, Reviver) as unknown;
+  } catch (error) {
+    console.error("Failed to parse CompaniesSave:", error);
+    return;
+  }
   // This loading method allows invalid data in player save, but just ignores anything invalid
-  if (!loadedCompanies) return;
-  if (typeof loadedCompanies !== "object") return;
-  for (const [loadedCompanyName, loadedCompany] of Object.entries(loadedCompanies) as [string, unknown][]) {
+  if (!isObject(loadedCompanies)) return;
+  for (const [loadedCompanyName, loadedCompany] of Object.entries(loadedCompanies)) {
     if (!getEnumHelper("CompanyName").isMember(loadedCompanyName)) continue;
-    if (!loadedCompany) continue;
-    if (typeof loadedCompany !== "object") continue;
+    if (!isObject(loadedCompany)) continue;
     const company = Companies[loadedCompanyName];
     assertLoadingType<SavegameCompany>(loadedCompany);
     const { playerReputation: loadedRep, favor: loadedFavor } = loadedCompany;

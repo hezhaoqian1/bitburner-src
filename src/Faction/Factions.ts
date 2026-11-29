@@ -4,7 +4,7 @@ import { FactionName, FactionDiscovery } from "@enums";
 import { Faction } from "./Faction";
 
 import { Reviver } from "../utils/GenericReviver";
-import { assertLoadingType } from "../utils/TypeAssertion";
+import { assertLoadingType, isObject } from "../utils/TypeAssertion";
 import { PartialRecord, createEnumKeyedRecord, getRecordValues } from "../Types/Record";
 import { Augmentations } from "../Augmentation/Augmentations";
 import { getEnumHelper } from "../utils/EnumHelper";
@@ -23,30 +23,36 @@ for (const aug of getRecordValues(Augmentations)) {
 type SavegameFaction = { playerReputation?: number; favor?: number; discovery?: FactionDiscovery };
 
 export function loadFactions(saveString: string, player: PlayerObject): void {
-  const loadedFactions = JSON.parse(saveString, Reviver) as unknown;
   for (const faction of getRecordValues(Factions)) {
     faction.prestigeSourceFile();
     faction.discovery = FactionDiscovery.unknown;
   }
-  // This loading method allows invalid data in player save, but just ignores anything invalid
-  if (!loadedFactions) return;
-  if (typeof loadedFactions !== "object") return;
-  for (const [loadedFactionName, loadedFaction] of Object.entries(loadedFactions) as [string, unknown][]) {
-    if (!getEnumHelper("FactionName").isMember(loadedFactionName)) continue;
-    if (!loadedFaction) continue;
-    const faction = Factions[loadedFactionName];
-    if (typeof loadedFaction !== "object") continue;
-    assertLoadingType<SavegameFaction>(loadedFaction);
-    const { playerReputation: loadedRep, favor: loadedFavor, discovery: loadedDiscovery } = loadedFaction;
-    if (typeof loadedRep === "number" && loadedRep >= 0) {
-      // `playerReputation` must be in [0, Number.MAX_VALUE].
-      faction.playerReputation = clampNumber(loadedRep, 0);
+  if (typeof saveString === "string" && saveString.trim() !== "") {
+    let loadedFactions: unknown = null;
+    try {
+      loadedFactions = JSON.parse(saveString, Reviver) as unknown;
+    } catch (error) {
+      console.error("Failed to parse FactionsSave:", error);
     }
-    if (typeof loadedFavor === "number" && loadedFavor >= 0) {
-      // `favor` must be in [0, MaxFavor]. This rule will be enforced in the `setFavor` function.
-      faction.setFavor(loadedFavor);
+    // This loading method allows invalid data in player save, but just ignores anything invalid
+    if (isObject(loadedFactions)) {
+      for (const [loadedFactionName, loadedFaction] of Object.entries(loadedFactions)) {
+        if (!getEnumHelper("FactionName").isMember(loadedFactionName)) continue;
+        if (!isObject(loadedFaction)) continue;
+        const faction = Factions[loadedFactionName];
+        assertLoadingType<SavegameFaction>(loadedFaction);
+        const { playerReputation: loadedRep, favor: loadedFavor, discovery: loadedDiscovery } = loadedFaction;
+        if (typeof loadedRep === "number" && loadedRep >= 0) {
+          // `playerReputation` must be in [0, Number.MAX_VALUE].
+          faction.playerReputation = clampNumber(loadedRep, 0);
+        }
+        if (typeof loadedFavor === "number" && loadedFavor >= 0) {
+          // `favor` must be in [0, MaxFavor]. This rule will be enforced in the `setFavor` function.
+          faction.setFavor(loadedFavor);
+        }
+        if (getEnumHelper("FactionDiscovery").isMember(loadedDiscovery)) faction.discovery = loadedDiscovery;
+      }
     }
-    if (getEnumHelper("FactionDiscovery").isMember(loadedDiscovery)) faction.discovery = loadedDiscovery;
   }
   // Load joined factions from player save
   for (const joinedFacName of player.factions) {
