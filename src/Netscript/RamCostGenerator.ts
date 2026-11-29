@@ -273,6 +273,8 @@ const dnet = {
   getServerRequiredCharismaLevel: RamCostConstants.GetServer,
   labreport: 0,
   labradar: 0,
+  findShortestPath: 0.5,
+  getTopologyHealth: 0.5,
 } as const;
 
 const format = {

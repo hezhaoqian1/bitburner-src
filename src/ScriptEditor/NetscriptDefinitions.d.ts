@@ -4788,6 +4788,69 @@ interface DarknetInstability {
 }
 
 /**
+ * Options to customize pathfinding in {@link Darknet.findShortestPath | findShortestPath()}.
+ * @public
+ */
+export interface DarknetPathOptions {
+  /** If true, excludes offline/frozen darknet servers (`maxRam <= 0`, excluding `darkweb`) from the path. Default is false. */
+  avoidOffline?: boolean;
+  /** If true, excludes unauthenticated intermediate darknet transit servers (start, `darkweb`, and target remain allowed). Default is false. */
+  avoidUnauthenticated?: boolean;
+  /** If true, breaks minimum-hop ties by maximizing stasis-linked servers on the path. Default is false. */
+  preferStasis?: boolean;
+  /** Maximum number of hops allowed. Must be a non-negative integer. Defaults to unbounded. */
+  maxHops?: number;
+}
+
+/**
+ * Result returned by {@link Darknet.findShortestPath | findShortestPath()}.
+ * @public
+ */
+export interface DarknetPathResult {
+  /** True if a path satisfying the options exists between the start and target servers. */
+  reachable: boolean;
+  /** Ordered hostnames from start to target (inclusive), or an empty array if unreachable. */
+  path: string[];
+  /** Number of hops in the path (`path.length - 1`), or `-1` if unreachable. */
+  hops: number;
+  /** Number of stasis-linked servers along the path. */
+  stasisAnchorsOnPath: number;
+  /** Number of unauthenticated darknet hops after the starting server. */
+  unauthenticatedHops: number;
+}
+
+/**
+ * Read-only topology health diagnostics snapshot returned by {@link Darknet.getTopologyHealth | getTopologyHealth()}.
+ * @public
+ */
+export interface DarknetTopologyHealth {
+  /** Total number of darknet servers currently in the network. */
+  totalDarknetServers: number;
+  /** Number of non-stationary, non-stasis-linked darknet servers that can migrate. */
+  movableServers: number;
+  /** Number of darknet servers with admin rights. */
+  authenticatedServers: number;
+  /** Number of darknet servers with an active stasis link. */
+  stasisLinkedServers: number;
+  /** Number of darknet servers with a backdoor installed. */
+  backdooredServers: number;
+  /** Number of frozen darknet grid servers (`depth >= 0`, `maxRam <= 0`, excluding `darkweb`). */
+  frozenServers: number;
+  /** Sorted hostnames of movable darknet servers with zero valid non-self neighbors. */
+  islandHostnames: string[];
+  /** Count of neighbor references pointing to missing/offline servers. */
+  danglingEdgeCount: number;
+  /** Count of self-referencing neighbor entries. */
+  selfLoopCount: number;
+  /** Maximum darknet depth reachable from `darkweb` (`-1` if `darkweb` is unavailable). */
+  maxReachableDepthFromDarkweb: number;
+  /** True if the active Labyrinth server is currently reachable from `darkweb`. */
+  labyrinthReachable: boolean;
+  /** Shortest hop count from `darkweb` to the active Labyrinth server, or `null` if unreachable/inactive. */
+  labyrinthShortestHops: number | null;
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5136,6 +5199,31 @@ export interface Darknet {
    * RAM cost: 0 GB
    */
   labradar(): Promise<Result<any>>;
+
+  /**
+   * Finds the deterministic shortest path between two servers in the current darknet topology.
+   *
+   * This is a read-only tactical query that never modifies game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param target - Hostname or IP of the destination server.
+   * @param from - Optional hostname or IP of the starting server. Defaults to the server the script is running on.
+   * @param options - Optional {@link DarknetPathOptions} controlling offline/unauthenticated filtering, stasis preference, and hop limits.
+   * @returns A {@link DarknetPathResult} describing reachability, ordered path hostnames, hop count, stasis anchor count, and unauthenticated hop count.
+   */
+  findShortestPath(target: string, from?: string, options?: DarknetPathOptions): DarknetPathResult;
+
+  /**
+   * Returns a read-only diagnostics snapshot of the current darknet topology health.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @returns A {@link DarknetTopologyHealth} object summarizing darknet server counts, islands, graph anomalies, reachability depth, and Labyrinth reachability.
+   */
+  getTopologyHealth(): DarknetTopologyHealth;
 }
 
 /**
