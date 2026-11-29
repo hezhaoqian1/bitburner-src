@@ -27,13 +27,19 @@ export const launchWebstorm = async (suppressToast = false) => {
   if (DarknetState.mutationLock) {
     return;
   }
+  let cancelLock: (() => void) | null = null;
   try {
-    const cancelPromise = new Promise((res, rej) => {
-      DarknetState.mutationLock = () => {
+    const cancelPromise = new Promise<void>((_res, rej) => {
+      cancelLock = () => {
+        if (DarknetState.mutationLock === cancelLock) {
+          DarknetState.mutationLock = null;
+          DarknetEvents.emit();
+        }
         rej(cancelled);
-        DarknetState.mutationLock = null;
       };
+      DarknetState.mutationLock = cancelLock;
     });
+    DarknetEvents.emit();
     const cancellableSleep = (ms: number) => Promise.race([sleep(ms), cancelPromise]);
 
     if (!suppressToast) {
@@ -48,7 +54,7 @@ export const launchWebstorm = async (suppressToast = false) => {
     }
     const serversToDelete = getAllMovableDarknetServers().length * 0.6 + (Math.random() * getNetDepth() - 6);
     deleteRandomDarknetServers(serversToDelete);
-    moveRandomDarknetServers((getAllMovableDarknetServers().length - serversToDelete) * 0.6);
+    moveRandomDarknetServers(getAllMovableDarknetServers().length * 0.6);
     restartAllDarknetServers();
     validateDarknetNetworkAndEmitDarknetEvent();
     triggerNextUpdate();
@@ -77,10 +83,10 @@ export const launchWebstorm = async (suppressToast = false) => {
   } catch (ex) {
     if (ex !== cancelled) throw ex;
   } finally {
-    // Maybe a future TypeScript will remove the need for this...
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const dumb = DarknetState.mutationLock!;
-    dumb?.();
+    if (DarknetState.mutationLock === cancelLock) {
+      DarknetState.mutationLock = null;
+      DarknetEvents.emit();
+    }
   }
 };
 
