@@ -117,6 +117,7 @@ import {
   computeDarknetRelayStasisBonus,
   computeDarknetRelayStatus,
   computeDarknetRelayStockPromoBonus,
+  computeDarknetRelayStormShield,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
@@ -133,12 +134,14 @@ import {
   computeDarknetRelayStasisBonusInGraph,
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
+  computeDarknetRelayStormShieldInGraph,
   formatDarknetRelayHeartbleedDetail,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
   formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
+  formatDarknetRelayStormShieldDetail,
   planDarknetRelayChainInGraph,
   recommendNextDarknetRelayAnchorInGraph,
 } from "../../src/DarkNet/utils/darknetPathfinding";
@@ -1407,6 +1410,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.formatDarknetRelayHeartbleedDetail).toBe(formatDarknetRelayHeartbleedDetail);
       expect(DarknetEngineApi.getHeartbleedDuration).toBe(getHeartbleedDuration);
       expect(DarknetEngineApi.getHeartbleedLogCaptureCount).toBe(getHeartbleedLogCaptureCount);
+      expect(DarknetEngineApi.computeDarknetRelayStormShield).toBe(computeDarknetRelayStormShield);
+      expect(DarknetEngineApi.computeDarknetRelayStormShieldInGraph).toBe(computeDarknetRelayStormShieldInGraph);
+      expect(DarknetEngineApi.formatDarknetRelayStormShieldDetail).toBe(formatDarknetRelayStormShieldDetail);
       expect(DarknetEngineApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetEngineApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetEngineApi.recommendNextDarknetRelayAnchor).toBe(recommendNextDarknetRelayAnchor);
@@ -1463,6 +1469,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.formatDarknetRelayHeartbleedDetail).toBe(formatDarknetRelayHeartbleedDetail);
       expect(DarknetNetscriptApi.getHeartbleedDuration).toBe(getHeartbleedDuration);
       expect(DarknetNetscriptApi.getHeartbleedLogCaptureCount).toBe(getHeartbleedLogCaptureCount);
+      expect(DarknetNetscriptApi.computeDarknetRelayStormShield).toBe(computeDarknetRelayStormShield);
+      expect(DarknetNetscriptApi.computeDarknetRelayStormShieldInGraph).toBe(computeDarknetRelayStormShieldInGraph);
+      expect(DarknetNetscriptApi.formatDarknetRelayStormShieldDetail).toBe(formatDarknetRelayStormShieldDetail);
       expect(DarknetNetscriptApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetNetscriptApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetNetscriptApi.recommendNextDarknetRelayAnchor).toBe(recommendNextDarknetRelayAnchor);

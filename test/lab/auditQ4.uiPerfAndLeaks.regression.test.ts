@@ -250,6 +250,7 @@ describe("Audit Wave Q4 — High-Frequency UI Re-render Frame-Drop & Listener/Ti
     setDarknetFlag("darknetRelayStockPromoBoost", true);
     setDarknetFlag("darknetRelayStasisAccel", true);
     setDarknetFlag("darknetRelayHeartbleedBoost", true);
+    setDarknetFlag("darknetRelayStormShield", true);
 
     let modalRenders = 0;
     const buildMapSpy = jest.spyOn(darknetNetworkUtils, "buildDarknetTopologyNodeMap");
