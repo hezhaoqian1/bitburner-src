@@ -404,11 +404,10 @@ describe("Save Migration Bug #1.2: ver < 44 Spring Water deletion, office/wareho
   test("3b. huge/non-finite office.size, summing overflow, non-finite corp.funds, and corrupt DreamSense never drop refunds or leave non-finite funds", async () => {
     const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
-    // Part 1: huge/Infinity/NaN office.size + corrupt DreamSense alongside valid upgrades
+    // Part 1: non-finite Infinity/NaN office.size + corrupt DreamSense alongside valid upgrades never drop valid refunds
     const corp = createCorpForTest(1e18);
     const ns = getNS();
     ns.corporation.expandIndustry("Agriculture", "SpringBadOffices");
-    ns.corporation.expandCity("SpringBadOffices", CityName.Aevum);
     ns.corporation.expandCity("SpringBadOffices", CityName.Volhaven);
     ns.corporation.expandCity("SpringBadOffices", CityName.Ishima);
     ns.corporation.upgradeOfficeSize("SpringBadOffices", CityName.Ishima, 3);
@@ -420,13 +419,11 @@ describe("Save Migration Bug #1.2: ver < 44 Spring Water deletion, office/wareho
     Reflect.set(springDiv, "industry", "Spring Water");
 
     const s12Office = springDiv.offices[CityName.Sector12];
-    const aevumOffice = springDiv.offices[CityName.Aevum];
     const volhavenOffice = springDiv.offices[CityName.Volhaven];
-    if (!s12Office || !aevumOffice || !volhavenOffice) {
+    if (!s12Office || !volhavenOffice) {
       throw new Error("Expected offices missing");
     }
     s12Office.size = Number.POSITIVE_INFINITY;
-    aevumOffice.size = 100_000; // Overflows calculateOfficeSizeUpgradeCost to Infinity
     volhavenOffice.size = Number.NaN;
 
     asRecord(corp.upgrades).DreamSense = { level: -5, value: 1 };
@@ -437,11 +434,36 @@ describe("Save Migration Bug #1.2: ver < 44 Spring Water deletion, office/wareho
     await evaluateVersionCompatibility(43);
 
     const expectedRefund =
-      10e9 + 3 * officeInitialCost + calculateOfficeSizeUpgradeCost(officeInitialSize, 3 as PositiveInteger);
+      10e9 + 2 * officeInitialCost + calculateOfficeSizeUpgradeCost(officeInitialSize, 3 as PositiveInteger);
 
     expect(corp.divisions.has("SpringBadOffices")).toBe(false);
     expect("DreamSense" in corp.upgrades).toBe(false);
     expect(corp.funds).toBe(fundsBefore + expectedRefund);
+    expect(corp.numberOfOfficesAndWarehouses).toBe(0);
+    expect(errSpy).not.toHaveBeenCalled();
+
+    // Part 1b: huge finite office.size overflowing calculateOfficeSizeUpgradeCost to +Infinity saturates to Number.MAX_VALUE
+    corp.funds = 1e18;
+    ns.corporation.expandIndustry("Agriculture", "SpringHugeFiniteOffice");
+    ns.corporation.expandCity("SpringHugeFiniteOffice", CityName.Aevum);
+    const hugeOfficeDiv = corp.divisions.get("SpringHugeFiniteOffice");
+    if (!hugeOfficeDiv) {
+      throw new Error("Expected SpringHugeFiniteOffice division missing");
+    }
+    Reflect.set(hugeOfficeDiv, "industry", "Spring Water");
+    const aevumOffice = hugeOfficeDiv.offices[CityName.Aevum];
+    if (!aevumOffice) {
+      throw new Error("Expected Aevum office missing");
+    }
+    aevumOffice.size = 100_000;
+    corp.funds = 200e9;
+    corp.totalAssets = 200e9;
+
+    await evaluateVersionCompatibility(43);
+
+    expect(corp.divisions.has("SpringHugeFiniteOffice")).toBe(false);
+    expect(corp.funds).toBe(Number.MAX_VALUE);
+    expect(Number.isFinite(corp.totalAssets)).toBe(true);
     expect(corp.numberOfOfficesAndWarehouses).toBe(0);
     expect(errSpy).not.toHaveBeenCalled();
 
