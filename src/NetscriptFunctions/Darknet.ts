@@ -16,6 +16,7 @@ import {
   computeDarknetRelayStatus,
   type DarknetPathOptions,
   type DarknetRelayAnchorOptions,
+  type DarknetRelayChainPlanOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
   expectDarknetAccess,
@@ -58,6 +59,7 @@ import {
   logger,
   markHeartbleedUsed,
   MAX_PASSWORD_LENGTH,
+  planDarknetRelayChain,
   recommendNextDarknetRelayAnchor,
   ResponseCodeEnum,
   setStasisLink,
@@ -158,6 +160,34 @@ function parseDarknetRelayAnchorOptions(ctx: NetscriptContext, opts: unknown): D
       throw helpers.errorMessage(ctx, `Invalid arguments: "options.targetHost" expected to be a string.`, "TYPE");
     }
     parsed.targetHost = helpers.string(ctx, "options.targetHost", raw.targetHost);
+  }
+  return parsed;
+}
+
+function parseDarknetRelayChainPlanOptions(ctx: NetscriptContext, opts: unknown): DarknetRelayChainPlanOptions {
+  if (opts == null) {
+    return {};
+  }
+  if (typeof opts !== "object" || Array.isArray(opts)) {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetRelayChainPlanOptions = {};
+  if (Object.hasOwn(raw, "requireAuthenticated") && raw.requireAuthenticated !== undefined) {
+    parsed.requireAuthenticated = helpers.boolean(ctx, "options.requireAuthenticated", raw.requireAuthenticated);
+  }
+  if (Object.hasOwn(raw, "anchorTarget") && raw.anchorTarget !== undefined) {
+    parsed.anchorTarget = helpers.boolean(ctx, "options.anchorTarget", raw.anchorTarget);
+  }
+  if (Object.hasOwn(raw, "maxNewAnchors") && raw.maxNewAnchors !== undefined) {
+    const maxNewAnchors = helpers.number(ctx, "options.maxNewAnchors", raw.maxNewAnchors);
+    if (!Number.isInteger(maxNewAnchors) || maxNewAnchors < 0) {
+      throw helpers.errorMessage(
+        ctx,
+        `Invalid arguments: "options.maxNewAnchors" (${maxNewAnchors}) must be a non-negative integer`,
+      );
+    }
+    parsed.maxNewAnchors = maxNewAnchors;
   }
   return parsed;
 }
@@ -928,6 +958,34 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         criticalBridgeHostnames: [...analysis.criticalBridgeHostnames],
         safeToRelocateHostnames: [...analysis.safeToRelocateHostnames],
         disconnectedAnchorHostnames: [...analysis.disconnectedAnchorHostnames],
+      };
+    },
+    planRelayChain: (ctx: NetscriptContext, _target, _options) => {
+      expectDarknetAccess(ctx);
+      if (typeof _target !== "string") {
+        throw helpers.errorMessage(ctx, `Invalid arguments: "target" expected to be a string.`, "TYPE");
+      }
+      const target = helpers.string(ctx, "target", _target);
+      const options = parseDarknetRelayChainPlanOptions(ctx, _options);
+      const plan = planDarknetRelayChain(target, options);
+      logger(ctx)(
+        plan.found
+          ? plan.alreadyCovered
+            ? `Darknet relay chain for ${plan.targetHostname}: already covered at depth ${plan.currentRelayHops} (0 new anchors needed)`
+            : `Planned darknet relay chain for ${plan.targetHostname}: ${plan.anchorsNeeded} new anchor(s) from ${
+                plan.anchorRootHostname
+              } -> depth ${plan.projectedRelayHops} (${plan.steps.map((s) => s.hostname).join(" -> ")})`
+          : `No darknet relay chain plan found for ${target}`,
+      );
+      return {
+        found: plan.found,
+        targetHostname: plan.targetHostname,
+        alreadyCovered: plan.alreadyCovered,
+        currentRelayHops: plan.currentRelayHops,
+        projectedRelayHops: plan.projectedRelayHops,
+        anchorsNeeded: plan.anchorsNeeded,
+        anchorRootHostname: plan.anchorRootHostname,
+        steps: plan.steps.map((step) => ({ ...step })),
       };
     },
   };
