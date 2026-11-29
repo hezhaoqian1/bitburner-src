@@ -14,6 +14,7 @@ import {
   checkPassword,
   computeDarknetRelayStatus,
   type DarknetPathOptions,
+  type DarknetRelayAnchorOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
   expectDarknetAccess,
@@ -56,6 +57,7 @@ import {
   logger,
   markHeartbleedUsed,
   MAX_PASSWORD_LENGTH,
+  recommendNextDarknetRelayAnchor,
   ResponseCodeEnum,
   setStasisLink,
 } from "../DarkNet/api/DarknetNetscriptApi";
@@ -134,6 +136,27 @@ function parseDarknetPathOptions(ctx: NetscriptContext, opts: unknown): DarknetP
       );
     }
     parsed.maxHops = maxHops;
+  }
+  return parsed;
+}
+
+function parseDarknetRelayAnchorOptions(ctx: NetscriptContext, opts: unknown): DarknetRelayAnchorOptions {
+  if (opts == null) {
+    return {};
+  }
+  if (typeof opts !== "object" || Array.isArray(opts)) {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetRelayAnchorOptions = {};
+  if (Object.hasOwn(raw, "requireAuthenticated") && raw.requireAuthenticated !== undefined) {
+    parsed.requireAuthenticated = helpers.boolean(ctx, "options.requireAuthenticated", raw.requireAuthenticated);
+  }
+  if (Object.hasOwn(raw, "targetHost") && raw.targetHost !== undefined) {
+    if (typeof raw.targetHost !== "string") {
+      throw helpers.errorMessage(ctx, `Invalid arguments: "options.targetHost" expected to be a string.`, "TYPE");
+    }
+    parsed.targetHost = helpers.string(ctx, "options.targetHost", raw.targetHost);
   }
   return parsed;
 }
@@ -879,6 +902,17 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         )}x, heartbleed=${status.heartbleedSpeedMult.toFixed(2)}x`,
       );
       return { ...status };
+    },
+    recommendNextRelayAnchor: (ctx: NetscriptContext, _options) => {
+      expectDarknetAccess(ctx);
+      const options = parseDarknetRelayAnchorOptions(ctx, _options);
+      const rec = recommendNextDarknetRelayAnchor(options);
+      logger(ctx)(
+        rec.found
+          ? `Recommended next relay anchor: ${rec.hostname} (parent=${rec.parentHostname}, depth=${rec.resultingRelayDepth}, +${rec.newlyCoveredNeighbors} covered, candidates=${rec.frontierCandidateCount})`
+          : `No relay anchor frontier candidates available (backbone=${rec.currentBackboneSize})`,
+      );
+      return { ...rec };
     },
   };
 }
