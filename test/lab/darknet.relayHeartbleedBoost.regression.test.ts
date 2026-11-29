@@ -367,7 +367,7 @@ describe("Darknet PR-D17 — Relay Heartbleed Synergy (darknetRelayHeartbleedBoo
 
         // Unified 31-field status aggregator matches standalone helper Object.is
         const status = computeDarknetRelayStatusInGraph(g, "leaf");
-        expect(Object.keys(status).length).toStrictEqual(34);
+        expect(Object.keys(status).length).toStrictEqual(38);
         expect(Object.is(status.heartbleedBoostActive, bonus.active)).toStrictEqual(true);
         expect(Object.is(status.heartbleedRelayHops, bonus.relayHops)).toStrictEqual(true);
         expect(Object.is(status.heartbleedSpeedMult, bonus.speedMult)).toStrictEqual(true);
@@ -818,7 +818,7 @@ describe("Darknet PR-D17 — Relay Heartbleed Synergy (darknetRelayHeartbleedBoo
 
       const leafStatus: DarknetRelayStatus = nsLeaf.dnet.getRelayStatus(leaf.hostname);
       expect(nsLeaf.dnet.getRelayStatus(leaf.ip)).toStrictEqual(leafStatus);
-      expect(Object.keys(leafStatus).length).toStrictEqual(34);
+      expect(Object.keys(leafStatus).length).toStrictEqual(38);
       expect(leafStatus.heartbleedBoostActive).toStrictEqual(true);
       expect(leafStatus.heartbleedRelayHops).toStrictEqual(2);
       expect(leafStatus.heartbleedBonusLogs).toStrictEqual(1);
@@ -1026,7 +1026,7 @@ describe("Darknet PR-D17 — Relay Heartbleed Synergy (darknetRelayHeartbleedBoo
       expect(devHost.textContent).toContain("Experimental: Relay Heartbleed Synergy");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(11);
+      expect(checkboxes.length).toStrictEqual(12);
       const heartbleedCheckbox = checkboxes[9];
       expect(heartbleedCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayHeartbleedBoost")).toStrictEqual(false);

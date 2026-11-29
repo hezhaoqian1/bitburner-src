@@ -51,6 +51,8 @@ import {
   getDarkscapeNavigator,
   getHeartbleedDuration,
   getHeartbleedLogCaptureCount,
+  getLabyrinthRadarRange,
+  getLabyrinthReconDuration,
   getMigrationInductionDuration,
   getMultiplierFromCharisma,
   getServerMigrationChargeValue,
@@ -111,6 +113,7 @@ import {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
+  computeDarknetRelayLabyrinthBonus,
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
@@ -129,6 +132,7 @@ import {
 import {
   analyzeDarknetRelayBackboneInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
+  computeDarknetRelayLabyrinthBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
@@ -137,6 +141,7 @@ import {
   computeDarknetRelayStockPromoBonusInGraph,
   computeDarknetRelayStormShieldInGraph,
   formatDarknetRelayHeartbleedDetail,
+  formatDarknetRelayLabyrinthDetail,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
@@ -1415,6 +1420,11 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.computeDarknetRelayStormShield).toBe(computeDarknetRelayStormShield);
       expect(DarknetEngineApi.computeDarknetRelayStormShieldInGraph).toBe(computeDarknetRelayStormShieldInGraph);
       expect(DarknetEngineApi.formatDarknetRelayStormShieldDetail).toBe(formatDarknetRelayStormShieldDetail);
+      expect(DarknetEngineApi.computeDarknetRelayLabyrinthBonus).toBe(computeDarknetRelayLabyrinthBonus);
+      expect(DarknetEngineApi.computeDarknetRelayLabyrinthBonusInGraph).toBe(computeDarknetRelayLabyrinthBonusInGraph);
+      expect(DarknetEngineApi.formatDarknetRelayLabyrinthDetail).toBe(formatDarknetRelayLabyrinthDetail);
+      expect(DarknetEngineApi.getLabyrinthReconDuration).toBe(getLabyrinthReconDuration);
+      expect(DarknetEngineApi.getLabyrinthRadarRange).toBe(getLabyrinthRadarRange);
       expect(DarknetEngineApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetEngineApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetEngineApi.recommendNextDarknetRelayAnchor).toBe(recommendNextDarknetRelayAnchor);
@@ -1476,6 +1486,13 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.computeDarknetRelayStormShield).toBe(computeDarknetRelayStormShield);
       expect(DarknetNetscriptApi.computeDarknetRelayStormShieldInGraph).toBe(computeDarknetRelayStormShieldInGraph);
       expect(DarknetNetscriptApi.formatDarknetRelayStormShieldDetail).toBe(formatDarknetRelayStormShieldDetail);
+      expect(DarknetNetscriptApi.computeDarknetRelayLabyrinthBonus).toBe(computeDarknetRelayLabyrinthBonus);
+      expect(DarknetNetscriptApi.computeDarknetRelayLabyrinthBonusInGraph).toBe(
+        computeDarknetRelayLabyrinthBonusInGraph,
+      );
+      expect(DarknetNetscriptApi.formatDarknetRelayLabyrinthDetail).toBe(formatDarknetRelayLabyrinthDetail);
+      expect(DarknetNetscriptApi.getLabyrinthReconDuration).toBe(getLabyrinthReconDuration);
+      expect(DarknetNetscriptApi.getLabyrinthRadarRange).toBe(getLabyrinthRadarRange);
       expect(DarknetNetscriptApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetNetscriptApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetNetscriptApi.recommendNextDarknetRelayAnchor).toBe(recommendNextDarknetRelayAnchor);

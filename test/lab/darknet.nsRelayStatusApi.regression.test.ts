@@ -10,6 +10,7 @@ import {
   buildDarknetTopologyNodeMap,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
+  computeDarknetRelayLabyrinthBonus,
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
@@ -74,6 +75,10 @@ const NEUTRAL_RELAY_STATUS: DarknetRelayStatus = {
   stormShieldActive: false,
   stormShieldHops: 0,
   stormShieldChance: 0,
+  labyrinthBoostActive: false,
+  labyrinthRelayHops: 0,
+  labyrinthSpeedMult: 1,
+  labyrinthBonusRadarRadius: 0,
 };
 
 function isolateServers(targets: readonly DarknetServer[]): void {
@@ -211,8 +216,8 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     }
   });
 
-  test("Standalone toggle matrix: each of the 4 flags activates strictly its own pillar and matches individual helpers bit-for-bit", () => {
-    const { leaf } = setupDeterministicRelayChain();
+  test("Standalone toggle matrix: each of the 10 flags activates strictly its own pillar and matches individual helpers bit-for-bit", () => {
+    const { r2, leaf } = setupDeterministicRelayChain();
     const ns = getNS(SpecialServers.DarkWeb);
 
     // 1. darknetSignalRelay only
@@ -329,9 +334,27 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
       stormShieldHops: stormShieldExpected.relayHops,
       stormShieldChance: stormShieldExpected.shieldChance,
     });
+
+    // 10. darknetRelayLabyrinthBoost only (neutral on grid leaf, active on Labyrinth adjacent to backbone)
+    resetDarknetFlags();
+    setDarknetFlag("darknetRelayLabyrinthBoost", true);
+    expect(ns.dnet.getRelayStatus(leaf.hostname)).toStrictEqual(NEUTRAL_RELAY_STATUS);
+    const lab = getLabyrinthDetails().lab;
+    if (lab) {
+      connectServers(r2, lab);
+      const labExpected = computeDarknetRelayLabyrinthBonus(lab.hostname);
+      expect(labExpected.active).toStrictEqual(true);
+      expect(ns.dnet.getRelayStatus(lab.hostname)).toStrictEqual({
+        ...NEUTRAL_RELAY_STATUS,
+        labyrinthBoostActive: labExpected.active,
+        labyrinthRelayHops: labExpected.relayHops,
+        labyrinthSpeedMult: labExpected.speedMult,
+        labyrinthBonusRadarRadius: labExpected.bonusRadarRadius,
+      });
+    }
   });
 
-  test("All 9 flags ON simultaneously: strictly 1 topology scan, hostname/IP parity, bit-for-bit helper parity, isolated/non-darknet/unknown handling, and clean freeze revert", () => {
+  test("All 10 flags ON simultaneously: strictly 1 topology scan, hostname/IP parity, bit-for-bit helper parity, isolated/non-darknet/unknown handling, and clean freeze revert", () => {
     const { r1, r2, leaf, isolated } = setupDeterministicRelayChain();
     const ns = getNS(SpecialServers.DarkWeb);
 
@@ -344,6 +367,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     setDarknetFlag("darknetRelayStasisAccel", true);
     setDarknetFlag("darknetRelayHeartbleedBoost", true);
     setDarknetFlag("darknetRelayStormShield", true);
+    setDarknetFlag("darknetRelayLabyrinthBoost", true);
 
     const expectedSignal = computeDarknetSignalRelayBonus(leaf.hostname);
     const expectedCache = computeDarknetRelayCacheBonus(leaf.hostname);
@@ -354,6 +378,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     const expectedStasis = computeDarknetRelayStasisBonus(leaf.hostname);
     const expectedHeartbleed = computeDarknetRelayHeartbleedBonus(leaf.hostname);
     const expectedStormShield = computeDarknetRelayStormShield(leaf.hostname);
+    const expectedLabyrinth = computeDarknetRelayLabyrinthBonus(leaf.hostname);
 
     const expectedCombined: DarknetRelayStatus = {
       signalRelayActive: expectedSignal.active,
@@ -390,6 +415,10 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
       stormShieldActive: expectedStormShield.active,
       stormShieldHops: expectedStormShield.relayHops,
       stormShieldChance: expectedStormShield.shieldChance,
+      labyrinthBoostActive: expectedLabyrinth.active,
+      labyrinthRelayHops: expectedLabyrinth.relayHops,
+      labyrinthSpeedMult: expectedLabyrinth.speedMult,
+      labyrinthBonusRadarRadius: expectedLabyrinth.bonusRadarRadius,
     };
 
     const getAllServersSpy = jest.spyOn(AllServersModule, "GetAllServers");
@@ -562,6 +591,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     setDarknetFlag("darknetRelayStasisAccel", true);
     setDarknetFlag("darknetRelayHeartbleedBoost", true);
     setDarknetFlag("darknetRelayStormShield", true);
+    setDarknetFlag("darknetRelayLabyrinthBoost", true);
 
     const first = ns.dnet.getRelayStatus();
     const snapshot = { ...first };
@@ -600,6 +630,10 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     first.stormShieldActive = false;
     first.stormShieldHops = 999;
     first.stormShieldChance = 999;
+    first.labyrinthBoostActive = false;
+    first.labyrinthRelayHops = 999;
+    first.labyrinthSpeedMult = 999;
+    first.labyrinthBonusRadarRadius = 999;
 
     const second = ns.dnet.getRelayStatus();
     expect(second).toStrictEqual(snapshot);
@@ -638,6 +672,7 @@ describe("Darknet PR-D13 — Read-Only ns.dnet.getRelayStatus(host?) API", () =>
     setDarknetFlag("darknetRelayStasisAccel", true);
     setDarknetFlag("darknetRelayHeartbleedBoost", true);
     setDarknetFlag("darknetRelayStormShield", true);
+    setDarknetFlag("darknetRelayLabyrinthBoost", true);
 
     const saveBefore = JSON.stringify(getDarkNetSave());
     const serverSnapshotBefore = getAllDarknetServers().map((s) => ({

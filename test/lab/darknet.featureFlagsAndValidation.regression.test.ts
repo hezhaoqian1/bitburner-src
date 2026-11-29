@@ -86,6 +86,7 @@ const ALL_FLAGS: readonly DarknetFeatureFlag[] = [
   "darknetRelayStasisAccel",
   "darknetRelayHeartbleedBoost",
   "darknetRelayStormShield",
+  "darknetRelayLabyrinthBoost",
 ];
 
 const BN15_LAB_PROGRESSION_AUGS: readonly AugmentationName[] = [
@@ -219,6 +220,7 @@ describe("Darknet Convergence PR-D1 (DEC-027) — Feature Flags, Layer-2 Metadat
         darknetRelayStasisAccel: false,
         darknetRelayHeartbleedBoost: false,
         darknetRelayStormShield: false,
+        darknetRelayLabyrinthBoost: false,
       });
 
       const invalidKeys = ["", "toString", "valueOf", "constructor", "__proto__", "hasOwnProperty", "unknownFlag"];
@@ -250,6 +252,7 @@ describe("Darknet Convergence PR-D1 (DEC-027) — Feature Flags, Layer-2 Metadat
         darknetRelayStasisAccel: false,
         darknetRelayHeartbleedBoost: false,
         darknetRelayStormShield: false,
+        darknetRelayLabyrinthBoost: false,
       });
       // Mutating snapshot must not affect registry state
       snapshot.strictDarknetTargetValidation = false;
@@ -456,6 +459,7 @@ describe("Darknet Convergence PR-D1 (DEC-027) — Feature Flags, Layer-2 Metadat
         darknetRelayStasisAccel: true,
         darknetRelayHeartbleedBoost: true,
         darknetRelayStormShield: true,
+        darknetRelayLabyrinthBoost: true,
       });
       for (const flag of ALL_FLAGS) {
         setDarknetFlag(flag, true);
