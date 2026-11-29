@@ -1,6 +1,7 @@
 import { Terminal } from "./Terminal";
 import { trimQuotes } from "./utils/helpers/string";
 import { Reviver } from "./utils/GenericReviver";
+import { isObject } from "./utils/TypeAssertion";
 
 export const Aliases = new Map<string, string>();
 export const GlobalAliases = new Map<string, string>();
@@ -8,7 +9,7 @@ export const GlobalAliases = new Map<string, string>();
 export function loadAliases(saveString: string): void {
   Aliases.clear();
   const parsedAliases: unknown = JSON.parse(saveString, Reviver);
-  if (!parsedAliases || typeof parsedAliases !== "object") return;
+  if (!isObject(parsedAliases)) return;
   for (const [name, alias] of Object.entries(parsedAliases)) {
     if (typeof name === "string" && typeof alias === "string") Aliases.set(name, alias);
   }
@@ -17,7 +18,7 @@ export function loadAliases(saveString: string): void {
 export function loadGlobalAliases(saveString: string): void {
   GlobalAliases.clear();
   const parsedAliases: unknown = JSON.parse(saveString, Reviver);
-  if (!parsedAliases || typeof parsedAliases !== "object") return;
+  if (!isObject(parsedAliases)) return;
   for (const [name, alias] of Object.entries(parsedAliases)) {
     if (typeof name === "string" && typeof alias === "string") GlobalAliases.set(name, alias);
   }

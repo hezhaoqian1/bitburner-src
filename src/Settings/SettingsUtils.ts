@@ -6,10 +6,58 @@ import {
   assertAndSanitizeMainTheme,
   assertAndSanitizeStyles,
 } from "../JsonSchema/JSONSchemaAssertion";
-import { mergePlayerDefinedKeyBindings } from "../utils/KeyBindingUtils";
-import { assertObject } from "../utils/TypeAssertion";
-import { Settings } from "./Settings";
+import { mergePlayerDefinedKeyBindings, resetCurrentKeyBindings } from "../utils/KeyBindingUtils";
+import { assertObject, isObject } from "../utils/TypeAssertion";
+import { createDefaultSettings, Settings } from "./Settings";
 import { Reviver } from "../utils/GenericReviver";
+
+const BLOCKED_SETTINGS_KEYS = new Set<string>(["__proto__", "constructor", "prototype"]);
+const NESTED_SETTINGS_KEYS = new Set<string>([
+  "overview",
+  "theme",
+  "EditorTheme",
+  "styles",
+  "KeyBindings",
+  "MonacoStickyScroll",
+  "MonacoMinimap",
+]);
+
+function copySafeOwnProperties(target: Record<string, unknown>, source: Record<string, unknown>): void {
+  for (const key of Object.keys(source)) {
+    if (BLOCKED_SETTINGS_KEYS.has(key)) {
+      continue;
+    }
+    target[key] = source[key];
+  }
+}
+
+function deepMergeSafePlainObjects(target: Record<string, unknown>, source: Record<string, unknown>): void {
+  for (const key of Object.keys(source)) {
+    if (BLOCKED_SETTINGS_KEYS.has(key)) {
+      continue;
+    }
+    const incomingVal = source[key];
+    const targetVal = Object.hasOwn(target, key) ? target[key] : undefined;
+    if (isObject(targetVal) && isObject(incomingVal)) {
+      deepMergeSafePlainObjects(targetVal, incomingVal);
+    } else if (isObject(incomingVal)) {
+      const cloned: Record<string, unknown> = {};
+      deepMergeSafePlainObjects(cloned, incomingVal);
+      target[key] = cloned;
+    } else {
+      target[key] = incomingVal;
+    }
+  }
+}
+
+function replaceRecordInPlace(target: Record<string, unknown>, defaults: Record<string, unknown>): void {
+  for (const key of Object.keys(target)) {
+    if (!Object.hasOwn(defaults, key)) {
+      Reflect.deleteProperty(target, key);
+    }
+  }
+  copySafeOwnProperties(target, defaults);
+}
 
 /**
  * This function won't be able to catch **all** invalid hostnames. In order to validate a hostname properly, we need to
@@ -24,7 +72,7 @@ import { Reviver } from "../utils/GenericReviver";
  */
 export function isValidConnectionHostname(hostname: string): Result {
   // Return a user-friendly error message.
-  if (hostname === "") {
+  if (typeof hostname !== "string" || hostname === "") {
     return {
       success: false,
       message: "Hostname cannot be empty",
@@ -83,28 +131,89 @@ export function isValidConnectionPort(port: number): boolean {
   return isValidRFAConnectionPortSetting(port).success && port !== 0;
 }
 
+export function resetSettings(): void {
+  const defaults = createDefaultSettings();
+  const settingsRecord = Settings as unknown as Record<string, unknown>;
+  const defaultsRecord = defaults as unknown as Record<string, unknown>;
+  for (const key of Object.keys(settingsRecord)) {
+    if (!Object.hasOwn(defaultsRecord, key)) {
+      Reflect.deleteProperty(settingsRecord, key);
+    }
+  }
+  for (const key of Object.keys(defaultsRecord)) {
+    if (key === "overview" || key === "theme" || key === "EditorTheme" || key === "styles" || key === "KeyBindings") {
+      continue;
+    }
+    settingsRecord[key] = defaultsRecord[key];
+  }
+  replaceRecordInPlace(Settings.overview as unknown as Record<string, unknown>, defaults.overview);
+  replaceRecordInPlace(
+    Settings.theme as unknown as Record<string, unknown>,
+    defaults.theme as unknown as Record<string, unknown>,
+  );
+  replaceRecordInPlace(
+    Settings.EditorTheme as unknown as Record<string, unknown>,
+    defaults.EditorTheme as unknown as Record<string, unknown>,
+  );
+  replaceRecordInPlace(
+    Settings.styles as unknown as Record<string, unknown>,
+    defaults.styles as unknown as Record<string, unknown>,
+  );
+  replaceRecordInPlace(
+    Settings.KeyBindings as unknown as Record<string, unknown>,
+    defaults.KeyBindings as unknown as Record<string, unknown>,
+  );
+  resetCurrentKeyBindings();
+  toggleSuppressErrorModals(Settings.SuppressErrorModals, true);
+}
+
 export function loadSettings(saveString: string) {
   const save: unknown = JSON.parse(saveString, Reviver);
   assertObject(save);
-  save.overview && Object.assign(Settings.overview, save.overview);
+  resetSettings();
+
+  const defaults = createDefaultSettings();
+  const settingsRecord = Settings as unknown as Record<string, unknown>;
+  const defaultsRecord = defaults as unknown as Record<string, unknown>;
+
+  if (isObject(save.overview)) {
+    if (typeof save.overview.x === "number" && Number.isFinite(save.overview.x)) {
+      Settings.overview.x = save.overview.x === 0 ? 0 : save.overview.x;
+    }
+    if (typeof save.overview.y === "number" && Number.isFinite(save.overview.y)) {
+      Settings.overview.y = save.overview.y === 0 ? 0 : save.overview.y;
+    }
+    if (typeof save.overview.opened === "boolean") {
+      Settings.overview.opened = save.overview.opened;
+    }
+  }
   try {
     // Sanitize theme data. Invalid theme data may crash the game or make it stuck in the loading page.
     assertAndSanitizeMainTheme(save.theme);
-    Object.assign(Settings.theme, save.theme);
+    copySafeOwnProperties(
+      Settings.theme as unknown as Record<string, unknown>,
+      save.theme as unknown as Record<string, unknown>,
+    );
   } catch (error) {
     console.error(error);
   }
   try {
     // Sanitize editor theme data. Invalid editor theme data may crash the game when the player opens the script editor.
     assertAndSanitizeEditorTheme(save.EditorTheme);
-    Object.assign(Settings.EditorTheme, save.EditorTheme);
+    deepMergeSafePlainObjects(
+      Settings.EditorTheme as unknown as Record<string, unknown>,
+      save.EditorTheme as unknown as Record<string, unknown>,
+    );
   } catch (error) {
     console.error(error);
   }
   try {
     // Sanitize styles.
     assertAndSanitizeStyles(save.styles);
-    Object.assign(Settings.styles, save.styles);
+    copySafeOwnProperties(
+      Settings.styles as unknown as Record<string, unknown>,
+      save.styles as unknown as Record<string, unknown>,
+    );
   } catch (error) {
     console.error(error);
   }
@@ -118,18 +227,40 @@ export function loadSettings(saveString: string) {
     try {
       // Sanitize key bindings.
       assertAndSanitizeKeyBindings(save.KeyBindings);
-      Object.assign(Settings.KeyBindings, save.KeyBindings);
+      copySafeOwnProperties(
+        Settings.KeyBindings as unknown as Record<string, unknown>,
+        save.KeyBindings as unknown as Record<string, unknown>,
+      );
     } catch (error) {
       console.error(error);
     }
   }
-  Object.assign(Settings, save, {
-    overview: Settings.overview,
-    theme: Settings.theme,
-    EditorTheme: Settings.EditorTheme,
-    styles: Settings.styles,
-    KeyBindings: Settings.KeyBindings,
-  });
+  if (isObject(save.MonacoStickyScroll) && typeof save.MonacoStickyScroll.enabled === "boolean") {
+    Settings.MonacoStickyScroll = { enabled: save.MonacoStickyScroll.enabled };
+  }
+  if (isObject(save.MonacoMinimap) && typeof save.MonacoMinimap.enabled === "boolean") {
+    Settings.MonacoMinimap = { enabled: save.MonacoMinimap.enabled };
+  }
+  for (const key of Object.keys(defaultsRecord)) {
+    if (NESTED_SETTINGS_KEYS.has(key) || BLOCKED_SETTINGS_KEYS.has(key) || !Object.hasOwn(save, key)) {
+      continue;
+    }
+    const defaultVal = defaultsRecord[key];
+    const incomingVal = save[key];
+    if (typeof defaultVal === "boolean") {
+      if (typeof incomingVal === "boolean") {
+        settingsRecord[key] = incomingVal;
+      }
+    } else if (typeof defaultVal === "string") {
+      if (typeof incomingVal === "string") {
+        settingsRecord[key] = incomingVal;
+      }
+    } else if (typeof defaultVal === "number") {
+      if (typeof incomingVal === "number" && Number.isFinite(incomingVal)) {
+        settingsRecord[key] = incomingVal === 0 ? 0 : incomingVal;
+      }
+    }
+  }
   /**
    * The hostname and port of RFA have not been validated properly, so the save data may contain invalid data. In that
    * case, we set them to the default value.
@@ -148,7 +279,7 @@ export function loadSettings(saveString: string) {
   toggleSuppressErrorModals(Settings.SuppressErrorModals, true);
 
   // Disable this feature for existing save files.
-  if (save.MonacoAutoSaveOnFocusChange === undefined) {
+  if (!Object.hasOwn(save, "MonacoAutoSaveOnFocusChange") || save.MonacoAutoSaveOnFocusChange === undefined) {
     Settings.MonacoAutoSaveOnFocusChange = false;
   }
 }

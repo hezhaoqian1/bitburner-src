@@ -270,14 +270,29 @@ export const DefaultKeyBindings: Record<KeyBindingType, [KeyCombination | null, 
 // This is the set of key bindings merged from DefaultKeyBindings and Settings.KeyBindings.
 export const CurrentKeyBindings = structuredClone(DefaultKeyBindings);
 
+export function resetCurrentKeyBindings(): void {
+  const defaults = structuredClone(DefaultKeyBindings);
+  for (const action of Object.keys(CurrentKeyBindings)) {
+    if (!Object.hasOwn(defaults, action)) {
+      Reflect.deleteProperty(CurrentKeyBindings, action);
+    }
+  }
+  for (const [action, keyCombinations] of getRecordEntries(defaults)) {
+    CurrentKeyBindings[action] = keyCombinations;
+  }
+}
+
 /**
  * In order to avoid a circular dependency, do not use Settings.KeyBindings directly in this function. We need to pass
  * it as a parameter.
  */
 export function mergePlayerDefinedKeyBindings(bindings: PlayerDefinedKeyBindingsType): void {
   for (const [action, keyCombinations] of getRecordEntries(bindings)) {
-    CurrentKeyBindings[action][0] = keyCombinations[0];
-    CurrentKeyBindings[action][1] = keyCombinations[1];
+    if (!Object.hasOwn(CurrentKeyBindings, action) || !Array.isArray(keyCombinations)) {
+      continue;
+    }
+    CurrentKeyBindings[action][0] = keyCombinations[0] ?? null;
+    CurrentKeyBindings[action][1] = keyCombinations[1] ?? null;
   }
 }
 

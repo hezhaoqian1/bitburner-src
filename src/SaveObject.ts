@@ -33,7 +33,8 @@ import { getDarkNetSave, hasDarknetAccess, loadDarkNet, populateDarknet } from "
 import { giveExportBonus } from "./ExportBonus";
 import { loadInfiltrations } from "./Infiltration/SaveLoadInfiltration";
 import { InfiltrationState } from "./Infiltration/formulas/game";
-import { loadSettings } from "./Settings/SettingsUtils";
+import { loadSettings, resetSettings } from "./Settings/SettingsUtils";
+import { initBitNodeMultipliers } from "./BitNode/BitNode";
 import { getBitNodeLevel } from "./BitNode/BitNodeUtils";
 
 /* SaveObject.js
@@ -470,6 +471,11 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   // "Mandatory"
   resetIndustryResearchTrees();
   setPlayer(loadPlayer(saveObj.PlayerSave));
+  initBitNodeMultipliers();
+  Player.updateSkillLevels();
+  for (const sleeve of Player.sleeves) {
+    sleeve.updateSkillLevels();
+  }
   loadAllServers(saveObj.AllServersSave);
   loadCompanies(saveObj.CompaniesSave);
   loadFactions(saveObj.FactionsSave, Player);
@@ -503,9 +509,12 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
       // Try to set saved settings.
       loadSettings(saveObj.SettingsSave);
     } catch (e) {
+      resetSettings();
       console.error("SettingsSave was present but an error occurred while loading:");
       console.error(e);
     }
+  } else {
+    resetSettings();
   }
   if (saveObj.LastExportBonus) {
     try {
