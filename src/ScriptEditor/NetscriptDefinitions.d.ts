@@ -4921,6 +4921,43 @@ export interface DarknetRelayStatus {
 }
 
 /**
+ * Optional configuration for {@link Darknet.recommendNextRelayAnchor | recommendNextRelayAnchor()}.
+ * @public
+ */
+export interface DarknetRelayAnchorOptions {
+  /** If true (default), only consider frontier darknet servers where the player already has admin rights. */
+  requireAuthenticated?: boolean;
+  /** Optional hostname or IP of a darknet goal server to steer the relay backbone toward. */
+  targetHost?: string;
+}
+
+/**
+ * Read-only recommendation for extending the Darknet Relay backbone returned by
+ * {@link Darknet.recommendNextRelayAnchor | recommendNextRelayAnchor()}.
+ * @public
+ */
+export interface DarknetRelayAnchorRecommendation {
+  /** True when at least one eligible frontier candidate was found. */
+  found: boolean;
+  /** Hostname of the recommended frontier darknet server to anchor next, or `null` if none exists. */
+  hostname: string | null;
+  /** Active backbone parent (or `darkweb`) providing the shortest relay depth to `hostname`, or `null` if none exists. */
+  parentHostname: string | null;
+  /** Exact relay chain depth `hostname` will have once anchored (`0` if not found). */
+  resultingRelayDepth: number;
+  /** Number of standard active darknet grid neighbors whose effective relay depth will strictly increase (`0` if not found). */
+  newlyCoveredNeighbors: number;
+  /** Whether the recommended frontier candidate already has admin rights (`false` if not found). */
+  hasAdminRights: boolean;
+  /** Shortest online hop distance from `hostname` to `options.targetHost`, or `null` if omitted or unreachable. */
+  hopsToTarget: number | null;
+  /** Current number of active relay anchors reachable from `darkweb`. */
+  currentBackboneSize: number;
+  /** Total number of eligible frontier candidates evaluated. */
+  frontierCandidateCount: number;
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5306,6 +5343,18 @@ export interface Darknet {
    * @returns A {@link DarknetRelayStatus} object with neutral values (`false` / `0` / `1`) for any disabled or inactive pillar.
    */
   getRelayStatus(host?: string): DarknetRelayStatus;
+
+  /**
+   * Recommends the next frontier darknet server to anchor (via stasis link or backdoor) to extend the active
+   * Darknet Relay backbone from `darkweb`, without mutating any game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param options - Optional {@link DarknetRelayAnchorOptions} controlling authentication filtering and optional target steering.
+   * @returns A {@link DarknetRelayAnchorRecommendation} describing the best frontier candidate, its parent anchor, resulting depth, and coverage gain.
+   */
+  recommendNextRelayAnchor(options?: DarknetRelayAnchorOptions): DarknetRelayAnchorRecommendation;
 }
 
 /**
