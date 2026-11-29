@@ -2467,6 +2467,154 @@ export function planDarknetRelaySwapInGraph(
   };
 }
 
+export type DarknetRelayCoverageRole = "anchor" | "covered" | "uncovered" | "labyrinth" | "frozen";
+
+export interface DarknetRelayCoverageMapOptions {
+  coveredOnly?: boolean;
+  authenticatedOnly?: boolean;
+  includeFrozen?: boolean;
+  includeLabyrinth?: boolean;
+}
+
+export interface DarknetRelayCoverageNode {
+  hostname: string;
+  depth: number;
+  role: DarknetRelayCoverageRole;
+  relayHops: number;
+  isAuthenticated: boolean;
+  isMovable: boolean;
+  hasStasisLink: boolean;
+  backdoorInstalled: boolean;
+  adjacentAnchorHostnames: string[];
+}
+
+export interface DarknetRelayCoverageMap {
+  backboneSize: number;
+  maxRelayDepth: number;
+  totalServers: number;
+  coveredStandardServers: number;
+  uncoveredStandardServers: number;
+  coveredLabyrinthServers: number;
+  nodes: DarknetRelayCoverageNode[];
+}
+
+const RELAY_COVERAGE_ROLE_PRIORITY: Readonly<Record<DarknetRelayCoverageRole, number>> = {
+  anchor: 0,
+  labyrinth: 1,
+  covered: 2,
+  uncovered: 3,
+  frozen: 4,
+};
+
+export function getDarknetRelayCoverageMapInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  options: DarknetRelayCoverageMapOptions = {},
+): DarknetRelayCoverageMap {
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const backboneSize = relayDepthByHost.size;
+  const maxRelayDepth = getMaxRelayDepth(relayDepthByHost);
+
+  const coveredOnly = options.coveredOnly === true;
+  const authenticatedOnly = options.authenticatedOnly === true;
+  const includeFrozen = options.includeFrozen === true;
+  const includeLabyrinth = options.includeLabyrinth !== false;
+
+  let totalServers = 0;
+  let coveredStandardServers = 0;
+  let uncoveredStandardServers = 0;
+  let coveredLabyrinthServers = 0;
+  const nodes: DarknetRelayCoverageNode[] = [];
+
+  for (const node of nodesByHost.values()) {
+    if (!node.isDarknet || node.hostname === SpecialServers.DarkWeb) {
+      continue;
+    }
+    totalServers++;
+
+    const isLab = LABYRINTH_HOSTNAMES.has(node.hostname);
+    const isFrozen = !isLab && !(node.maxRam > 0);
+    const relayHops = isFrozen ? 0 : resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, node.hostname);
+
+    let role: DarknetRelayCoverageRole;
+    if (isLab) {
+      role = "labyrinth";
+    } else if (isFrozen) {
+      role = "frozen";
+    } else if (relayDepthByHost.has(node.hostname)) {
+      role = "anchor";
+    } else if (relayHops >= 1) {
+      role = "covered";
+    } else {
+      role = "uncovered";
+    }
+
+    if (role === "labyrinth") {
+      if (relayHops >= 1) {
+        coveredLabyrinthServers++;
+      }
+    } else if (role !== "frozen") {
+      if (relayHops >= 1) {
+        coveredStandardServers++;
+      } else {
+        uncoveredStandardServers++;
+      }
+    }
+
+    if (role === "frozen" && !includeFrozen) {
+      continue;
+    }
+    if (role === "labyrinth" && !includeLabyrinth) {
+      continue;
+    }
+    if (coveredOnly && relayHops <= 0) {
+      continue;
+    }
+    if (authenticatedOnly && !node.hasAdminRights) {
+      continue;
+    }
+
+    const adjacentAnchors = new Set<string>();
+    for (const rawNeighbor of node.serversOnNetwork) {
+      const neighbor = resolveNode(nodesByHost, ipToHost, rawNeighbor);
+      if (!neighbor || neighbor.hostname === node.hostname || !relayDepthByHost.has(neighbor.hostname)) {
+        continue;
+      }
+      adjacentAnchors.add(neighbor.hostname);
+    }
+    const adjacentAnchorHostnames = [...adjacentAnchors].sort(compareStringsLex);
+
+    nodes.push({
+      hostname: node.hostname,
+      depth: node.depth,
+      role,
+      relayHops,
+      isAuthenticated: node.hasAdminRights,
+      isMovable: isMovableDarknetTarget(node),
+      hasStasisLink: node.hasStasisLink,
+      backdoorInstalled: node.backdoorInstalled,
+      adjacentAnchorHostnames,
+    });
+  }
+
+  nodes.sort(
+    (a, b) =>
+      b.relayHops - a.relayHops ||
+      RELAY_COVERAGE_ROLE_PRIORITY[a.role] - RELAY_COVERAGE_ROLE_PRIORITY[b.role] ||
+      compareStringsLex(a.hostname, b.hostname),
+  );
+
+  return {
+    backboneSize,
+    maxRelayDepth,
+    totalServers,
+    coveredStandardServers,
+    uncoveredStandardServers,
+    coveredLabyrinthServers,
+    nodes,
+  };
+}
+
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
   if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
     return null;
