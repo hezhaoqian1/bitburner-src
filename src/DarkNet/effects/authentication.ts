@@ -76,7 +76,21 @@ export const checkPassword = (
     case ModelIds.tripleModulo: {
       const password = Number(server.password);
       const input = Number(attemptedPassword);
-      const result = (password % input) % (((input - 1) % 32) + 1);
+      const secondModulus = ((input - 1) % 32) + 1;
+      if (
+        attemptedPassword.trim() === "" ||
+        !Number.isFinite(input) ||
+        input === 0 ||
+        !Number.isFinite(secondModulus) ||
+        secondModulus === 0 ||
+        !Number.isFinite(password)
+      ) {
+        return getFailureResponse(attemptedPassword, server.staticPasswordHint, server.passwordHintData);
+      }
+      const result = (password % input) % secondModulus;
+      if (!Number.isFinite(result)) {
+        return getFailureResponse(attemptedPassword, server.staticPasswordHint, server.passwordHintData);
+      }
       const message =
         input % 32 === 0
           ? `(Password % ${input}) % 32 = ${result}`
@@ -209,6 +223,9 @@ export const getMastermindResponse = (password: string, attemptedPassword: strin
 export const getKingOfTheHillAltitude = (server: DarknetServer, attemptedPassword: string) => {
   const password = Number(server.password);
   const x = Number(attemptedPassword);
+  if (attemptedPassword.trim() === "" || !Number.isFinite(x) || !Number.isFinite(password)) {
+    return 0;
+  }
   const rng = new WHRNG(password);
   const hillCount = Math.min(Math.floor(server.difficulty / 8), 4) * 2 + 1;
   const passwordHillIndex = Math.floor(rng.random() * (hillCount - 2)) + 1;
@@ -217,7 +234,8 @@ export const getKingOfTheHillAltitude = (server: DarknetServer, attemptedPasswor
   // As the player gets very close to the password, only consider the main hill
   // This is to ensure the data is very clean as they approach, and that the peak is not
   // moved off of the password value by some of the side hills
-  if (Math.abs((x - password) / password) < 0.03) {
+  const isCloseToPassword = password !== 0 ? Math.abs((x - password) / password) < 0.03 : x === 0;
+  if (isCloseToPassword) {
     return getAltitudeGivenHillSpecs(x, password, 10000, width);
   }
 

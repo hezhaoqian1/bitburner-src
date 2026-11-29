@@ -76,12 +76,24 @@ export const getRamBlockRemoved = (
   threads = 1,
   player: IPerson = Player,
 ) => {
-  const difficulty = darknetServerData.difficulty;
-  const remainingRamBlock = darknetServerData.blockedRam;
-  const charismaFactor = 1 + player.skills.charisma / 100;
+  const difficulty = Number.isFinite(darknetServerData.difficulty) ? Math.max(0, darknetServerData.difficulty) : 0;
+  const remainingRamBlock =
+    Number.isFinite(darknetServerData.blockedRam) && darknetServerData.blockedRam > 0
+      ? darknetServerData.blockedRam
+      : 0;
+  const safeCharisma =
+    Number.isFinite(player.skills.charisma) && player.skills.charisma >= 0 ? player.skills.charisma : 0;
+  const charismaFactor = 1 + safeCharisma / 100;
   const difficultyFactor = 2 * 0.92 ** (difficulty + 1);
   const baseAmount = 0.02;
-  return roundToTwo(clampNumber(baseAmount * difficultyFactor * threads * charismaFactor, 0, remainingRamBlock));
+  if (Number.isNaN(threads) || threads <= 0 || difficultyFactor <= 0) {
+    return 0;
+  }
+  const rawAmount = baseAmount * difficultyFactor * threads * charismaFactor;
+  if (!Number.isFinite(rawAmount)) {
+    return roundToTwo(remainingRamBlock);
+  }
+  return roundToTwo(clampNumber(rawAmount, 0, remainingRamBlock));
 };
 
 /*

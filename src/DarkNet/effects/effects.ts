@@ -68,21 +68,30 @@ export const calculateAuthenticationTime = (
   correctCharsInPassword = 0,
   linear = false,
 ) => {
-  const chaRequired = darknetServerData.requiredCharismaSkill;
-  const difficulty = darknetServerData.difficulty;
+  const chaRequired = Number.isFinite(darknetServerData.requiredCharismaSkill)
+    ? darknetServerData.requiredCharismaSkill
+    : 0;
+  const difficulty = Number.isFinite(darknetServerData.difficulty) ? darknetServerData.difficulty : 0;
+  const safeThreads = Number.isFinite(threads) && threads > 0 ? threads : 1;
+  const safeCharisma =
+    Number.isFinite(person.skills.charisma) && person.skills.charisma >= 0 ? person.skills.charisma : 0;
+  const safeIntelligence =
+    Number.isFinite(person.skills.intelligence) && person.skills.intelligence >= 0 ? person.skills.intelligence : 0;
+  const safeCorrectChars =
+    Number.isFinite(correctCharsInPassword) && correctCharsInPassword >= 0 ? correctCharsInPassword : 0;
 
   const baseDiff = (difficulty + 1) * 100;
   const diffFactor = 5;
   const baseTime = 850;
 
-  const threadsFactor = 1 / (linear ? threads : 1 + 0.2 * (threads - 1));
-  const skillFactor = (diffFactor * chaRequired + baseDiff) / (person.skills.charisma + 150);
+  const threadsFactor = 1 / (linear ? safeThreads : 1 + 0.2 * (safeThreads - 1));
+  const skillFactor = (diffFactor * chaRequired + baseDiff) / (safeCharisma + 150);
   const backdoorFactor = getBackdoorAuthTimeDebuff();
-  const applyUnderleveledFactor = person.skills.charisma <= chaRequired && darknetServerData.depth > 1;
-  const underleveledFactor = applyUnderleveledFactor ? 1.5 + (chaRequired + 50) / (person.skills.charisma + 50) : 1;
+  const applyUnderleveledFactor = safeCharisma <= chaRequired && darknetServerData.depth > 1;
+  const underleveledFactor = applyUnderleveledFactor ? 1.5 + (chaRequired + 50) / (safeCharisma + 50) : 1;
   const hasBootsFactor = Player.hasAugmentation(AugmentationName.TheBoots) ? 0.8 : 1;
   const hasSf15_2Factor = Player.activeSourceFileLvl(15) >= 2 ? 0.8 : 1;
-  const intelligenceFactor = 1 / calculateIntelligenceBonus(person.skills.intelligence, 0.25);
+  const intelligenceFactor = 1 / calculateIntelligenceBonus(safeIntelligence, 0.25);
 
   let time =
     baseTime *
@@ -105,10 +114,11 @@ export const calculateAuthenticationTime = (
   }
 
   // Add extra time for timing attack server, per correct character
-  const sharedChars = darknetServerData.modelId === ModelIds.TimingAttack ? correctCharsInPassword : 0;
+  const sharedChars = darknetServerData.modelId === ModelIds.TimingAttack ? safeCorrectChars : 0;
   const sharedCharsExtraTime = sharedChars * 50 * threadsFactor;
 
-  return time + sharedCharsExtraTime;
+  const totalTime = time + sharedCharsExtraTime;
+  return Number.isFinite(totalTime) ? Math.max(0, totalTime) : Number.MAX_VALUE;
 };
 
 export const getBackdoorAuthTimeDebuff = () => {
@@ -268,10 +278,16 @@ export const getServerMigrationChargeValue = (
   player: IPerson = Player,
   threads = 1,
 ) => {
-  const chargeIncrease =
-    ((player.skills.charisma + 500) / (darknetServerData.difficulty * 200 + 1000)) * 0.01 * threads;
+  const safeCharisma =
+    Number.isFinite(player.skills.charisma) && player.skills.charisma >= 0 ? player.skills.charisma : 0;
+  const safeDifficulty =
+    Number.isFinite(darknetServerData.difficulty) && darknetServerData.difficulty >= 0
+      ? darknetServerData.difficulty
+      : 0;
+  const safeThreads = Number.isFinite(threads) && threads > 0 ? threads : 0;
+  const chargeIncrease = ((safeCharisma + 500) / (safeDifficulty * 200 + 1000)) * 0.01 * safeThreads;
 
-  return chargeIncrease;
+  return Number.isFinite(chargeIncrease) ? chargeIncrease : 0;
 };
 
 export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
