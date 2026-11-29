@@ -54,13 +54,16 @@ export { getLabyrinthDetails, isLabyrinthServer, labData } from "../utils/darkne
 export {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayPhishingBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getStasisLinkServers,
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
+  type DarknetRelayPhishingBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
+export { computeDarknetRelayPhishingBonusInGraph, formatDarknetRelayPhishingDetail } from "../utils/darknetPathfinding";
 export { getDarknetServer, type DarknetServerData } from "../utils/darknetServerUtils";

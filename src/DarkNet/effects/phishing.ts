@@ -1,6 +1,7 @@
 import { Player } from "@player";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { DarknetState } from "../models/DarknetStateStore";
-import { hasDarknetBonusTime } from "../utils/darknetNetworkUtils";
+import { computeDarknetRelayPhishingBonus, hasDarknetBonusTime } from "../utils/darknetNetworkUtils";
 import { formatMoney, formatNumber } from "../../ui/formatNumber";
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import type { NetscriptContext } from "../../Netscript/APIWrapper";
@@ -10,7 +11,20 @@ import type { DarknetServer } from "../../Server/DarknetServer";
 import { ResponseCodeEnum } from "../Enums";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 
-export const getPhishingAttackSpeed = () => Math.max(10000 * (400 / (400 + Player.skills.charisma)), 200);
+export const getPhishingAttackSpeed = (server?: DarknetServer): number => {
+  const baseDuration = 10000 * (400 / (400 + Player.skills.charisma));
+  let adjustedDuration = baseDuration;
+  if (server && isDarknetFlagEnabled("darknetRelayPhishingBoost")) {
+    const bonus = computeDarknetRelayPhishingBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseDuration * bonus.speedMult;
+      if (Number.isFinite(scaled)) {
+        adjustedDuration = scaled;
+      }
+    }
+  }
+  return Math.max(adjustedDuration, 200);
+};
 
 export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServer) => {
   const threads = ctx.workerScript.scriptRef.threads;
@@ -20,11 +34,25 @@ export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServe
   const moneyRewardChance = 0.05 * Player.mults.crime_success * ((200 + Player.skills.charisma) / 200);
   const isLabServer = isLabyrinthServer(server.hostname);
 
-  if (phishingCacheCooldownReached() && Math.random() < rewardCacheChance && !isLabServer) {
+  let yieldMult = 1;
+  if (isDarknetFlagEnabled("darknetRelayPhishingBoost")) {
+    const phishingBonus = computeDarknetRelayPhishingBonus(server.hostname);
+    if (phishingBonus.active && Number.isFinite(phishingBonus.yieldMult) && phishingBonus.yieldMult > 1) {
+      yieldMult = phishingBonus.yieldMult;
+    }
+  }
+  const boostedCacheChance = yieldMult > 1 ? rewardCacheChance * yieldMult : rewardCacheChance;
+  const effectiveRewardCacheChance = Number.isFinite(boostedCacheChance) ? boostedCacheChance : rewardCacheChance;
+  const yieldSuffix = yieldMult > 1 ? ` (+${((yieldMult - 1) * 100).toFixed(1)}% Relay Phishing)` : "";
+
+  if (phishingCacheCooldownReached() && Math.random() < effectiveRewardCacheChance && !isLabServer) {
     addCacheToServer(server, true);
     Player.gainCharismaExp(xpReward);
     DarknetState.lastPhishingCacheTime = new Date();
-    const result = `Phishing attack succeeded! Found a cache file. (Gained ${formatNumber(xpReward, 1)} cha xp)`;
+    const result = `Phishing attack succeeded! Found a cache file. (Gained ${formatNumber(
+      xpReward,
+      1,
+    )} cha xp)${yieldSuffix}`;
     helpers.log(ctx, () => result);
     return {
       success: true,
@@ -35,7 +63,7 @@ export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServe
     const randomFactor = Math.random() * 0.3 + 0.9;
     const bonusTimeFactor = hasDarknetBonusTime() ? 1.3 : 1;
     const depthFactor = 0.1 + server.depth * 0.05;
-    const moneyReward =
+    const baseMoneyReward =
       500 *
       Player.mults.crime_money *
       Player.mults.dnet_money *
@@ -45,12 +73,15 @@ export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServe
       bonusTimeFactor *
       randomFactor *
       currentNodeMults.DarknetMoneyMultiplier;
+    const boostedMoney = yieldMult > 1 ? baseMoneyReward * yieldMult : baseMoneyReward;
+    const moneyReward = Number.isFinite(boostedMoney) ? boostedMoney : baseMoneyReward;
+    const moneySuffix = moneyReward > baseMoneyReward ? yieldSuffix : "";
     Player.gainMoney(moneyReward, "darknet");
     Player.gainCharismaExp(xpReward);
     const result = `Phishing attack succeeded! ${formatMoney(moneyReward)} retrieved. (Gained ${formatNumber(
       xpReward,
       1,
-    )} cha xp)`;
+    )} cha xp)${moneySuffix}`;
     helpers.log(ctx, () => result);
     return {
       success: true,

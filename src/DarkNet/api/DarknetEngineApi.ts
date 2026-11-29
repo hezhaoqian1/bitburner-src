@@ -16,12 +16,15 @@ export { hasDarknetAccess } from "../utils/darknetAuthUtils";
 export {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayPhishingBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
+  type DarknetRelayPhishingBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
+export { computeDarknetRelayPhishingBonusInGraph, formatDarknetRelayPhishingDetail } from "../utils/darknetPathfinding";

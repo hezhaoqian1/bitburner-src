@@ -627,9 +627,9 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       });
     },
     phishingAttack: (ctx: NetscriptContext): Promise<DarknetResult> => {
-      const waitTime = getPhishingAttackSpeed();
       const server = expectRunningOnDarknetServer(ctx);
       expectDarknetAccess(ctx);
+      const waitTime = getPhishingAttackSpeed(server);
 
       return helpers.netscriptDelay(ctx, waitTime).then(() => {
         return handlePhishingAttack(ctx, server);
