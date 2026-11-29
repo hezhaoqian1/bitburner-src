@@ -46,15 +46,21 @@ export abstract class Person implements IPerson {
   /** City that the person is in */
   city: CityName = CityName.Sector12;
 
+  private static addFiniteExp(current: number, delta: number): number {
+    const safeCurrent = Number.isFinite(current) && current >= 0 ? current : 0;
+    const next = safeCurrent + delta;
+    if (!Number.isFinite(next)) {
+      return next > 0 ? Number.MAX_VALUE : 0;
+    }
+    return next < 0 ? 0 : next;
+  }
+
   gainHackingExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERR: NaN passed into Player.gainHackingExp()");
       return;
     }
-    this.exp.hacking += exp;
-    if (this.exp.hacking < 0) {
-      this.exp.hacking = 0;
-    }
+    this.exp.hacking = Person.addFiniteExp(this.exp.hacking, exp);
 
     this.skills.hacking = calculateSkill(
       this.exp.hacking,
@@ -63,14 +69,11 @@ export abstract class Person implements IPerson {
   }
 
   gainStrengthExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERR: NaN passed into Player.gainStrengthExp()");
       return;
     }
-    this.exp.strength += exp;
-    if (this.exp.strength < 0) {
-      this.exp.strength = 0;
-    }
+    this.exp.strength = Person.addFiniteExp(this.exp.strength, exp);
 
     this.skills.strength = calculateSkill(
       this.exp.strength,
@@ -79,33 +82,28 @@ export abstract class Person implements IPerson {
   }
 
   gainDefenseExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERR: NaN passed into player.gainDefenseExp()");
       return;
     }
-    this.exp.defense += exp;
-    if (this.exp.defense < 0) {
-      this.exp.defense = 0;
-    }
+    this.exp.defense = Person.addFiniteExp(this.exp.defense, exp);
 
     this.skills.defense = calculateSkill(
       this.exp.defense,
       this.mults.defense * currentNodeMults.DefenseLevelMultiplier,
     );
-    const ratio = this.hp.current / this.hp.max;
+    const rawRatio = this.hp.max > 0 ? this.hp.current / this.hp.max : 0;
+    const ratio = Number.isFinite(rawRatio) && rawRatio > 0 ? Math.min(rawRatio, 1) : 0;
     this.hp.max = Math.floor(10 + this.skills.defense / 10);
     this.hp.current = Math.round(this.hp.max * ratio);
   }
 
   gainDexterityExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERR: NaN passed into Player.gainDexterityExp()");
       return;
     }
-    this.exp.dexterity += exp;
-    if (this.exp.dexterity < 0) {
-      this.exp.dexterity = 0;
-    }
+    this.exp.dexterity = Person.addFiniteExp(this.exp.dexterity, exp);
 
     this.skills.dexterity = calculateSkill(
       this.exp.dexterity,
@@ -114,14 +112,11 @@ export abstract class Person implements IPerson {
   }
 
   gainAgilityExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERR: NaN passed into Player.gainAgilityExp()");
       return;
     }
-    this.exp.agility += exp;
-    if (this.exp.agility < 0) {
-      this.exp.agility = 0;
-    }
+    this.exp.agility = Person.addFiniteExp(this.exp.agility, exp);
 
     this.skills.agility = calculateSkill(
       this.exp.agility,
@@ -130,14 +125,11 @@ export abstract class Person implements IPerson {
   }
 
   gainCharismaExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERR: NaN passed into Player.gainCharismaExp()");
       return;
     }
-    this.exp.charisma += exp;
-    if (this.exp.charisma < 0) {
-      this.exp.charisma = 0;
-    }
+    this.exp.charisma = Person.addFiniteExp(this.exp.charisma, exp);
 
     this.skills.charisma = calculateSkill(
       this.exp.charisma,
@@ -173,7 +165,7 @@ export abstract class Person implements IPerson {
   }
 
   gainIntelligenceExp(exp: number): void {
-    if (isNaN(exp)) {
+    if (!Number.isFinite(exp)) {
       console.error("ERROR: NaN passed into Player.gainIntelligenceExp()");
       return;
     }
@@ -182,9 +174,9 @@ export abstract class Person implements IPerson {
      * a permanent benefit.
      */
     if (Player.sourceFileLvl(5) > 0 || Player.bitNodeN === 5) {
-      this.exp.intelligence += exp;
+      this.exp.intelligence = Person.addFiniteExp(this.exp.intelligence, exp);
       this.skills.intelligence = Math.floor(this.calculateSkill(this.exp.intelligence, 1));
-      this.persistentIntelligenceData.exp += exp;
+      this.persistentIntelligenceData.exp = Person.addFiniteExp(this.persistentIntelligenceData.exp, exp);
     }
   }
 
@@ -199,7 +191,7 @@ export abstract class Person implements IPerson {
   }
 
   regenerateHp(amt: number): void {
-    if (typeof amt !== "number") {
+    if (typeof amt !== "number" || !Number.isFinite(amt)) {
       console.warn(`Player.regenerateHp() called without a numeric argument: ${amt}`);
       return;
     }
@@ -224,7 +216,8 @@ export abstract class Person implements IPerson {
       );
     }
 
-    const ratio: number = Math.min(this.hp.current / this.hp.max, 1);
+    const rawRatio = this.hp.max > 0 ? this.hp.current / this.hp.max : 0;
+    const ratio = Number.isFinite(rawRatio) && rawRatio > 0 ? Math.min(rawRatio, 1) : 0;
     this.hp.max = Math.floor(10 + this.skills.defense / 10);
     this.hp.current = Math.round(this.hp.max * ratio);
   }

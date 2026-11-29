@@ -744,7 +744,8 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         } = calculateStockPromotionAmount(server, threads, safePostCharisma);
         addStockPromotion(symbol, promotionAmount);
 
-        const chaXp = Player.mults.charisma_exp * threads * 10 * ((200 + safePostCharisma) / 200);
+        const rawChaXp = Player.mults.charisma_exp * threads * 10 * ((200 + safePostCharisma) / 200);
+        const chaXp = Number.isFinite(rawChaXp) && rawChaXp > 0 ? rawChaXp : 0;
         Player.gainCharismaExp(chaXp);
 
         const boostSuffix = boosted ? ` (+${((promoMult - 1) * 100).toFixed(1)}% Relay Promo)` : "";

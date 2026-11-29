@@ -165,11 +165,15 @@ export function StockTicker(props: IProps): React.ReactElement {
     const playerMoney: number = Player.money;
 
     const stock = props.stock;
+    const remainingCapacity = Math.max(0, Math.floor(stock.maxShares - stock.playerShares - stock.playerShortShares));
     let maxShares = calculateBuyMaxAmount(stock, position, playerMoney);
-    maxShares = Math.min(maxShares, Math.round(stock.maxShares - stock.playerShares - stock.playerShortShares));
+    maxShares = Math.min(maxShares, remainingCapacity);
 
     switch (orderType) {
       case SelectorOrderType.Market: {
+        if (!Number.isFinite(maxShares) || maxShares <= 0) {
+          return;
+        }
         if (position === PositionType.Short) {
           shortStock(stock, maxShares);
         } else {

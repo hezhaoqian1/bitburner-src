@@ -41,7 +41,8 @@ export const getRamReallocationSpeed = (server?: DarknetServer): number => {
  */
 export const handleRamBlockRemoved = (ctx: NetscriptContext, server: DarknetServer) => {
   const threads = ctx.workerScript.scriptRef.threads;
-  const difficulty = server.difficulty + 1;
+  const safeDifficulty = Number.isFinite(server.difficulty) && server.difficulty >= 0 ? server.difficulty : 0;
+  const difficulty = safeDifficulty + 1;
 
   const baseRamBlockRemoved = getRamBlockRemoved(server, threads);
   let liberationMult = 1;
@@ -66,7 +67,8 @@ export const handleRamBlockRemoved = (ctx: NetscriptContext, server: DarknetServ
   if (server.blockedRam <= 0) {
     handleRamBlockClearedRewards(server);
   }
-  const xpGained = Player.mults.charisma_exp * threads * 10 * 1.1 ** difficulty;
+  const rawXp = Player.mults.charisma_exp * threads * 10 * 1.1 ** difficulty;
+  const xpGained = Number.isFinite(rawXp) && rawXp > 0 ? rawXp : 0;
   Player.gainCharismaExp(xpGained);
 
   const result = `Liberated ${formatRam(
