@@ -8,7 +8,6 @@ import {
   type IStockPriceHistoryEntry,
   type Stock,
 } from "../Stock";
-import { useCycleRerender } from "../../ui/React/hooks";
 import { Settings } from "../../Settings/Settings";
 import { Money } from "../../ui/React/Money";
 
@@ -22,8 +21,6 @@ export function PriceHistoryChart({
   height?: number;
 }) {
   const [hoveredDataPoint, setHoveredDataPoint] = React.useState<Stock["priceHistory"][number] | null>(null);
-
-  useCycleRerender();
 
   const priceHistory: IStockPriceHistoryEntry[] = [];
   if (Array.isArray(stock.priceHistory)) {
@@ -55,6 +52,7 @@ export function PriceHistoryChart({
     const y = height - padding - ((entry.price - minPrice) / range) * (height - padding * 2);
     return { x, y };
   });
+  const polylinePoints = points.map(({ x, y }) => `${x},${y}`).join(" ");
 
   return (
     <div>
@@ -84,16 +82,11 @@ export function PriceHistoryChart({
           }}
           onMouseLeave={() => setHoveredDataPoint(null)}
         >
-          <polyline
-            points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
-            fill="none"
-            stroke={Settings.theme.primary}
-            strokeWidth={2}
-          />
+          <polyline points={polylinePoints} fill="none" stroke={Settings.theme.primary} strokeWidth={2} />
 
           {/* Wide invisible hit area that snaps the cursor to the nearest data point. */}
           <polyline
-            points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
+            points={polylinePoints}
             fill="none"
             stroke="transparent"
             strokeWidth={20}

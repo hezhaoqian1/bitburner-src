@@ -8,7 +8,8 @@ import { populateServerLogsWithNoise } from "../models/packetSniffing";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { PasswordPrompt } from "./PasswordPrompt";
 import { copyToClipboard, formatObjectWithColoredKeys, formatToMaxDigits } from "./uiUtilities";
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { logBoxBaseZIndex } from "../../ui/React/Constants";
@@ -22,6 +23,7 @@ import {
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
   computeDarknetRelayStasisBonus,
+  computeDarknetRelayStatus,
   computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
@@ -59,32 +61,8 @@ export const ServerDetailsModal = ({
   server,
   classes,
 }: DWPasswordPromptModalProps): React.ReactElement => {
-  const rerender = useCycleRerender();
+  const rerender = useRerender();
   const [topologyRevision, setTopologyRevision] = useState(getDarknetTopologyRevision);
-
-  useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const state = getServerState(server.hostname);
-    const prevLen = state.serverLogs.length;
-    const prevTime = state.lastLogTime?.getTime();
-    populateServerLogsWithNoise(server);
-    if (state.serverLogs.length !== prevLen || state.lastLogTime?.getTime() !== prevTime) {
-      rerender();
-    }
-  });
-
-  const icon = getIcon(server.modelId);
-  const serverState = getServerState(server.hostname);
-  const isLabServer = isLabyrinthServer(server.hostname);
-  const recentLogs = serverState.serverLogs.slice(0, 5);
-  const ramBlock = server.blockedRam;
-  const blockedRamString = ramBlock ? formatToMaxDigits(ramBlock, 1) + "+" : "";
-  const usedRamString = formatToMaxDigits(server.ramUsed - ramBlock, 1);
-  const serverRamString = `RAM in use: ${blockedRamString}${usedRamString}/${server.maxRam} GB`;
   const relayCacheRef = useRef<{
     key: string;
     relayBonus: DarknetSignalRelayBonus | null;
@@ -96,6 +74,43 @@ export const ServerDetailsModal = ({
     stasisAccelBonus: DarknetRelayStasisBonus | null;
     heartbleedBonus: DarknetRelayHeartbleedBonus | null;
   } | null>(null);
+
+  useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const refreshLogsAndRerender = (): void => {
+      populateServerLogsWithNoise(server);
+      rerender();
+    };
+    const state = getServerState(server.hostname);
+    const prevLen = state.serverLogs.length;
+    const prevTime = state.lastLogTime?.getTime();
+    populateServerLogsWithNoise(server);
+    if (state.serverLogs.length !== prevLen || state.lastLogTime?.getTime() !== prevTime) {
+      rerender();
+    }
+    return GameCycleEvents.subscribe(refreshLogsAndRerender);
+  }, [open, server, rerender]);
+
+  if (!open) {
+    return (
+      <Modal open={false} onClose={onClose} removeFocus={false} sx={{ zIndex: logBoxBaseZIndex - 1 }}>
+        <></>
+      </Modal>
+    );
+  }
+
+  const icon = getIcon(server.modelId);
+  const serverState = getServerState(server.hostname);
+  const isLabServer = isLabyrinthServer(server.hostname);
+  const recentLogs = serverState.serverLogs.slice(0, 5);
+  const ramBlock = server.blockedRam;
+  const blockedRamString = ramBlock ? formatToMaxDigits(ramBlock, 1) + "+" : "";
+  const usedRamString = formatToMaxDigits(server.ramUsed - ramBlock, 1);
+  const serverRamString = `RAM in use: ${blockedRamString}${usedRamString}/${server.maxRam} GB`;
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
   const phishingBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
@@ -161,47 +176,81 @@ export const ServerDetailsModal = ({
       Number(needStockPromoBoost) +
       Number(needStasisAccel) +
       Number(needHeartbleedBoost);
-    const sharedNodeMap = activeFlagCount >= 2 ? buildDarknetTopologyNodeMap() : undefined;
-    serverRelay = needRelay
-      ? sharedNodeMap
-        ? computeDarknetSignalRelayBonus(server.hostname, sharedNodeMap)
-        : computeDarknetSignalRelayBonus(server.hostname)
-      : null;
-    cacheBoost = needCacheBoost
-      ? sharedNodeMap
-        ? computeDarknetRelayCacheBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayCacheBonus(server.hostname)
-      : null;
-    phishingBoost = needPhishingBoost
-      ? sharedNodeMap
-        ? computeDarknetRelayPhishingBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayPhishingBonus(server.hostname)
-      : null;
-    ramReallocBoost = needRamReallocBoost
-      ? sharedNodeMap
-        ? computeDarknetRelayRamReallocBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayRamReallocBonus(server.hostname)
-      : null;
-    migrationBoost = needMigrationBoost
-      ? sharedNodeMap
-        ? computeDarknetRelayMigrationBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayMigrationBonus(server.hostname)
-      : null;
-    stockPromoBoost = needStockPromoBoost
-      ? sharedNodeMap
-        ? computeDarknetRelayStockPromoBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayStockPromoBonus(server.hostname)
-      : null;
-    stasisAccel = needStasisAccel
-      ? sharedNodeMap
-        ? computeDarknetRelayStasisBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayStasisBonus(server.hostname)
-      : null;
-    heartbleedBoost = needHeartbleedBoost
-      ? sharedNodeMap
-        ? computeDarknetRelayHeartbleedBonus(server.hostname, sharedNodeMap)
-        : computeDarknetRelayHeartbleedBonus(server.hostname)
-      : null;
+    if (activeFlagCount >= 2) {
+      const status = computeDarknetRelayStatus(server.hostname, buildDarknetTopologyNodeMap());
+      serverRelay = needRelay
+        ? {
+            active: status.signalRelayActive,
+            relayHops: status.signalRelayHops,
+            relayBackboneSize: status.relayBackboneSize,
+            authTimeMult: status.authTimeMult,
+            timeoutReductionMult: status.timeoutReductionMult,
+          }
+        : null;
+      cacheBoost = needCacheBoost
+        ? {
+            active: status.cacheBoostActive,
+            relayHops: status.cacheRelayHops,
+            rewardMult: status.cacheRewardMult,
+          }
+        : null;
+      phishingBoost = needPhishingBoost
+        ? {
+            active: status.phishingBoostActive,
+            relayHops: status.phishingRelayHops,
+            speedMult: status.phishingSpeedMult,
+            yieldMult: status.phishingYieldMult,
+          }
+        : null;
+      ramReallocBoost = needRamReallocBoost
+        ? {
+            active: status.ramReallocBoostActive,
+            relayHops: status.ramReallocRelayHops,
+            speedMult: status.ramReallocSpeedMult,
+            liberationMult: status.ramReallocLiberationMult,
+          }
+        : null;
+      migrationBoost = needMigrationBoost
+        ? {
+            active: status.migrationBoostActive,
+            relayHops: status.migrationRelayHops,
+            speedMult: status.migrationSpeedMult,
+            chargeMult: status.migrationChargeMult,
+          }
+        : null;
+      stockPromoBoost = needStockPromoBoost
+        ? {
+            active: status.stockPromoBoostActive,
+            relayHops: status.stockPromoRelayHops,
+            speedMult: status.stockPromoSpeedMult,
+            promoMult: status.stockPromoMult,
+          }
+        : null;
+      stasisAccel = needStasisAccel
+        ? {
+            active: status.stasisAccelActive,
+            relayHops: status.stasisRelayHops,
+            speedMult: status.stasisSpeedMult,
+          }
+        : null;
+      heartbleedBoost = needHeartbleedBoost
+        ? {
+            active: status.heartbleedBoostActive,
+            relayHops: status.heartbleedRelayHops,
+            speedMult: status.heartbleedSpeedMult,
+            bonusLogs: status.heartbleedBonusLogs,
+          }
+        : null;
+    } else {
+      serverRelay = needRelay ? computeDarknetSignalRelayBonus(server.hostname) : null;
+      cacheBoost = needCacheBoost ? computeDarknetRelayCacheBonus(server.hostname) : null;
+      phishingBoost = needPhishingBoost ? computeDarknetRelayPhishingBonus(server.hostname) : null;
+      ramReallocBoost = needRamReallocBoost ? computeDarknetRelayRamReallocBonus(server.hostname) : null;
+      migrationBoost = needMigrationBoost ? computeDarknetRelayMigrationBonus(server.hostname) : null;
+      stockPromoBoost = needStockPromoBoost ? computeDarknetRelayStockPromoBonus(server.hostname) : null;
+      stasisAccel = needStasisAccel ? computeDarknetRelayStasisBonus(server.hostname) : null;
+      heartbleedBoost = needHeartbleedBoost ? computeDarknetRelayHeartbleedBonus(server.hostname) : null;
+    }
     relayCacheRef.current = {
       key: relayCacheKey,
       relayBonus: serverRelay,
