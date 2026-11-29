@@ -7,10 +7,11 @@ import { type InternalAPI, type NetscriptContext, setRemovedFunctions } from "..
 import { GangPromise, RecruitmentResult } from "../Gang/Gang";
 import { Player } from "@player";
 import { FactionName, GangTaskNameEnum } from "@enums";
-import { AllGangs } from "../Gang/AllGangs";
+import { AllGangs, getClashWinChance } from "../Gang/AllGangs";
 import { GangMemberTasks } from "../Gang/GangMemberTasks";
 import { GangMemberUpgrades } from "../Gang/GangMemberUpgrades";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { getEnumHelper } from "../utils/EnumHelper";
 import { CONSTANTS } from "../Constants";
 import { canCreateGang } from "../Gang/helpers";
@@ -329,14 +330,11 @@ export function NetscriptGang(): InternalAPI<IGang> {
     getChanceToWinClash: (ctx, _otherGang) => {
       const otherGang = helpers.string(ctx, "otherGang", _otherGang);
       const gang = getGang(ctx);
-      if (AllGangs[otherGang] == null) {
+      if (!Object.hasOwn(AllGangs, otherGang) || AllGangs[otherGang] == null) {
         throw helpers.errorMessage(ctx, `Invalid gang: ${otherGang}`);
       }
 
-      const playerPower = AllGangs[gang.facName].power;
-      const otherPower = AllGangs[otherGang].power;
-
-      return playerPower / (otherPower + playerPower);
+      return getClashWinChance(gang.facName, otherGang);
     },
     getBonusTime: (ctx) => {
       const gang = getGang(ctx);
@@ -345,7 +343,7 @@ export function NetscriptGang(): InternalAPI<IGang> {
     nextUpdate: (ctx) => {
       getGang(ctx);
       if (!GangPromise.promise) GangPromise.promise = new Promise<number>((res) => (GangPromise.resolve = res));
-      return GangPromise.promise;
+      return cancellableWorkerPromise(ctx.workerScript, GangPromise.promise);
     },
   };
 

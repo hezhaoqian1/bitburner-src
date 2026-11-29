@@ -71,7 +71,14 @@ export function loadAllGangs(saveString: string): void {
 }
 
 export function getClashWinChance(thisGang: string, otherGang: string): number {
-  const thisGangPower = AllGangs[thisGang].power;
-  const otherGangPower = AllGangs[otherGang].power;
-  return thisGangPower / (thisGangPower + otherGangPower);
+  const thisGangPower = Object.hasOwn(AllGangs, thisGang) ? AllGangs[thisGang]?.power : 0;
+  const otherGangPower = Object.hasOwn(AllGangs, otherGang) ? AllGangs[otherGang]?.power : 0;
+  if (!Number.isFinite(thisGangPower) || !Number.isFinite(otherGangPower) || thisGangPower < 0 || otherGangPower < 0) {
+    return 0.5;
+  }
+  const totalPower = thisGangPower + otherGangPower;
+  if (!Number.isFinite(totalPower) || totalPower <= 0) {
+    return 0.5;
+  }
+  return thisGangPower / totalPower;
 }
