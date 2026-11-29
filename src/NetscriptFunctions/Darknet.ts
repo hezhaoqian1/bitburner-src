@@ -5,15 +5,18 @@ import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import {
   addSessionToServer,
   addStockPromotion,
+  analyzeDarknetTopologyHealth,
   calculateAuthenticationTime,
   calculatePasswordAttemptChaGain,
   chargeServerMigration,
   checkDarknetServer,
   checkPassword,
+  type DarknetPathOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
   expectDarknetAccess,
   expectRunningOnDarknetServer,
+  findDarknetShortestPath,
   freezeServer,
   GenericResponseMessage,
   getAuthResult,
@@ -96,6 +99,37 @@ function heartbleedOptions(ctx: NetscriptContext, opts: unknown): CompleteHeartb
     logsToCapture,
     additionalMsec,
   };
+}
+
+function parseDarknetPathOptions(ctx: NetscriptContext, opts: unknown): DarknetPathOptions {
+  if (opts == null) {
+    return {};
+  }
+  if (typeof opts !== "object" || Array.isArray(opts)) {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetPathOptions = {};
+  if (Object.hasOwn(raw, "avoidOffline") && raw.avoidOffline !== undefined) {
+    parsed.avoidOffline = helpers.boolean(ctx, "options.avoidOffline", raw.avoidOffline);
+  }
+  if (Object.hasOwn(raw, "avoidUnauthenticated") && raw.avoidUnauthenticated !== undefined) {
+    parsed.avoidUnauthenticated = helpers.boolean(ctx, "options.avoidUnauthenticated", raw.avoidUnauthenticated);
+  }
+  if (Object.hasOwn(raw, "preferStasis") && raw.preferStasis !== undefined) {
+    parsed.preferStasis = helpers.boolean(ctx, "options.preferStasis", raw.preferStasis);
+  }
+  if (Object.hasOwn(raw, "maxHops") && raw.maxHops !== undefined) {
+    const maxHops = helpers.number(ctx, "options.maxHops", raw.maxHops);
+    if (!Number.isInteger(maxHops) || maxHops < 0) {
+      throw helpers.errorMessage(
+        ctx,
+        `Invalid arguments: "options.maxHops" (${maxHops}) must be a non-negative integer`,
+      );
+    }
+    parsed.maxHops = maxHops;
+  }
+  return parsed;
 }
 
 export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
@@ -761,6 +795,36 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       return {
         success: true,
         message: getSurroundingsVisualized(getLabMaze(), x, y, 3, true, true),
+      };
+    },
+    findShortestPath: (ctx: NetscriptContext, _target, _from, _options) => {
+      expectDarknetAccess(ctx);
+      const target = helpers.string(ctx, "target", _target);
+      const from = _from == null ? ctx.workerScript.hostname : helpers.string(ctx, "from", _from);
+      const options = parseDarknetPathOptions(ctx, _options);
+      const result = findDarknetShortestPath(from, target, options);
+      logger(ctx)(
+        result.reachable
+          ? `Found shortest darknet path from ${from} to ${target} (${result.hops} hops): ${result.path.join(" -> ")}`
+          : `No darknet path found from ${from} to ${target}`,
+      );
+      return {
+        reachable: result.reachable,
+        path: [...result.path],
+        hops: result.hops,
+        stasisAnchorsOnPath: result.stasisAnchorsOnPath,
+        unauthenticatedHops: result.unauthenticatedHops,
+      };
+    },
+    getTopologyHealth: (ctx: NetscriptContext) => {
+      expectDarknetAccess(ctx);
+      const health = analyzeDarknetTopologyHealth();
+      logger(ctx)(
+        `Darknet topology health: ${health.totalDarknetServers} servers (${health.authenticatedServers} auth, ${health.stasisLinkedServers} stasis, ${health.islandHostnames.length} islands, max depth ${health.maxReachableDepthFromDarkweb})`,
+      );
+      return {
+        ...health,
+        islandHostnames: [...health.islandHostnames],
       };
     },
   };
