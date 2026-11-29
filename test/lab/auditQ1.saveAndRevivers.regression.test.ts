@@ -200,12 +200,12 @@ describe("Audit Wave Q1 — Old Save Import & Subsystem Reviver Hardening", () =
   });
 
   test("Q1-3: parseAllServersSave requires home Server and loadGame falls back invalid/empty Player.currentServer to home", async () => {
-    // 1. AllServersSave lacking "home", or clobbering "home" via duplicate hostname or IP, must be rejected atomically
+    // 1. AllServersSave lacking "home", or clobbering "home" via duplicate hostname or IP, must be rejected atomically when requireHome=true (used by loadGame)
     const n00dlesOnly = JSON.stringify(
       { n00dles: new Server({ hostname: "n00dles", maxRam: 4, adminRights: true }) },
       Replacer,
     );
-    expect(() => parseAllServersSave(n00dlesOnly)).toThrow(/home/i);
+    expect(() => parseAllServersSave(n00dlesOnly, true)).toThrow(/home/i);
 
     const clobberByHostname = JSON.stringify(
       {
@@ -217,7 +217,7 @@ describe("Audit Wave Q1 — Old Save Import & Subsystem Reviver Hardening", () =
       },
       Replacer,
     );
-    expect(() => parseAllServersSave(clobberByHostname)).toThrow(/home/i);
+    expect(() => parseAllServersSave(clobberByHostname, true)).toThrow(/home/i);
 
     const clobberByIp = JSON.stringify(
       {
@@ -226,7 +226,7 @@ describe("Audit Wave Q1 — Old Save Import & Subsystem Reviver Hardening", () =
       },
       Replacer,
     );
-    expect(() => parseAllServersSave(clobberByIp)).toThrow(/home/i);
+    expect(() => parseAllServersSave(clobberByIp, true)).toThrow(/home/i);
     expect(GetServer(SpecialServers.Home)).not.toBeNull();
 
     // 2. Save with empty or non-existent Player.currentServer must fall back to "home"

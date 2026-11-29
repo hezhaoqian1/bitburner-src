@@ -474,8 +474,8 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
 
   assertBitburnerSaveObjectType(saveObj);
 
-  // "Mandatory" — validate AllServersSave & PlayerSave before committing global state
-  const validatedServers = parseAllServersSave(saveObj.AllServersSave);
+  // "Mandatory" — validate AllServersSave (including valid "home" Server) & PlayerSave before committing global state
+  const validatedServers = parseAllServersSave(saveObj.AllServersSave, true);
   const loadedPlayer = loadPlayer(saveObj.PlayerSave);
   resetIndustryResearchTrees();
   setPlayer(loadedPlayer);

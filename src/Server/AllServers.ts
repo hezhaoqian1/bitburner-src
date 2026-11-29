@@ -139,7 +139,10 @@ export function prestigeAllServers(): void {
   AllServers.clear();
 }
 
-export function parseAllServersSave(saveString: string): (Server | HacknetServer | DarknetServer)[] {
+export function parseAllServersSave(
+  saveString: string,
+  requireHome = false,
+): (Server | HacknetServer | DarknetServer)[] {
   const allServersData: unknown = JSON.parse(saveString, Reviver);
   assertObject(allServersData);
   const entries = Object.entries(allServersData);
@@ -161,14 +164,16 @@ export function parseAllServersSave(saveString: string): (Server | HacknetServer
     }
     validatedServers.push(server);
   }
-  const finalHomeHostname =
-    finalHomeOccupant !== null
-      ? finalHomeOccupant.hostname.isWellFormed()
-        ? finalHomeOccupant.hostname
-        : finalHomeOccupant.hostname.toWellFormed()
-      : null;
-  if (!(finalHomeOccupant instanceof Server) || finalHomeHostname !== SpecialServers.Home) {
-    throw new Error(`Server list does not contain a valid "${SpecialServers.Home}" Server.`);
+  if (requireHome) {
+    const finalHomeHostname =
+      finalHomeOccupant !== null
+        ? finalHomeOccupant.hostname.isWellFormed()
+          ? finalHomeOccupant.hostname
+          : finalHomeOccupant.hostname.toWellFormed()
+        : null;
+    if (!(finalHomeOccupant instanceof Server) || finalHomeHostname !== SpecialServers.Home) {
+      throw new Error(`Server list does not contain a valid "${SpecialServers.Home}" Server.`);
+    }
   }
   return validatedServers;
 }
