@@ -16,12 +16,15 @@ import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   buildDarknetTopologyNodeMap,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayPhishingBonus,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import {
   formatDarknetRelayCacheDetail,
+  formatDarknetRelayPhishingDetail,
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
+  type DarknetRelayPhishingBonus,
   type DarknetSignalRelayBonus,
 } from "../utils/darknetPathfinding";
 
@@ -70,24 +73,30 @@ export const ServerDetailsModal = ({
     key: string;
     relayBonus: DarknetSignalRelayBonus | null;
     cacheBonus: DarknetRelayCacheBonus | null;
+    phishingBonus: DarknetRelayPhishingBonus | null;
   } | null>(null);
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
+  const phishingBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
   const hasCaches = server.caches.length > 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
     server.backdoorInstalled,
-  )}|${server.maxRam}|${String(hasCaches)}|${String(relayFlagEnabled)}|${String(
-    cacheBoostFlagEnabled,
+  )}|${server.maxRam}|${String(hasCaches)}|${String(relayFlagEnabled)}|${String(cacheBoostFlagEnabled)}|${String(
+    phishingBoostFlagEnabled,
   )}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
+  let phishingBoost: DarknetRelayPhishingBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
+    phishingBoost = relayCacheRef.current.phishingBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
-    const sharedNodeMap = needRelay && needCacheBoost ? buildDarknetTopologyNodeMap() : undefined;
+    const needPhishingBoost = server.hasAdminRights && phishingBoostFlagEnabled;
+    const activeFlagCount = Number(needRelay) + Number(needCacheBoost) + Number(needPhishingBoost);
+    const sharedNodeMap = activeFlagCount >= 2 ? buildDarknetTopologyNodeMap() : undefined;
     serverRelay = needRelay
       ? sharedNodeMap
         ? computeDarknetSignalRelayBonus(server.hostname, sharedNodeMap)
@@ -98,10 +107,21 @@ export const ServerDetailsModal = ({
         ? computeDarknetRelayCacheBonus(server.hostname, sharedNodeMap)
         : computeDarknetRelayCacheBonus(server.hostname)
       : null;
-    relayCacheRef.current = { key: relayCacheKey, relayBonus: serverRelay, cacheBonus: cacheBoost };
+    phishingBoost = needPhishingBoost
+      ? sharedNodeMap
+        ? computeDarknetRelayPhishingBonus(server.hostname, sharedNodeMap)
+        : computeDarknetRelayPhishingBonus(server.hostname)
+      : null;
+    relayCacheRef.current = {
+      key: relayCacheKey,
+      relayBonus: serverRelay,
+      cacheBonus: cacheBoost,
+      phishingBonus: phishingBoost,
+    };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
   const cacheBoostDetail = cacheBoost !== null ? formatDarknetRelayCacheDetail(cacheBoost) : null;
+  const phishingBoostDetail = phishingBoost !== null ? formatDarknetRelayPhishingDetail(phishingBoost) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -164,6 +184,13 @@ export const ServerDetailsModal = ({
                   title={`Relay Cache Resonance (depth ${cacheBoost.relayHops}) boosts money and stock option cache payouts opened on this server.`}
                 >
                   <Typography color="secondary">{cacheBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {phishingBoost !== null && phishingBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay Phishing Synergy (depth ${phishingBoost.relayHops}) accelerates phishing attacks and increases cache discovery chance and money payouts on this server.`}
+                >
+                  <Typography color="secondary">{phishingBoostDetail}</Typography>
                 </Tooltip>
               )}
               <br />

@@ -98,6 +98,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayPhishingBoost = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayPhishingBoost", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -234,6 +240,17 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Boost Darknet money and stock option cache payouts on servers connected to an active Stasis/Backdoor
                 relay chain from darkweb (up to +50%).
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayPhishingBoost")}
+            onChange={(newValue) => toggleRelayPhishingBoost(newValue)}
+            text="Experimental: Relay Phishing Synergy"
+            tooltip={
+              <>
+                Accelerate phishing attacks (up to -20% duration) and boost phishing cache chance and money yields (up
+                to +35%) on servers connected to an active Stasis/Backdoor relay chain from darkweb.
               </>
             }
           />
