@@ -275,6 +275,7 @@ const dnet = {
   labradar: 0,
   findShortestPath: 0.5,
   getTopologyHealth: 0.5,
+  getRelayStatus: 0.25,
 } as const;
 
 const format = {

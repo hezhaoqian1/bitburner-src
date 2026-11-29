@@ -4851,6 +4851,46 @@ export interface DarknetTopologyHealth {
 }
 
 /**
+ * Read-only snapshot of active Darknet Relay chain depth and multipliers across all four Relay pillars
+ * returned by {@link Darknet.getRelayStatus | getRelayStatus()}.
+ * @public
+ */
+export interface DarknetRelayStatus {
+  /** True when the Signal Relay pillar is enabled and an active relay backbone or target depth exists. */
+  signalRelayActive: boolean;
+  /** Relay hop depth contributing to Signal Relay auth speed for the queried server (`0` when inactive). */
+  signalRelayHops: number;
+  /** Total number of active relay anchors reachable from `darkweb` (`0` when Signal Relay is inactive). */
+  relayBackboneSize: number;
+  /** Authentication duration multiplier from Signal Relay (`<= 1`; `1` when inactive). */
+  authTimeMult: number;
+  /** Authentication timeout probability multiplier from Signal Relay (`<= 1`; `1` when inactive). */
+  timeoutReductionMult: number;
+  /** True when Relay Cache Resonance is enabled and active on the queried server. */
+  cacheBoostActive: boolean;
+  /** Relay hop depth contributing to Relay Cache Resonance on the queried server (`0` when inactive). */
+  cacheRelayHops: number;
+  /** Cache payout multiplier from Relay Cache Resonance (`>= 1`; `1` when inactive). */
+  cacheRewardMult: number;
+  /** True when Relay Phishing Synergy is enabled and active on the queried server. */
+  phishingBoostActive: boolean;
+  /** Relay hop depth contributing to Relay Phishing Synergy on the queried server (`0` when inactive). */
+  phishingRelayHops: number;
+  /** Phishing duration multiplier from Relay Phishing Synergy (`<= 1`; `1` when inactive). */
+  phishingSpeedMult: number;
+  /** Phishing cache chance and money yield multiplier from Relay Phishing Synergy (`>= 1`; `1` when inactive). */
+  phishingYieldMult: number;
+  /** True when Relay RAM Liberation is enabled and active on the queried server. */
+  ramReallocBoostActive: boolean;
+  /** Relay hop depth contributing to Relay RAM Liberation on the queried server (`0` when inactive). */
+  ramReallocRelayHops: number;
+  /** RAM reallocation duration multiplier from Relay RAM Liberation (`<= 1`; `1` when inactive). */
+  ramReallocSpeedMult: number;
+  /** Blocked RAM liberated multiplier from Relay RAM Liberation (`>= 1`; `1` when inactive). */
+  ramReallocLiberationMult: number;
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5224,6 +5264,18 @@ export interface Darknet {
    * @returns A {@link DarknetTopologyHealth} object summarizing darknet server counts, islands, graph anomalies, reachability depth, and Labyrinth reachability.
    */
   getTopologyHealth(): DarknetTopologyHealth;
+
+  /**
+   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all four Relay pillars
+   * (Signal Relay, Cache Resonance, Phishing Synergy, and RAM Liberation) for the target server.
+   *
+   * @remarks
+   * RAM cost: 0.25 GB
+   *
+   * @param host - Optional hostname or IP of the server to inspect. Defaults to the server the script is running on.
+   * @returns A {@link DarknetRelayStatus} object with neutral values (`false` / `0` / `1`) for any disabled or inactive pillar.
+   */
+  getRelayStatus(host?: string): DarknetRelayStatus;
 }
 
 /**
