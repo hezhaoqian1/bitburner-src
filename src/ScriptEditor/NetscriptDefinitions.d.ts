@@ -4851,7 +4851,7 @@ export interface DarknetTopologyHealth {
 }
 
 /**
- * Read-only snapshot of active Darknet Relay chain depth and multipliers across all seven Relay pillars
+ * Read-only snapshot of active Darknet Relay chain depth and multipliers across all eight Relay pillars
  * returned by {@link Darknet.getRelayStatus | getRelayStatus()}.
  * @public
  */
@@ -4910,6 +4910,14 @@ export interface DarknetRelayStatus {
   stasisRelayHops: number;
   /** Stasis link deployment and removal duration multiplier from Relay Stasis Sync (`<= 1`; `1` when inactive). */
   stasisSpeedMult: number;
+  /** True when Relay Heartbleed Synergy is enabled and active on the queried server. */
+  heartbleedBoostActive: boolean;
+  /** Relay hop depth contributing to Relay Heartbleed Synergy on the queried server (`0` when inactive). */
+  heartbleedRelayHops: number;
+  /** Heartbleed extraction duration multiplier from Relay Heartbleed Synergy (`<= 1`; `1` when inactive). */
+  heartbleedSpeedMult: number;
+  /** Bonus log entries extracted per Heartbleed cycle from Relay Heartbleed Synergy (`0` when inactive). */
+  heartbleedBonusLogs: number;
 }
 
 /**
@@ -5288,8 +5296,8 @@ export interface Darknet {
   getTopologyHealth(): DarknetTopologyHealth;
 
   /**
-   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all seven Relay pillars
-   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, Stock Propaganda, and Stasis Sync) for the target server.
+   * Returns a read-only snapshot of active Darknet Relay chain depth and live multipliers across all eight Relay pillars
+   * (Signal Relay, Cache Resonance, Phishing Synergy, RAM Liberation, Migration Surge, Stock Propaganda, Stasis Sync, and Heartbleed Synergy) for the target server.
    *
    * @remarks
    * RAM cost: 0.25 GB

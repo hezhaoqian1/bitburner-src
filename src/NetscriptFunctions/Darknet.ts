@@ -24,6 +24,8 @@ import {
   getAuthResult,
   getBackdoorAuthTimeDebuff,
   getDarknetServer,
+  getHeartbleedDuration,
+  getHeartbleedLogCaptureCount,
   getLabMaze,
   getLabyrinthDetails,
   getLabyrinthLocationReport,
@@ -301,10 +303,11 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         }));
       }
       const server = serverCheck.server;
-      const scaledAuthTime = calculateAuthenticationTime(server, Player, ctx.workerScript.scriptRef.threads) * 1.5;
-      const rawNetworkDelay =
-        (Number.isFinite(scaledAuthTime) ? scaledAuthTime : Number.MAX_VALUE) + (options.additionalMsec ?? 0);
-      const networkDelay = Number.isFinite(rawNetworkDelay) ? rawNetworkDelay : Number.MAX_VALUE;
+      const { durationMs: networkDelay } = getHeartbleedDuration(
+        server,
+        ctx.workerScript.scriptRef.threads,
+        options.additionalMsec ?? 0,
+      );
       logger(ctx)(
         `Attempting to extract data from ${server.hostname}... (Est: ${formatNumber(networkDelay / 1000, 1)}s)`,
       );
@@ -343,9 +346,18 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           };
         }
         const refreshedServer = serverCheck.server;
-        const capturedLogs = getServerLogs(refreshedServer, options.logsToCapture, options.peek);
+        const { totalLogs, bonusLogs } = getHeartbleedLogCaptureCount(refreshedServer, options.logsToCapture);
+        const capturedLogs = getServerLogs(refreshedServer, totalLogs, options.peek);
+        const extraExtracted = Math.max(0, capturedLogs.length - options.logsToCapture);
+        const relayLogSuffix =
+          bonusLogs > 0 && extraExtracted > 0
+            ? ` (+${extraExtracted} Relay ${extraExtracted === 1 ? "log" : "logs"})`
+            : "";
         logger(ctx)(
-          `Extracted log data from ${refreshedServer.hostname}... (Gained ${formatNumber(xpGained, 1)} cha xp)`,
+          `Extracted log data from ${refreshedServer.hostname}... (Gained ${formatNumber(
+            xpGained,
+            1,
+          )} cha xp)${relayLogSuffix}`,
         );
 
         return {
@@ -862,7 +874,9 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           2,
         )}x, ramRealloc=${status.ramReallocLiberationMult.toFixed(2)}x, migration=${status.migrationChargeMult.toFixed(
           2,
-        )}x, stockPromo=${status.stockPromoMult.toFixed(2)}x, stasis=${status.stasisSpeedMult.toFixed(2)}x`,
+        )}x, stockPromo=${status.stockPromoMult.toFixed(2)}x, stasis=${status.stasisSpeedMult.toFixed(
+          2,
+        )}x, heartbleed=${status.heartbleedSpeedMult.toFixed(2)}x`,
       );
       return { ...status };
     },
