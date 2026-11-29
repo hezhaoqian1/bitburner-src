@@ -7,10 +7,10 @@ import { AugmentationName, CompletedProgramName, StockSymbol, ToastVariant } fro
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { CreateProgramWork } from "../../Work/CreateProgramWork";
 import { initStockMarket, isStockMarketInitialized, StockMarket } from "../../StockMarket/StockMarket";
+import { Stock } from "../../StockMarket/Stock";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import type { CacheResult, CacheReward } from "@nsdefs";
 import { addClue, cctCooldownReached } from "./effects";
-import { getBitNodeMultipliers } from "../../BitNode/BitNode";
 import { pluralize } from "../../utils/I18nUtils";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { DarknetState } from "../models/DarknetStateStore";
@@ -46,7 +46,7 @@ export const getRewardFromCache = (server: DarknetServer, cacheName: string, sup
     // only include ccts from caches generated from phishing attacks
     rewards.push(getCCTReward);
   }
-  if (getBitNodeMultipliers(Player.bitNodeN, 1).DarknetMoneyMultiplier) {
+  if (currentNodeMults.DarknetMoneyMultiplier > 0) {
     // only include money reward if it is not disabled by the bn mults
     rewards.push(getMoneyReward);
   }
@@ -129,10 +129,19 @@ export const getStockReward = (difficulty: number, server?: DarknetServer): Inte
   if (!isStockMarketInitialized()) {
     initStockMarket();
   }
-  const stockSymbols = Object.keys(StockSymbol);
-  const stock = StockMarket[stockSymbols[Math.floor(Math.random() * stockSymbols.length)]];
+  const availableStocks: Stock[] = [];
+  for (const key of Object.keys(StockSymbol)) {
+    const candidate = Object.hasOwn(StockMarket, key) ? StockMarket[key] : undefined;
+    if (candidate instanceof Stock) {
+      availableStocks.push(candidate);
+    }
+  }
+  if (availableStocks.length === 0) {
+    return getMoneyReward(difficulty, server);
+  }
+  const stock = availableStocks[Math.floor(Math.random() * availableStocks.length)];
   const maxNewShares = stock.maxShares - stock.playerShares - stock.playerShortShares;
-  if (maxNewShares <= 0) {
+  if (!Number.isFinite(maxNewShares) || maxNewShares <= 0) {
     return getMoneyReward(difficulty, server);
   }
   let shareMult = 1;
@@ -151,7 +160,20 @@ export const getStockReward = (difficulty: number, server?: DarknetServer): Inte
     0,
     Math.min(Math.floor(Number.isFinite(boostedShares) ? boostedShares : safeRawShares), maxNewShares),
   );
-  stock.playerShares += shares;
+  if (shares > 0) {
+    const origShares = Number.isFinite(stock.playerShares) && stock.playerShares > 0 ? stock.playerShares : 0;
+    const origAvgPx = Number.isFinite(stock.playerAvgPx) && stock.playerAvgPx > 0 ? stock.playerAvgPx : 0;
+    const newTotalShares = origShares + shares;
+    stock.playerShares = newTotalShares;
+    const origCost = origShares * origAvgPx;
+    const dilutedAvgPx =
+      origShares > 0
+        ? Number.isFinite(origCost)
+          ? origCost / newTotalShares
+          : origAvgPx * (origShares / newTotalShares)
+        : 0;
+    stock.playerAvgPx = Number.isFinite(dilutedAvgPx) ? dilutedAvgPx : 0;
+  }
   const resonanceSuffix = shares > baseShares ? ` (+${((shareMult - 1) * 100).toFixed(1)}% Relay Resonance)` : "";
   return {
     message: `You have discovered a stock option cache containing ${shares} shares of ${stock.symbol}!${resonanceSuffix}`,
