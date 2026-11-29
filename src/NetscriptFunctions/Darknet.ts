@@ -5,6 +5,7 @@ import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import {
   addSessionToServer,
   addStockPromotion,
+  analyzeDarknetRelayBackbone,
   analyzeDarknetTopologyHealth,
   calculateAuthenticationTime,
   calculatePasswordAttemptChaGain,
@@ -913,6 +914,21 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           : `No relay anchor frontier candidates available (backbone=${rec.currentBackboneSize})`,
       );
       return { ...rec };
+    },
+    analyzeRelayBackbone: (ctx: NetscriptContext) => {
+      expectDarknetAccess(ctx);
+      const analysis = analyzeDarknetRelayBackbone();
+      logger(ctx)(
+        `Darknet relay backbone: ${analysis.backboneSize} active (max depth ${analysis.maxRelayDepth}, ${analysis.criticalBridgeHostnames.length} critical bridges, ${analysis.safeToRelocateHostnames.length} safe to relocate, ${analysis.disconnectedAnchorHostnames.length} disconnected)`,
+      );
+      return {
+        backboneSize: analysis.backboneSize,
+        maxRelayDepth: analysis.maxRelayDepth,
+        nodes: analysis.nodes.map((node) => ({ ...node })),
+        criticalBridgeHostnames: [...analysis.criticalBridgeHostnames],
+        safeToRelocateHostnames: [...analysis.safeToRelocateHostnames],
+        disconnectedAnchorHostnames: [...analysis.disconnectedAnchorHostnames],
+      };
     },
   };
 }
