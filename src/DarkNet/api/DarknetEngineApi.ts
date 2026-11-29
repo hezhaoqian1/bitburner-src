@@ -11,6 +11,8 @@ export { getRewardFromCache } from "../effects/cacheFiles";
 export {
   calculateStockPromotionAmount,
   getDarkscapeNavigator,
+  getHeartbleedDuration,
+  getHeartbleedLogCaptureCount,
   getMigrationInductionDuration,
   getMultiplierFromCharisma,
   getSetStasisLinkDuration,
@@ -29,6 +31,7 @@ export { hasDarknetAccess } from "../utils/darknetAuthUtils";
 export {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayHeartbleedBonus,
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
@@ -41,6 +44,7 @@ export {
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
+  type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
@@ -51,12 +55,14 @@ export {
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
 export {
+  computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStasisBonusInGraph,
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
+  formatDarknetRelayHeartbleedDetail,
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,

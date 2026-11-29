@@ -19,6 +19,7 @@ import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
+  computeDarknetRelayHeartbleedBonus,
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayStasisBonus,
   computeDarknetRelayStockPromoBonus,
@@ -255,6 +256,56 @@ export const getStasisLinkLimit = (): number => {
 
 const isRunnableDarknetServer = (server: DarknetServer): boolean =>
   server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
+
+const isHeartbleedRelayTargetServer = (server: DarknetServer): boolean =>
+  isRunnableDarknetServer(server) && !isLabyrinthServer(server.hostname) && server.depth >= 0;
+
+export const getHeartbleedDuration = (
+  server: DarknetServer,
+  threads: number,
+  additionalMsec = 0,
+): { durationMs: number; boosted: boolean } => {
+  const scaledAuthTime = calculateAuthenticationTime(server, Player, threads) * 1.5;
+  const baseExtractMs = Number.isFinite(scaledAuthTime) ? scaledAuthTime : Number.MAX_VALUE;
+  let extractMs = baseExtractMs;
+  let boosted = false;
+  if (isDarknetFlagEnabled("darknetRelayHeartbleedBoost") && isHeartbleedRelayTargetServer(server)) {
+    const bonus = computeDarknetRelayHeartbleedBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseExtractMs * bonus.speedMult;
+      if (Number.isFinite(scaled) && scaled > 0) {
+        const candidate = Math.max(Math.min(baseExtractMs, 200), scaled);
+        if (candidate < baseExtractMs) {
+          extractMs = candidate;
+          boosted = true;
+        }
+      }
+    }
+  }
+  const safeAdd = Number.isFinite(additionalMsec) && additionalMsec > 0 ? additionalMsec : 0;
+  const rawTotal = extractMs + safeAdd;
+  return { durationMs: Number.isFinite(rawTotal) ? rawTotal : Number.MAX_VALUE, boosted };
+};
+
+export const getHeartbleedLogCaptureCount = (
+  server: DarknetServer,
+  requestedLogs: number,
+): { totalLogs: number; bonusLogs: number } => {
+  const safeRequested = Number.isInteger(requestedLogs) && requestedLogs > 0 ? requestedLogs : 0;
+  if (
+    safeRequested > 0 &&
+    safeRequested < 200 &&
+    isDarknetFlagEnabled("darknetRelayHeartbleedBoost") &&
+    isHeartbleedRelayTargetServer(server)
+  ) {
+    const bonus = computeDarknetRelayHeartbleedBonus(server.hostname);
+    if (bonus.active && Number.isInteger(bonus.bonusLogs) && bonus.bonusLogs > 0) {
+      const totalLogs = Math.min(200, safeRequested + bonus.bonusLogs);
+      return { totalLogs, bonusLogs: totalLogs - safeRequested };
+    }
+  }
+  return { totalLogs: safeRequested, bonusLogs: 0 };
+};
 
 export const getSetStasisLinkDuration = (server?: DarknetServer): number => {
   const safeCharisma =
