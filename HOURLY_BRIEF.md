@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-29 10:07 (+08:00) | **Phase**: **Retrospective Audit (`15/15` Bugs Closed) + Complete 4-Pillar Darknet Relay Evolution (`PR-D6`–`PR-D11`) Landed, Full-Repo Jest `105/105` (`5,237` passed) Green & Live Chrome `16373` Verified | 131 Commits Total (`#1–#27` Pushed, `#28–#131` Local `ahead 104` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `d291539` + docs, **131 Commits**)
+- **Updated**: 2026-11-29 13:59 (+08:00) | **Phase**: **3 Parallel Real-Bug Tracks (Darknet/Migration/Stock, 24 Bugs) + Independent 4-Pillar Audit Wave R5A/B/C (13/13 Bugs) ALL RED→GREEN Closed, Red-Team `APPROVE`d & Full-Repo Jest `111/111` (`5,320` passed, `141/141` snapshots) Green | 156 Commits Total (`#1–#27` Pushed, `#28–#156` Local `ahead 129` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `d403fa4` + docs, **156 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 131 Commits：`#1–#27` 已推 GitHub，`#28–#131` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 156 Commits：`#1–#27` 已推 GitHub，`#28–#156` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -61,13 +61,22 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **`#108`–`#111`（四大质量专项回查 Wave R2 — 脚本强杀 Promise/PID 释放与 Gang 除零 Bugs 3.1/3.2/2.3，local `ahead`）**：`c6c5920`（新增 0-SCC `src/Netscript/WorkerPromise.ts` `cancellableWorkerPromise` 覆盖全部 5 处 `nextMutation`/`nextUpdate` 与 5 处 IPvGO 异步等待）→ `6247104`（`prestigeDarknetState` 重置 `nextMutation`、`deleteDarknetServer` 回收 `serverState`/`migrationInductionServers`、`removeWorkerScript` 调 0-SCC `cleanupDarknetPidState(pid)`）→ `1971b59`（封堵 Gang clash `0/0` NaN 与 `"toString"` 原型绕过）→ `5c13970`（8 项 RED→GREEN 回归，`11/11` 套件 `281/281` passed，红队 `APPROVE`）。至此独立审计挖出的 **15/15 真缺陷（4 P0 / 9 P1 / 2 P2）全部 RED→GREEN 清零**！
 - **`#112`–`#119`（Step 2 单一新机制 `PR-D9`: `darknetRelayCacheBoost` — 中继缓存共鸣，按层拆 5 提交 + 边界测试补强 + Docs，local `ahead`）**：`9ff3d4e`（默认 OFF Flag `darknetRelayCacheBoost`）→ `c745e2f`（纯 0-SCC `computeDarknetRelayCacheBonusInGraph`、`formatDarknetRelayCacheDetail` 与实时封装）→ `97f61e9`（`cacheFiles.ts` 接入金钱/股票缓存倍率与兜底传递，严格钳位 `maxNewShares` 且仅在真实增益 `reward > baseReward` / `shares > baseShares` 时附加提示，迷宫增强体/程序/线索不受影响 + Layer-4 门面导出）→ `2542e28`（`ServerDetailsModal.tsx` 复用 `topologyRevision` 零 5Hz 空转重算展示行 + `DarknetDev.tsx` 实时开关）→ `eeece8d`（[darknet.relayCacheBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayCacheBoost.regression.test.ts) 与 Flag/门面/UI 门禁）→ `b8c5386`（Docs）→ `a2a6edd`（补齐 `getCCTReward` 金钱兜底、0/溢出不误报后缀、股票满额不误报后缀、IP 查询、孤立节点与弹窗实时 OFF→ON→OFF 切换回归）→ `8fc0aaf`（Docs）。红队 3,000 组随机图暴力对拍 0 误差 `APPROVE`；整仓全量 Jest 总扫 **`103/103` 套件、`5,225` passed、`141/141` snapshots、`0` failed**；实机 Chrome `16373` 端到端验屏全通（`0` Console/Page Error，截图：[darknet_cacheboost_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_cacheboost_modal_16373.png)）。
 - **`#120`–`#125`（Step 3 单一新机制 `PR-D10`: `darknetRelayPhishingBoost` — 中继钓鱼协同，按层拆 5 提交 + Docs，local `ahead`）**：`724991c` → `18f647c` → `5dc983f` → `b0b0e3d` → `d6c6bf0` → `62ef713`。红队 2,500 组随机图暴力对拍 0 误差 + 19/19 格式化器对抗边界 `APPROVE`；整仓 `104/104` 全绿；实机 Chrome `16373` 三机制并行验屏全通（`0` Console/Page Error，截图：[darknet_phishingboost_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_phishingboost_modal_16373.png)）。
-- **`#126`–`#131`（Step 4 单一新机制 `PR-D11`: `darknetRelayRamReallocBoost` — 中继内存释放协同，按层拆 5 提交 + Docs，local `ahead`）**：`4438753`（默认 OFF Flag `darknetRelayRamReallocBoost`）→ `02e2a38`（纯 0-SCC `computeDarknetRelayRamReallocBonusInGraph`、`formatDarknetRelayRamReallocDetail` 与实时封装：`speedMult ∈ [0.80, 1.0]` 封顶 `-20%` 耗时、`liberationMult ∈ [1.0, 1.40]` 封顶 `+40%` 释放量）→ `3b0e343`（`ramblock.ts` + `NetscriptFunctions/Darknet.ts` + Layer-4 门面导出：提取 `getRamReallocationSpeed(server)` 严守 `>= 200ms` 下限；`handleRamBlockRemoved` 严格钳位 `[0, remainingRamBlock]` 并仅真实超额释放时追加提示，保持 `getRamBlockRemoved` / `Formulas.ts` 纯净、`xpGained` 与清零奖励不变）→ `4438abb`（`ServerDetailsModal.tsx` 仅 `blockedRam > 0` 时展示、复用 `topologyRevision` 零 5Hz 空转重算且 4 开关并开共用单次拓扑扫描 + `DarknetDev.tsx` 第 6 项实时开关）→ `d291539`（[darknet.relayRamReallocBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayRamReallocBoost.regression.test.ts) 与 Flag/门面/UI 门禁）。红队 2,500 组随机图暴力对拍 0 误差 + 19/19 格式化器边界 + `blockedRam` 浮点舍入永不负值证明 `APPROVE`；整仓全量 Jest 总扫 **`105/105` 套件、`5,237` passed、`141/141` snapshots、`0` failed**（920 文件 0-SCC、`v3.0.1.gz` **0% drift**）；实机 Chrome `16373` 四机制联动验屏全通：默认 OFF 零展示，独立开启渲染 `Relay RAM Liberation: depth 2 (-8.2% time, +16.5% RAM)`，四大中继支柱全开后四行整齐无遮挡、全程 **`0` Console Error / `0` Page Error**（截图：[darknet_ramreallocboost_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ramreallocboost_modal_16373.png)，验完已关闭 Chrome 与 `16373` 服务）。
+- **`#126`–`#131`（Step 4 单一新机制 `PR-D11`: `darknetRelayRamReallocBoost` — 中继内存释放协同，按层拆 5 提交 + Docs，local `ahead`）**：`4438753` → `02e2a38` → `3b0e343` → `4438abb` → `d291539` → `ff0fc21`。红队 2,500 组随机图 + 19/19 格式化器 + `blockedRam` 舍入永不负值证明 `APPROVE`；整仓 `105/105` 全绿；实机 Chrome `16373` 四机制联动验屏全通（`0` Console/Page Error，截图：[darknet_ramreallocboost_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ramreallocboost_modal_16373.png)）。
+- **`#132`–`#144`（三赛道并行真 Bug 深度攻坚 — 暗网/存档迁移/股市共 24 组真缺陷、54 项 RED→GREEN，全红队 `APPROVE`，local `ahead`）**：
+  - **Track C — 暗网 8 个真 Bug（`06b8db0` → `946e2b5`，4 提交）**：修 `ModelIds.divisibilityTest` 除零返 `"true"`、`getCCTReward` 漏更 10 分钟冷却、`deleteDarknetServer`/`moveDarknetServer` 网格槽误覆写、`packetSniffing` `Invalid Date`/孤岛 `"undefined"`/`Infinity` 绕过、`generateMaze` 越界崩与 `cleanUpLabyrinthLocations` 崩溃、`clearDarknet` 迷宫残留、`storeDarknetCycles(NaN)` 锁死、以及 `heartbleed`/`labreport`/`labradar` 延迟后重校与 `encodeNumberInBaseN` 边界（红队 63,000 组进制对拍 + 3,240 组迷宫尺寸模糊 `APPROVE`，11/11 套件 329/329 全绿）。
+  - **Track A — 存档迁移与全子系统 Reviver 8 类真 Bug（`64ec4ef` → `3063005`，5 提交）**：修 `Generic_fromJSON` 原型链劫持与只读属性、`EnumHelper.alwaysMatch` 返回 `undefined`、6 个 `Work` 子类 reviver、`Settings`/`EditorTheme`/`KeyBindings` 深拷贝防跨档串台与局部 `EditorTheme` 崩 `makeTheme()`、`SaveObject.loadGame` 跨 BN 漏重算 `currentNodeMults` 与 `Alias` 数组污染、`StaneksGift`/`ActiveFragment`/`HacknetNode`/`HacknetServer`/`HashManager`/`CodingContract` reviver、`SaveDataMigrationUtils` `ver < 27/31/38/42`（含带点目录/隐藏文件与不误删活文件）（红队两轮返工 `APPROVE`，13/13 套件 204/204 全绿）。
+  - **Track B — 股市 8 类真 Bug（`87cc706` → `94814d4`，4 提交）**：修损坏 `Order.type`/`pos` 变活买单与跨符号僵尸单、`SuppressTIXPopup` 弹窗轰炸与实际成交股数、反向跳价漏单、空股市锁死与僵尸符号、加权均价 `Infinity` 溢出与碎股 “Sell ALL” 卖不掉、Buy MAX IEEE-754 超买变 0 股、预测与 `bonusTime` 边界、`PlaceOrderModal` 串价与暗网免费股渲染 `∞%`（红队 50,000+ 模糊对拍 + 两轮返工 `APPROVE`，10/10 套件 296/296 全绿）。
+- **`#145`–`#156`（第二轮独立只读四大类严审 `9b2d661..ff0fc21` — 13/13 审计真缺陷全 RED→GREEN 清零 + 测试对齐 + Docs，local `ahead`）**：
+  - **Audit Wave R5A（`91be6ff` → `e297907`，4 提交）**：修 `Material.jsonReviver` 数字导出崩 EXPORT、`Product.jsonReviver`/`finishProduct` 未知原料与负投资 `NaN`、`Bladeburner` 畸形 `staminaBonus`/`Infinity * 0` 与跨 BN 体力重算、`GangMember.ascend` 未知增体崩溃、`Division.processSaleState` 多个 `MAX_VALUE` 相加回溢抹零收益、新增 GC 安全且 `ns.tprint`/`JSON.stringify` 零泄漏的 `LazyCancellableWorkerPromise` 覆盖 `waitForOngoingGrafting`/`getCurrentWork`/`sleeve.getTask`、`WorkerPromise` V8 `WeakRef` GC 释放、`ns.wget` 强杀中止 `fetch` 防死后写文件（红队 14,641 组组合模糊 + V8 GC 实测 `APPROVE`，11/11 套件 194/194 全绿）。
+  - **Audit Wave R5C（`4313247` → `aea6352`，2 提交）**：`loadGame` 原子校验 `AllServersSave` & `PlayerSave`（移至 `loadPlayer` 后再 `resetIndustryResearchTrees` 保护活公司）、读档重置 Corp/Gang/BB Promise、跨 BN 触发 `Bladeburner.recalculatePostLoadStamina`、`Singularity.installBackdoor` 与 Terminal `backdoor` 在暗网节点发 `notifyDarknetStateChanged`（4/4 RED→GREEN）。
+  - **Audit Wave R5B（`2227f51` → `232006f`，4 提交）**：修复 `mutateDarknet` 4 处早退及 `handleSuccessfulAuth`/`setStasisLink`/`chargeServerMigration`/`handleLabyrinthPassword`/`freezeServer` 漏发 `DarknetEvents` 导致的 Wave R4 弹窗缓存陈旧回归；修 `PasswordPrompt.tsx` React 17 `useLayoutEffect` 卸载防护与消除双发事件；`NetworkDisplayWrapper` `useMemo` 消除缩放/搜索重复 BFS；加固 `heartbleed` `MAX_VALUE * 1.5` 溢出与 PR-D9/D10/D11 极端 `charisma`/`difficulty`/`depth` 保护（红队 React 17 四场景实测 `APPROVE`，12/12 套件 331/331 全绿）。
+  - **测试对齐 & 整仓总扫（`d403fa4`）**：同步校准 `validator.hardening`/`serverReviver.nullFields` 适配 Track A 更严格 reviver 并消除 `relayPhishingBoost` 随机拓扑邻边抖动；**整仓全量 Jest 总扫 `111/111` 套件、`5,320` passed、`141/141` snapshots、`0` failed**（920 文件 0-SCC、`v3.0.1.gz` **0% drift**）。
 
 ---
 
-## 3. 暗网新机制设计 & 落地状态（四大中继支柱 `PR-D6`–`PR-D11` 全部落袋；严守“一轮一个机制，别铺开”）
+## 3. 暗网新机制设计 & 落地状态（四大中继支柱 `PR-D6`–`PR-D11` + 37 项深度真 Bug 清零均已落袋；整仓 `111/111` 全绿）
 
-> **当前状态**：暗网中继骨干四大玩法闭环（Step 1 认证/超时/画布高亮 → Step 2 缓存共鸣 → Step 3 钓鱼协同 → Step 4 内存释放协同）及独立回头审计 **15/15 真缺陷**已全部红队 `APPROVE`、整仓 **`105/105`** Jest 全绿、实机 Chrome `16373` 逐项验屏并落袋。当前工作树 100% 干净，已收口停步待你定夺下一步。
+> **当前状态**：四大暗网中继支柱（`PR-D6`–`PR-D11`）、两轮独立回头审计（`15/15` + `13/13` = **28/28** 真缺陷）及三赛道深度排雷（**24** 组真 Bug）已全部 RED→GREEN 关闭、红队 `APPROVE`、整仓 **`111/111`** Jest（`5,320` passed、`141/141` snapshots）全绿落袋。下一步按“测试先行、一轮一个机制”继续推进。
 
 ### 3.1 架构与稳定性红线
 
@@ -95,14 +104,14 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
   - Step 2：[darknet.relayCacheBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayCacheBoost.regression.test.ts)（红队 3,000 组模糊对拍 + Chrome `16373` 验屏）。
   - Step 3：[darknet.relayPhishingBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayPhishingBoost.regression.test.ts)（红队 2,500 组模糊对拍 + Chrome `16373` 三机制并行验屏）。
   - Step 4：[darknet.relayRamReallocBoost.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayRamReallocBoost.regression.test.ts)（红队 2,500 组模糊对拍 + `blockedRam` 舍入防负值证明 + Chrome `16373` 四机制联动验屏 [darknet_ramreallocboost_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_ramreallocboost_modal_16373.png)）。
-  - **最新整仓全量 Jest 总扫**：**`105/105` 套件、`5,237` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**）。
-- **后续可选演进（已停在干净里程碑，等你拍板后再定）**：① 只读 `ns.dnet` 战术寻路/拓扑健康查询 API（含 RAM 表与 `.d.ts` 类型定义）；② 或先做一轮跨四大支柱的综合回头质量审计 / 刷新凭据推送全部本地提交。
+  - **最新整仓全量 Jest 总扫**：**`111/111` 套件、`5,320` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、920 文件 0-SCC 零违规）。
+- **下一轮单一机制候选（测试先行）**：只读 `ns.dnet` 战术寻路/拓扑健康查询 API（`PR-D12`，把 Step 1 已过 2,400 组模糊对拍的纯 0-SCC 寻路与拓扑健康诊断安全暴露给玩家脚本，含 RAM/类型/回归）。
 
 ---
 
 ## 4. 当前管线状态 & 推送阻塞
 
-- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#131`（`ahead 104`）暂存本地未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
+- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#156`（`ahead 129`）暂存本地未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可一次性推送。
 - **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用）**：
-  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D11` 与全部 Audit Waves R1A/R4/R3+R1B/R2，随时复用。
-  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D11`、`Migration #1.3+#1.4` 与全部 4 波质量审计修复审校，随时复用。
+  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D11`、Track C 暗网 8 真 Bug 与 Audit Wave R5B，随时复用。
+  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D11`、Tracks A/B/C 与全部 5 波审计修复审校，随时复用。
