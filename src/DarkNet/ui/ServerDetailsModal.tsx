@@ -20,6 +20,7 @@ import {
   computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
+  computeDarknetRelayStockPromoBonus,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import {
@@ -27,11 +28,13 @@ import {
   formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
+  formatDarknetRelayStockPromoDetail,
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
+  type DarknetRelayStockPromoBonus,
   type DarknetSignalRelayBonus,
 } from "../utils/darknetPathfinding";
 
@@ -83,12 +86,14 @@ export const ServerDetailsModal = ({
     phishingBonus: DarknetRelayPhishingBonus | null;
     ramReallocBonus: DarknetRelayRamReallocBonus | null;
     migrationBonus: DarknetRelayMigrationBonus | null;
+    stockPromoBonus: DarknetRelayStockPromoBonus | null;
   } | null>(null);
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
   const phishingBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
   const ramReallocBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
   const migrationBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayMigrationBoost");
+  const stockPromoBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
   const hasCaches = server.caches.length > 0;
   const hasBlockedRam = ramBlock > 0;
   const isMovableServer =
@@ -98,36 +103,43 @@ export const ServerDetailsModal = ({
     server.hostname !== SpecialServers.DarkWeb &&
     server.depth >= 0 &&
     server.maxRam > 0;
+  const canRunStockPromo = server.hostname !== SpecialServers.DarkWeb && server.maxRam > 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
     server.isStationary,
-  )}|${String(isMovableServer)}|${String(server.backdoorInstalled)}|${server.maxRam}|${String(hasCaches)}|${String(
-    hasBlockedRam,
-  )}|${String(relayFlagEnabled)}|${String(cacheBoostFlagEnabled)}|${String(phishingBoostFlagEnabled)}|${String(
-    ramReallocBoostFlagEnabled,
-  )}|${String(migrationBoostFlagEnabled)}|${topologyRevision}`;
+  )}|${String(isMovableServer)}|${String(canRunStockPromo)}|${String(server.backdoorInstalled)}|${
+    server.maxRam
+  }|${String(hasCaches)}|${String(hasBlockedRam)}|${String(relayFlagEnabled)}|${String(cacheBoostFlagEnabled)}|${String(
+    phishingBoostFlagEnabled,
+  )}|${String(ramReallocBoostFlagEnabled)}|${String(migrationBoostFlagEnabled)}|${String(
+    stockPromoBoostFlagEnabled,
+  )}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
   let ramReallocBoost: DarknetRelayRamReallocBonus | null;
   let migrationBoost: DarknetRelayMigrationBonus | null;
+  let stockPromoBoost: DarknetRelayStockPromoBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
     phishingBoost = relayCacheRef.current.phishingBonus;
     ramReallocBoost = relayCacheRef.current.ramReallocBonus;
     migrationBoost = relayCacheRef.current.migrationBonus;
+    stockPromoBoost = relayCacheRef.current.stockPromoBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
     const needPhishingBoost = server.hasAdminRights && phishingBoostFlagEnabled;
     const needRamReallocBoost = server.hasAdminRights && hasBlockedRam && ramReallocBoostFlagEnabled;
     const needMigrationBoost = server.hasAdminRights && isMovableServer && migrationBoostFlagEnabled;
+    const needStockPromoBoost = server.hasAdminRights && canRunStockPromo && stockPromoBoostFlagEnabled;
     const activeFlagCount =
       Number(needRelay) +
       Number(needCacheBoost) +
       Number(needPhishingBoost) +
       Number(needRamReallocBoost) +
-      Number(needMigrationBoost);
+      Number(needMigrationBoost) +
+      Number(needStockPromoBoost);
     const sharedNodeMap = activeFlagCount >= 2 ? buildDarknetTopologyNodeMap() : undefined;
     serverRelay = needRelay
       ? sharedNodeMap
@@ -154,6 +166,11 @@ export const ServerDetailsModal = ({
         ? computeDarknetRelayMigrationBonus(server.hostname, sharedNodeMap)
         : computeDarknetRelayMigrationBonus(server.hostname)
       : null;
+    stockPromoBoost = needStockPromoBoost
+      ? sharedNodeMap
+        ? computeDarknetRelayStockPromoBonus(server.hostname, sharedNodeMap)
+        : computeDarknetRelayStockPromoBonus(server.hostname)
+      : null;
     relayCacheRef.current = {
       key: relayCacheKey,
       relayBonus: serverRelay,
@@ -161,6 +178,7 @@ export const ServerDetailsModal = ({
       phishingBonus: phishingBoost,
       ramReallocBonus: ramReallocBoost,
       migrationBonus: migrationBoost,
+      stockPromoBonus: stockPromoBoost,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
@@ -168,6 +186,7 @@ export const ServerDetailsModal = ({
   const phishingBoostDetail = phishingBoost !== null ? formatDarknetRelayPhishingDetail(phishingBoost) : null;
   const ramReallocBoostDetail = ramReallocBoost !== null ? formatDarknetRelayRamReallocDetail(ramReallocBoost) : null;
   const migrationBoostDetail = migrationBoost !== null ? formatDarknetRelayMigrationDetail(migrationBoost) : null;
+  const stockPromoBoostDetail = stockPromoBoost !== null ? formatDarknetRelayStockPromoDetail(stockPromoBoost) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -251,6 +270,13 @@ export const ServerDetailsModal = ({
                   title={`Relay Migration Surge (depth ${migrationBoost.relayHops}) accelerates server migration induction and increases migration charge gained per cycle on this server.`}
                 >
                   <Typography color="secondary">{migrationBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {stockPromoBoost !== null && stockPromoBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay Stock Propaganda (depth ${stockPromoBoost.relayHops}) accelerates stock promotion campaigns and increases stock volatility boost gained per cycle on this server.`}
+                >
+                  <Typography color="secondary">{stockPromoBoostDetail}</Typography>
                 </Tooltip>
               )}
               <br />

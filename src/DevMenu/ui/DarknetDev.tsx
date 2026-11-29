@@ -116,6 +116,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayStockPromoBoost = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayStockPromoBoost", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -285,6 +291,18 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Accelerate server migration induction (up to -20% duration) and boost migration charge gained per cycle
                 (up to +50%) on movable servers connected to an active Stasis/Backdoor relay chain from darkweb.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayStockPromoBoost")}
+            onChange={(newValue) => toggleRelayStockPromoBoost(newValue)}
+            text="Experimental: Relay Stock Propaganda"
+            tooltip={
+              <>
+                Accelerate stock promotion campaigns (up to -20% duration) and amplify stock volatility boost gained per
+                cycle (up to +45%) on runnable darknet servers connected to an active Stasis/Backdoor relay chain from
+                darkweb.
               </>
             }
           />
