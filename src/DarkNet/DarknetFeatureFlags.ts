@@ -18,6 +18,7 @@ export const DARKNET_FLAG_DEFAULTS = Object.freeze({
   darknetRelayStasisAccel: false,
   darknetRelayHeartbleedBoost: false,
   darknetRelayStormShield: false,
+  darknetRelayLabyrinthBoost: false,
 } as const);
 
 export type DarknetFeatureFlag = keyof typeof DARKNET_FLAG_DEFAULTS;
@@ -87,6 +88,7 @@ export function getAllDarknetFlags(): Record<DarknetFeatureFlag, boolean> {
     darknetRelayStasisAccel: isDarknetFlagEnabled("darknetRelayStasisAccel"),
     darknetRelayHeartbleedBoost: isDarknetFlagEnabled("darknetRelayHeartbleedBoost"),
     darknetRelayStormShield: isDarknetFlagEnabled("darknetRelayStormShield"),
+    darknetRelayLabyrinthBoost: isDarknetFlagEnabled("darknetRelayLabyrinthBoost"),
   };
 }
 

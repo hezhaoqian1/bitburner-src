@@ -1077,6 +1077,85 @@ export function formatDarknetRelayStormShieldDetail(bonus: DarknetRelayStormShie
   return `Relay Storm Shield: depth ${bonus.relayHops} (${resistPct}% storm/drift resist)`;
 }
 
+function isLabyrinthRelayTarget(node: DarknetTopologyNode | undefined): node is DarknetTopologyNode {
+  return node !== undefined && node.isDarknet && LABYRINTH_HOSTNAMES.has(node.hostname);
+}
+
+export interface DarknetRelayLabyrinthBonus {
+  active: boolean;
+  relayHops: number;
+  speedMult: number;
+  bonusRadarRadius: number;
+}
+
+export function computeDarknetRelayLabyrinthBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayLabyrinthBonus {
+  if (!isDarknetFlagEnabled("darknetRelayLabyrinthBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusRadarRadius: 0,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const targetNode = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+  if (!isLabyrinthRelayTarget(targetNode)) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusRadarRadius: 0,
+    };
+  }
+
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusRadarRadius: 0,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const speedMult = Math.max(0.7, 1 - 0.3 * saturation);
+  const bonusRadarRadius = relayHops >= 3 ? 2 : 1;
+
+  return {
+    active: true,
+    relayHops,
+    speedMult,
+    bonusRadarRadius,
+  };
+}
+
+export function formatDarknetRelayLabyrinthDetail(bonus: DarknetRelayLabyrinthBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.speedMult) ||
+    bonus.speedMult <= 0 ||
+    bonus.speedMult >= 1 ||
+    !Number.isInteger(bonus.bonusRadarRadius) ||
+    bonus.bonusRadarRadius <= 0 ||
+    bonus.bonusRadarRadius > 2
+  ) {
+    return null;
+  }
+  const speedPct = Math.min(30, Math.max(0, (1 - bonus.speedMult) * 100)).toFixed(1);
+  if (speedPct === "0.0") {
+    return null;
+  }
+  return `Relay Labyrinth Resonance: depth ${bonus.relayHops} (-${speedPct}% recon time, +${bonus.bonusRadarRadius} radar)`;
+}
+
 export interface DarknetRelayStatusSnapshot {
   signalRelayActive: boolean;
   signalRelayHops: number;
@@ -1112,6 +1191,10 @@ export interface DarknetRelayStatusSnapshot {
   stormShieldActive: boolean;
   stormShieldHops: number;
   stormShieldChance: number;
+  labyrinthBoostActive: boolean;
+  labyrinthRelayHops: number;
+  labyrinthSpeedMult: number;
+  labyrinthBonusRadarRadius: number;
 }
 
 function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
@@ -1150,6 +1233,10 @@ function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
     stormShieldActive: false,
     stormShieldHops: 0,
     stormShieldChance: 0,
+    labyrinthBoostActive: false,
+    labyrinthRelayHops: 0,
+    labyrinthSpeedMult: 1,
+    labyrinthBonusRadarRadius: 0,
   };
 }
 
@@ -1166,6 +1253,7 @@ export function computeDarknetRelayStatusInGraph(
   const stasisEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
   const heartbleedEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
   const stormShieldEnabled = isDarknetFlagEnabled("darknetRelayStormShield");
+  const labyrinthEnabled = isDarknetFlagEnabled("darknetRelayLabyrinthBoost");
 
   if (
     !signalEnabled &&
@@ -1176,7 +1264,8 @@ export function computeDarknetRelayStatusInGraph(
     !stockPromoEnabled &&
     !stasisEnabled &&
     !heartbleedEnabled &&
-    !stormShieldEnabled
+    !stormShieldEnabled &&
+    !labyrinthEnabled
   ) {
     return createNeutralDarknetRelayStatusSnapshot();
   }
@@ -1232,6 +1321,11 @@ export function computeDarknetRelayStatusInGraph(
   const stormShieldHops = stormShieldActive ? targetHops : 0;
   const stormShieldChance = stormShieldActive ? Math.min(0.75, Math.max(0, 0.75 * targetSaturation)) : 0;
 
+  const labyrinthBoostActive = labyrinthEnabled && targetHops > 0 && isLabyrinthRelayTarget(targetNode);
+  const labyrinthRelayHops = labyrinthBoostActive ? targetHops : 0;
+  const labyrinthSpeedMult = labyrinthBoostActive ? Math.max(0.7, 1 - 0.3 * targetSaturation) : 1;
+  const labyrinthBonusRadarRadius = labyrinthBoostActive ? (targetHops >= 3 ? 2 : 1) : 0;
+
   return {
     signalRelayActive,
     signalRelayHops,
@@ -1267,6 +1361,10 @@ export function computeDarknetRelayStatusInGraph(
     stormShieldActive,
     stormShieldHops,
     stormShieldChance,
+    labyrinthBoostActive,
+    labyrinthRelayHops,
+    labyrinthSpeedMult,
+    labyrinthBonusRadarRadius,
   };
 }
 
