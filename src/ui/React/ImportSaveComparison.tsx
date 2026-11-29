@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -98,7 +98,8 @@ const useStyles = makeStyles()((theme: Theme) => ({
 // TODO: move to game constants and/or extract as an enum
 const playerSkills: (keyof Skills)[] = ["hacking", "strength", "defense", "dexterity", "agility", "charisma"];
 
-let initialAutosave = 0;
+let activeComparisonCount = 0;
+let savedAutosaveInterval: number | null = null;
 
 export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boolean }): JSX.Element => {
   const { classes } = useStyles();
@@ -109,13 +110,32 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
   const [isOthersExpanded, { toggle: toggleOthersExpand }] = useBoolean(true);
   const [headBack, setHeadBack] = useState(false);
   const [syncSteamAchievements, setSyncSteamAchievements] = useState(true);
+  const hasAutosaveLockRef = useRef(false);
 
-  const handleGoBack = (): void => {
-    Settings.AutosaveInterval = initialAutosave;
+  const releaseAutosaveLock = useCallback((): void => {
+    if (!hasAutosaveLockRef.current) {
+      return;
+    }
+    hasAutosaveLockRef.current = false;
+    activeComparisonCount = Math.max(0, activeComparisonCount - 1);
+    if (activeComparisonCount === 0) {
+      if (savedAutosaveInterval !== null) {
+        Settings.AutosaveInterval = savedAutosaveInterval;
+        savedAutosaveInterval = null;
+      }
+      Router.allowRouting(true);
+    }
+  }, []);
+
+  const handleGoBack = useCallback((): void => {
+    const hadLock = hasAutosaveLockRef.current;
+    releaseAutosaveLock();
     pushImportResult(false);
-    Router.allowRouting(true);
+    if (!hadLock && activeComparisonCount === 0) {
+      Router.allowRouting(true);
+    }
     setHeadBack(true);
-  };
+  }, [releaseAutosaveLock]);
 
   const handleImport = async (): Promise<void> => {
     let overrideSettings = undefined;
@@ -129,10 +149,20 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
 
   useEffect(() => {
     // We want to disable autosave while we're in this mode
-    initialAutosave = Settings.AutosaveInterval;
-    Settings.AutosaveInterval = 0;
-    Router.allowRouting(false);
-  }, []);
+    if (!hasAutosaveLockRef.current) {
+      if (activeComparisonCount === 0) {
+        const previousAutosave = Settings.AutosaveInterval;
+        Router.allowRouting(false);
+        savedAutosaveInterval = previousAutosave;
+        Settings.AutosaveInterval = 0;
+      }
+      hasAutosaveLockRef.current = true;
+      activeComparisonCount++;
+    }
+    return () => {
+      releaseAutosaveLock();
+    };
+  }, [releaseAutosaveLock]);
 
   useEffect(() => {
     if (headBack) {
@@ -141,9 +171,13 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
   }, [headBack]);
 
   useEffect(() => {
+    let cancelled = false;
     async function fetchData(): Promise<void> {
       const dataBeingImported = await getImportDataFromSaveData(props.saveData);
       const dataCurrentlyInGame = await getImportDataFromSaveData(await getSaveData(true));
+      if (cancelled) {
+        return;
+      }
 
       setImportData(dataBeingImported);
       setCurrentData(dataCurrentlyInGame);
@@ -151,6 +185,9 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
     }
     if (props.saveData) {
       fetchData().catch((error) => {
+        if (cancelled) {
+          return;
+        }
         handleGoBack();
         // We cannot show dialog box in this screen (due to "withPopups = false"), so we will try showing it with a
         // delay. 1 second is usually enough to go back to other normal screens that allow showing popups.
@@ -159,7 +196,10 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
         }, 1000);
       });
     }
-  }, [props.saveData]);
+    return () => {
+      cancelled = true;
+    };
+  }, [props.saveData, handleGoBack]);
 
   if (!importData || !currentData) return <></>;
 

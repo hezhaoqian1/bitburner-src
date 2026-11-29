@@ -1,3 +1,4 @@
+import { isSteamCloudFormat } from "../../electron/saveDataBinaryFormat";
 import { SaveData } from "../types";
 
 export abstract class SaveDataError extends Error {
@@ -59,6 +60,24 @@ export async function encodeJsonSaveString(jsonSaveString: string): Promise<Save
   }
 }
 
+export function stripBomAndTrim(raw: string): string {
+  return raw.replace(/^[\uFEFF\s]+/, "").trim();
+}
+
+export function decodeBase64ToBytes(base64String: string): Uint8Array<ArrayBuffer> {
+  let decodedBinaryString: string;
+  try {
+    decodedBinaryString = atob(base64String);
+  } catch (error) {
+    throw new InvalidSaveData(String(error));
+  }
+  const result = new Uint8Array(decodedBinaryString.length);
+  for (let i = 0; i < decodedBinaryString.length; i++) {
+    result[i] = decodedBinaryString.charCodeAt(i);
+  }
+  return result;
+}
+
 /** Return json save string */
 export async function decodeSaveData(saveData: SaveData): Promise<string> {
   if (saveData instanceof Uint8Array) {
@@ -66,7 +85,18 @@ export async function decodeSaveData(saveData: SaveData): Promise<string> {
       throw new UnsupportedSaveData("Your browser does not support Compression Streams API");
     }
     return await decompress(saveData);
-  } else {
-    return decodeURIComponent(escape(atob(saveData)));
+  }
+  const normalizedSaveData = stripBomAndTrim(saveData);
+  if (isSteamCloudFormat(normalizedSaveData)) {
+    if (!canUseBinaryFormat()) {
+      throw new UnsupportedSaveData("Your browser does not support Compression Streams API");
+    }
+    const decodedBytes = decodeBase64ToBytes(normalizedSaveData);
+    return await decompress(decodedBytes);
+  }
+  try {
+    return decodeURIComponent(escape(atob(normalizedSaveData)));
+  } catch (error) {
+    throw new InvalidSaveData(String(error));
   }
 }

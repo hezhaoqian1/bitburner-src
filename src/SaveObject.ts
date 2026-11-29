@@ -15,8 +15,8 @@ import { SpecialServers } from "./Server/data/SpecialServers";
 import { cancelAllPendingSpawns } from "./Netscript/SafeTimeout";
 import { clearPendingUIShareJobs } from "./NetworkShare/Share";
 import { LogBoxClearEvents } from "./ui/React/LogBoxManager";
-import { Settings } from "./Settings/Settings";
-import { loadStockMarket, StockMarket } from "./StockMarket/StockMarket";
+import { createDefaultSettings, Settings } from "./Settings/Settings";
+import { initStockMarket, isStockMarketInitialized, loadStockMarket, StockMarket } from "./StockMarket/StockMarket";
 import { staneksGift, loadStaneksGift } from "./CotMG/Helper";
 
 import { SnackbarEvents } from "./ui/React/Snackbar";
@@ -29,8 +29,15 @@ import { ToastVariant } from "@enums";
 import { pushGameSaved, pushImportResult } from "./Electron";
 import { getGoSave, loadGo } from "./Go/SaveLoad";
 import { SaveData } from "./types";
-import { SaveDataError, canUseBinaryFormat, decodeSaveData, encodeJsonSaveString } from "./utils/SaveDataUtils";
-import { decodeBase64BytesToBytes, isBinaryFormat, isSteamCloudFormat } from "../electron/saveDataBinaryFormat";
+import {
+  SaveDataError,
+  canUseBinaryFormat,
+  decodeBase64ToBytes,
+  decodeSaveData,
+  encodeJsonSaveString,
+  stripBomAndTrim,
+} from "./utils/SaveDataUtils";
+import { isBinaryFormat, isSteamCloudFormat } from "../electron/saveDataBinaryFormat";
 import { downloadContentAsFile } from "./utils/FileUtils";
 import { handleGetSaveDataInfoError } from "./utils/ErrorHandler";
 import { isObject, assertObject } from "./utils/TypeAssertion";
@@ -270,19 +277,27 @@ export async function importGame(
     let parsedSaveData;
     try {
       parsedSaveData = await getParsedSaveData(saveData);
-      // Validate SettingsSave
-      if (parsedSaveData.data.SettingsSave && typeof parsedSaveData.data.SettingsSave === "string") {
-        // Parse settings from data.SettingsSave
-        const settings: unknown = JSON.parse(parsedSaveData.data.SettingsSave, Reviver);
-        assertObject(settings);
-        // Modify setting
-        settings.SyncSteamAchievements = overrideSettings.SyncSteamAchievements;
-        // Save modified data back to saveData
-        parsedSaveData.data.SettingsSave = JSON.stringify(settings, Replacer);
-        // This does *not* use Replacer, because parsedSaveData is in
-        // IReviverValue form already (it was never properly Revived).
-        saveData = await encodeJsonSaveString(JSON.stringify(parsedSaveData));
+      // Validate SettingsSave; initialize default settings if missing, empty, or invalid
+      let settings: Record<string, unknown> | null = null;
+      const rawSettingsSave = parsedSaveData.data.SettingsSave;
+      if (typeof rawSettingsSave === "string" && rawSettingsSave.trim() !== "") {
+        try {
+          const parsedSettings: unknown = JSON.parse(rawSettingsSave, Reviver);
+          if (isObject(parsedSettings)) {
+            settings = parsedSettings;
+          }
+        } catch (error) {
+          console.error("Invalid SettingsSave during import override; initializing default settings:", error);
+        }
       }
+      settings ??= createDefaultSettings();
+      // Modify setting
+      settings.SyncSteamAchievements = overrideSettings.SyncSteamAchievements;
+      // Save modified data back to saveData
+      parsedSaveData.data.SettingsSave = JSON.stringify(settings, Replacer);
+      // This does *not* use Replacer, because parsedSaveData is in
+      // IReviverValue form already (it was never properly Revived).
+      saveData = await encodeJsonSaveString(JSON.stringify(parsedSaveData));
     } catch (error) {
       console.error(error);
       dialogBoxCreate(`Cannot override settings: ${error}`);
@@ -317,10 +332,12 @@ export async function getSaveDataFromFile(files: FileList | null): Promise<SaveD
   if (isBinaryFormat(rawData)) {
     return rawData;
   }
-  if (isSteamCloudFormat(rawData)) {
-    return decodeBase64BytesToBytes(rawData);
+  const textData = new TextDecoder().decode(rawData);
+  const normalizedTextData = stripBomAndTrim(textData);
+  if (isSteamCloudFormat(normalizedTextData)) {
+    return decodeBase64ToBytes(normalizedTextData);
   }
-  return new TextDecoder().decode(rawData);
+  return textData;
 }
 
 export async function getParsedSaveData(saveData: SaveData): Promise<ParsedSaveData> {
@@ -328,7 +345,7 @@ export async function getParsedSaveData(saveData: SaveData): Promise<ParsedSaveD
     throw new Error("Invalid save data");
   }
 
-  if (typeof saveData === "string" && saveData.startsWith(`{"ctor"`)) {
+  if (typeof saveData === "string" && stripBomAndTrim(saveData).startsWith(`{"ctor"`)) {
     throw new Error(
       "The save data is invalid. You must import the original save file. If it's a .gz file, don't decompress it.",
     );
@@ -527,6 +544,9 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   } catch (e) {
     console.error("Couldn't load stock market:", e);
     loadStockMarket("");
+  }
+  if ((Player.hasWseAccount || Player.hasTixApiAccess) && !isStockMarketInitialized()) {
+    initStockMarket();
   }
 
   // "Optional 2"
