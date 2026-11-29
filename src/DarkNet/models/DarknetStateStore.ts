@@ -152,11 +152,14 @@ export const getServerState = (hostname: string): ServerState => {
 };
 
 export const storeDarknetCycles = (cycles: number): void => {
-  if (DarknetState.storedCycles < 0) {
+  if (!Number.isFinite(DarknetState.storedCycles) || DarknetState.storedCycles < 0) {
     DarknetState.storedCycles = 0;
   }
-  if (DarknetState.cyclesSinceLastMutation < 0) {
+  if (!Number.isFinite(DarknetState.cyclesSinceLastMutation) || DarknetState.cyclesSinceLastMutation < 0) {
     DarknetState.cyclesSinceLastMutation = 0;
+  }
+  if (!Number.isFinite(cycles) || cycles <= 0) {
+    return;
   }
 
   DarknetState.storedCycles += cycles;

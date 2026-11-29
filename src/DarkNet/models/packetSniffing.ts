@@ -127,12 +127,18 @@ export const logPasswordAttempt = (server: DarknetServer, passwordResponse: Pass
 };
 
 export const populateServerLogsWithNoise = (server: DarknetServer) => {
-  if (isLabyrinthServer(server.hostname) || server.logTrafficInterval === -1) return;
+  if (
+    isLabyrinthServer(server.hostname) ||
+    !Number.isFinite(server.logTrafficInterval) ||
+    server.logTrafficInterval <= 0
+  ) {
+    return;
+  }
 
   const serverState = getServerState(server.hostname);
   const interval = server.logTrafficInterval;
   const now = Date.now();
-  if (!serverState.lastLogTime) {
+  if (!serverState.lastLogTime || !Number.isFinite(serverState.lastLogTime.getTime())) {
     serverState.serverLogs.length = 0;
     serverState.serverLogs.push(
       getLogNoise(server, new Date(now - interval * 1000)),
@@ -170,7 +176,9 @@ const getLogNoise = (server: DarknetServer, logDate: Date): LogEntry => {
   }
   if (Math.random() < 0.05) {
     const connectedServerName = server.serversOnNetwork[Math.floor(Math.random() * server.serversOnNetwork.length)];
-    return log(`[sending transaction details to ${connectedServerName}.]`);
+    if (connectedServerName) {
+      return log(`[sending transaction details to ${connectedServerName}.]`);
+    }
   }
   if (Math.random() < 0.1) {
     const mostRecentAuthLog = getMostRecentAuthLog(server.hostname);
@@ -230,7 +238,7 @@ export const getMostRecentAuthLog = (hostname: string) => {
 };
 
 export const getServerLogs = (server: DarknetServer, logLines: number, peek = false) => {
-  if (logLines < 0) {
+  if (!Number.isFinite(logLines) || logLines < 0) {
     throw new Error("logLines must be non-negative");
   }
   populateServerLogsWithNoise(server);

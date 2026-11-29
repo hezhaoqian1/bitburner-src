@@ -1,6 +1,5 @@
 import { findRunningScriptByPid } from "../../Script/ScriptHelpers";
 import type { DarknetServer } from "../../Server/DarknetServer";
-import { assertFiniteNumber, assertNonNullish } from "../../utils/TypeAssertion";
 import { DarknetState, getServerState } from "./DarknetStateStore";
 
 export * from "./DarknetStateStore";
@@ -11,15 +10,16 @@ export * from "./DarknetStateStore";
 export const cleanUpLabyrinthLocations = (): void => {
   for (const [pidAsString, location] of Object.entries(DarknetState.labLocations)) {
     const pid = Number(pidAsString);
-    assertFiniteNumber(pid);
-    assertNonNullish(location);
+    if (!Number.isInteger(pid) || location == null) {
+      Reflect.deleteProperty(DarknetState.labLocations, pidAsString);
+      continue;
+    }
     // PID -1 is the manual mode.
     if (pid === -1) {
       continue;
     }
     if (!findRunningScriptByPid(pid)) {
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-      delete DarknetState.labLocations[pid];
+      Reflect.deleteProperty(DarknetState.labLocations, pidAsString);
     }
   }
 };
