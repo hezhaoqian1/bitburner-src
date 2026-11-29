@@ -2615,6 +2615,215 @@ export function getDarknetRelayCoverageMapInGraph(
   };
 }
 
+export interface DarknetRelayExpansionOptions {
+  maxNewAnchors?: number;
+  targetHost?: string;
+  preferLabyrinth?: boolean;
+  includeUnauthenticated?: boolean;
+}
+
+export interface DarknetRelayExpansionStep {
+  step: number;
+  hostname: string;
+  parentHostname: string;
+  resultingRelayDepth: number;
+  requiresAuthentication: boolean;
+  backboneGain: number;
+  newlyCoveredStandard: number;
+  newlyCoveredLabyrinth: number;
+}
+
+export interface DarknetRelayExpansionPlan {
+  found: boolean;
+  requestedBudget: number;
+  plannedAnchorCount: number;
+  beforeBackboneSize: number;
+  afterBackboneSize: number;
+  backboneSizeDelta: number;
+  beforeCoveredStandardServers: number;
+  afterCoveredStandardServers: number;
+  coveredStandardDelta: number;
+  beforeCoveredLabyrinthServers: number;
+  afterCoveredLabyrinthServers: number;
+  coveredLabyrinthDelta: number;
+  beforeMaxRelayDepth: number;
+  afterMaxRelayDepth: number;
+  targetHostname: string | null;
+  beforeTargetRelayHops: number;
+  afterTargetRelayHops: number;
+  steps: DarknetRelayExpansionStep[];
+}
+
+export function planDarknetRelayExpansionInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  options: DarknetRelayExpansionOptions = {},
+): DarknetRelayExpansionPlan {
+  const rawBudget = options.maxNewAnchors ?? 1;
+  const requestedBudget = !Number.isFinite(rawBudget) || rawBudget < 0 ? 0 : Math.floor(rawBudget);
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const beforeMap = getDarknetRelayCoverageMapInGraph(nodesByHost);
+  const beforeDepthMap = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+
+  const makeEmptyPlan = (targetHostname: string | null, beforeTargetRelayHops: number): DarknetRelayExpansionPlan => ({
+    found: false,
+    requestedBudget,
+    plannedAnchorCount: 0,
+    beforeBackboneSize: beforeMap.backboneSize,
+    afterBackboneSize: beforeMap.backboneSize,
+    backboneSizeDelta: 0,
+    beforeCoveredStandardServers: beforeMap.coveredStandardServers,
+    afterCoveredStandardServers: beforeMap.coveredStandardServers,
+    coveredStandardDelta: 0,
+    beforeCoveredLabyrinthServers: beforeMap.coveredLabyrinthServers,
+    afterCoveredLabyrinthServers: beforeMap.coveredLabyrinthServers,
+    coveredLabyrinthDelta: 0,
+    beforeMaxRelayDepth: beforeMap.maxRelayDepth,
+    afterMaxRelayDepth: beforeMap.maxRelayDepth,
+    targetHostname,
+    beforeTargetRelayHops,
+    afterTargetRelayHops: beforeTargetRelayHops,
+    steps: [],
+  });
+
+  let targetHostname: string | null = null;
+  let beforeTargetRelayHops = 0;
+  if (options.targetHost !== undefined) {
+    const targetNode = resolveNode(nodesByHost, ipToHost, options.targetHost);
+    if (!targetNode || !targetNode.isDarknet) {
+      return makeEmptyPlan(null, 0);
+    }
+    targetHostname = targetNode.hostname;
+    beforeTargetRelayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, beforeDepthMap, targetHostname);
+  }
+
+  if (requestedBudget === 0) {
+    return makeEmptyPlan(targetHostname, beforeTargetRelayHops);
+  }
+
+  const preferLabyrinth = options.preferLabyrinth === true;
+  const requireAuthenticated = options.includeUnauthenticated !== true;
+  const simGraph = new Map<string, DarknetTopologyNode>(nodesByHost);
+  const maxSteps = Math.min(requestedBudget, nodesByHost.size);
+  const steps: DarknetRelayExpansionStep[] = [];
+
+  let currentMap = beforeMap;
+  let currentDepthMap = beforeDepthMap;
+
+  for (let step = 1; step <= maxSteps; step++) {
+    let stepTargetHost: string | undefined;
+    if (targetHostname !== null) {
+      if (resolveRelayHopsForTarget(simGraph, ipToHost, currentDepthMap, targetHostname) <= 0) {
+        stepTargetHost = targetHostname;
+      }
+    } else if (preferLabyrinth && currentMap.coveredLabyrinthServers === 0) {
+      let bestLabHost: string | undefined;
+      let bestLabDist = Number.POSITIVE_INFINITY;
+      for (const node of simGraph.values()) {
+        if (!node.isDarknet || !LABYRINTH_HOSTNAMES.has(node.hostname)) {
+          continue;
+        }
+        const dist = computeShortestDistanceFromBackboneToTarget(simGraph, ipToHost, currentDepthMap, node.hostname);
+        if (!Number.isFinite(dist)) {
+          continue;
+        }
+        if (
+          dist < bestLabDist ||
+          (dist === bestLabDist && (bestLabHost === undefined || compareStringsLex(node.hostname, bestLabHost) < 0))
+        ) {
+          bestLabDist = dist;
+          bestLabHost = node.hostname;
+        }
+      }
+      stepTargetHost = bestLabHost;
+    }
+
+    let rec: DarknetRelayAnchorRecommendation;
+    const stepTargetNode = stepTargetHost !== undefined ? simGraph.get(stepTargetHost) : undefined;
+    const needsLabTargetRamGuard =
+      stepTargetHost !== undefined &&
+      stepTargetNode !== undefined &&
+      LABYRINTH_HOSTNAMES.has(stepTargetHost) &&
+      !(stepTargetNode.maxRam > 0) &&
+      !stepTargetNode.hasStasisLink &&
+      !stepTargetNode.backdoorInstalled;
+
+    if (needsLabTargetRamGuard && stepTargetHost !== undefined && stepTargetNode !== undefined) {
+      simGraph.set(stepTargetHost, { ...stepTargetNode, maxRam: 1 });
+      try {
+        rec = recommendNextDarknetRelayAnchorInGraph(simGraph, {
+          targetHost: stepTargetHost,
+          requireAuthenticated,
+        });
+      } finally {
+        simGraph.set(stepTargetHost, stepTargetNode);
+      }
+    } else {
+      rec = recommendNextDarknetRelayAnchorInGraph(simGraph, {
+        targetHost: stepTargetHost,
+        requireAuthenticated,
+      });
+    }
+
+    if (!rec.found || rec.hostname === null || rec.parentHostname === null) {
+      break;
+    }
+
+    const chosen = simGraph.get(rec.hostname);
+    if (!chosen) {
+      break;
+    }
+
+    simGraph.set(rec.hostname, {
+      ...chosen,
+      hasStasisLink: true,
+      backdoorInstalled: true,
+      hasAdminRights: true,
+    });
+
+    const nextMap = getDarknetRelayCoverageMapInGraph(simGraph);
+    const nextDepthMap = computeRelayDepthMapInGraph(simGraph, ipToHost);
+
+    steps.push({
+      step,
+      hostname: rec.hostname,
+      parentHostname: rec.parentHostname,
+      resultingRelayDepth: nextDepthMap.get(rec.hostname) ?? rec.resultingRelayDepth,
+      requiresAuthentication: !rec.hasAdminRights,
+      backboneGain: nextMap.backboneSize - currentMap.backboneSize,
+      newlyCoveredStandard: nextMap.coveredStandardServers - currentMap.coveredStandardServers,
+      newlyCoveredLabyrinth: nextMap.coveredLabyrinthServers - currentMap.coveredLabyrinthServers,
+    });
+
+    currentMap = nextMap;
+    currentDepthMap = nextDepthMap;
+  }
+
+  const afterTargetRelayHops =
+    targetHostname !== null ? resolveRelayHopsForTarget(simGraph, ipToHost, currentDepthMap, targetHostname) : 0;
+
+  return {
+    found: steps.length > 0,
+    requestedBudget,
+    plannedAnchorCount: steps.length,
+    beforeBackboneSize: beforeMap.backboneSize,
+    afterBackboneSize: currentMap.backboneSize,
+    backboneSizeDelta: currentMap.backboneSize - beforeMap.backboneSize,
+    beforeCoveredStandardServers: beforeMap.coveredStandardServers,
+    afterCoveredStandardServers: currentMap.coveredStandardServers,
+    coveredStandardDelta: currentMap.coveredStandardServers - beforeMap.coveredStandardServers,
+    beforeCoveredLabyrinthServers: beforeMap.coveredLabyrinthServers,
+    afterCoveredLabyrinthServers: currentMap.coveredLabyrinthServers,
+    coveredLabyrinthDelta: currentMap.coveredLabyrinthServers - beforeMap.coveredLabyrinthServers,
+    beforeMaxRelayDepth: beforeMap.maxRelayDepth,
+    afterMaxRelayDepth: currentMap.maxRelayDepth,
+    targetHostname,
+    beforeTargetRelayHops,
+    afterTargetRelayHops,
+    steps,
+  };
+}
+
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {
   if (!bonus.active || !Number.isFinite(bonus.relayBackboneSize)) {
     return null;
