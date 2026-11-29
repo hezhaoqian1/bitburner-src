@@ -1,6 +1,6 @@
 import type { PromisePair } from "../Types/Promises";
 import type { IStockMarket } from "./IStockMarket";
-import { Order } from "./Order";
+import { isValidOrderType, isValidPositionType, Order } from "./Order";
 import { StockMarketConstants } from "./data/Constants";
 import { createEmptyOrderBook, processOrders } from "./OrderProcessing";
 import { isValidPriceHistoryEntry, sanitizePriceHistory, Stock, StockPriceHistoryMaxLength } from "./Stock";
@@ -63,6 +63,15 @@ export function placeOrder(
     }
     return false;
   }
+  if (!isValidOrderType(type) || !isValidPositionType(position)) {
+    if (ctx) {
+      helpers.log(ctx, () => `Invalid order type or position: type='${type}' position='${position}'`);
+    } else {
+      dialogBoxCreate("ERROR: Invalid order type or position passed to placeOrder() function");
+    }
+    return false;
+  }
+  shares = Math.round(shares);
 
   const order = new Order(stock.symbol, shares, price, type, position);
   if (StockMarket.Orders == null || typeof StockMarket.Orders !== "object" || Array.isArray(StockMarket.Orders)) {
@@ -121,18 +130,22 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
     }
     return false;
   } else if (
-    params.stock &&
-    params.shares &&
-    params.price &&
-    params.type &&
-    params.pos &&
-    params.stock instanceof Stock
+    params.stock instanceof Stock &&
+    typeof params.shares === "number" &&
+    Number.isFinite(params.shares) &&
+    Math.round(params.shares) > 0 &&
+    typeof params.price === "number" &&
+    Number.isFinite(params.price) &&
+    params.price > 0 &&
+    isValidOrderType(params.type) &&
+    isValidPositionType(params.pos)
   ) {
     // Order properties are passed in. Need to look for the order
+    const targetShares = Math.round(params.shares);
     const stockOrders = Object.hasOwn(StockMarket.Orders, params.stock.symbol)
       ? StockMarket.Orders[params.stock.symbol]
       : undefined;
-    const orderTxt = params.stock.symbol + " - " + params.shares + " @ " + formatMoney(params.price);
+    const orderTxt = params.stock.symbol + " - " + targetShares + " @ " + formatMoney(params.price);
     if (!Array.isArray(stockOrders)) {
       if (ctx) helpers.log(ctx, () => "Failed to cancel order: " + orderTxt);
       return false;
@@ -143,7 +156,7 @@ export function cancelOrder(params: ICancelOrderParams, ctx?: NetscriptContext):
         continue;
       }
       if (
-        params.shares === order.shares &&
+        targetShares === Math.round(order.shares) &&
         params.price === order.price &&
         params.type === order.type &&
         params.pos === order.pos
@@ -205,12 +218,27 @@ export function loadStockMarket(saveString: string): void {
       if (!Array.isArray(orderBook)) {
         continue;
       }
+      const validOrders: Order[] = [];
       for (let i = 0; i < orderBook.length; ++i) {
         const rawOrder: unknown = orderBook[i];
-        if (!(rawOrder instanceof Order)) {
-          orderBook[i] = Order.jsonReviver({ ctor: "Order", data: rawOrder });
+        const revivedOrder =
+          rawOrder instanceof Order ? rawOrder : Order.jsonReviver({ ctor: "Order", data: rawOrder });
+        if (
+          revivedOrder.stockSymbol === symbol &&
+          Number.isFinite(revivedOrder.shares) &&
+          Math.round(revivedOrder.shares) > 0 &&
+          Number.isFinite(revivedOrder.price) &&
+          revivedOrder.price > 0
+        ) {
+          validOrders.push(revivedOrder);
         }
       }
+      Object.defineProperty(loadedStockMarket.Orders, symbol, {
+        value: validOrders,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     }
   } catch (error) {
     console.error(error);
@@ -238,8 +266,17 @@ export function canAccessStockMarket(): boolean {
   return Player.hasWseAccount || Player.hasTixApiAccess;
 }
 
+function hasAnyStock(stockMarket: IStockMarket): boolean {
+  for (const key of Object.keys(stockMarket)) {
+    if (stockMarket[key] instanceof Stock) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isStockMarketInitialized(): boolean {
-  return StockMarket.lastUpdate > 0;
+  return StockMarket.lastUpdate > 0 && hasAnyStock(StockMarket);
 }
 
 /**
@@ -273,6 +310,7 @@ export function initStockMarket(): void {
 }
 
 export function initSymbolToStockMap(): void {
+  clearSymbolToStockMap();
   for (const [name, symbol] of Object.entries(StockSymbol)) {
     const stock = Object.hasOwn(StockMarket, name) ? StockMarket[name] : undefined;
     if (!(stock instanceof Stock)) {
@@ -300,6 +338,9 @@ function stockMarketCycle(): void {
 
 const cyclesPerStockUpdate = StockMarketConstants.msPerStockUpdate / CONSTANTS.MilliPerCycle;
 export function processStockPrices(numCycles = 1): void {
+  if (!hasAnyStock(StockMarket)) {
+    return;
+  }
   if (!Number.isFinite(StockMarket.storedCycles) || StockMarket.storedCycles < 0) {
     StockMarket.storedCycles = 0;
   }
@@ -382,12 +423,20 @@ export function processStockPrices(numCycles = 1): void {
       processOrders(stock, OrderType.LimitSell, PositionType.Long, processOrderRefs);
       processOrders(stock, OrderType.StopBuy, PositionType.Long, processOrderRefs);
       processOrders(stock, OrderType.StopSell, PositionType.Short, processOrderRefs);
+      processOrders(stock, OrderType.LimitBuy, PositionType.Long, processOrderRefs);
+      processOrders(stock, OrderType.LimitSell, PositionType.Short, processOrderRefs);
+      processOrders(stock, OrderType.StopBuy, PositionType.Short, processOrderRefs);
+      processOrders(stock, OrderType.StopSell, PositionType.Long, processOrderRefs);
     } else {
       stock.changePrice(stock.price / (1 + av));
       processOrders(stock, OrderType.LimitBuy, PositionType.Long, processOrderRefs);
       processOrders(stock, OrderType.LimitSell, PositionType.Short, processOrderRefs);
       processOrders(stock, OrderType.StopBuy, PositionType.Short, processOrderRefs);
       processOrders(stock, OrderType.StopSell, PositionType.Long, processOrderRefs);
+      processOrders(stock, OrderType.LimitBuy, PositionType.Short, processOrderRefs);
+      processOrders(stock, OrderType.LimitSell, PositionType.Long, processOrderRefs);
+      processOrders(stock, OrderType.StopBuy, PositionType.Long, processOrderRefs);
+      processOrders(stock, OrderType.StopSell, PositionType.Short, processOrderRefs);
     }
 
     let otlkMagChange = stock.otlkMag * av;

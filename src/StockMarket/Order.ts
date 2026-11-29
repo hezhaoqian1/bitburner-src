@@ -9,6 +9,16 @@ import type { IReviverValue } from "../utils/JSONReviver";
 import { assertObject } from "../utils/TypeAssertion";
 
 const OrderSerializedKeys = ["stockSymbol", "shares", "price", "type", "pos"] as const;
+const validOrderTypes: ReadonlySet<string> = new Set(Object.values(OrderType));
+const validPositionTypes: ReadonlySet<string> = new Set(Object.values(PositionType));
+
+export function isValidOrderType(value: unknown): value is OrderType {
+  return typeof value === "string" && validOrderTypes.has(value);
+}
+
+export function isValidPositionType(value: unknown): value is PositionType {
+  return typeof value === "string" && validPositionTypes.has(value);
+}
 
 export class Order {
   readonly pos: PositionType;
@@ -32,6 +42,9 @@ export class Order {
     if (typeof stockSymbol !== "string") {
       invalidArgs = true;
     }
+    if (!isValidOrderType(typ) || !isValidPositionType(pos)) {
+      invalidArgs = true;
+    }
     if (invalidArgs) {
       throw new Error(`Invalid constructor parameters for Order`);
     }
@@ -48,13 +61,43 @@ export class Order {
     const data = value.data;
     const order = new Order();
     const target = order as unknown as Record<string, unknown>;
+    let hasValidType = false;
+    let hasValidPos = false;
     for (const key of OrderSerializedKeys) {
       if (Object.hasOwn(data, key)) {
         const val = data[key];
-        if (val !== undefined) {
-          target[key] = val;
+        if (val === undefined) {
+          continue;
+        }
+        switch (key) {
+          case "stockSymbol":
+            if (typeof val === "string") {
+              target[key] = val;
+            }
+            break;
+          case "shares":
+          case "price":
+            if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+              target[key] = val;
+            }
+            break;
+          case "type":
+            if (isValidOrderType(val)) {
+              target[key] = val;
+              hasValidType = true;
+            }
+            break;
+          case "pos":
+            if (isValidPositionType(val)) {
+              target[key] = val;
+              hasValidPos = true;
+            }
+            break;
         }
       }
+    }
+    if (!hasValidType || !hasValidPos) {
+      order.shares = 0;
     }
     return order;
   }

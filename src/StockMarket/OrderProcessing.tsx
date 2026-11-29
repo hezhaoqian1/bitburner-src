@@ -17,7 +17,6 @@ import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { Settings } from "../Settings/Settings";
 
 import * as React from "react";
-import { throwIfReachable } from "../utils/helpers/throwIfReachable";
 
 export interface IProcessOrderRefs {
   stockMarket: IStockMarket;
@@ -45,7 +44,14 @@ export function createEmptyOrderBook(stockMarket: IStockMarket): IOrderBook {
 }
 
 function shouldExecuteOrder(order: Order, stockPrice: number): boolean {
-  if (!Number.isFinite(stockPrice) || !Number.isFinite(order.price)) {
+  if (
+    !Number.isFinite(stockPrice) ||
+    stockPrice <= 0 ||
+    !Number.isFinite(order.price) ||
+    order.price <= 0 ||
+    !Number.isFinite(order.shares) ||
+    Math.round(order.shares) <= 0
+  ) {
     return false;
   }
   switch (order.type) {
@@ -82,7 +88,6 @@ function shouldExecuteOrder(order: Order, stockPrice: number): boolean {
       }
       return false;
     default:
-      throwIfReachable(order.type);
       return false;
   }
 }
@@ -121,7 +126,7 @@ export function processOrders(
   // preserves exact FIFO order without skipping subsequent orders.
   const processedOrders = new Set<Order>();
   for (const order of [...stockOrders]) {
-    if (!(order instanceof Order) || processedOrders.has(order)) {
+    if (!(order instanceof Order) || processedOrders.has(order) || order.stockSymbol !== stock.symbol) {
       continue;
     }
     if (order.type === orderType && order.pos === posType && shouldExecuteOrder(order, stock.price)) {
@@ -165,6 +170,8 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
     suppressDialog: true,
   };
 
+  const sharesBefore = order.pos === PositionType.Long ? stock.playerShares : stock.playerShortShares;
+
   let res = false;
   let isBuy = false;
   switch (order.type) {
@@ -186,7 +193,7 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
       }
       break;
     default:
-      throwIfReachable(order.type);
+      return;
   }
 
   // Position type, for logging/message purposes
@@ -197,10 +204,13 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
     if (orderIdx !== -1) {
       stockOrders.splice(orderIdx, 1);
       if (!Settings.SuppressTIXPopup) {
+        const sharesAfter = order.pos === PositionType.Long ? stock.playerShares : stock.playerShortShares;
+        const deltaShares = Math.abs(sharesAfter - sharesBefore);
+        const filledShares = Number.isFinite(deltaShares) && deltaShares > 0 ? deltaShares : Math.round(order.shares);
         dialogBoxCreate(
           <>
             {order.type} for {stock.symbol} @ <Money money={order.price} /> ({pos}) was filled (
-            {formatShares(Math.round(order.shares))} shares)
+            {formatShares(filledShares)} shares)
           </>,
         );
       }
@@ -209,7 +219,7 @@ function executeOrder(order: Order, refs: IProcessOrderRefs): void {
 
     console.error("Could not find the following Order in Order Book: ");
     console.error(order);
-  } else if (isBuy) {
+  } else if (isBuy && !Settings.SuppressTIXPopup) {
     dialogBoxCreate(
       <>
         Failed to execute {order.type} for {stock.symbol} @ <Money money={order.price} /> ({pos}). This is most likely
