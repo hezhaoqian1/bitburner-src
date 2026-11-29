@@ -101,6 +101,7 @@ import { hasDarknetAccess } from "../../src/DarkNet/utils/darknetAuthUtils";
 import { addCacheToServer, generateCacheFilename } from "../../src/DarkNet/utils/darknetCacheUtils";
 import {
   analyzeDarknetTopologyHealth,
+  computeDarknetRelayCacheBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
@@ -1340,6 +1341,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.getAllMovableDarknetServers).toBe(getAllMovableDarknetServers);
       expect(DarknetEngineApi.findDarknetShortestPath).toBe(findDarknetShortestPath);
       expect(DarknetEngineApi.analyzeDarknetTopologyHealth).toBe(analyzeDarknetTopologyHealth);
+      expect(DarknetEngineApi.computeDarknetRelayCacheBonus).toBe(computeDarknetRelayCacheBonus);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
       // Layer-4 DarknetNetscriptApi parity
@@ -1353,6 +1355,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.getDarknetServer).toBe(getDarknetServer);
       expect(DarknetNetscriptApi.findDarknetShortestPath).toBe(findDarknetShortestPath);
       expect(DarknetNetscriptApi.analyzeDarknetTopologyHealth).toBe(analyzeDarknetTopologyHealth);
+      expect(DarknetNetscriptApi.computeDarknetRelayCacheBonus).toBe(computeDarknetRelayCacheBonus);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
