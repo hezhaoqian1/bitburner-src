@@ -442,6 +442,83 @@ export function isDarknetSignalRelayEdge(
   return aInChain && bInChain;
 }
 
+export type DarknetRelayEdgeVisualKind = "none" | "coverage" | "backbone" | "criticalBridge";
+
+export interface DarknetRelayOverlayGraphState {
+  backboneHosts: ReadonlySet<string>;
+  criticalBridgeHosts: ReadonlySet<string>;
+  coveredTargetHosts: ReadonlySet<string>;
+}
+
+export function computeDarknetRelayOverlayStateInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayOverlayGraphState {
+  let sanitizedGraph: Map<string, DarknetTopologyNode> | null = null;
+  for (const [host, node] of nodesByHost.entries()) {
+    if (
+      (LABYRINTH_HOSTNAMES.has(host) || LABYRINTH_HOSTNAMES.has(node.hostname)) &&
+      (node.hasStasisLink || node.backdoorInstalled)
+    ) {
+      if (sanitizedGraph === null) {
+        sanitizedGraph = new Map<string, DarknetTopologyNode>(nodesByHost);
+      }
+      sanitizedGraph.set(host, {
+        ...node,
+        hasStasisLink: false,
+        backdoorInstalled: false,
+      });
+    }
+  }
+  const effectiveGraph: ReadonlyMap<string, DarknetTopologyNode> = sanitizedGraph ?? nodesByHost;
+  const backboneAnalysis = analyzeDarknetRelayBackboneInGraph(effectiveGraph);
+  const coverageMap = getDarknetRelayCoverageMapInGraph(effectiveGraph, {
+    coveredOnly: true,
+    includeFrozen: false,
+    includeLabyrinth: true,
+  });
+
+  const backboneHosts = new Set<string>(backboneAnalysis.nodes.map((node) => node.hostname));
+  const criticalBridgeHosts = new Set<string>(backboneAnalysis.criticalBridgeHostnames);
+  const coveredTargetHosts = new Set<string>();
+  for (const node of coverageMap.nodes) {
+    if (
+      (node.role === "covered" || (node.role === "labyrinth" && node.relayHops >= 1)) &&
+      !backboneHosts.has(node.hostname)
+    ) {
+      coveredTargetHosts.add(node.hostname);
+    }
+  }
+
+  return {
+    backboneHosts,
+    criticalBridgeHosts,
+    coveredTargetHosts,
+  };
+}
+
+export function classifyDarknetRelayOverlayEdge(
+  hostA: string,
+  hostB: string,
+  state: DarknetRelayOverlayGraphState,
+): DarknetRelayEdgeVisualKind {
+  if (hostA === hostB) {
+    return "none";
+  }
+  if (isDarknetSignalRelayEdge(hostA, hostB, state.backboneHosts)) {
+    if (state.criticalBridgeHosts.has(hostA) || state.criticalBridgeHosts.has(hostB)) {
+      return "criticalBridge";
+    }
+    return "backbone";
+  }
+  if (
+    (state.backboneHosts.has(hostA) && state.coveredTargetHosts.has(hostB)) ||
+    (state.backboneHosts.has(hostB) && state.coveredTargetHosts.has(hostA))
+  ) {
+    return "coverage";
+  }
+  return "none";
+}
+
 export interface DarknetRelayCacheBonus {
   active: boolean;
   relayHops: number;
