@@ -727,7 +727,7 @@ describe("Darknet PR-D10 — Relay-Assisted Phishing Synergy (darknetRelayPhishi
       expect(devHost.textContent).toContain("Experimental: Relay Phishing Synergy");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(6);
+      expect(checkboxes.length).toStrictEqual(7);
       const phishingCheckbox = checkboxes[4];
       expect(phishingCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayPhishingBoost")).toStrictEqual(false);

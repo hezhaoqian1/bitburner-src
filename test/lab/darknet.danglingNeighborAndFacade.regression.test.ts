@@ -48,6 +48,7 @@ import {
 import {
   getDarknetVolatilityMult as getDarknetVolatilityMultFromEffects,
   getDarkscapeNavigator,
+  getMigrationInductionDuration,
   getMultiplierFromCharisma,
   getServerMigrationChargeValue,
   scaleDarknetVolatilityIncreases as scaleDarknetVolatilityIncreasesFromEffects,
@@ -103,6 +104,7 @@ import { addCacheToServer, generateCacheFilename } from "../../src/DarkNet/utils
 import {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
   computeDarknetRelayStatus,
@@ -112,9 +114,11 @@ import {
   hasDarknetBonusTime,
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
 import {
+  computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
   computeDarknetRelayStatusInGraph,
+  formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
 } from "../../src/DarkNet/utils/darknetPathfinding";
@@ -1361,6 +1365,10 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
         computeDarknetRelayRamReallocBonusInGraph,
       );
       expect(DarknetEngineApi.formatDarknetRelayRamReallocDetail).toBe(formatDarknetRelayRamReallocDetail);
+      expect(DarknetEngineApi.computeDarknetRelayMigrationBonus).toBe(computeDarknetRelayMigrationBonus);
+      expect(DarknetEngineApi.computeDarknetRelayMigrationBonusInGraph).toBe(computeDarknetRelayMigrationBonusInGraph);
+      expect(DarknetEngineApi.formatDarknetRelayMigrationDetail).toBe(formatDarknetRelayMigrationDetail);
+      expect(DarknetEngineApi.getMigrationInductionDuration).toBe(getMigrationInductionDuration);
       expect(DarknetEngineApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetEngineApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
@@ -1387,6 +1395,12 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
         computeDarknetRelayRamReallocBonusInGraph,
       );
       expect(DarknetNetscriptApi.formatDarknetRelayRamReallocDetail).toBe(formatDarknetRelayRamReallocDetail);
+      expect(DarknetNetscriptApi.computeDarknetRelayMigrationBonus).toBe(computeDarknetRelayMigrationBonus);
+      expect(DarknetNetscriptApi.computeDarknetRelayMigrationBonusInGraph).toBe(
+        computeDarknetRelayMigrationBonusInGraph,
+      );
+      expect(DarknetNetscriptApi.formatDarknetRelayMigrationDetail).toBe(formatDarknetRelayMigrationDetail);
+      expect(DarknetNetscriptApi.getMigrationInductionDuration).toBe(getMigrationInductionDuration);
       expect(DarknetNetscriptApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
       expect(DarknetNetscriptApi.computeDarknetRelayStatusInGraph).toBe(computeDarknetRelayStatusInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
