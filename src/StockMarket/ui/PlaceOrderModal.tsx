@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { Modal } from "../../ui/React/Modal";
 import Typography from "@mui/material/Typography";
@@ -14,24 +14,37 @@ interface IProps {
 }
 
 export function PlaceOrderModal(props: IProps): React.ReactElement {
-  const [price, setPrice] = useState<number | null>(null);
-  function onClick(): void {
-    if (price === null) return;
-    if (!Number.isFinite(price) || price <= 0) return;
-    props.place(price);
+  const [priceInput, setPriceInput] = useState("");
+
+  useEffect(() => {
+    if (!props.open) {
+      setPriceInput("");
+    }
+  }, [props.open]);
+
+  function handleClose(): void {
+    setPriceInput("");
     props.onClose();
   }
 
+  function onClick(): void {
+    if (priceInput.trim() === "") return;
+    const price = parseFloat(priceInput);
+    if (!Number.isFinite(price) || price <= 0) return;
+    props.place(price);
+    handleClose();
+  }
+
   function onChange(event: React.ChangeEvent<HTMLInputElement>): void {
-    if (event.target.value === "") setPrice(null);
-    else setPrice(parseFloat(event.target.value));
+    setPriceInput(event.target.value);
   }
   return (
-    <Modal open={props.open} onClose={props.onClose}>
+    <Modal open={props.open} onClose={handleClose}>
       <Typography>{props.text}</Typography>
       <TextField
         autoFocus
         type="number"
+        value={priceInput}
         onChange={onChange}
         placeholder="price"
         InputProps={{

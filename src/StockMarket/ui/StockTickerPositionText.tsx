@@ -21,10 +21,14 @@ function LongPosition(props: IProps): React.ReactElement {
   const stock = props.stock;
 
   // Calculate total returns
-  const totalCost = stock.playerShares * stock.playerAvgPx;
-  const gains = (stock.getBidPrice() - stock.playerAvgPx) * stock.playerShares;
+  const shares = Number.isFinite(stock.playerShares) && stock.playerShares > 0 ? stock.playerShares : 0;
+  const avgPx = shares > 0 && Number.isFinite(stock.playerAvgPx) ? stock.playerAvgPx : 0;
+  const rawTotalCost = shares * avgPx;
+  const totalCost = Number.isFinite(rawTotalCost) ? rawTotalCost : 0;
+  const rawGains = (stock.getBidPrice() - avgPx) * shares;
+  const gains = Number.isFinite(rawGains) ? rawGains : 0;
   let percentageGains = gains / totalCost;
-  if (isNaN(percentageGains)) {
+  if (!Number.isFinite(percentageGains)) {
     percentageGains = 0;
   }
 
@@ -43,9 +47,9 @@ function LongPosition(props: IProps): React.ReactElement {
           </Typography>
         </Tooltip>
       </Box>
-      <Typography>Shares: {formatShares(stock.playerShares)}</Typography>
+      <Typography>Shares: {formatShares(shares)}</Typography>
       <Typography>
-        Average Price: <Money money={stock.playerAvgPx} /> (Total Cost: <Money money={totalCost} />)
+        Average Price: <Money money={avgPx} /> (Total Cost: <Money money={totalCost} />)
       </Typography>
       <Typography>
         Profit: <Money money={gains} /> ({formatPercent(percentageGains)})
@@ -58,10 +62,14 @@ function ShortPosition(props: IProps): React.ReactElement {
   const stock = props.stock;
 
   // Calculate total returns
-  const totalCost = stock.playerShortShares * stock.playerAvgShortPx;
-  const gains = (stock.playerAvgShortPx - stock.getAskPrice()) * stock.playerShortShares;
+  const shares = Number.isFinite(stock.playerShortShares) && stock.playerShortShares > 0 ? stock.playerShortShares : 0;
+  const avgShortPx = shares > 0 && Number.isFinite(stock.playerAvgShortPx) ? stock.playerAvgShortPx : 0;
+  const rawTotalCost = shares * avgShortPx;
+  const totalCost = Number.isFinite(rawTotalCost) ? rawTotalCost : 0;
+  const rawGains = (avgShortPx - stock.getAskPrice()) * shares;
+  const gains = Number.isFinite(rawGains) ? rawGains : 0;
   let percentageGains = gains / totalCost;
-  if (isNaN(percentageGains)) {
+  if (!Number.isFinite(percentageGains)) {
     percentageGains = 0;
   }
 
@@ -82,9 +90,9 @@ function ShortPosition(props: IProps): React.ReactElement {
           </Tooltip>
         </Box>
 
-        <Typography>Shares: {formatShares(stock.playerShortShares)}</Typography>
+        <Typography>Shares: {formatShares(shares)}</Typography>
         <Typography>
-          Average Price: <Money money={stock.playerAvgShortPx} /> (Total Cost: <Money money={totalCost} />)
+          Average Price: <Money money={avgShortPx} /> (Total Cost: <Money money={totalCost} />)
         </Typography>
         <Typography>
           Profit: <Money money={gains} /> ({formatPercent(percentageGains)})

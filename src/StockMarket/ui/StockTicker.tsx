@@ -115,7 +115,7 @@ export function StockTicker(props: IProps): React.ReactElement {
 
   function handleBuyButtonClick(): void {
     const shares = getQuantity();
-    if (!Number.isFinite(shares)) {
+    if (!Number.isFinite(shares) || shares <= 0) {
       dialogBoxCreate(`Invalid input for quantity (number of shares): ${qty}`);
       return;
     }
@@ -135,7 +135,11 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Limit Order",
           placeText: "Place Buy Limit Order",
-          place: (price: number) => placeOrder(props.stock, shares, price, OrderType.LimitBuy, position),
+          place: (price: number) => {
+            const placed = placeOrder(props.stock, shares, price, OrderType.LimitBuy, position);
+            props.rerenderAllTickers();
+            return placed;
+          },
         });
         break;
       }
@@ -144,7 +148,11 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Stop Order",
           placeText: "Place Buy Stop Order",
-          place: (price: number) => placeOrder(props.stock, shares, price, OrderType.StopBuy, position),
+          place: (price: number) => {
+            const placed = placeOrder(props.stock, shares, price, OrderType.StopBuy, position);
+            props.rerenderAllTickers();
+            return placed;
+          },
         });
         break;
       }
@@ -211,7 +219,7 @@ export function StockTicker(props: IProps): React.ReactElement {
 
   function handleSellButtonClick(): void {
     const shares = getQuantity();
-    if (!Number.isFinite(shares)) {
+    if (!Number.isFinite(shares) || shares <= 0) {
       dialogBoxCreate(`Invalid input for quantity (number of shares): ${qty}`);
       return;
     }
@@ -231,7 +239,11 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Limit Order",
           placeText: "Place Sell Limit Order",
-          place: (price: number) => placeOrder(props.stock, shares, price, OrderType.LimitSell, position),
+          place: (price: number) => {
+            const placed = placeOrder(props.stock, shares, price, OrderType.LimitSell, position);
+            props.rerenderAllTickers();
+            return placed;
+          },
         });
         break;
       }
@@ -240,7 +252,11 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Stop Order",
           placeText: "Place Sell Stop Order",
-          place: (price: number) => placeOrder(props.stock, shares, price, OrderType.StopSell, position),
+          place: (price: number) => {
+            const placed = placeOrder(props.stock, shares, price, OrderType.StopSell, position);
+            props.rerenderAllTickers();
+            return placed;
+          },
         });
         break;
       }
