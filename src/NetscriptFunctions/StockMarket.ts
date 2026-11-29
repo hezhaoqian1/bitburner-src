@@ -256,9 +256,7 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
       }
       const stock = getStockFromSymbol(ctx, symbol);
 
-      let forecast = 50;
-      stock.b ? (forecast += stock.otlkMag) : (forecast -= stock.otlkMag);
-      return forecast / 100; // Convert from percentage to decimal
+      return stock.getAbsoluteForecast() / 100; // Convert from percentage to decimal
     },
     purchase4SMarketData: (ctx) => {
       if (Player.bitNodeOptions.disable4SData) {
@@ -353,6 +351,9 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
     },
     getBonusTime: (ctx) => {
       checkTixApiAccess(ctx);
+      if (!Number.isFinite(StockMarket.storedCycles) || StockMarket.storedCycles <= 0) {
+        return 0;
+      }
       return StockMarket.storedCycles * CONSTANTS.MilliPerCycle;
     },
     nextUpdate: (ctx) => {

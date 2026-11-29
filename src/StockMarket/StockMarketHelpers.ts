@@ -24,6 +24,10 @@ export function getBuyTransactionCost(stock: Stock, shares: number, posType: Pos
     return null;
   }
 
+  if (posType !== PositionType.Long && posType !== PositionType.Short) {
+    return null;
+  }
+
   const isLong = posType === PositionType.Long;
   const unitPrice = isLong ? stock.getAskPrice() : stock.getBidPrice();
   if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
@@ -52,6 +56,10 @@ export function getSellTransactionGain(stock: Stock, shares: number, posType: Po
   // hanging in the case when a really big number is passed in
   shares = Math.min(shares, stock.maxShares);
   if (!Number.isFinite(shares) || shares <= 0) {
+    return null;
+  }
+
+  if (posType !== PositionType.Long && posType !== PositionType.Short) {
     return null;
   }
 
@@ -102,7 +110,7 @@ export function processTransactionForecastMovement(stock: Stock, shares: number)
     return;
   }
 
-  if (!Number.isFinite(stock.shareTxUntilMovement)) {
+  if (!Number.isFinite(stock.shareTxUntilMovement) || stock.shareTxUntilMovement <= 0) {
     stock.shareTxUntilMovement = stock.shareTxForMovement;
   }
 
@@ -152,6 +160,10 @@ export function calculateBuyMaxAmount(stock: Stock, posType: PositionType, money
     return 0;
   }
 
+  if (posType !== PositionType.Long && posType !== PositionType.Short) {
+    return 0;
+  }
+
   const isLong = posType === PositionType.Long;
   const currPrice = isLong ? stock.getAskPrice() : stock.getBidPrice();
   if (!Number.isFinite(currPrice) || currPrice <= 0) {
@@ -172,5 +184,14 @@ export function calculateBuyMaxAmount(stock: Stock, posType: PositionType, money
     return Number.isFinite(stock.maxShares) && stock.maxShares > 0 ? Math.floor(stock.maxShares) : 0;
   }
 
-  return Math.floor(maxAffordable);
+  let shares = Math.floor(maxAffordable);
+  while (shares > 0 && shares * currPrice + StockMarketConstants.StockMarketCommission > money) {
+    const step = shares > Number.MAX_SAFE_INTEGER ? Math.ceil(shares * Number.EPSILON) : 1;
+    const next = shares - step;
+    if (next >= shares) {
+      return 0;
+    }
+    shares = next;
+  }
+  return shares;
 }

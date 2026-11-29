@@ -30,6 +30,45 @@ interface IOptions {
   suppressDialog?: boolean;
 }
 
+function hasValidShareCounts(stock: Stock): boolean {
+  return (
+    Number.isFinite(stock.maxShares) &&
+    stock.maxShares > 0 &&
+    Number.isFinite(stock.playerShares) &&
+    stock.playerShares >= 0 &&
+    Number.isFinite(stock.playerShortShares) &&
+    stock.playerShortShares >= 0
+  );
+}
+
+function computeWeightedAvgPrice(
+  origShares: number,
+  origAvgPx: number,
+  addedShares: number,
+  totalPrice: number,
+  newShares: number,
+): number {
+  if (newShares <= 0) {
+    return 0;
+  }
+  const origTotalRaw = origShares * origAvgPx;
+  const newTotalRaw = origTotalRaw + totalPrice - StockMarketConstants.StockMarketCommission;
+  if (Number.isFinite(origTotalRaw) && Number.isFinite(newTotalRaw)) {
+    return newTotalRaw / newShares;
+  }
+  const safeOrigAvg = Number.isFinite(origAvgPx) && origAvgPx >= 0 ? origAvgPx : 0;
+  const purchaseUnitPx = (totalPrice - StockMarketConstants.StockMarketCommission) / addedShares;
+  return safeOrigAvg * (origShares / newShares) + purchaseUnitPx * (addedShares / newShares);
+}
+
+function subtractShares(owned: number, sold: number): number {
+  if (sold >= owned) {
+    return 0;
+  }
+  const remaining = owned - sold;
+  return remaining > 0 ? remaining : 0;
+}
+
 /**
  * Attempt to buy a stock in the long position
  * @param {Stock} stock - Stock to buy
@@ -59,6 +98,29 @@ export function buyStock(
     return false;
   }
 
+  // Would this purchase exceed the maximum number of shares?
+  if (!hasValidShareCounts(stock)) {
+    return false;
+  }
+  const newTotalShares = shares + stock.playerShares + stock.playerShortShares;
+  if (!Number.isFinite(newTotalShares) || shares > stock.maxShares || newTotalShares > stock.maxShares) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () =>
+          `Purchasing '${newTotalShares}' shares would exceed ${stock.symbol}'s maximum (${stock.maxShares}) number of shares`,
+      );
+    } else if (opts.suppressDialog !== true) {
+      dialogBoxCreate(
+        `You cannot purchase this many shares. ${stock.symbol} has a maximum of ${formatShares(
+          stock.maxShares,
+        )} shares.`,
+      );
+    }
+
+    return false;
+  }
+
   // Does player have enough money?
   const totalPrice = getBuyTransactionCost(stock, shares, PositionType.Long);
   if (totalPrice == null) {
@@ -81,32 +143,10 @@ export function buyStock(
     return false;
   }
 
-  // Would this purchase exceed the maximum number of shares?
-  const newTotalShares = shares + stock.playerShares + stock.playerShortShares;
-  if (!Number.isFinite(newTotalShares) || newTotalShares > stock.maxShares) {
-    if (ctx) {
-      helpers.log(
-        ctx,
-        () =>
-          `Purchasing '${newTotalShares}' shares would exceed ${stock.symbol}'s maximum (${stock.maxShares}) number of shares`,
-      );
-    } else if (opts.suppressDialog !== true) {
-      dialogBoxCreate(
-        `You cannot purchase this many shares. ${stock.symbol} has a maximum of ${formatShares(
-          stock.maxShares,
-        )} shares.`,
-      );
-    }
-
-    return false;
-  }
-
-  const origTotalRaw = stock.playerShares * stock.playerAvgPx;
-  const origTotal = Number.isFinite(origTotalRaw) ? origTotalRaw : 0;
+  const origShares = stock.playerShares;
   Player.loseMoney(totalPrice, "stock");
-  const newTotal = origTotal + totalPrice - StockMarketConstants.StockMarketCommission;
-  stock.playerShares = Math.round(stock.playerShares + shares);
-  stock.playerAvgPx = stock.playerShares > 0 ? newTotal / stock.playerShares : 0;
+  stock.playerShares = Number.isInteger(origShares) ? Math.round(origShares + shares) : origShares + shares;
+  stock.playerAvgPx = computeWeightedAvgPrice(origShares, stock.playerAvgPx, shares, totalPrice, stock.playerShares);
   processTransactionForecastMovement(stock, shares);
   if (opts.rerenderFn != null && typeof opts.rerenderFn === "function") {
     opts.rerenderFn();
@@ -155,12 +195,12 @@ export function sellStock(
 
     return false;
   }
-  shares = Math.round(shares);
-  if (!Number.isFinite(stock.playerShares) || stock.playerShares <= 0) {
+  if (shares <= 0 || !Number.isFinite(stock.playerShares) || stock.playerShares <= 0) {
     return false;
   }
-  if (shares > stock.playerShares) {
-    shares = stock.playerShares;
+  shares = shares >= stock.playerShares ? stock.playerShares : Math.round(shares);
+  if (Number.isFinite(stock.maxShares) && stock.maxShares > 0 && shares > stock.maxShares) {
+    shares = stock.maxShares;
   }
   if (shares <= 0) {
     return false;
@@ -180,8 +220,9 @@ export function sellStock(
     Player.scriptProdSinceLastAug += netProfit;
   }
 
-  stock.playerShares = Math.round(stock.playerShares - shares);
-  if (stock.playerShares === 0) {
+  stock.playerShares = subtractShares(stock.playerShares, shares);
+  if (stock.playerShares <= 0) {
+    stock.playerShares = 0;
     stock.playerAvgPx = 0;
   }
 
@@ -239,6 +280,27 @@ export function shortStock(
     return false;
   }
 
+  // Would this purchase exceed the maximum number of shares?
+  if (!hasValidShareCounts(stock)) {
+    return false;
+  }
+  const newTotalShares = shares + stock.playerShares + stock.playerShortShares;
+  if (!Number.isFinite(newTotalShares) || shares > stock.maxShares || newTotalShares > stock.maxShares) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () =>
+          `This '${newTotalShares}' short shares would exceed ${stock.symbol}'s maximum (${stock.maxShares}) number of shares.`,
+      );
+    } else if (opts.suppressDialog !== true) {
+      dialogBoxCreate(
+        `You cannot purchase this many shares. ${stock.symbol} has a maximum of ${stock.maxShares} shares.`,
+      );
+    }
+
+    return false;
+  }
+
   // Does the player have enough money?
   const totalPrice = getBuyTransactionCost(stock, shares, PositionType.Short);
   if (totalPrice == null) {
@@ -261,30 +323,18 @@ export function shortStock(
     return false;
   }
 
-  // Would this purchase exceed the maximum number of shares?
-  const newTotalShares = shares + stock.playerShares + stock.playerShortShares;
-  if (!Number.isFinite(newTotalShares) || newTotalShares > stock.maxShares) {
-    if (ctx) {
-      helpers.log(
-        ctx,
-        () =>
-          `This '${newTotalShares}' short shares would exceed ${stock.symbol}'s maximum (${stock.maxShares}) number of shares.`,
-      );
-    } else if (opts.suppressDialog !== true) {
-      dialogBoxCreate(
-        `You cannot purchase this many shares. ${stock.symbol} has a maximum of ${stock.maxShares} shares.`,
-      );
-    }
-
-    return false;
-  }
-
-  const origTotalRaw = stock.playerShortShares * stock.playerAvgShortPx;
-  const origTotal = Number.isFinite(origTotalRaw) ? origTotalRaw : 0;
+  const origShortShares = stock.playerShortShares;
   Player.loseMoney(totalPrice, "stock");
-  const newTotal = origTotal + totalPrice - StockMarketConstants.StockMarketCommission;
-  stock.playerShortShares = Math.round(stock.playerShortShares + shares);
-  stock.playerAvgShortPx = stock.playerShortShares > 0 ? newTotal / stock.playerShortShares : 0;
+  stock.playerShortShares = Number.isInteger(origShortShares)
+    ? Math.round(origShortShares + shares)
+    : origShortShares + shares;
+  stock.playerAvgShortPx = computeWeightedAvgPrice(
+    origShortShares,
+    stock.playerAvgShortPx,
+    shares,
+    totalPrice,
+    stock.playerShortShares,
+  );
   processTransactionForecastMovement(stock, shares);
 
   if (opts.rerenderFn != null && typeof opts.rerenderFn === "function") {
@@ -335,12 +385,12 @@ export function sellShort(
 
     return false;
   }
-  shares = Math.round(shares);
-  if (!Number.isFinite(stock.playerShortShares) || stock.playerShortShares <= 0) {
+  if (shares <= 0 || !Number.isFinite(stock.playerShortShares) || stock.playerShortShares <= 0) {
     return false;
   }
-  if (shares > stock.playerShortShares) {
-    shares = stock.playerShortShares;
+  shares = shares >= stock.playerShortShares ? stock.playerShortShares : Math.round(shares);
+  if (Number.isFinite(stock.maxShares) && stock.maxShares > 0 && shares > stock.maxShares) {
+    shares = stock.maxShares;
   }
   if (shares <= 0) {
     return false;
@@ -372,8 +422,9 @@ export function sellShort(
     Player.scriptProdSinceLastAug += profit;
   }
 
-  stock.playerShortShares = Math.round(stock.playerShortShares - shares);
-  if (stock.playerShortShares === 0) {
+  stock.playerShortShares = subtractShares(stock.playerShortShares, shares);
+  if (stock.playerShortShares <= 0) {
+    stock.playerShortShares = 0;
     stock.playerAvgShortPx = 0;
   }
   processTransactionForecastMovement(stock, shares);

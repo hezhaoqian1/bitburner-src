@@ -260,7 +260,7 @@ export class Stock {
     if (!Number.isFinite(this.otlkMag)) {
       this.otlkMag = 0;
     }
-    if (!Number.isFinite(changeAmt)) {
+    if (!Number.isFinite(changeAmt) || changeAmt < 0) {
       return;
     }
     const increaseChance = this.getForecastIncreaseChance();
@@ -314,12 +314,12 @@ export class Stock {
       this.otlkMagForecast = 50;
       return;
     }
-    this.otlkMagForecast = 100 - this.otlkMagForecast;
+    this.changeForecastForecast(100 - this.otlkMagForecast);
   }
 
   /** Returns the stock's absolute forecast, which is a number between 0-100 */
   getAbsoluteForecast(): number {
-    const mag = Number.isFinite(this.otlkMag) ? this.otlkMag : 0;
+    const mag = Number.isFinite(this.otlkMag) ? Math.min(Math.max(this.otlkMag, -50), 50) : 0;
     return this.b ? 50 + mag : 50 - mag;
   }
 
