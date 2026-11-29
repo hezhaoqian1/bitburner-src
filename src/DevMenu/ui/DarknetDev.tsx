@@ -110,6 +110,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayMigrationBoost = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayMigrationBoost", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -268,6 +274,17 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Accelerate RAM reallocation (up to -20% duration) and liberate more blocked RAM per cycle (up to +40%)
                 on servers connected to an active Stasis/Backdoor relay chain from darkweb.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayMigrationBoost")}
+            onChange={(newValue) => toggleRelayMigrationBoost(newValue)}
+            text="Experimental: Relay Migration Surge"
+            tooltip={
+              <>
+                Accelerate server migration induction (up to -20% duration) and boost migration charge gained per cycle
+                (up to +50%) on movable servers connected to an active Stasis/Backdoor relay chain from darkweb.
               </>
             }
           />

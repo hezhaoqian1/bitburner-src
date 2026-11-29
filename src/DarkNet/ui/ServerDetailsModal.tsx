@@ -10,22 +10,26 @@ import { PasswordPrompt } from "./PasswordPrompt";
 import { copyToClipboard, formatObjectWithColoredKeys, formatToMaxDigits } from "./uiUtilities";
 import { useCycleRerender } from "../../ui/React/hooks";
 import type { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { logBoxBaseZIndex } from "../../ui/React/Constants";
 import { Settings } from "../../Settings/Settings";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   buildDarknetTopologyNodeMap,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayMigrationBonus,
   computeDarknetRelayPhishingBonus,
   computeDarknetRelayRamReallocBonus,
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import {
   formatDarknetRelayCacheDetail,
+  formatDarknetRelayMigrationDetail,
   formatDarknetRelayPhishingDetail,
   formatDarknetRelayRamReallocDetail,
   formatDarknetServerRelayDetail,
   type DarknetRelayCacheBonus,
+  type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
   type DarknetSignalRelayBonus,
@@ -78,34 +82,52 @@ export const ServerDetailsModal = ({
     cacheBonus: DarknetRelayCacheBonus | null;
     phishingBonus: DarknetRelayPhishingBonus | null;
     ramReallocBonus: DarknetRelayRamReallocBonus | null;
+    migrationBonus: DarknetRelayMigrationBonus | null;
   } | null>(null);
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
   const phishingBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayPhishingBoost");
   const ramReallocBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
+  const migrationBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayMigrationBoost");
   const hasCaches = server.caches.length > 0;
   const hasBlockedRam = ramBlock > 0;
+  const isMovableServer =
+    !server.isStationary &&
+    !server.hasStasisLink &&
+    !isLabServer &&
+    server.hostname !== SpecialServers.DarkWeb &&
+    server.depth >= 0 &&
+    server.maxRam > 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
-    server.backdoorInstalled,
-  )}|${server.maxRam}|${String(hasCaches)}|${String(hasBlockedRam)}|${String(relayFlagEnabled)}|${String(
-    cacheBoostFlagEnabled,
-  )}|${String(phishingBoostFlagEnabled)}|${String(ramReallocBoostFlagEnabled)}|${topologyRevision}`;
+    server.isStationary,
+  )}|${String(isMovableServer)}|${String(server.backdoorInstalled)}|${server.maxRam}|${String(hasCaches)}|${String(
+    hasBlockedRam,
+  )}|${String(relayFlagEnabled)}|${String(cacheBoostFlagEnabled)}|${String(phishingBoostFlagEnabled)}|${String(
+    ramReallocBoostFlagEnabled,
+  )}|${String(migrationBoostFlagEnabled)}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
   let ramReallocBoost: DarknetRelayRamReallocBonus | null;
+  let migrationBoost: DarknetRelayMigrationBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
     phishingBoost = relayCacheRef.current.phishingBonus;
     ramReallocBoost = relayCacheRef.current.ramReallocBonus;
+    migrationBoost = relayCacheRef.current.migrationBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
     const needPhishingBoost = server.hasAdminRights && phishingBoostFlagEnabled;
     const needRamReallocBoost = server.hasAdminRights && hasBlockedRam && ramReallocBoostFlagEnabled;
+    const needMigrationBoost = server.hasAdminRights && isMovableServer && migrationBoostFlagEnabled;
     const activeFlagCount =
-      Number(needRelay) + Number(needCacheBoost) + Number(needPhishingBoost) + Number(needRamReallocBoost);
+      Number(needRelay) +
+      Number(needCacheBoost) +
+      Number(needPhishingBoost) +
+      Number(needRamReallocBoost) +
+      Number(needMigrationBoost);
     const sharedNodeMap = activeFlagCount >= 2 ? buildDarknetTopologyNodeMap() : undefined;
     serverRelay = needRelay
       ? sharedNodeMap
@@ -127,18 +149,25 @@ export const ServerDetailsModal = ({
         ? computeDarknetRelayRamReallocBonus(server.hostname, sharedNodeMap)
         : computeDarknetRelayRamReallocBonus(server.hostname)
       : null;
+    migrationBoost = needMigrationBoost
+      ? sharedNodeMap
+        ? computeDarknetRelayMigrationBonus(server.hostname, sharedNodeMap)
+        : computeDarknetRelayMigrationBonus(server.hostname)
+      : null;
     relayCacheRef.current = {
       key: relayCacheKey,
       relayBonus: serverRelay,
       cacheBonus: cacheBoost,
       phishingBonus: phishingBoost,
       ramReallocBonus: ramReallocBoost,
+      migrationBonus: migrationBoost,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
   const cacheBoostDetail = cacheBoost !== null ? formatDarknetRelayCacheDetail(cacheBoost) : null;
   const phishingBoostDetail = phishingBoost !== null ? formatDarknetRelayPhishingDetail(phishingBoost) : null;
   const ramReallocBoostDetail = ramReallocBoost !== null ? formatDarknetRelayRamReallocDetail(ramReallocBoost) : null;
+  const migrationBoostDetail = migrationBoost !== null ? formatDarknetRelayMigrationDetail(migrationBoost) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -215,6 +244,13 @@ export const ServerDetailsModal = ({
                   title={`Relay RAM Liberation (depth ${ramReallocBoost.relayHops}) accelerates RAM reallocation and liberates more blocked RAM per cycle on this server.`}
                 >
                   <Typography color="secondary">{ramReallocBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {migrationBoost !== null && migrationBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay Migration Surge (depth ${migrationBoost.relayHops}) accelerates server migration induction and increases migration charge gained per cycle on this server.`}
+                >
+                  <Typography color="secondary">{migrationBoostDetail}</Typography>
                 </Tooltip>
               )}
               <br />
