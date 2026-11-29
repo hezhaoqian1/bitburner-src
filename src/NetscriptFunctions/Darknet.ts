@@ -263,9 +263,10 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         }));
       }
       const server = serverCheck.server;
-      const networkDelay =
-        calculateAuthenticationTime(server, Player, ctx.workerScript.scriptRef.threads) * 1.5 +
-        (options.additionalMsec ?? 0);
+      const scaledAuthTime = calculateAuthenticationTime(server, Player, ctx.workerScript.scriptRef.threads) * 1.5;
+      const rawNetworkDelay =
+        (Number.isFinite(scaledAuthTime) ? scaledAuthTime : Number.MAX_VALUE) + (options.additionalMsec ?? 0);
+      const networkDelay = Number.isFinite(rawNetworkDelay) ? rawNetworkDelay : Number.MAX_VALUE;
       logger(ctx)(
         `Attempting to extract data from ${server.hostname}... (Est: ${formatNumber(networkDelay / 1000, 1)}s)`,
       );
@@ -609,17 +610,21 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       expectRunningOnDarknetServer(ctx);
       expectDarknetAccess(ctx);
 
-      const waitTime = Math.max(8000 * (600 / (600 + Player.skills.charisma)), 200);
+      const safeCharisma =
+        Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+      const waitTime = Math.max(8000 * (600 / (600 + safeCharisma)), 200);
       logger(ctx)(
         `Spreading ${stock.name} stock propaganda to raise volatility... (Est: ${formatNumber(waitTime / 1000, 1)}s)`,
       );
 
       return helpers.netscriptDelay(ctx, waitTime).then(() => {
         const threads = ctx.workerScript.scriptRef.threads;
-        const promotionAmount = threads * ((500 + Player.skills.charisma) / 500);
+        const safePostCharisma =
+          Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+        const promotionAmount = threads * ((500 + safePostCharisma) / 500);
         addStockPromotion(symbol, promotionAmount);
 
-        const chaXp = Player.mults.charisma_exp * threads * 10 * ((200 + Player.skills.charisma) / 200);
+        const chaXp = Player.mults.charisma_exp * threads * 10 * ((200 + safePostCharisma) / 200);
         Player.gainCharismaExp(chaXp);
 
         logger(ctx)(`Spread promotion for ${stock.name}. (Gained ${formatNumber(chaXp, 1)} cha xp)`);

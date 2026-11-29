@@ -94,15 +94,23 @@ export const getCCTReward = (difficulty: number, server: DarknetServer): Interna
 };
 
 export const getMoneyReward = (difficulty: number, server?: DarknetServer): InternalCacheReward => {
+  const safeDifficulty = Number.isFinite(difficulty) && difficulty >= 0 ? difficulty : 0;
+  const safeCharisma =
+    Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
   const sf15_3Factor = Player.activeSourceFileLvl(15) >= 3 ? 1.5 : 1;
-  const baseReward =
-    1.2 ** difficulty *
+  const rawBaseReward =
+    1.2 ** safeDifficulty *
     1e7 *
-    ((200 + Player.skills.charisma) / 200) *
+    ((200 + safeCharisma) / 200) *
     sf15_3Factor *
     Player.mults.crime_money *
     Player.mults.dnet_money *
     currentNodeMults.DarknetMoneyMultiplier; // TODO: adjust balance
+  const baseReward = Number.isFinite(rawBaseReward)
+    ? Math.max(0, rawBaseReward)
+    : rawBaseReward > 0
+    ? Number.MAX_VALUE
+    : 0;
   let mult = 1;
   if (server && isDarknetFlagEnabled("darknetRelayCacheBoost")) {
     const cacheBonus = computeDarknetRelayCacheBonus(server.hostname);
@@ -111,7 +119,7 @@ export const getMoneyReward = (difficulty: number, server?: DarknetServer): Inte
     }
   }
   const boosted = mult > 1 ? baseReward * mult : baseReward;
-  const reward = Number.isFinite(boosted) ? boosted : baseReward;
+  const reward = Number.isFinite(boosted) && boosted >= 0 ? boosted : baseReward;
   Player.gainMoney(reward, "darknet");
   const resonanceSuffix = reward > baseReward ? ` (+${((mult - 1) * 100).toFixed(1)}% Relay Resonance)` : "";
   return { message: `You have discovered a cache with ${formatMoney(reward)}.${resonanceSuffix}`, money: reward };
@@ -134,9 +142,15 @@ export const getStockReward = (difficulty: number, server?: DarknetServer): Inte
       shareMult = cacheBonus.rewardMult;
     }
   }
-  const rawShares = 1 + difficulty * 5 + Math.random() * 10;
-  const baseShares = Math.min(Math.floor(rawShares), maxNewShares);
-  const shares = Math.min(Math.floor(shareMult > 1 ? rawShares * shareMult : rawShares), maxNewShares);
+  const safeDifficulty = Number.isFinite(difficulty) && difficulty >= 0 ? difficulty : 0;
+  const rawShares = 1 + safeDifficulty * 5 + Math.random() * 10;
+  const safeRawShares = Number.isFinite(rawShares) && rawShares > 0 ? rawShares : 1;
+  const baseShares = Math.max(0, Math.min(Math.floor(safeRawShares), maxNewShares));
+  const boostedShares = shareMult > 1 ? safeRawShares * shareMult : safeRawShares;
+  const shares = Math.max(
+    0,
+    Math.min(Math.floor(Number.isFinite(boostedShares) ? boostedShares : safeRawShares), maxNewShares),
+  );
   stock.playerShares += shares;
   const resonanceSuffix = shares > baseShares ? ` (+${((shareMult - 1) * 100).toFixed(1)}% Relay Resonance)` : "";
   return {

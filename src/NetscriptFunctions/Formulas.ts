@@ -469,7 +469,8 @@ export function NetscriptFormulas(): InternalAPI<IFormulas> {
         assertDarknetServerDetails(ctx, _darknetServerDetails);
         const threads = helpers.number(ctx, "threads", _threads ?? 1);
         const person = helpers.person(ctx, _player ?? Player);
-        return calculateAuthenticationTime(_darknetServerDetails, person, threads) * 1.5;
+        const scaled = calculateAuthenticationTime(_darknetServerDetails, person, threads) * 1.5;
+        return Number.isFinite(scaled) ? scaled : Number.MAX_VALUE;
       },
       getExpectedRamBlockRemoved: (ctx, _darknetServerDetails, _threads, _person): number => {
         assertDarknetServerDetails(ctx, _darknetServerDetails);

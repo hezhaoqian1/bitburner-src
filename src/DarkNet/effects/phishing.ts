@@ -12,7 +12,9 @@ import { ResponseCodeEnum } from "../Enums";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 
 export const getPhishingAttackSpeed = (server?: DarknetServer): number => {
-  const baseDuration = 10000 * (400 / (400 + Player.skills.charisma));
+  const safeCharisma =
+    Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+  const baseDuration = 10000 * (400 / (400 + safeCharisma));
   let adjustedDuration = baseDuration;
   if (server && isDarknetFlagEnabled("darknetRelayPhishingBoost")) {
     const bonus = computeDarknetRelayPhishingBonus(server.hostname);
@@ -28,10 +30,12 @@ export const getPhishingAttackSpeed = (server?: DarknetServer): number => {
 
 export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServer) => {
   const threads = ctx.workerScript.scriptRef.threads;
+  const safeCharisma =
+    Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
   const xpReward = Player.mults.charisma_exp * threads * 50;
 
-  const rewardCacheChance = 0.005 * Player.mults.crime_success * threads * ((400 + Player.skills.charisma) / 400);
-  const moneyRewardChance = 0.05 * Player.mults.crime_success * ((200 + Player.skills.charisma) / 200);
+  const rewardCacheChance = 0.005 * Player.mults.crime_success * threads * ((400 + safeCharisma) / 400);
+  const moneyRewardChance = 0.05 * Player.mults.crime_success * ((200 + safeCharisma) / 200);
   const isLabServer = isLabyrinthServer(server.hostname);
 
   let yieldMult = 1;
@@ -62,19 +66,25 @@ export const handlePhishingAttack = (ctx: NetscriptContext, server: DarknetServe
   } else if (Math.random() < moneyRewardChance) {
     const randomFactor = Math.random() * 0.3 + 0.9;
     const bonusTimeFactor = hasDarknetBonusTime() ? 1.3 : 1;
-    const depthFactor = 0.1 + server.depth * 0.05;
-    const baseMoneyReward =
+    const safeDepth = Number.isFinite(server.depth) ? Math.max(-1, server.depth) : 0;
+    const depthFactor = 0.1 + safeDepth * 0.05;
+    const rawBaseMoney =
       500 *
       Player.mults.crime_money *
       Player.mults.dnet_money *
       depthFactor *
       threads *
-      ((400 + Player.skills.charisma) / 400) *
+      ((400 + safeCharisma) / 400) *
       bonusTimeFactor *
       randomFactor *
       currentNodeMults.DarknetMoneyMultiplier;
+    const baseMoneyReward = Number.isFinite(rawBaseMoney)
+      ? Math.max(0, rawBaseMoney)
+      : rawBaseMoney > 0
+      ? Number.MAX_VALUE
+      : 0;
     const boostedMoney = yieldMult > 1 ? baseMoneyReward * yieldMult : baseMoneyReward;
-    const moneyReward = Number.isFinite(boostedMoney) ? boostedMoney : baseMoneyReward;
+    const moneyReward = Number.isFinite(boostedMoney) && boostedMoney >= 0 ? boostedMoney : baseMoneyReward;
     const moneySuffix = moneyReward > baseMoneyReward ? yieldSuffix : "";
     Player.gainMoney(moneyReward, "darknet");
     Player.gainCharismaExp(xpReward);

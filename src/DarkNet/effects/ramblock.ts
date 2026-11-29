@@ -20,7 +20,9 @@ import { applyRamBlocksToDarknetServers } from "../utils/darknetRamBlockUtils";
 export { getRamBlock } from "../utils/darknetRamBlockUtils";
 
 export const getRamReallocationSpeed = (server?: DarknetServer): number => {
-  const baseDuration = 8000 * (500 / (500 + Player.skills.charisma));
+  const safeCharisma =
+    Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
+  const baseDuration = 8000 * (500 / (500 + safeCharisma));
   let adjustedDuration = baseDuration;
   if (server && isDarknetFlagEnabled("darknetRelayRamReallocBoost")) {
     const bonus = computeDarknetRelayRamReallocBonus(server.hostname);
