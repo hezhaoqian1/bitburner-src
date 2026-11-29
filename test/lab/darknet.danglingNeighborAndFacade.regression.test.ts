@@ -123,6 +123,7 @@ import {
   getAllMovableDarknetServers,
   hasDarknetBonusTime,
   planDarknetRelayChain,
+  planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
 import {
@@ -143,6 +144,7 @@ import {
   formatDarknetRelayStockPromoDetail,
   formatDarknetRelayStormShieldDetail,
   planDarknetRelayChainInGraph,
+  planDarknetRelaySwapInGraph,
   recommendNextDarknetRelayAnchorInGraph,
 } from "../../src/DarkNet/utils/darknetPathfinding";
 import { applyRamBlocksToDarknetServers, getRamBlock } from "../../src/DarkNet/utils/darknetRamBlockUtils";
@@ -1421,6 +1423,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.analyzeDarknetRelayBackboneInGraph).toBe(analyzeDarknetRelayBackboneInGraph);
       expect(DarknetEngineApi.planDarknetRelayChain).toBe(planDarknetRelayChain);
       expect(DarknetEngineApi.planDarknetRelayChainInGraph).toBe(planDarknetRelayChainInGraph);
+      expect(DarknetEngineApi.planDarknetRelaySwap).toBe(planDarknetRelaySwap);
+      expect(DarknetEngineApi.planDarknetRelaySwapInGraph).toBe(planDarknetRelaySwapInGraph);
       expect(DarknetEngineApi.getRamReallocationSpeed).toBe(getRamReallocationSpeed);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
@@ -1480,6 +1484,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.analyzeDarknetRelayBackboneInGraph).toBe(analyzeDarknetRelayBackboneInGraph);
       expect(DarknetNetscriptApi.planDarknetRelayChain).toBe(planDarknetRelayChain);
       expect(DarknetNetscriptApi.planDarknetRelayChainInGraph).toBe(planDarknetRelayChainInGraph);
+      expect(DarknetNetscriptApi.planDarknetRelaySwap).toBe(planDarknetRelaySwap);
+      expect(DarknetNetscriptApi.planDarknetRelaySwapInGraph).toBe(planDarknetRelaySwapInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
