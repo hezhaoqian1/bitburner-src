@@ -10,6 +10,7 @@ import { isDarknetFlagEnabled, resetDarknetFlags, setDarknetFlag } from "../../s
 import { clearDarknet } from "../../src/DarkNet/controllers/NetworkGenerator";
 import {
   addCacheToServer,
+  getCCTReward,
   getDataFileReward,
   getMoneyReward,
   getProgramAndStockMarketRelatedRewards,
@@ -18,7 +19,11 @@ import {
 } from "../../src/DarkNet/effects/cacheFiles";
 import { getDarkscapeNavigator } from "../../src/DarkNet/effects/effects";
 import { getLabyrinthDetails, getLabyrinthServerNames, LAB_CACHE_NAME } from "../../src/DarkNet/effects/labyrinth";
-import { DarknetEvents, prestigeDarknetState } from "../../src/DarkNet/models/DarknetStateStore";
+import {
+  DarknetEvents,
+  notifyDarknetStateChanged,
+  prestigeDarknetState,
+} from "../../src/DarkNet/models/DarknetStateStore";
 import { ServerDetailsModal } from "../../src/DarkNet/ui/ServerDetailsModal";
 import * as darknetNetworkUtils from "../../src/DarkNet/utils/darknetNetworkUtils";
 import {
@@ -420,11 +425,12 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
         expect(stockRes.stockShares).toStrictEqual(expectedBoostedShares);
         expect(stockRes.message).toContain("Relay Resonance)");
 
-        // Near cap: maxNewShares = 5 -> MUST clamp strictly to 5 (never exceed maxShares!)
+        // Near cap: maxNewShares = 5 -> MUST clamp strictly to 5 (never exceed maxShares!) and omit false Resonance suffix
         firstStock.playerShares = firstStock.maxShares - 5;
         const clampedRes = getStockReward(4, leaf);
         expect(clampedRes.stockShares).toStrictEqual(5);
         expect(firstStock.playerShares).toStrictEqual(firstStock.maxShares);
+        expect(clampedRes.message).not.toContain("Relay Resonance");
 
         // At cap: maxNewShares = 0 -> falls back to boosted getMoneyReward(4, leaf)!
         const fallbackMoneyRes = getStockReward(4, leaf);
@@ -511,6 +517,57 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       expect(revertedMoneyRes.money).toBeCloseTo(baseMoney, 6);
       expect(revertedMoneyRes.message).not.toContain("Relay Resonance");
     });
+
+    test("getCCTReward money fallback, IP lookup, zero/overflow money payouts, and unknown hosts obey fail-closed resonance rules", () => {
+      const r1Host = getFirstDarknetServerAdjacentToDarkWeb();
+      const r1 = getDarknetServerOrThrow(r1Host);
+      r1.hasAdminRights = true;
+      r1.hasStasisLink = true;
+      r1.maxRam = 32;
+      r1.difficulty = 3;
+
+      const baseMoney = getMoneyReward(3, r1).money ?? 0;
+      expect(baseMoney).toBeGreaterThan(0);
+
+      setDarknetFlag("darknetRelayCacheBoost", true);
+
+      // Live IP lookup matches hostname lookup; unknown host fails closed
+      const byHost = darknetNetworkUtils.computeDarknetRelayCacheBonus(r1.hostname);
+      const byIp = darknetNetworkUtils.computeDarknetRelayCacheBonus(r1.ip);
+      expect(byIp).toStrictEqual(byHost);
+      expect(darknetNetworkUtils.computeDarknetRelayCacheBonus("nonexistent-darknet-host")).toStrictEqual({
+        active: false,
+        relayHops: 0,
+        rewardMult: 1,
+      });
+
+      // getCCTReward fallback when contractCount < 1 forwards server and applies Relay Resonance
+      const randZeroSpy = jest.spyOn(Math, "random").mockReturnValue(0);
+      try {
+        const cctFallback = getCCTReward(3, r1);
+        expect(cctFallback.money).toBeCloseTo(baseMoney * byHost.rewardMult, 6);
+        expect(cctFallback.message).toContain("Relay Resonance)");
+      } finally {
+        randZeroSpy.mockRestore();
+      }
+
+      // Zero baseReward ($0.000) never emits a misleading "+X.X% Relay Resonance" suffix
+      const prevDnetMoneyMult = Player.mults.dnet_money;
+      try {
+        Player.mults.dnet_money = 0;
+        const zeroRes = getMoneyReward(3, r1);
+        expect(zeroRes.money).toStrictEqual(0);
+        expect(zeroRes.message).not.toContain("Relay Resonance");
+
+        // Huge finite baseReward whose baseReward * mult overflows to Infinity falls back cleanly without false suffix
+        Player.mults.dnet_money = Number.MAX_VALUE / (baseMoney * 1.05);
+        const overflowRes = getMoneyReward(3, r1);
+        expect(Number.isFinite(overflowRes.money)).toStrictEqual(true);
+        expect(overflowRes.message).not.toContain("Relay Resonance");
+      } finally {
+        Player.mults.dnet_money = prevDnetMoneyMult;
+      }
+    });
   });
 
   describe("Minimal visible UI (ServerDetailsModal) & DevMenu switch (DarknetDev)", () => {
@@ -562,6 +619,53 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
         DarknetEvents.emit();
       });
       expect(cacheBonusSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test("ServerDetailsModal hides Relay Cache Resonance for isolated cached servers and updates live across OFF -> ON -> OFF toggles", () => {
+      const r1Host = getFirstDarknetServerAdjacentToDarkWeb();
+      const r1 = getDarknetServerOrThrow(r1Host);
+      r1.hasAdminRights = true;
+      r1.hasStasisLink = true;
+      r1.maxRam = 32;
+      r1.caches = [];
+      addCacheToServer(r1, false);
+
+      const isolated = darknetNetworkUtils.getAllMovableDarknetServers().find((s) => s.hostname !== r1.hostname);
+      if (!isolated) {
+        throw new Error("Expected a second movable darknet server");
+      }
+      isolated.serversOnNetwork = [];
+      isolated.hasStasisLink = false;
+      isolated.backdoorInstalled = false;
+      isolated.caches = [];
+      addCacheToServer(isolated, false);
+
+      // Isolated cached server shows no Resonance line even with flag ON
+      setDarknetFlag("darknetRelayCacheBoost", true);
+      const isoHost = renderInTheme(
+        React.createElement(ServerDetailsModal, { open: true, onClose: jest.fn(), server: isolated, classes: {} }),
+      );
+      expect(document.body.textContent).not.toContain("Relay Cache Resonance:");
+      unmountContainer(isoHost);
+
+      // Mounted relay server reacts live to OFF -> ON -> OFF flag transitions
+      setDarknetFlag("darknetRelayCacheBoost", false);
+      renderInTheme(
+        React.createElement(ServerDetailsModal, { open: true, onClose: jest.fn(), server: r1, classes: {} }),
+      );
+      expect(document.body.textContent).not.toContain("Relay Cache Resonance:");
+
+      act(() => {
+        setDarknetFlag("darknetRelayCacheBoost", true);
+        notifyDarknetStateChanged();
+      });
+      expect(document.body.textContent).toContain("Relay Cache Resonance: depth 1 (+13.0% cache payout)");
+
+      act(() => {
+        setDarknetFlag("darknetRelayCacheBoost", false);
+        notifyDarknetStateChanged();
+      });
+      expect(document.body.textContent).not.toContain("Relay Cache Resonance:");
     });
 
     test("DarknetDev renders Experimental: Relay Cache Resonance switch OFF by default and toggles flag with DarknetEvents notification", () => {
