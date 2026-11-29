@@ -837,6 +837,72 @@ export function formatDarknetRelayStockPromoDetail(bonus: DarknetRelayStockPromo
   return `Relay Stock Propaganda: depth ${bonus.relayHops} (-${speedPct}% time, +${promoPct}% promo)`;
 }
 
+export interface DarknetRelayStasisBonus {
+  active: boolean;
+  relayHops: number;
+  speedMult: number;
+}
+
+export function computeDarknetRelayStasisBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayStasisBonus {
+  if (!isDarknetFlagEnabled("darknetRelayStasisAccel")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const targetNode = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+  if (!isRunnableDarknetTarget(targetNode)) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+    };
+  }
+
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const speedMult = Math.max(0.65, 1 - 0.35 * saturation);
+
+  return {
+    active: true,
+    relayHops,
+    speedMult,
+  };
+}
+
+export function formatDarknetRelayStasisDetail(bonus: DarknetRelayStasisBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.speedMult) ||
+    bonus.speedMult >= 1 ||
+    bonus.speedMult <= 0
+  ) {
+    return null;
+  }
+  const speedPct = Math.min(35, Math.max(0, (1 - bonus.speedMult) * 100)).toFixed(1);
+  if (speedPct === "0.0") {
+    return null;
+  }
+  return `Relay Stasis Sync: depth ${bonus.relayHops} (-${speedPct}% stasis time)`;
+}
+
 export interface DarknetRelayStatusSnapshot {
   signalRelayActive: boolean;
   signalRelayHops: number;
@@ -862,6 +928,9 @@ export interface DarknetRelayStatusSnapshot {
   stockPromoRelayHops: number;
   stockPromoSpeedMult: number;
   stockPromoMult: number;
+  stasisAccelActive: boolean;
+  stasisRelayHops: number;
+  stasisSpeedMult: number;
 }
 
 function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
@@ -890,6 +959,9 @@ function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
     stockPromoRelayHops: 0,
     stockPromoSpeedMult: 1,
     stockPromoMult: 1,
+    stasisAccelActive: false,
+    stasisRelayHops: 0,
+    stasisSpeedMult: 1,
   };
 }
 
@@ -903,6 +975,7 @@ export function computeDarknetRelayStatusInGraph(
   const ramReallocEnabled = isDarknetFlagEnabled("darknetRelayRamReallocBoost");
   const migrationEnabled = isDarknetFlagEnabled("darknetRelayMigrationBoost");
   const stockPromoEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
+  const stasisEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
 
   if (
     !signalEnabled &&
@@ -910,7 +983,8 @@ export function computeDarknetRelayStatusInGraph(
     !phishingEnabled &&
     !ramReallocEnabled &&
     !migrationEnabled &&
-    !stockPromoEnabled
+    !stockPromoEnabled &&
+    !stasisEnabled
   ) {
     return createNeutralDarknetRelayStatusSnapshot();
   }
@@ -953,6 +1027,10 @@ export function computeDarknetRelayStatusInGraph(
   const stockPromoSpeedMult = stockPromoBoostActive ? Math.max(0.8, 1 - 0.2 * targetSaturation) : 1;
   const stockPromoMult = stockPromoBoostActive ? Math.min(1.45, 1 + 0.45 * targetSaturation) : 1;
 
+  const stasisAccelActive = stasisEnabled && targetHops > 0 && isRunnableDarknetTarget(targetNode);
+  const stasisRelayHops = stasisAccelActive ? targetHops : 0;
+  const stasisSpeedMult = stasisAccelActive ? Math.max(0.65, 1 - 0.35 * targetSaturation) : 1;
+
   return {
     signalRelayActive,
     signalRelayHops,
@@ -978,6 +1056,9 @@ export function computeDarknetRelayStatusInGraph(
     stockPromoRelayHops,
     stockPromoSpeedMult,
     stockPromoMult,
+    stasisAccelActive,
+    stasisRelayHops,
+    stasisSpeedMult,
   };
 }
 
