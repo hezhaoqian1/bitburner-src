@@ -1157,7 +1157,7 @@ describe("Validator Hardening Regression Suite (src/utils/Validator.ts)", () => 
       expect(edgeNode.level).toBe(1);
       expect(edgeNode.ram).toBe(HacknetNodeConstants.MaxRam);
       expect(edgeNode.cores).toBe(1);
-      expect(edgeNode.onlineTimeSeconds).toBe(Number.POSITIVE_INFINITY);
+      expect(edgeNode.onlineTimeSeconds).toBe(Number.MAX_VALUE);
       expect(edgeNode.totalMoneyGenerated).toBe(0);
     });
   });

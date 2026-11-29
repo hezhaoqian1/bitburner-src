@@ -897,10 +897,12 @@ describe("BaseServer & DarknetServer Null-Field Save-Reviver Crash Regressions (
       expect(() => hn.jsonReplacer(false)).not.toThrow();
     });
 
-    test("drops corrupt inner CodingContract/RunningScript instances, heals null inner Script/TextFile fields, and compacts sparse arrays", () => {
-      // 1) CodingContract with null fn / null type must be dropped so ls/removeDirectoryFromPath never crash
+    test("drops non-CodingContract/RunningScript junk, heals corrupt CodingContract/Script/TextFile fields, and compacts sparse arrays", () => {
+      // 1) CodingContract.jsonReviver heals null/empty fn & null type into valid contracts while BaseServer drops non-contract junk
       const corruptContractSrv = reviveServer({
         contracts: [
+          null,
+          { fn: null, type: null },
           { ctor: "CodingContract", data: { fn: null, type: null, tries: null, rewardScaling: null } },
           { ctor: "CodingContract", data: { fn: "", type: CodingContractName.FindLargestPrimeFactor } },
           {
@@ -909,9 +911,11 @@ describe("BaseServer & DarknetServer Null-Field Save-Reviver Crash Regressions (
           },
         ],
       });
-      expect(corruptContractSrv.contracts).toHaveLength(1);
-      expect(corruptContractSrv.contracts[0].fn).toBe("keep.cct");
+      expect(corruptContractSrv.contracts).toHaveLength(3);
+      expect(corruptContractSrv.contracts.map((c) => c.fn)).toStrictEqual(["default.cct", "default.cct", "keep.cct"]);
       for (const contract of corruptContractSrv.contracts) {
+        expect(typeof contract.fn).toBe("string");
+        expect(contract.fn.endsWith(".cct")).toBe(true);
         expect(() => removeDirectoryFromPath(root, contract.fn)).not.toThrow();
       }
 

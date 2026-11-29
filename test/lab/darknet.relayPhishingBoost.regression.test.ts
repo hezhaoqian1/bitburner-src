@@ -453,6 +453,14 @@ describe("Darknet PR-D10 — Relay-Assisted Phishing Synergy (darknetRelayPhishi
       leaf.backdoorInstalled = false;
       leaf.maxRam = 32;
       leaf.depth = 3;
+      // Isolate leaf so it is reachable from darkweb ONLY via r2 (immune to random initial r1 <-> leaf edges)
+      for (const host of leaf.serversOnNetwork) {
+        const neighbor = GetServer(host);
+        if (neighbor) {
+          neighbor.serversOnNetwork = neighbor.serversOnNetwork.filter((h) => h !== leaf.hostname);
+        }
+      }
+      leaf.serversOnNetwork = [];
       connectServers(r1, r2);
       connectServers(r2, leaf);
 
