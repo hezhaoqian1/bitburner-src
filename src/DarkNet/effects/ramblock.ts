@@ -1,4 +1,5 @@
 import { Player } from "@player";
+import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import { addClue } from "./effects";
 import { formatNumber, formatRam } from "../../ui/formatNumber";
 import { logger } from "./offlineServerHandling";
@@ -6,7 +7,7 @@ import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { DarknetState } from "../models/DarknetStateStore";
-import { getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
+import { computeDarknetRelayRamReallocBonus, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
 import { CompletedProgramName } from "@enums";
 import type { Person as IPerson, DarknetServerDetails } from "@nsdefs";
 import { clampNumber } from "../../utils/helpers/clampNumber";
@@ -18,6 +19,21 @@ import { applyRamBlocksToDarknetServers } from "../utils/darknetRamBlockUtils";
 
 export { getRamBlock } from "../utils/darknetRamBlockUtils";
 
+export const getRamReallocationSpeed = (server?: DarknetServer): number => {
+  const baseDuration = 8000 * (500 / (500 + Player.skills.charisma));
+  let adjustedDuration = baseDuration;
+  if (server && isDarknetFlagEnabled("darknetRelayRamReallocBoost")) {
+    const bonus = computeDarknetRelayRamReallocBonus(server.hostname);
+    if (bonus.active && Number.isFinite(bonus.speedMult) && bonus.speedMult > 0 && bonus.speedMult < 1) {
+      const scaled = baseDuration * bonus.speedMult;
+      if (Number.isFinite(scaled)) {
+        adjustedDuration = scaled;
+      }
+    }
+  }
+  return Math.max(adjustedDuration, 200);
+};
+
 /*
  * Handles the effects of removing some blocked RAM from a Darknet server.
  */
@@ -25,7 +41,23 @@ export const handleRamBlockRemoved = (ctx: NetscriptContext, server: DarknetServ
   const threads = ctx.workerScript.scriptRef.threads;
   const difficulty = server.difficulty + 1;
 
-  const ramBlockRemoved = getRamBlockRemoved(server, threads);
+  const baseRamBlockRemoved = getRamBlockRemoved(server, threads);
+  let liberationMult = 1;
+  if (isDarknetFlagEnabled("darknetRelayRamReallocBoost")) {
+    const ramBonus = computeDarknetRelayRamReallocBonus(server.hostname);
+    if (ramBonus.active && Number.isFinite(ramBonus.liberationMult) && ramBonus.liberationMult > 1) {
+      liberationMult = ramBonus.liberationMult;
+    }
+  }
+  const remainingRamBlock = Number.isFinite(server.blockedRam) && server.blockedRam > 0 ? server.blockedRam : 0;
+  const boostedRaw = liberationMult > 1 ? baseRamBlockRemoved * liberationMult : baseRamBlockRemoved;
+  const ramBlockRemoved =
+    liberationMult > 1
+      ? roundToTwo(clampNumber(Number.isFinite(boostedRaw) ? boostedRaw : remainingRamBlock, 0, remainingRamBlock))
+      : baseRamBlockRemoved;
+  const boostSuffix =
+    ramBlockRemoved > baseRamBlockRemoved ? ` (+${((liberationMult - 1) * 100).toFixed(1)}% Relay RAM)` : "";
+
   server.blockedRam = roundToTwo(server.blockedRam - ramBlockRemoved);
   server.updateRamUsed(server.ramUsed - ramBlockRemoved);
 
@@ -38,7 +70,7 @@ export const handleRamBlockRemoved = (ctx: NetscriptContext, server: DarknetServ
   const result = `Liberated ${formatRam(
     ramBlockRemoved,
     4,
-  )} of RAM from the server owner's processes. (Gained ${formatNumber(xpGained, 1)} cha xp.)`;
+  )} of RAM from the server owner's processes. (Gained ${formatNumber(xpGained, 1)} cha xp.)${boostSuffix}`;
   logger(ctx)(result);
   return {
     success: true,

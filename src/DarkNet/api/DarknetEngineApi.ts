@@ -9,6 +9,7 @@ export {
 } from "../controllers/NetworkMovement";
 export { getRewardFromCache } from "../effects/cacheFiles";
 export { getDarkscapeNavigator, getMultiplierFromCharisma } from "../effects/effects";
+export { getRamReallocationSpeed } from "../effects/ramblock";
 export { getDarkNetSave, loadDarkNet, type DarknetSaveFormat } from "../effects/SaveLoad";
 export { handleStormSeed } from "../effects/webstorm";
 export { hasUsedHeartbleed, prestigeDarknetState, storeDarknetCycles } from "../models/DarknetStateStore";
@@ -17,6 +18,7 @@ export {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayPhishingBonus,
+  computeDarknetRelayRamReallocBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
@@ -24,7 +26,13 @@ export {
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
   type DarknetRelayPhishingBonus,
+  type DarknetRelayRamReallocBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
-export { computeDarknetRelayPhishingBonusInGraph, formatDarknetRelayPhishingDetail } from "../utils/darknetPathfinding";
+export {
+  computeDarknetRelayPhishingBonusInGraph,
+  computeDarknetRelayRamReallocBonusInGraph,
+  formatDarknetRelayPhishingDetail,
+  formatDarknetRelayRamReallocDetail,
+} from "../utils/darknetPathfinding";

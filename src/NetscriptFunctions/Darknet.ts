@@ -27,6 +27,7 @@ import {
   getPasswordType,
   getPhishingAttackSpeed,
   getPositionInLab,
+  getRamReallocationSpeed,
   getRewardFromCache,
   getServerLogs,
   getSetStasisLinkDuration,
@@ -550,7 +551,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
 
       logger(ctx)(`Attempting to liberate RAM from '${server.hostname}'s owner ...`);
-      const delayTime = Math.max(8000 * (500 / (500 + Player.skills.charisma)), 200);
+      const delayTime = getRamReallocationSpeed(server);
 
       return helpers.netscriptDelay(ctx, delayTime).then(() => {
         const serverCheck = checkDarknetServer(ctx, targetHost, {

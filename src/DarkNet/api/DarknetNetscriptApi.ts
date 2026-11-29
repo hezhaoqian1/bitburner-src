@@ -38,7 +38,7 @@ export {
   logger,
 } from "../effects/offlineServerHandling";
 export { getPhishingAttackSpeed, handlePhishingAttack } from "../effects/phishing";
-export { getRamBlockRemoved, handleRamBlockRemoved } from "../effects/ramblock";
+export { getRamBlockRemoved, getRamReallocationSpeed, handleRamBlockRemoved } from "../effects/ramblock";
 export { handleStormSeed } from "../effects/webstorm";
 export { addSessionToServer } from "../models/DarknetState";
 export {
@@ -55,6 +55,7 @@ export {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayPhishingBonus,
+  computeDarknetRelayRamReallocBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getStasisLinkServers,
@@ -62,8 +63,14 @@ export {
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
   type DarknetRelayPhishingBonus,
+  type DarknetRelayRamReallocBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
-export { computeDarknetRelayPhishingBonusInGraph, formatDarknetRelayPhishingDetail } from "../utils/darknetPathfinding";
+export {
+  computeDarknetRelayPhishingBonusInGraph,
+  computeDarknetRelayRamReallocBonusInGraph,
+  formatDarknetRelayPhishingDetail,
+  formatDarknetRelayRamReallocDetail,
+} from "../utils/darknetPathfinding";
 export { getDarknetServer, type DarknetServerData } from "../utils/darknetServerUtils";
