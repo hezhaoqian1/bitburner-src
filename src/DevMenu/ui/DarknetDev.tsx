@@ -92,6 +92,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayCacheBoost = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayCacheBoost", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -217,6 +223,17 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Show live Darknet topology health diagnostics (authenticated count, islands, Labyrinth hops) in the
                 header.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayCacheBoost")}
+            onChange={(newValue) => toggleRelayCacheBoost(newValue)}
+            text="Experimental: Relay Cache Resonance"
+            tooltip={
+              <>
+                Boost Darknet money and stock option cache payouts on servers connected to an active Stasis/Backdoor
+                relay chain from darkweb (up to +50%).
               </>
             }
           />

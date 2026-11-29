@@ -13,8 +13,17 @@ import type { DarknetServer } from "../../Server/DarknetServer";
 import { logBoxBaseZIndex } from "../../ui/React/Constants";
 import { Settings } from "../../Settings/Settings";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
-import { computeDarknetSignalRelayBonus } from "../utils/darknetNetworkUtils";
-import { formatDarknetServerRelayDetail, type DarknetSignalRelayBonus } from "../utils/darknetPathfinding";
+import {
+  buildDarknetTopologyNodeMap,
+  computeDarknetRelayCacheBonus,
+  computeDarknetSignalRelayBonus,
+} from "../utils/darknetNetworkUtils";
+import {
+  formatDarknetRelayCacheDetail,
+  formatDarknetServerRelayDetail,
+  type DarknetRelayCacheBonus,
+  type DarknetSignalRelayBonus,
+} from "../utils/darknetPathfinding";
 
 export type DWPasswordPromptModalProps = {
   open: boolean;
@@ -59,20 +68,40 @@ export const ServerDetailsModal = ({
   const serverRamString = `RAM in use: ${blockedRamString}${usedRamString}/${server.maxRam} GB`;
   const relayCacheRef = useRef<{
     key: string;
-    bonus: DarknetSignalRelayBonus | null;
+    relayBonus: DarknetSignalRelayBonus | null;
+    cacheBonus: DarknetRelayCacheBonus | null;
   } | null>(null);
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
+  const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
+  const hasCaches = server.caches.length > 0;
   const relayCacheKey = `${server.hostname}|${String(server.hasAdminRights)}|${String(server.hasStasisLink)}|${String(
     server.backdoorInstalled,
-  )}|${server.maxRam}|${String(relayFlagEnabled)}|${topologyRevision}`;
+  )}|${server.maxRam}|${String(hasCaches)}|${String(relayFlagEnabled)}|${String(
+    cacheBoostFlagEnabled,
+  )}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
+  let cacheBoost: DarknetRelayCacheBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
-    serverRelay = relayCacheRef.current.bonus;
+    serverRelay = relayCacheRef.current.relayBonus;
+    cacheBoost = relayCacheRef.current.cacheBonus;
   } else {
-    serverRelay = server.hasAdminRights && relayFlagEnabled ? computeDarknetSignalRelayBonus(server.hostname) : null;
-    relayCacheRef.current = { key: relayCacheKey, bonus: serverRelay };
+    const needRelay = server.hasAdminRights && relayFlagEnabled;
+    const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
+    const sharedNodeMap = needRelay && needCacheBoost ? buildDarknetTopologyNodeMap() : undefined;
+    serverRelay = needRelay
+      ? sharedNodeMap
+        ? computeDarknetSignalRelayBonus(server.hostname, sharedNodeMap)
+        : computeDarknetSignalRelayBonus(server.hostname)
+      : null;
+    cacheBoost = needCacheBoost
+      ? sharedNodeMap
+        ? computeDarknetRelayCacheBonus(server.hostname, sharedNodeMap)
+        : computeDarknetRelayCacheBonus(server.hostname)
+      : null;
+    relayCacheRef.current = { key: relayCacheKey, relayBonus: serverRelay, cacheBonus: cacheBoost };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
+  const cacheBoostDetail = cacheBoost !== null ? formatDarknetRelayCacheDetail(cacheBoost) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -128,6 +157,13 @@ export const ServerDetailsModal = ({
                   }) reduces authentication time on this server and adjacent targets.`}
                 >
                   <Typography color="secondary">{relayDetail}</Typography>
+                </Tooltip>
+              )}
+              {cacheBoost !== null && cacheBoostDetail !== null && (
+                <Tooltip
+                  title={`Relay Cache Resonance (depth ${cacheBoost.relayHops}) boosts money and stock option cache payouts opened on this server.`}
+                >
+                  <Typography color="secondary">{cacheBoostDetail}</Typography>
                 </Tooltip>
               )}
               <br />
