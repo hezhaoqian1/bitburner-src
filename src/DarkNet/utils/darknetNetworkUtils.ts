@@ -20,8 +20,11 @@ import {
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
+  recommendNextDarknetRelayAnchorInGraph,
   type DarknetPathOptions,
   type DarknetPathResult,
+  type DarknetRelayAnchorOptions,
+  type DarknetRelayAnchorRecommendation,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
@@ -38,6 +41,8 @@ import {
 export type {
   DarknetPathOptions,
   DarknetPathResult,
+  DarknetRelayAnchorOptions,
+  DarknetRelayAnchorRecommendation,
   DarknetRelayCacheBonus,
   DarknetRelayHeartbleedBonus,
   DarknetRelayMigrationBonus,
@@ -407,6 +412,12 @@ export const computeDarknetRelayStatus = (
   }
   return computeDarknetRelayStatusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
 };
+
+export const recommendNextDarknetRelayAnchor = (
+  options?: DarknetRelayAnchorOptions,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayAnchorRecommendation =>
+  recommendNextDarknetRelayAnchorInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), options);
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
   !isDarknetFlagEnabled("darknetSignalRelay")

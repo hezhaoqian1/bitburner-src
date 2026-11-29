@@ -69,8 +69,11 @@ export {
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getStasisLinkServers,
+  recommendNextDarknetRelayAnchor,
   type DarknetPathOptions,
   type DarknetPathResult,
+  type DarknetRelayAnchorOptions,
+  type DarknetRelayAnchorRecommendation,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
@@ -96,5 +99,6 @@ export {
   formatDarknetRelayRamReallocDetail,
   formatDarknetRelayStasisDetail,
   formatDarknetRelayStockPromoDetail,
+  recommendNextDarknetRelayAnchorInGraph,
 } from "../utils/darknetPathfinding";
 export { getDarknetServer, type DarknetServerData } from "../utils/darknetServerUtils";
