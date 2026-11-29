@@ -163,7 +163,39 @@ export class Server extends BaseServer {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): Server {
-    return BaseServer.fromJSONBase(value, Server, Server.includedKeys);
+    const server = BaseServer.fromJSONBase(value, Server, Server.includedKeys);
+    if (server.moneyMax <= 0) {
+      server.moneyMax = 0;
+    }
+    if (server.moneyAvailable <= 0) {
+      server.moneyAvailable = 0;
+    }
+    if (server.minDifficulty < 1) {
+      server.minDifficulty = 1;
+    }
+    if (server.baseDifficulty < 1) {
+      server.baseDifficulty = 1;
+    }
+    if (server.hackDifficulty < 1) {
+      server.hackDifficulty = Math.max(1, server.minDifficulty);
+    }
+    if (server.serverGrowth <= 0) {
+      server.serverGrowth = 0;
+    }
+    if (server.requiredHackingSkill < 1) {
+      server.requiredHackingSkill = 1;
+    }
+    if (server.numOpenPortsRequired <= 0) {
+      server.numOpenPortsRequired = 0;
+    } else if (server.numOpenPortsRequired > 5) {
+      server.numOpenPortsRequired = 5;
+    }
+    if (server.openPortCount <= 0) {
+      server.openPortCount = 0;
+    } else if (server.openPortCount > 5) {
+      server.openPortCount = 5;
+    }
+    return server;
   }
 
   static includedKeys = BaseServer.getIncludedKeys(Server);

@@ -99,6 +99,47 @@ function isSpringWaterDivision(division: Record<string, unknown>): boolean {
   return division.type === "Spring Water";
 }
 
+function parseVersionSegments(version: string): number[] | null {
+  const trimmed = version.trim();
+  if (trimmed === "") {
+    return [0, 0, 0];
+  }
+  const parts = trimmed.split(".");
+  const segments: number[] = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) {
+      return null;
+    }
+    segments.push(Number.parseInt(part, 10));
+  }
+  return segments;
+}
+
+export function compareVersionStrings(a: string, b: string): number {
+  const segA = parseVersionSegments(a);
+  const segB = parseVersionSegments(b);
+  if (segA === null || segB === null) {
+    if (a === b) return 0;
+    return a < b ? -1 : 1;
+  }
+  const maxLen = Math.max(segA.length, segB.length);
+  for (let i = 0; i < maxLen; ++i) {
+    const numA = segA[i] ?? 0;
+    const numB = segB[i] ?? 0;
+    if (numA !== numB) {
+      return numA < numB ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+function sanitizePositiveOverflowCost(cost: number): number {
+  if (cost === Number.POSITIVE_INFINITY) {
+    return Number.MAX_VALUE;
+  }
+  return Number.isFinite(cost) && cost > 0 ? cost : 0;
+}
+
 function addFiniteRefund(current: number, delta: number): number {
   if (!Number.isFinite(delta) || delta <= 0) {
     return current;
@@ -292,7 +333,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   }
   if (typeof ver === "string") {
     // This version refactored the Company/job-related code
-    if (ver <= "0.41.2") {
+    if (compareVersionStrings(ver, "0.41.2") <= 0) {
       // Player's company position is now a string
       if (anyPlayer.companyPosition != null && typeof anyPlayer.companyPosition !== "string") {
         const positionName: unknown =
@@ -304,7 +345,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     }
 
     // This version allowed players to hold multiple jobs
-    if (ver < "0.43.0") {
+    if (compareVersionStrings(ver, "0.43.0") < 0) {
       if (
         typeof anyPlayer.companyName === "string" &&
         anyPlayer.companyName !== "" &&
@@ -322,7 +363,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
 
       delete anyPlayer.companyPosition;
     }
-    if (ver < "0.56.0") {
+    if (compareVersionStrings(ver, "0.56.0") < 0) {
       if (Array.isArray(anyPlayer.queuedAugmentations)) {
         for (const q of anyPlayer.queuedAugmentations) {
           if (isRecordObject(q) && q.name === "Graphene BranchiBlades Upgrade") {
@@ -338,7 +379,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
         }
       }
     }
-    if (ver < "0.56.1") {
+    if (compareVersionStrings(ver, "0.56.1") < 0) {
       if (anyPlayer.bladeburner === 0) {
         anyPlayer.bladeburner = null;
       }
@@ -356,7 +397,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
         }
       }
     }
-    if (ver < "0.58.0") {
+    if (compareVersionStrings(ver, "0.58.0") < 0) {
       const changes: [RegExp, string][] = [
         [/getStockSymbols/g, "stock.getSymbols"],
         [/getStockPrice/g, "stock.getPrice"],
@@ -993,7 +1034,9 @@ Error: ${e}`,
             Number.isFinite(upgrade.level) &&
             upgrade.level > 0
           ) {
-            const cost = calculateUpgradeCost(4e9, 1.1, 0, upgrade.level as PositiveInteger);
+            const cost = sanitizePositiveOverflowCost(
+              calculateUpgradeCost(4e9, 1.1, 0, upgrade.level as PositiveInteger),
+            );
             gainSafeMigrationFunds(Player.corporation, cost);
           }
         }
@@ -1027,13 +1070,13 @@ Error: ${e}`,
                   Number.isFinite(office.size) &&
                   office.size > officeInitialSize
                 ) {
-                  refund = addFiniteRefund(
-                    refund,
-                    calculateOfficeSizeUpgradeCost(
-                      officeInitialSize,
-                      (office.size - officeInitialSize) as PositiveInteger,
-                    ),
-                  );
+                  const sizeIncrease = Math.floor(office.size - officeInitialSize);
+                  if (sizeIncrease > 0) {
+                    const officeCost = sanitizePositiveOverflowCost(
+                      calculateOfficeSizeUpgradeCost(officeInitialSize, sizeIncrease as PositiveInteger),
+                    );
+                    refund = addFiniteRefund(refund, officeCost);
+                  }
                 }
               }
             }
