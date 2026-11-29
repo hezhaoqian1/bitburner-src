@@ -678,11 +678,23 @@ export interface DarknetRelayMigrationBonus {
   chargeMult: number;
 }
 
+const LABYRINTH_HOSTNAMES: ReadonlySet<string> = new Set([
+  SpecialServers.NormalLab,
+  SpecialServers.CruelLab,
+  SpecialServers.MercilessLab,
+  SpecialServers.UberLab,
+  SpecialServers.EternalLab,
+  SpecialServers.EndlessLab,
+  SpecialServers.FinalLab,
+  SpecialServers.BonusLab,
+]);
+
 function isMovableDarknetTarget(node: DarknetTopologyNode | undefined): boolean {
   return (
     node !== undefined &&
     node.isDarknet &&
     node.hostname !== SpecialServers.DarkWeb &&
+    !LABYRINTH_HOSTNAMES.has(node.hostname) &&
     !node.isStationary &&
     !node.hasStasisLink &&
     node.depth >= 0 &&
@@ -903,6 +915,93 @@ export function formatDarknetRelayStasisDetail(bonus: DarknetRelayStasisBonus): 
   return `Relay Stasis Sync: depth ${bonus.relayHops} (-${speedPct}% stasis time)`;
 }
 
+function isHeartbleedRelayTarget(node: DarknetTopologyNode | undefined): boolean {
+  return (
+    node !== undefined &&
+    node.isDarknet &&
+    node.hostname !== SpecialServers.DarkWeb &&
+    !LABYRINTH_HOSTNAMES.has(node.hostname) &&
+    node.depth >= 0 &&
+    node.maxRam > 0
+  );
+}
+
+export interface DarknetRelayHeartbleedBonus {
+  active: boolean;
+  relayHops: number;
+  speedMult: number;
+  bonusLogs: number;
+}
+
+export function computeDarknetRelayHeartbleedBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp: string,
+): DarknetRelayHeartbleedBonus {
+  if (!isDarknetFlagEnabled("darknetRelayHeartbleedBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusLogs: 0,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const targetNode = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+  if (!isHeartbleedRelayTarget(targetNode)) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusLogs: 0,
+    };
+  }
+
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+  if (relayHops <= 0) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusLogs: 0,
+    };
+  }
+
+  const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+  const speedMult = Math.max(0.75, 1 - 0.25 * saturation);
+  const bonusLogs = relayHops >= 3 ? 2 : 1;
+
+  return {
+    active: true,
+    relayHops,
+    speedMult,
+    bonusLogs,
+  };
+}
+
+export function formatDarknetRelayHeartbleedDetail(bonus: DarknetRelayHeartbleedBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.speedMult) ||
+    bonus.speedMult >= 1 ||
+    bonus.speedMult <= 0 ||
+    !Number.isInteger(bonus.bonusLogs) ||
+    bonus.bonusLogs <= 0
+  ) {
+    return null;
+  }
+  const speedPct = Math.min(25, Math.max(0, (1 - bonus.speedMult) * 100)).toFixed(1);
+  if (speedPct === "0.0") {
+    return null;
+  }
+  const clampedBonusLogs = Math.min(2, bonus.bonusLogs);
+  const logWord = clampedBonusLogs === 1 ? "log" : "logs";
+  return `Relay Heartbleed Synergy: depth ${bonus.relayHops} (-${speedPct}% time, +${clampedBonusLogs} ${logWord})`;
+}
+
 export interface DarknetRelayStatusSnapshot {
   signalRelayActive: boolean;
   signalRelayHops: number;
@@ -931,6 +1030,10 @@ export interface DarknetRelayStatusSnapshot {
   stasisAccelActive: boolean;
   stasisRelayHops: number;
   stasisSpeedMult: number;
+  heartbleedBoostActive: boolean;
+  heartbleedRelayHops: number;
+  heartbleedSpeedMult: number;
+  heartbleedBonusLogs: number;
 }
 
 function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
@@ -962,6 +1065,10 @@ function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
     stasisAccelActive: false,
     stasisRelayHops: 0,
     stasisSpeedMult: 1,
+    heartbleedBoostActive: false,
+    heartbleedRelayHops: 0,
+    heartbleedSpeedMult: 1,
+    heartbleedBonusLogs: 0,
   };
 }
 
@@ -976,6 +1083,7 @@ export function computeDarknetRelayStatusInGraph(
   const migrationEnabled = isDarknetFlagEnabled("darknetRelayMigrationBoost");
   const stockPromoEnabled = isDarknetFlagEnabled("darknetRelayStockPromoBoost");
   const stasisEnabled = isDarknetFlagEnabled("darknetRelayStasisAccel");
+  const heartbleedEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
 
   if (
     !signalEnabled &&
@@ -984,7 +1092,8 @@ export function computeDarknetRelayStatusInGraph(
     !ramReallocEnabled &&
     !migrationEnabled &&
     !stockPromoEnabled &&
-    !stasisEnabled
+    !stasisEnabled &&
+    !heartbleedEnabled
   ) {
     return createNeutralDarknetRelayStatusSnapshot();
   }
@@ -1031,6 +1140,11 @@ export function computeDarknetRelayStatusInGraph(
   const stasisRelayHops = stasisAccelActive ? targetHops : 0;
   const stasisSpeedMult = stasisAccelActive ? Math.max(0.65, 1 - 0.35 * targetSaturation) : 1;
 
+  const heartbleedBoostActive = heartbleedEnabled && targetHops > 0 && isHeartbleedRelayTarget(targetNode);
+  const heartbleedRelayHops = heartbleedBoostActive ? targetHops : 0;
+  const heartbleedSpeedMult = heartbleedBoostActive ? Math.max(0.75, 1 - 0.25 * targetSaturation) : 1;
+  const heartbleedBonusLogs = heartbleedBoostActive ? (targetHops >= 3 ? 2 : 1) : 0;
+
   return {
     signalRelayActive,
     signalRelayHops,
@@ -1059,6 +1173,10 @@ export function computeDarknetRelayStatusInGraph(
     stasisAccelActive,
     stasisRelayHops,
     stasisSpeedMult,
+    heartbleedBoostActive,
+    heartbleedRelayHops,
+    heartbleedSpeedMult,
+    heartbleedBonusLogs,
   };
 }
 

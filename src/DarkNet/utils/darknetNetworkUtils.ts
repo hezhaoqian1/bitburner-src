@@ -10,6 +10,7 @@ import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   analyzeDarknetTopologyHealthInGraph,
   computeDarknetRelayCacheBonusInGraph,
+  computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
   computeDarknetRelayPhishingBonusInGraph,
   computeDarknetRelayRamReallocBonusInGraph,
@@ -22,6 +23,7 @@ import {
   type DarknetPathOptions,
   type DarknetPathResult,
   type DarknetRelayCacheBonus,
+  type DarknetRelayHeartbleedBonus,
   type DarknetRelayMigrationBonus,
   type DarknetRelayPhishingBonus,
   type DarknetRelayRamReallocBonus,
@@ -37,6 +39,7 @@ export type {
   DarknetPathOptions,
   DarknetPathResult,
   DarknetRelayCacheBonus,
+  DarknetRelayHeartbleedBonus,
   DarknetRelayMigrationBonus,
   DarknetRelayPhishingBonus,
   DarknetRelayRamReallocBonus,
@@ -336,6 +339,24 @@ export const computeDarknetRelayStasisBonus = (
   return computeDarknetRelayStasisBonusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
 };
 
+export const computeDarknetRelayHeartbleedBonus = (
+  targetHostOrIp: string,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayHeartbleedBonus => {
+  if (!isDarknetFlagEnabled("darknetRelayHeartbleedBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      speedMult: 1,
+      bonusLogs: 0,
+    };
+  }
+  return computeDarknetRelayHeartbleedBonusInGraph(
+    prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(),
+    targetHostOrIp,
+  );
+};
+
 export const computeDarknetRelayStatus = (
   targetHostOrIp: string,
   prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
@@ -347,7 +368,8 @@ export const computeDarknetRelayStatus = (
     !isDarknetFlagEnabled("darknetRelayRamReallocBoost") &&
     !isDarknetFlagEnabled("darknetRelayMigrationBoost") &&
     !isDarknetFlagEnabled("darknetRelayStockPromoBoost") &&
-    !isDarknetFlagEnabled("darknetRelayStasisAccel")
+    !isDarknetFlagEnabled("darknetRelayStasisAccel") &&
+    !isDarknetFlagEnabled("darknetRelayHeartbleedBoost")
   ) {
     return {
       signalRelayActive: false,
@@ -377,6 +399,10 @@ export const computeDarknetRelayStatus = (
       stasisAccelActive: false,
       stasisRelayHops: 0,
       stasisSpeedMult: 1,
+      heartbleedBoostActive: false,
+      heartbleedRelayHops: 0,
+      heartbleedSpeedMult: 1,
+      heartbleedBonusLogs: 0,
     };
   }
   return computeDarknetRelayStatusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
