@@ -1,5 +1,6 @@
 import { CityName, CorpEmployeeJob } from "@enums";
 import * as corpConstants from "./data/Constants";
+import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Division } from "./Division";
 import { Corporation } from "./Corporation";
@@ -236,6 +237,55 @@ export class OfficeSpace {
       return true;
     }
     return false;
+  }
+
+  static jsonReviver(value: IReviverValue): OfficeSpace {
+    const office = Generic_fromJSON(OfficeSpace, value.data, OfficeSpace.includedKeys);
+    const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
+      typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+    const finiteOr = (candidate: unknown, fallback: number, min?: number): number => {
+      if (typeof candidate !== "number" || !Number.isFinite(candidate)) {
+        return fallback;
+      }
+      return min !== undefined && candidate < min ? min : candidate;
+    };
+
+    if (!Object.values(CityName).includes(office.city)) {
+      office.city = CityName.Sector12;
+    }
+    office.size = Math.floor(finiteOr(office.size, 1, 1));
+    office.numEmployees = Math.floor(finiteOr(office.numEmployees, 0, 0));
+    office.maxEnergy = finiteOr(office.maxEnergy, 100, 1);
+    office.maxMorale = finiteOr(office.maxMorale, 100, 1);
+    office.avgEnergy = finiteOr(office.avgEnergy, 75, 0);
+    office.avgMorale = finiteOr(office.avgMorale, 75, 0);
+    office.avgIntelligence = finiteOr(office.avgIntelligence, 75, 0);
+    office.avgCharisma = finiteOr(office.avgCharisma, 75, 0);
+    office.avgCreativity = finiteOr(office.avgCreativity, 75, 0);
+    office.avgEfficiency = finiteOr(office.avgEfficiency, 75, 0);
+    office.totalExperience = finiteOr(office.totalExperience, 0, 0);
+    office.totalSalary = finiteOr(office.totalSalary, 0, 0);
+    office.partyMult = finiteOr(office.partyMult, 1, 1);
+
+    const rawJobs: unknown = office.employeeJobs;
+    office.employeeJobs = createEnumKeyedRecord(CorpEmployeeJob, (job) =>
+      isRecord(rawJobs) && Object.hasOwn(rawJobs, job) ? Math.floor(finiteOr(rawJobs[job], 0, 0)) : 0,
+    );
+
+    const rawNextJobs: unknown = office.employeeNextJobs;
+    office.employeeNextJobs = createEnumKeyedRecord(CorpEmployeeJob, (job) =>
+      isRecord(rawNextJobs) && Object.hasOwn(rawNextJobs, job) ? Math.floor(finiteOr(rawNextJobs[job], 0, 0)) : 0,
+    );
+
+    const rawProd: unknown = office.employeeProductionByJob;
+    office.employeeProductionByJob = {
+      total: isRecord(rawProd) && Object.hasOwn(rawProd, "total") ? finiteOr(rawProd.total, 0, 0) : 0,
+      ...createEnumKeyedRecord(CorpEmployeeJob, (job) =>
+        isRecord(rawProd) && Object.hasOwn(rawProd, job) ? finiteOr(rawProd[job], 0, 0) : 0,
+      ),
+    };
+
+    return office;
   }
 
   static includedKeys = makeSerializable("OfficeSpace", OfficeSpace);

@@ -6,6 +6,7 @@ import { CorpMaterialName, CorpSmartSupplyOption } from "@nsdefs";
 import { CityName, CorpUnlockName } from "@enums";
 import { Material } from "./Material";
 import { MaterialInfo } from "./MaterialInfo";
+import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { materialNames } from "./data/Constants";
 import { createFullRecordFromEntries, getRecordEntries } from "../Types/Record";
@@ -74,6 +75,47 @@ export class Warehouse {
 
   updateSize(corporation: Corporation, division: Division): void {
     this.size = this.level * 100 * corporation.getStorageMultiplier() * division.getStorageMultiplier();
+  }
+
+  static jsonReviver(value: IReviverValue): Warehouse {
+    const warehouse = Generic_fromJSON(Warehouse, value.data, Warehouse.includedKeys);
+    const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
+      typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+    const finiteOr = (candidate: unknown, fallback: number, min?: number): number => {
+      if (typeof candidate !== "number" || !Number.isFinite(candidate)) {
+        return fallback;
+      }
+      return min !== undefined && candidate < min ? min : candidate;
+    };
+
+    if (!Object.values(CityName).includes(warehouse.city)) {
+      warehouse.city = CityName.Sector12;
+    }
+    warehouse.level = Math.floor(finiteOr(warehouse.level, 1, 1));
+    warehouse.size = finiteOr(warehouse.size, 0, 0);
+    warehouse.sizeUsed = finiteOr(warehouse.sizeUsed, 0, 0);
+    warehouse.smartSupplyStore = finiteOr(warehouse.smartSupplyStore, 0, 0);
+    warehouse.smartSupplyEnabled = Boolean(warehouse.smartSupplyEnabled);
+
+    const rawMaterials: unknown = warehouse.materials;
+    warehouse.materials = createFullRecordFromEntries(
+      materialNames.map((matName) => {
+        const existing = isRecord(rawMaterials) && Object.hasOwn(rawMaterials, matName) ? rawMaterials[matName] : null;
+        return [matName, existing instanceof Material ? existing : new Material({ name: matName })];
+      }),
+    );
+
+    const rawSmartOpts: unknown = warehouse.smartSupplyOptions;
+    warehouse.smartSupplyOptions = createFullRecordFromEntries<CorpMaterialName, CorpSmartSupplyOption>(
+      materialNames.map((matName) => {
+        const existing = isRecord(rawSmartOpts) && Object.hasOwn(rawSmartOpts, matName) ? rawSmartOpts[matName] : null;
+        const opt: CorpSmartSupplyOption =
+          existing === "leftovers" || existing === "imports" || existing === "none" ? existing : "leftovers";
+        return [matName, opt];
+      }),
+    );
+
+    return warehouse;
   }
 
   static includedKeys = makeSerializable("Warehouse", Warehouse);

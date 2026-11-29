@@ -182,6 +182,9 @@ export function calculateMarkupMultiplier(sellingPrice: number, marketPrice: num
     } else {
       // markupMultiplier is a bonus modifier if sellingPrice is less than marketPrice.
       markupMultiplier = marketPrice / sellingPrice;
+      if (!Number.isFinite(markupMultiplier) || markupMultiplier > 1e12) {
+        markupMultiplier = 1e12;
+      }
     }
   }
   return markupMultiplier;

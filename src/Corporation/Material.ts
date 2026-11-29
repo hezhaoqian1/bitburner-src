@@ -81,7 +81,11 @@ export class Material {
   }
 
   getMarkupLimit(): number {
-    return this.quality / this.markup;
+    if (!Number.isFinite(this.quality) || !Number.isFinite(this.markup) || this.markup <= 0) {
+      return 0;
+    }
+    const limit = this.quality / this.markup;
+    return Number.isFinite(limit) ? limit : 0;
   }
 
   // Process change in demand, competition, and buy cost of this material
@@ -129,8 +133,67 @@ export class Material {
   // Custom load handling
   static jsonReviver(value: IReviverValue): Material {
     const material = Generic_fromJSON(Material, value.data, Material.includedKeys);
-    if (!Number.isFinite(material.quality)) {
+    if (!materialNames.includes(material.name)) {
+      material.name = materialNames[0];
+    }
+    const info = MaterialInfo[material.name];
+    if (!Number.isFinite(material.quality) || material.quality < 0) {
       material.quality = 1;
+    }
+    if (!Number.isFinite(material.marketPrice) || material.marketPrice <= 0) {
+      material.marketPrice = info.baseCost;
+    }
+    if (!Number.isFinite(material.markup) || material.markup <= 0) {
+      material.markup = info.baseMarkup;
+    }
+    if (!Number.isFinite(material.demand) || material.demand < 0) {
+      material.demand = info.demandBase;
+    }
+    if (!Number.isFinite(material.competition) || material.competition < 0) {
+      material.competition = info.competitionBase;
+    }
+    if (!Number.isFinite(material.maxVolatility) || material.maxVolatility < 0) {
+      material.maxVolatility = info.maxVolatility;
+    }
+    if (!Number.isFinite(material.stored) || material.stored < 0) {
+      material.stored = 0;
+    }
+    if (
+      !Array.isArray(material.demandRange) ||
+      material.demandRange.length < 2 ||
+      !Number.isFinite(material.demandRange[0]) ||
+      !Number.isFinite(material.demandRange[1])
+    ) {
+      material.demandRange = [...info.demandRange];
+    }
+    if (
+      !Array.isArray(material.competitionRange) ||
+      material.competitionRange.length < 2 ||
+      !Number.isFinite(material.competitionRange[0]) ||
+      !Number.isFinite(material.competitionRange[1])
+    ) {
+      material.competitionRange = [...info.competitionRange];
+    }
+    if (!Array.isArray(material.exports)) {
+      material.exports = [];
+    } else {
+      const sanitizedExports: Export[] = [];
+      for (let i = 0; i < material.exports.length; ++i) {
+        if (!(i in material.exports)) continue;
+        const exp: unknown = material.exports[i];
+        if (
+          typeof exp === "object" &&
+          exp !== null &&
+          !Array.isArray(exp) &&
+          typeof (exp as Record<string, unknown>).division === "string" &&
+          typeof (exp as Record<string, unknown>).city === "string" &&
+          (typeof (exp as Record<string, unknown>).amount === "string" ||
+            typeof (exp as Record<string, unknown>).amount === "number")
+        ) {
+          sanitizedExports.push(exp as Export);
+        }
+      }
+      material.exports = sanitizedExports;
     }
     /**
      * averagePrice has not been calculated properly, so if it is an invalid value (Number.isFinite returns false) or 0

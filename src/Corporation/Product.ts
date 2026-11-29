@@ -136,15 +136,20 @@ export class Product {
 
     // Calculate properties
     const totalProd = this.creationJobFactors.total;
-    const engrRatio = this.creationJobFactors[CorpEmployeeJob.Engineer] / totalProd;
-    const mgmtRatio = this.creationJobFactors[CorpEmployeeJob.Management] / totalProd;
-    const rndRatio = this.creationJobFactors[CorpEmployeeJob.RandD] / totalProd;
-    const opsRatio = this.creationJobFactors[CorpEmployeeJob.Operations] / totalProd;
-    const busRatio = this.creationJobFactors[CorpEmployeeJob.Business] / totalProd;
+    const hasValidTotal = Number.isFinite(totalProd) && totalProd > 0;
+    const engrRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Engineer] / totalProd : 0;
+    const mgmtRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Management] / totalProd : 0;
+    const rndRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.RandD] / totalProd : 0;
+    const opsRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Operations] / totalProd : 0;
+    const busRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Business] / totalProd : 0;
 
-    const designMult = 1 + Math.pow(this.designInvestment, 0.1) / 100;
+    const safeDesignInv =
+      Number.isFinite(this.designInvestment) && this.designInvestment > 0 ? this.designInvestment : 0;
+    const designMult = 1 + Math.pow(safeDesignInv, 0.1) / 100;
     const balanceMult = 1.2 * engrRatio + 0.9 * mgmtRatio + 1.3 * rndRatio + 1.5 * opsRatio + busRatio;
-    const sciMult = 1 + Math.pow(division.researchPoints, division.researchFactor) / 800;
+    const safeResearchPts =
+      Number.isFinite(division.researchPoints) && division.researchPoints > 0 ? division.researchPoints : 0;
+    const sciMult = 1 + Math.pow(safeResearchPts, division.researchFactor) / 800;
     const totalMult = balanceMult * designMult * sciMult;
 
     this.stats.quality =

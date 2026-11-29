@@ -299,6 +299,9 @@ export class Division {
   }
 
   process(marketCycles = 1, corporation: Corporation): void {
+    if (!Number.isFinite(marketCycles) || marketCycles <= 0) {
+      return;
+    }
     const state = corporation.state.nextName;
     //At the start of a cycle, store and reset revenue/expenses
     //Then calculate salaries and process the markets
@@ -517,6 +520,10 @@ export class Division {
         }
       } else {
         optimalPrice = markupLimit / denominator + marketPrice;
+        if (!Number.isFinite(optimalPrice) || optimalPrice < 0) {
+          const fallbackPrice = marketPrice + markupLimit;
+          optimalPrice = Number.isFinite(fallbackPrice) ? fallbackPrice : Number.MAX_VALUE;
+        }
       }
 
       // Store this "optimal price" in a property so we don't have to re-calculate it for the UI.
@@ -574,13 +581,14 @@ export class Division {
       setActualSellAmount(0);
       return 0;
     }
-    if (sellAmt && sCost >= 0) {
+    if (sellAmt && Number.isFinite(sCost) && sCost >= 0) {
       if (isMaterial) {
         item.stored -= sellAmt;
       } else {
         item.cityData[city].stored -= sellAmt;
       }
-      revenue += sellAmt * sCost;
+      const saleRevenue = sellAmt * sCost;
+      revenue += Number.isFinite(saleRevenue) ? saleRevenue : Number.MAX_VALUE;
       setActualSellAmount(sellAmt / (corpConstants.secondsPerMarketCycle * marketCycles));
     } else {
       setActualSellAmount(0);
@@ -1196,6 +1204,10 @@ export class Division {
   updateResearchTree(): void {
     if (this.treeInitialized) return;
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) {
+      this.treeInitialized = true;
+      return;
+    }
     // Need to populate the tree in case we are loading a game.
     for (const research of this.researched) researchTree.research(research);
     // Also need to load researches from the tree in case we are making a new division.
@@ -1206,60 +1218,70 @@ export class Division {
   // Get multipliers from Research
   getAdvertisingMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getAdvertisingMultiplier();
   }
 
   getEmployeeChaMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getEmployeeChaMultiplier();
   }
 
   getEmployeeCreMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getEmployeeCreMultiplier();
   }
 
   getEmployeeEffMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getEmployeeEffMultiplier();
   }
 
   getEmployeeIntMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getEmployeeIntMultiplier();
   }
 
   getProductionMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getProductionMultiplier();
   }
 
   getProductProductionMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getProductProductionMultiplier();
   }
 
   getSalesMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getSalesMultiplier();
   }
 
   getScientificResearchMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getScientificResearchMultiplier();
   }
 
   getStorageMultiplier(): number {
     const researchTree = IndustryResearchTrees[this.industry];
+    if (!researchTree) return 1;
     this.updateResearchTree();
     return researchTree.getStorageMultiplier();
   }
