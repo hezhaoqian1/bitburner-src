@@ -421,17 +421,24 @@ export const getPacketSnifferConfig = (difficulty: number): ServerConfig => {
 
 export const encodeNumberInBaseN = (decimalNumber: number, base: number) => {
   const characters = [...numbers.split(""), ...lettersUppercase.split("")];
+  if (!Number.isFinite(base) || base <= 1 || base > characters.length) {
+    throw new Error(`Invalid base: ${base}`);
+  }
+  if (!Number.isFinite(decimalNumber) || decimalNumber <= 0) {
+    return "0";
+  }
   let digits = Math.floor(Math.log(decimalNumber) / Math.log(base));
   let remaining = decimalNumber;
   let result: string = "";
 
-  while (remaining >= 0.0001 || digits >= 0) {
+  while ((remaining >= 0.0001 || digits >= 0) && digits >= -50) {
     if (digits === -1) {
       result += ".";
     }
-    const place = Math.floor(remaining / base ** digits);
+    const divisor = base ** digits;
+    const place = Math.min(characters.length - 1, Math.max(0, Math.floor(remaining / divisor)));
     result += characters[place];
-    remaining -= place * base ** digits;
+    remaining -= place * divisor;
     digits -= 1;
   }
 
@@ -515,7 +522,7 @@ export const parseSimpleArithmeticExpression = (expression: string): number => {
   return parseFloat(leftover);
 };
 
-export const generateSimpleArithmeticExpression = (difficulty: number): string => {
+export const generateSimpleArithmeticExpression = (difficulty: number, attemptsRemaining = 20): string => {
   const operators = ["+", "-", "*", "/"];
   const operatorCount = Math.max(Math.floor(difficulty / 4), 1);
   const expression = [];
@@ -525,7 +532,7 @@ export const generateSimpleArithmeticExpression = (difficulty: number): string =
 
     if (difficulty > 5 && Math.random() < difficulty / (difficulty + 50)) {
       expression.push("(");
-      expression.push(generateSimpleArithmeticExpression(difficulty / 2));
+      expression.push(generateSimpleArithmeticExpression(difficulty / 2, attemptsRemaining));
       expression.push(")");
       expression.push(operators[Math.floor(Math.random() * operators.length)]);
     }
@@ -536,11 +543,19 @@ export const generateSimpleArithmeticExpression = (difficulty: number): string =
 
   try {
     const calc = parseSimpleArithmeticExpression(cleanArithmeticExpression(result));
-    if (Math.abs(calc) < 0.1) {
-      return generateSimpleArithmeticExpression(difficulty);
+    if (!Number.isFinite(calc) || Math.abs(calc) < 0.1) {
+      if (attemptsRemaining > 0) {
+        return generateSimpleArithmeticExpression(difficulty, attemptsRemaining - 1);
+      }
+      const fallback = `${Math.floor(Math.random() * 98) + 1} + ${Math.floor(Math.random() * 98) + 1}`;
+      return difficulty > 18 ? fallback.replaceAll("+", "➕") : fallback;
     }
   } catch (__) {
-    return generateSimpleArithmeticExpression(difficulty);
+    if (attemptsRemaining > 0) {
+      return generateSimpleArithmeticExpression(difficulty, attemptsRemaining - 1);
+    }
+    const fallback = `${Math.floor(Math.random() * 98) + 1} + ${Math.floor(Math.random() * 98) + 1}`;
+    return difficulty > 18 ? fallback.replaceAll("+", "➕") : fallback;
   }
 
   if (difficulty > 18) {

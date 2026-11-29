@@ -176,7 +176,7 @@ export const deleteDarknetServer = (server: DarknetServer, force = false): void 
   movePlayerIfNeeded(server);
   killServerScripts(server, "Server shut down.");
   disconnectServer(server, true);
-  if (DarknetState.Network[server.depth]?.[server.leftOffset]) {
+  if (DarknetState.Network[server.depth]?.[server.leftOffset] === server) {
     DarknetState.Network[server.depth][server.leftOffset] = null;
   }
   if (!isLabyrinth) {
@@ -266,7 +266,7 @@ export const moveDarknetServer = (
   const [newX, newY] = positionOptions[Math.floor(Math.random() * positionOptions.length)];
   disconnectServer(server, true);
 
-  if (DarknetState.Network[server.depth]?.[server.leftOffset]) {
+  if (DarknetState.Network[server.depth]?.[server.leftOffset] === server) {
     DarknetState.Network[server.depth][server.leftOffset] = null;
   }
   addServerToNetwork(server, newX, newY);

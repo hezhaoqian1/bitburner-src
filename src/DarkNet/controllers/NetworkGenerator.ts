@@ -95,9 +95,11 @@ export const populateDarknet = () => {
   balanceDarknetServers();
 
   const updatedServers = getAllMovableDarknetServers();
-  for (let i = 0; i < getNetDepth(); i++) {
-    const server = updatedServers[Math.floor(Math.random() * updatedServers.length)];
-    addGuaranteedConnection(server);
+  if (updatedServers.length > 0) {
+    for (let i = 0; i < getNetDepth(); i++) {
+      const server = updatedServers[Math.floor(Math.random() * updatedServers.length)];
+      addGuaranteedConnection(server);
+    }
   }
 };
 
@@ -119,9 +121,12 @@ export const clearDarknet = () => {
   for (const lab of getLabyrinthServerNames()) {
     const labyrinth = getDarknetServer(lab);
     if (!labyrinth) continue;
-    deleteDarknetServer(labyrinth);
+    deleteDarknetServer(labyrinth, true);
   }
 
+  DarknetState.labyrinth = null;
+  DarknetState.labEndpoint = null;
+  DarknetState.labLocations = {};
   DarknetState.zoomIndex = 7;
   DarknetState.netViewLeftScroll = 0;
   DarknetState.netViewTopScroll = 0;
