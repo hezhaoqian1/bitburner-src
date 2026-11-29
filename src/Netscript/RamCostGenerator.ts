@@ -277,6 +277,7 @@ const dnet = {
   getTopologyHealth: 0.5,
   getRelayStatus: 0.25,
   recommendNextRelayAnchor: 0.5,
+  analyzeRelayBackbone: 0.5,
 } as const;
 
 const format = {

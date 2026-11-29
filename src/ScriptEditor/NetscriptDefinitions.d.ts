@@ -4958,6 +4958,47 @@ export interface DarknetRelayAnchorRecommendation {
 }
 
 /**
+ * Per-anchor topology entry inside {@link DarknetRelayBackboneAnalysis}.
+ * @public
+ */
+export interface DarknetRelayBackboneNode {
+  /** Hostname of this active relay anchor. */
+  hostname: string;
+  /** Shortest hop depth from `darkweb` along active relay anchors (`>= 1`). */
+  relayDepth: number;
+  /** Whether this anchor currently has a stasis link installed. */
+  hasStasisLink: boolean;
+  /** Whether this anchor currently has a backdoor installed. */
+  backdoorInstalled: boolean;
+  /** True when removing this anchor would disconnect at least one other active backbone anchor from `darkweb`. */
+  isCriticalBridge: boolean;
+  /** Exact number of other active backbone anchors that would lose reachability from `darkweb` if this anchor were removed. */
+  dependentBackboneCount: number;
+  /** Number of standard active darknet grid neighbors directly referencing this anchor. */
+  coveredGridNeighbors: number;
+}
+
+/**
+ * Read-only structural analysis of the active Darknet Relay backbone returned by
+ * {@link Darknet.analyzeRelayBackbone | analyzeRelayBackbone()}.
+ * @public
+ */
+export interface DarknetRelayBackboneAnalysis {
+  /** Total number of active relay anchors currently reachable from `darkweb`. */
+  backboneSize: number;
+  /** Maximum relay hop depth among active backbone anchors (`0` when empty). */
+  maxRelayDepth: number;
+  /** Active backbone anchor entries sorted by `relayDepth` ascending, then lexicographic `hostname` ascending. */
+  nodes: DarknetRelayBackboneNode[];
+  /** Critical bridge anchor hostnames (`dependentBackboneCount > 0`), sorted by `dependentBackboneCount` descending, then lexicographic `hostname` ascending. */
+  criticalBridgeHostnames: string[];
+  /** Non-bridge anchor hostnames (`dependentBackboneCount === 0`) safe to relocate without fracturing the backbone, sorted by `coveredGridNeighbors` ascending, then `relayDepth` ascending, then lexicographic `hostname` ascending. */
+  safeToRelocateHostnames: string[];
+  /** Stranded relay anchor hostnames (authenticated, online, stasis-linked or backdoored) unreachable from `darkweb`, sorted lexicographically ascending. */
+  disconnectedAnchorHostnames: string[];
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5355,6 +5396,18 @@ export interface Darknet {
    * @returns A {@link DarknetRelayAnchorRecommendation} describing the best frontier candidate, its parent anchor, resulting depth, and coverage gain.
    */
   recommendNextRelayAnchor(options?: DarknetRelayAnchorOptions): DarknetRelayAnchorRecommendation;
+
+  /**
+   * Analyzes the active Darknet Relay backbone from `darkweb`, identifying critical bridge anchors whose removal
+   * would fracture the chain, non-bridge anchors safe to relocate, and stranded anchors disconnected from `darkweb`,
+   * without mutating any game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @returns A {@link DarknetRelayBackboneAnalysis} snapshot containing deterministically sorted backbone nodes, critical bridges, safe relocation candidates, and disconnected anchors.
+   */
+  analyzeRelayBackbone(): DarknetRelayBackboneAnalysis;
 }
 
 /**
