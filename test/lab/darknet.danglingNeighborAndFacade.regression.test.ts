@@ -102,11 +102,16 @@ import { addCacheToServer, generateCacheFilename } from "../../src/DarkNet/utils
 import {
   analyzeDarknetTopologyHealth,
   computeDarknetRelayCacheBonus,
+  computeDarknetRelayPhishingBonus,
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
   hasDarknetBonusTime,
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
+import {
+  computeDarknetRelayPhishingBonusInGraph,
+  formatDarknetRelayPhishingDetail,
+} from "../../src/DarkNet/utils/darknetPathfinding";
 import { applyRamBlocksToDarknetServers, getRamBlock } from "../../src/DarkNet/utils/darknetRamBlockUtils";
 import {
   getDarknetServer,
@@ -1342,6 +1347,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.findDarknetShortestPath).toBe(findDarknetShortestPath);
       expect(DarknetEngineApi.analyzeDarknetTopologyHealth).toBe(analyzeDarknetTopologyHealth);
       expect(DarknetEngineApi.computeDarknetRelayCacheBonus).toBe(computeDarknetRelayCacheBonus);
+      expect(DarknetEngineApi.computeDarknetRelayPhishingBonus).toBe(computeDarknetRelayPhishingBonus);
+      expect(DarknetEngineApi.computeDarknetRelayPhishingBonusInGraph).toBe(computeDarknetRelayPhishingBonusInGraph);
+      expect(DarknetEngineApi.formatDarknetRelayPhishingDetail).toBe(formatDarknetRelayPhishingDetail);
       expect(DarknetEngineApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
 
       // Layer-4 DarknetNetscriptApi parity
@@ -1356,6 +1364,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.findDarknetShortestPath).toBe(findDarknetShortestPath);
       expect(DarknetNetscriptApi.analyzeDarknetTopologyHealth).toBe(analyzeDarknetTopologyHealth);
       expect(DarknetNetscriptApi.computeDarknetRelayCacheBonus).toBe(computeDarknetRelayCacheBonus);
+      expect(DarknetNetscriptApi.computeDarknetRelayPhishingBonus).toBe(computeDarknetRelayPhishingBonus);
+      expect(DarknetNetscriptApi.computeDarknetRelayPhishingBonusInGraph).toBe(computeDarknetRelayPhishingBonusInGraph);
+      expect(DarknetNetscriptApi.formatDarknetRelayPhishingDetail).toBe(formatDarknetRelayPhishingDetail);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
