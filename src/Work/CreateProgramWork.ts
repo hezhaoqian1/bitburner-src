@@ -1,10 +1,13 @@
 import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { isMember } from "../utils/EnumHelper";
 import { CompletedProgramName } from "@enums";
 import { CONSTANTS } from "../Constants";
 import { Player } from "@player";
 import { Programs } from "../Programs/Programs";
-import { PlayerBaseWork, WorkType } from "./Work";
+import { PlayerBaseWork, WorkType, sanitizeNonNegativeWorkNumber, sanitizePlayerBaseWork } from "./Work";
+import { invalidWork } from "./InvalidWork";
 import { Program } from "../Programs/Program";
 import { calculateIntelligenceBonus } from "../PersonObjects/formulas/intelligence";
 import { asProgramFilePath } from "../Paths/ProgramFilePath";
@@ -114,6 +117,18 @@ export class CreateProgramWork extends PlayerBaseWork {
       programName: this.programName,
       nextCompletion: this.nextCompletion,
     };
+  }
+
+  /** Custom load handling */
+  static jsonReviver(value: IReviverValue): CreateProgramWork {
+    const work = Generic_fromJSON(CreateProgramWork, value.data, CreateProgramWork.includedKeys);
+    if (!isMember("CompletedProgramName", work.programName) || Programs[work.programName]?.create === null) {
+      return invalidWork();
+    }
+    sanitizePlayerBaseWork(work, WorkType.CREATE_PROGRAM, true);
+    work.unitCompleted = sanitizeNonNegativeWorkNumber(work.unitCompleted);
+    work.unitRate = sanitizeNonNegativeWorkNumber(work.unitRate);
+    return work;
   }
 
   static includedKeys = makeSerializable("CreateProgramWork", CreateProgramWork);

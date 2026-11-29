@@ -51,3 +51,22 @@ export enum WorkType {
   FACTION = "FACTION",
   COMPANY = "COMPANY",
 }
+
+export function sanitizeNonNegativeWorkNumber(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return 0;
+  }
+  return value === 0 ? 0 : value;
+}
+
+export function sanitizePlayerBaseWork(
+  work: PlayerBaseWork,
+  expectedType: WorkType,
+  defaultSingularity: boolean,
+): void {
+  work.type = expectedType;
+  work.cyclesWorked = sanitizeNonNegativeWorkNumber(work.cyclesWorked);
+  if (typeof work.singularity !== "boolean") {
+    work.singularity = defaultSingularity;
+  }
+}

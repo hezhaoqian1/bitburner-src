@@ -2,7 +2,7 @@ import React from "react";
 import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Player } from "@player";
-import { PlayerBaseWork, WorkType } from "./Work";
+import { PlayerBaseWork, WorkType, sanitizePlayerBaseWork } from "./Work";
 import { influenceStockThroughCompanyWork } from "../StockMarket/PlayerInfluencing";
 import { CompanyName, JobName } from "@enums";
 import { calculateCompanyWorkStats } from "./Formulas";
@@ -76,6 +76,7 @@ export class CompanyWork extends PlayerBaseWork {
   static jsonReviver(value: IReviverValue): CompanyWork {
     const work = Generic_fromJSON(CompanyWork, value.data, CompanyWork.includedKeys);
     if (!isMember("CompanyName", work.companyName)) return invalidWork();
+    sanitizePlayerBaseWork(work, WorkType.COMPANY, false);
     return work;
   }
 

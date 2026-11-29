@@ -1,7 +1,7 @@
 import type { Faction } from "../Faction/Faction";
 
 import React from "react";
-import { PlayerBaseWork, WorkType } from "./Work";
+import { PlayerBaseWork, WorkType, sanitizePlayerBaseWork } from "./Work";
 import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Player } from "@player";
@@ -86,6 +86,7 @@ export class FactionWork extends PlayerBaseWork {
       alwaysMatch: true,
     });
     factionWork.factionName = getEnumHelper("FactionName").getMember(factionWork.factionName, { alwaysMatch: true });
+    sanitizePlayerBaseWork(factionWork, WorkType.FACTION, true);
     return factionWork;
   }
 

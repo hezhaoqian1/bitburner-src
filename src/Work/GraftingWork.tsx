@@ -3,11 +3,14 @@ import { CONSTANTS } from "../Constants";
 import { AugmentationName } from "@enums";
 import { GraftableAugmentations } from "../PersonObjects/Grafting/ui/GraftingRoot";
 import { Player } from "@player";
-import { PlayerBaseWork, WorkType } from "./Work";
+import { PlayerBaseWork, WorkType, sanitizeNonNegativeWorkNumber, sanitizePlayerBaseWork } from "./Work";
+import { invalidWork } from "./InvalidWork";
 import { graftingIntBonus } from "../PersonObjects/Grafting/GraftingHelpers";
 import { applyAugmentation } from "../Augmentation/AugmentationHelpers";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { isMember } from "../utils/EnumHelper";
 import { GraftableAugmentation } from "../PersonObjects/Grafting/GraftableAugmentation";
 import { Augmentations } from "../Augmentation/Augmentations";
 
@@ -99,6 +102,18 @@ export class GraftingWork extends PlayerBaseWork {
       augmentation: this.augmentation,
       nextCompletion: this.nextCompletion,
     };
+  }
+
+  /** Custom load handling */
+  static jsonReviver(value: IReviverValue): GraftingWork {
+    const work = Generic_fromJSON(GraftingWork, value.data, GraftingWork.includedKeys);
+    if (!isMember("AugmentationName", work.augmentation) || !Object.hasOwn(Augmentations, work.augmentation)) {
+      return invalidWork();
+    }
+    sanitizePlayerBaseWork(work, WorkType.GRAFTING, true);
+    work.unitCompleted = sanitizeNonNegativeWorkNumber(work.unitCompleted);
+    work.unitRate = sanitizeNonNegativeWorkNumber(work.unitRate);
+    return work;
   }
 
   static includedKeys = makeSerializable("GraftingWork", GraftingWork);

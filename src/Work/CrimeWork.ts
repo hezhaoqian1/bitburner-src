@@ -7,7 +7,7 @@ import { CONSTANTS } from "../Constants";
 import { determineCrimeSuccess } from "../Crime/CrimeHelpers";
 import { Crimes } from "../Crime/Crimes";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
-import { PlayerBaseWork, WorkType } from "./Work";
+import { PlayerBaseWork, WorkType, sanitizeNonNegativeWorkNumber, sanitizePlayerBaseWork } from "./Work";
 import { scaleWorkStats, WorkStats } from "./WorkStats";
 import { calculateCrimeWorkStats } from "./Formulas";
 import { getEnumHelper } from "../utils/EnumHelper";
@@ -108,6 +108,8 @@ export class CrimeWork extends PlayerBaseWork {
   static jsonReviver(value: IReviverValue): CrimeWork {
     const crimeWork = Generic_fromJSON(CrimeWork, value.data, CrimeWork.includedKeys);
     crimeWork.crimeType = getEnumHelper("CrimeType").getMember(crimeWork.crimeType, { alwaysMatch: true });
+    sanitizePlayerBaseWork(crimeWork, WorkType.CRIME, true);
+    crimeWork.unitCompleted = sanitizeNonNegativeWorkNumber(crimeWork.unitCompleted);
     return crimeWork;
   }
 

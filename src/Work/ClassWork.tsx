@@ -9,10 +9,11 @@ import { Money } from "../ui/React/Money";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
 import { Player } from "@player";
 import { calculateClassEarnings as calculateClassEarningsRate } from "./Formulas";
-import { PlayerBaseWork, WorkType } from "./Work";
+import { PlayerBaseWork, WorkType, sanitizePlayerBaseWork } from "./Work";
 import { applyWorkStats, newWorkStats, sumWorkStats, WorkStats } from "./WorkStats";
 import { findEnumMember } from "../utils/helpers/enum";
 import { isMember } from "../utils/EnumHelper";
+import { isObject } from "../utils/TypeAssertion";
 
 export interface Class {
   type: ClassType;
@@ -146,10 +147,30 @@ export class ClassWork extends PlayerBaseWork {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): ClassWork {
     const classWork = Generic_fromJSON(ClassWork, value.data, ClassWork.includedKeys);
+    sanitizePlayerBaseWork(classWork, WorkType.CLASS, true);
+    const rawClassType: unknown = classWork.classType;
     classWork.classType =
-      findEnumMember(UniversityClassType, classWork.classType) ??
-      findEnumMember(GymType, classWork.classType) ??
-      UniversityClassType.computerScience;
+      typeof rawClassType === "string"
+        ? findEnumMember(UniversityClassType, rawClassType) ??
+          findEnumMember(GymType, rawClassType) ??
+          UniversityClassType.computerScience
+        : UniversityClassType.computerScience;
+    if (!isMember("LocationName", classWork.location)) {
+      classWork.location = classWork.isGym()
+        ? LocationName.Sector12PowerhouseGym
+        : LocationName.Sector12RothmanUniversity;
+    }
+    const rawEarnings: unknown = classWork.earnings;
+    const sanitizedEarnings = newWorkStats();
+    if (isObject(rawEarnings)) {
+      for (const statKey of Object.keys(sanitizedEarnings) as (keyof WorkStats)[]) {
+        const val = Object.hasOwn(rawEarnings, statKey) ? rawEarnings[statKey] : undefined;
+        if (typeof val === "number" && Number.isFinite(val)) {
+          sanitizedEarnings[statKey] = val === 0 ? 0 : val;
+        }
+      }
+    }
+    classWork.earnings = sanitizedEarnings;
     return classWork;
   }
 
