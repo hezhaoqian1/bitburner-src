@@ -66,7 +66,7 @@ class EnumHelper<EnumObj extends object, EnumMember extends Member<EnumObj> & st
       const fuzzMatch = this.fuzzMap.get(input.toLowerCase().replace(/[ -]+/g, ""));
       if (fuzzMatch) return fuzzMatch;
     }
-    return undefined;
+    return options?.alwaysMatch ? this.valueArray[0] : undefined;
   }
   // Get a random enum member
   random() {
