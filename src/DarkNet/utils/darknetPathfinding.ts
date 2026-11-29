@@ -437,24 +437,18 @@ export function isDarknetSignalRelayEdge(
   return aInChain && bInChain;
 }
 
-export function computeDarknetSignalRelayBonusInGraph(
+export interface DarknetRelayCacheBonus {
+  active: boolean;
+  relayHops: number;
+  rewardMult: number;
+}
+
+function resolveRelayHopsForTarget(
   nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  ipToHost: ReadonlyMap<string, string>,
+  relayDepthByHost: ReadonlyMap<string, number>,
   targetHostname?: string,
-): DarknetSignalRelayBonus {
-  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
-    return {
-      active: false,
-      relayHops: 0,
-      relayBackboneSize: 0,
-      authTimeMult: 1,
-      timeoutReductionMult: 1,
-    };
-  }
-
-  const ipToHost = buildIpToHostMap(nodesByHost);
-  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
-
-  const relayBackboneSize = relayDepthByHost.size;
+): number {
   let relayHops = 0;
 
   if (targetHostname !== undefined) {
@@ -480,6 +474,29 @@ export function computeDarknetSignalRelayBonusInGraph(
     }
   }
 
+  return relayHops;
+}
+
+export function computeDarknetSignalRelayBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostname?: string,
+): DarknetSignalRelayBonus {
+  if (!isDarknetFlagEnabled("darknetSignalRelay")) {
+    return {
+      active: false,
+      relayHops: 0,
+      relayBackboneSize: 0,
+      authTimeMult: 1,
+      timeoutReductionMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+
+  const relayBackboneSize = relayDepthByHost.size;
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostname);
+
   const authTimeMult = relayHops > 0 ? Math.max(0.75, 1 - 0.25 * (1 - 1 / (1 + 0.35 * relayHops))) : 1;
   const timeoutReductionMult =
     relayBackboneSize > 0 ? Math.max(0.6, 1 - 0.4 * (1 - 1 / (1 + 0.35 * relayBackboneSize))) : 1;
@@ -492,6 +509,42 @@ export function computeDarknetSignalRelayBonusInGraph(
     authTimeMult,
     timeoutReductionMult,
   };
+}
+
+export function computeDarknetRelayCacheBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostname: string,
+): DarknetRelayCacheBonus {
+  if (!isDarknetFlagEnabled("darknetRelayCacheBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      rewardMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostname);
+  const rewardMult = relayHops > 0 ? Math.min(1.5, 1 + 0.5 * (1 - 1 / (1 + 0.35 * relayHops))) : 1;
+
+  return {
+    active: relayHops > 0,
+    relayHops,
+    rewardMult,
+  };
+}
+
+export function formatDarknetRelayCacheDetail(bonus: DarknetRelayCacheBonus): string | null {
+  if (!bonus.active || !Number.isFinite(bonus.relayHops) || !Number.isFinite(bonus.rewardMult)) {
+    return null;
+  }
+  const relayHops = Math.floor(bonus.relayHops);
+  if (!(relayHops > 0) || !(bonus.rewardMult > 1)) {
+    return null;
+  }
+  const boostPct = Math.max(0, Math.min(50, (bonus.rewardMult - 1) * 100));
+  return `Relay Cache Resonance: depth ${relayHops} (+${boostPct.toFixed(1)}% cache payout)`;
 }
 
 export function formatDarknetSignalRelayHeader(bonus: DarknetSignalRelayBonus): string | null {

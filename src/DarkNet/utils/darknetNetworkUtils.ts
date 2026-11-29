@@ -9,11 +9,13 @@ import { Player } from "@player";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   analyzeDarknetTopologyHealthInGraph,
+  computeDarknetRelayCacheBonusInGraph,
   computeDarknetSignalRelayBonusInGraph,
   findDarknetShortestPathInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
   type DarknetPathOptions,
   type DarknetPathResult,
+  type DarknetRelayCacheBonus,
   type DarknetSignalRelayBonus,
   type DarknetTopologyHealthSnapshot,
   type DarknetTopologyNode,
@@ -22,6 +24,7 @@ import {
 export type {
   DarknetPathOptions,
   DarknetPathResult,
+  DarknetRelayCacheBonus,
   DarknetSignalRelayBonus,
   DarknetTopologyHealthSnapshot,
   DarknetTopologyNode,
@@ -225,6 +228,20 @@ export const computeDarknetSignalRelayBonus = (
     };
   }
   return computeDarknetSignalRelayBonusInGraph(precomputedNodeMap ?? buildDarknetTopologyNodeMap(), targetHostname);
+};
+
+export const computeDarknetRelayCacheBonus = (
+  targetHostname: string,
+  precomputedNodeMap?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayCacheBonus => {
+  if (!isDarknetFlagEnabled("darknetRelayCacheBoost")) {
+    return {
+      active: false,
+      relayHops: 0,
+      rewardMult: 1,
+    };
+  }
+  return computeDarknetRelayCacheBonusInGraph(precomputedNodeMap ?? buildDarknetTopologyNodeMap(), targetHostname);
 };
 
 export const getDarknetSignalRelayBackboneHosts = (): Set<string> =>
