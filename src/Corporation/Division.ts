@@ -342,9 +342,9 @@ export class Division {
       let employeeSalary = 0;
       for (const officeLoc of Object.values(CityName)) {
         const office = this.offices[officeLoc];
-        if (office) employeeSalary += office.process(marketCycles, corporation, this);
+        if (office) employeeSalary = addFiniteCap(employeeSalary, office.process(marketCycles, corporation, this));
       }
-      this.thisCycleExpenses = this.thisCycleExpenses + employeeSalary;
+      this.thisCycleExpenses = addFiniteCap(this.thisCycleExpenses, employeeSalary);
 
       // Process change in demand/competition of materials/products
       this.processMaterialMarket();
@@ -357,14 +357,14 @@ export class Division {
     let res = this.processMaterials(marketCycles, corporation);
     if (Array.isArray(res)) {
       this.thisCycleRevenue = addFiniteCap(this.thisCycleRevenue, res[0]);
-      this.thisCycleExpenses = this.thisCycleExpenses + res[1];
+      this.thisCycleExpenses = addFiniteCap(this.thisCycleExpenses, res[1]);
     }
 
     // Process creation, production & sale of products
     res = this.processProducts(marketCycles, corporation);
     if (Array.isArray(res)) {
       this.thisCycleRevenue = addFiniteCap(this.thisCycleRevenue, res[0]);
-      this.thisCycleExpenses = this.thisCycleExpenses + res[1];
+      this.thisCycleExpenses = addFiniteCap(this.thisCycleExpenses, res[1]);
     }
   }
 

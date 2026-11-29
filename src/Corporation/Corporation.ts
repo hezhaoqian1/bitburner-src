@@ -42,6 +42,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+function clampFinite(value: number): number {
+  if (Number.isFinite(value)) {
+    return value;
+  }
+  if (Number.isNaN(value)) {
+    return 0;
+  }
+  return value > 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
+}
+
+function addFiniteCap(a: number, b: number): number {
+  const sum = a + b;
+  if (Number.isFinite(sum)) {
+    return sum;
+  }
+  if (Number.isNaN(sum)) {
+    return Number.isFinite(a) ? a : Number.isFinite(b) ? b : 0;
+  }
+  return sum >= 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
+}
+
 function isAllowedUnlock(entry: unknown): entry is CorpUnlockName {
   return isMember("CorpUnlockName", entry) || entry === "VeChain";
 }
@@ -250,9 +271,9 @@ export class Corporation {
       // (It will likely depreciate in the following cycle.)
       // Or the value of some non-accounted item (equity, hashes) that was sold for a capital gain.
       // (It will remain as funds, with no effect on assetDelta.)
-      this.totalAssets += Math.abs(amt);
+      this.totalAssets = addFiniteCap(this.totalAssets, Math.abs(amt));
     }
-    this.funds += amt;
+    this.funds = addFiniteCap(this.funds, amt);
   }
 
   loseFunds(amt: number, source: FundsSource): void {
@@ -304,8 +325,8 @@ export class Corporation {
           if (!Number.isFinite(ind.lastCycleExpenses)) {
             return;
           }
-          this.revenue = this.revenue + ind.lastCycleRevenue;
-          this.expenses = this.expenses + ind.lastCycleExpenses;
+          this.revenue = addFiniteCap(this.revenue, ind.lastCycleRevenue);
+          this.expenses = addFiniteCap(this.expenses, ind.lastCycleExpenses);
         });
         if (isNaN(this.funds) || this.funds === Infinity || this.funds === -Infinity) {
           dialogBoxCreate(
@@ -315,9 +336,9 @@ export class Corporation {
           );
           this.funds = 150e9;
         }
-        const cycleRevenue = this.revenue * (marketCycles * corpConstants.secondsPerMarketCycle);
-        const cycleExpenses = this.expenses * (marketCycles * corpConstants.secondsPerMarketCycle);
-        const cycleProfit = cycleRevenue - cycleExpenses;
+        const cycleRevenue = clampFinite(this.revenue * (marketCycles * corpConstants.secondsPerMarketCycle));
+        const cycleExpenses = clampFinite(this.expenses * (marketCycles * corpConstants.secondsPerMarketCycle));
+        const cycleProfit = clampFinite(cycleRevenue - cycleExpenses);
         this.gainFunds(cycleRevenue, "operating revenue");
         this.loseFunds(cycleExpenses, "operating expenses");
         if (this.dividendRate > 0 && cycleProfit > 0) {
@@ -325,7 +346,7 @@ export class Corporation {
           if (isNaN(this.dividendRate) || this.dividendRate < 0 || this.dividendRate > corpConstants.dividendMaxRate) {
             console.error(`Invalid Corporation dividend rate: ${this.dividendRate}`);
           } else {
-            const totalDividends = this.dividendRate * cycleProfit;
+            const totalDividends = clampFinite(this.dividendRate * cycleProfit);
             Player.gainMoney(this.getCycleDividends(), "corporation");
             this.loseFunds(totalDividends, "dividends");
           }
@@ -351,9 +372,9 @@ export class Corporation {
     if (!Number.isFinite(this.totalShares) || this.totalShares <= 0) {
       return 0;
     }
-    const profit = this.revenue - this.expenses;
-    const cycleProfit = profit * corpConstants.secondsPerMarketCycle;
-    const totalDividends = this.dividendRate * cycleProfit;
+    const profit = clampFinite(this.revenue - this.expenses);
+    const cycleProfit = clampFinite(profit * corpConstants.secondsPerMarketCycle);
+    const totalDividends = clampFinite(this.dividendRate * cycleProfit);
     const dividendsPerShare = totalDividends / this.totalShares;
     const dividends = this.numShares * dividendsPerShare;
     if (!Number.isFinite(dividends) || dividends <= 0) {
