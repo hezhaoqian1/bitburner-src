@@ -19,6 +19,7 @@ import {
   type DarknetRelayChainPlanOptions,
   type DarknetRelayCoverageMapOptions,
   type DarknetRelayExpansionOptions,
+  type DarknetRelayHardeningOptions,
   type DarknetRelaySwapOptions,
   type DarknetServerData,
   exampleDarknetServerDetails,
@@ -67,6 +68,7 @@ import {
   MAX_PASSWORD_LENGTH,
   planDarknetRelayChain,
   planDarknetRelayExpansion,
+  planDarknetRelayHardening,
   planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
   ResponseCodeEnum,
@@ -288,6 +290,50 @@ function parseDarknetRelayExpansionOptions(ctx: NetscriptContext, opts: unknown)
   }
   if (Object.hasOwn(raw, "includeUnauthenticated") && raw.includeUnauthenticated !== undefined) {
     parsed.includeUnauthenticated = helpers.boolean(ctx, "options.includeUnauthenticated", raw.includeUnauthenticated);
+  }
+  return parsed;
+}
+
+function parseDarknetRelayHardeningOptions(ctx: NetscriptContext, opts: unknown): DarknetRelayHardeningOptions {
+  const defaultBudget = Math.max(0, getStasisLinkLimit() - getStasisLinkServers().length);
+  if (opts == null) {
+    return { maxNewAnchors: defaultBudget };
+  }
+  if (typeof opts !== "object" || Object.prototype.toString.call(opts) !== "[object Object]") {
+    throw helpers.errorMessage(ctx, `Invalid arguments: "options" is not an object`);
+  }
+  const raw = opts as Record<string, unknown>;
+  const parsed: DarknetRelayHardeningOptions = {};
+  if (Object.hasOwn(raw, "maxNewAnchors") && raw.maxNewAnchors !== undefined) {
+    if (typeof raw.maxNewAnchors !== "number") {
+      throw helpers.errorMessage(
+        ctx,
+        `Invalid arguments: "options.maxNewAnchors" expected to be a non-negative integer.`,
+        "TYPE",
+      );
+    }
+    if (!Number.isInteger(raw.maxNewAnchors) || raw.maxNewAnchors < 0) {
+      throw helpers.errorMessage(
+        ctx,
+        `Invalid arguments: "options.maxNewAnchors" (${raw.maxNewAnchors}) must be a non-negative integer.`,
+        "VALUE",
+      );
+    }
+    parsed.maxNewAnchors = raw.maxNewAnchors;
+  } else {
+    parsed.maxNewAnchors = defaultBudget;
+  }
+  if (Object.hasOwn(raw, "targetBridge") && raw.targetBridge !== undefined) {
+    if (typeof raw.targetBridge !== "string") {
+      throw helpers.errorMessage(ctx, `Invalid arguments: "options.targetBridge" expected to be a string.`, "TYPE");
+    }
+    if (raw.targetBridge.trim().length === 0) {
+      throw helpers.errorMessage(ctx, `Invalid arguments: "options.targetBridge" must be a non-empty string.`, "VALUE");
+    }
+    parsed.targetBridge = helpers.string(ctx, "options.targetBridge", raw.targetBridge);
+  }
+  if (Object.hasOwn(raw, "requireAdminRights") && raw.requireAdminRights !== undefined) {
+    parsed.requireAdminRights = helpers.boolean(ctx, "options.requireAdminRights", raw.requireAdminRights);
   }
   return parsed;
 }
@@ -1202,6 +1248,36 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       return {
         ...plan,
         steps: plan.steps.map((step) => ({ ...step })),
+      };
+    },
+    planRelayHardening: (ctx: NetscriptContext, _options) => {
+      expectDarknetAccess(ctx);
+      const options = parseDarknetRelayHardeningOptions(ctx, _options);
+      const plan = planDarknetRelayHardening(options);
+      logger(ctx)(
+        plan.found
+          ? `Planned darknet relay hardening (${plan.steps.length}/${plan.budget} anchors): ${plan.steps
+              .map((s) => s.hostname)
+              .join(" -> ")} (bridges ${plan.baselineCriticalBridgeHostnames.length}->${
+              plan.projectedCriticalBridgeHostnames.length
+            }, backbone ${plan.baselineBackboneSize}->${plan.projectedBackboneSize}, coverage ${
+              plan.baselineCoverageCount
+            }->${plan.projectedCoverageCount})`
+          : plan.alreadyHardened
+          ? `Darknet relay backbone is already hardened (0 critical bridges, backbone=${plan.baselineBackboneSize})`
+          : `No net-reducing darknet relay hardening plan found (budget=${plan.budget}, bridges=${plan.baselineCriticalBridgeHostnames.length})`,
+      );
+      return {
+        ...plan,
+        baselineCriticalBridgeHostnames: [...plan.baselineCriticalBridgeHostnames],
+        projectedCriticalBridgeHostnames: [...plan.projectedCriticalBridgeHostnames],
+        eliminatedBridgeHostnames: [...plan.eliminatedBridgeHostnames],
+        introducedBridgeHostnames: [...plan.introducedBridgeHostnames],
+        steps: plan.steps.map((step) => ({
+          ...step,
+          eliminatedBridges: [...step.eliminatedBridges],
+          introducedBridges: [...step.introducedBridges],
+        })),
       };
     },
   };

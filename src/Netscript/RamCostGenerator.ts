@@ -282,6 +282,7 @@ const dnet = {
   planRelaySwap: 0.5,
   getRelayCoverageMap: 0.5,
   planRelayExpansion: 0.5,
+  planRelayHardening: 0.5,
 } as const;
 
 const format = {

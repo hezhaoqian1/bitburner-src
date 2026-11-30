@@ -5272,6 +5272,79 @@ export interface DarknetRelayExpansionPlan {
 }
 
 /**
+ * Options for {@link Darknet.planRelayHardening}.
+ * @public
+ */
+export interface DarknetRelayHardeningOptions {
+  /** Maximum number of new Stasis Link anchors to spend hardening critical bridges. Defaults to remaining player Stasis Link slots. */
+  maxNewAnchors?: number;
+  /** Optional hostname or IP address of a specific critical bridge to eliminate. */
+  targetBridge?: string;
+  /** When true, only consider candidate nodes that already have admin rights (`hasAdminRights === true`). Default: `false`. */
+  requireAdminRights?: boolean;
+}
+
+/**
+ * Single anchor step inside a {@link DarknetRelayHardeningPlan}.
+ * @public
+ */
+export interface DarknetRelayHardeningStep {
+  /** 1-based hardening step index. */
+  stepIndex: number;
+  /** Canonical hostname of the server to anchor in this step. */
+  hostname: string;
+  /** Whether this server already had admin rights prior to this step. */
+  hasAdminRights: boolean;
+  /** ASCII-sorted critical bridge hostnames present immediately before this step and eliminated immediately after. */
+  eliminatedBridges: string[];
+  /** ASCII-sorted critical bridge hostnames absent immediately before this step and introduced immediately after. */
+  introducedBridges: string[];
+  /** Number of remaining critical bridges immediately after applying this step. */
+  projectedCriticalBridgeCount: number;
+  /** Active relay backbone anchor count immediately after applying this step. */
+  projectedBackboneSize: number;
+  /** Total relay-covered darknet servers (standard + Labyrinth) immediately after applying this step. */
+  projectedCoverageCount: number;
+}
+
+/**
+ * Critical-bridge redundancy hardening plan returned by {@link Darknet.planRelayHardening}.
+ * @public
+ */
+export interface DarknetRelayHardeningPlan {
+  /** True if at least one net-bridge-reducing hardening step was planned (`steps.length > 0`). */
+  found: boolean;
+  /** True if the active relay backbone already had zero critical bridges before planning. */
+  alreadyHardened: boolean;
+  /** Non-negative integer Stasis anchor budget used for planning. */
+  budget: number;
+  /** Resolved canonical hostname of `options.targetBridge`, or `null` if omitted or unresolved. */
+  targetBridge: string | null;
+  /** True if `targetBridge` was a baseline critical bridge and is eliminated after executing `steps`. */
+  targetBridgeEliminated: boolean;
+  /** Baseline critical bridge hostnames (matching {@link Darknet.analyzeRelayBackbone} ordering). */
+  baselineCriticalBridgeHostnames: string[];
+  /** Projected critical bridge hostnames after executing all planned steps (matching {@link Darknet.analyzeRelayBackbone} ordering). */
+  projectedCriticalBridgeHostnames: string[];
+  /** ASCII-sorted baseline critical bridges eliminated by the plan. */
+  eliminatedBridgeHostnames: string[];
+  /** ASCII-sorted critical bridges newly introduced by the plan. */
+  introducedBridgeHostnames: string[];
+  /** Net reduction in critical bridges (`baselineCriticalBridgeHostnames.length - projectedCriticalBridgeHostnames.length`). */
+  netBridgesReduced: number;
+  /** Active relay backbone anchor count before hardening. */
+  baselineBackboneSize: number;
+  /** Projected active relay backbone anchor count after executing all planned steps. */
+  projectedBackboneSize: number;
+  /** Total relay-covered darknet servers (standard + Labyrinth) before hardening. */
+  baselineCoverageCount: number;
+  /** Projected total relay-covered darknet servers (standard + Labyrinth) after executing all planned steps. */
+  projectedCoverageCount: number;
+  /** Ordered anchor placement steps closing redundant bypasses around critical bridges. */
+  steps: DarknetRelayHardeningStep[];
+}
+
+/**
  * Darknet API
  * @public
  */
@@ -5731,6 +5804,18 @@ export interface Darknet {
    * @returns A {@link DarknetRelayExpansionPlan} describing the ordered rollout steps and exact before/after metrics.
    */
   planRelayExpansion(options?: DarknetRelayExpansionOptions): DarknetRelayExpansionPlan;
+
+  /**
+   * Plans minimum-anchor single-hop chord or multi-hop bypass detours that eliminate single-point critical bridges
+   * from the active darknet relay backbone without mutating any game state.
+   *
+   * @remarks
+   * RAM cost: 0.5 GB
+   *
+   * @param options - Optional {@link DarknetRelayHardeningOptions} controlling anchor budget, target critical bridge, and admin-rights filtering.
+   * @returns A {@link DarknetRelayHardeningPlan} describing the ordered hardening steps and exact before/after bridge, backbone, and coverage metrics.
+   */
+  planRelayHardening(options?: DarknetRelayHardeningOptions): DarknetRelayHardeningPlan;
 }
 
 /**
