@@ -13,7 +13,6 @@ import {
 import type { BaseServer } from "../../Server/BaseServer";
 import { getNetDepth, isSpecialStationaryDarknetServer } from "../utils/darknetLabyrinthMeta";
 import { NET_WIDTH } from "../Enums";
-import { sleep } from "../../utils/Utility";
 import { getAllDarknetServers, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
 
 const validateDarknetNetworkAndEmitDarknetEvent = (): void => {
@@ -27,20 +26,52 @@ export const launchWebstorm = async (suppressToast = false) => {
   if (DarknetState.mutationLock) {
     return;
   }
+  let isCancelled = false;
+  let activeTimer: ReturnType<typeof setTimeout> | null = null;
+  let activeReject: ((reason: unknown) => void) | null = null;
   let cancelLock: (() => void) | null = null;
+
+  const clearActiveSleep = (): void => {
+    if (activeTimer !== null) {
+      clearTimeout(activeTimer);
+      activeTimer = null;
+    }
+    activeReject = null;
+  };
+
   try {
-    const cancelPromise = new Promise<void>((_res, rej) => {
-      cancelLock = () => {
+    cancelLock = () => {
+      isCancelled = true;
+      const rejectActive = activeReject;
+      clearActiveSleep();
+      try {
         if (DarknetState.mutationLock === cancelLock) {
           DarknetState.mutationLock = null;
           DarknetEvents.emit();
         }
-        rej(cancelled);
-      };
-      DarknetState.mutationLock = cancelLock;
-    });
+      } finally {
+        rejectActive?.(cancelled);
+      }
+    };
+    DarknetState.mutationLock = cancelLock;
     DarknetEvents.emit();
-    const cancellableSleep = (ms: number) => Promise.race([sleep(ms), cancelPromise]);
+    if (isCancelled) {
+      return;
+    }
+
+    const cancellableSleep = (ms: number): Promise<void> => {
+      if (isCancelled) {
+        return Promise.reject(cancelled);
+      }
+      return new Promise<void>((resolve, reject) => {
+        activeReject = reject;
+        activeTimer = setTimeout(() => {
+          activeTimer = null;
+          activeReject = null;
+          resolve();
+        }, ms);
+      });
+    };
 
     if (!suppressToast) {
       SnackbarEvents.emit(`DARKNET WEBSTORM APPROACHING`, ToastVariant.ERROR, 5000);
@@ -83,6 +114,7 @@ export const launchWebstorm = async (suppressToast = false) => {
   } catch (ex) {
     if (ex !== cancelled) throw ex;
   } finally {
+    clearActiveSleep();
     if (DarknetState.mutationLock === cancelLock) {
       DarknetState.mutationLock = null;
       DarknetEvents.emit();
