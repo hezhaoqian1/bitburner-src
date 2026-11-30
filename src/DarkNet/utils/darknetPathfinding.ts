@@ -6,7 +6,7 @@
  * `../../Server/data/SpecialServers`, and `import type` so this module stays
  * strictly outside every SCC in the full repository graph.
  */
-import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
+import { isDarknetFlagEnabled, type DarknetFeatureFlag } from "../DarknetFeatureFlags";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 
 export interface DarknetTopologyNode {
@@ -3604,4 +3604,585 @@ export function formatDarknetTopologyHealthHeader(health: DarknetTopologyHealthS
       : "unreachable";
   const islandWord = islandCount === 1 ? "island" : "islands";
   return `(Health: ${authed}/${total} authed, ${islandCount} ${islandWord}, Lab: ${labText})`;
+}
+
+const DARKNET_RELAY_GAMEPLAY_FLAGS: readonly DarknetFeatureFlag[] = [
+  "darknetSignalRelay",
+  "darknetRelayCacheBoost",
+  "darknetRelayPhishingBoost",
+  "darknetRelayRamReallocBoost",
+  "darknetRelayMigrationBoost",
+  "darknetRelayStockPromoBoost",
+  "darknetRelayStasisAccel",
+  "darknetRelayHeartbleedBoost",
+  "darknetRelayStormShield",
+  "darknetRelayLabyrinthBoost",
+  "darknetRelayAuthBonus",
+];
+
+export function hasAnyDarknetRelayGameplayFlagEnabled(): boolean {
+  for (const flag of DARKNET_RELAY_GAMEPLAY_FLAGS) {
+    if (isDarknetFlagEnabled(flag)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export type DarknetRelayBreakdownCategory = "Auth & Defense" | "Yield & Actions" | "Topology & Recon";
+
+export type DarknetRelayBreakdownNodeRole = "anchor" | "covered" | "uncovered" | "labyrinth" | "frozen" | "darkweb";
+
+export interface DarknetRelayBreakdownOptions {
+  netWidth?: number;
+}
+
+export interface DarknetRelayBreakdownPillarRow {
+  id: string;
+  flag: DarknetFeatureFlag;
+  label: string;
+  category: DarknetRelayBreakdownCategory;
+  enabled: boolean;
+  coveredNodeCount: number;
+  maxLiveSummary: string;
+  hardCapSummary: string;
+}
+
+export interface DarknetRelayBreakdownAuthStack {
+  backdoorBaseDebuff: number;
+  backdoorEffectiveDebuff: number;
+  signalRelayAuthMult: number;
+  netAuthTimeMult: number;
+}
+
+export interface DarknetRelayBreakdownEffectRow {
+  pillarId: string;
+  label: string;
+  summary: string;
+  hardCap: string;
+}
+
+export interface DarknetRelayBreakdownExemptionRow {
+  pillarId: string;
+  label: string;
+  reason: string;
+}
+
+export interface DarknetRelayBreakdownNodeDetail {
+  hostname: string;
+  role: DarknetRelayBreakdownNodeRole;
+  hasAdminRights: boolean;
+  relayHops: number;
+  adjacentAnchorHostnames: string[];
+  authTimeStack: DarknetRelayBreakdownAuthStack;
+  activeEffects: DarknetRelayBreakdownEffectRow[];
+  exemptions: DarknetRelayBreakdownExemptionRow[];
+}
+
+export interface DarknetRelayBreakdownNetworkSummary {
+  backboneSize: number;
+  maxRelayDepth: number;
+  criticalBridgeCount: number;
+  criticalBridgeHostnames: string[];
+  timeoutBaseChance: number;
+  timeoutEffectiveChance: number;
+  timeoutReductionMult: number;
+  backdoorSurplus: number;
+  backdoorBaseDebuff: number;
+  backdoorEffectiveDebuff: number;
+  backdoorReliefMult: number;
+}
+
+export interface DarknetRelayBreakdownSnapshot {
+  network: DarknetRelayBreakdownNetworkSummary;
+  pillars: DarknetRelayBreakdownPillarRow[];
+  selectableHostnames: string[];
+  selectedNode: DarknetRelayBreakdownNodeDetail | null;
+}
+
+interface RelayBreakdownPillarSpec {
+  readonly id: string;
+  readonly flag: DarknetFeatureFlag;
+  readonly label: string;
+  readonly category: DarknetRelayBreakdownCategory;
+  readonly hardCapSummary: string;
+  readonly isEligible: (node: DarknetTopologyNode) => boolean;
+  readonly getStructuralExemption: (node: DarknetTopologyNode) => string | null;
+  readonly formatAtHops: (hops: number) => string;
+}
+
+function getStandardGridExemption(node: DarknetTopologyNode): string | null {
+  if (node.hostname === SpecialServers.DarkWeb) {
+    return "DarkWeb hub";
+  }
+  if (LABYRINTH_HOSTNAMES.has(node.hostname)) {
+    return "Grid-only (exempt on Labyrinth)";
+  }
+  if (!(node.maxRam > 0)) {
+    return "Frozen (0 GB RAM)";
+  }
+  if (node.depth < 0) {
+    return "Grid-only (exempt on Labyrinth)";
+  }
+  return null;
+}
+
+function getRunnableExemption(node: DarknetTopologyNode): string | null {
+  if (node.hostname === SpecialServers.DarkWeb) {
+    return "DarkWeb hub";
+  }
+  if (!(node.maxRam > 0)) {
+    return "Frozen (0 GB RAM)";
+  }
+  return null;
+}
+
+function getMovableExemption(node: DarknetTopologyNode): string | null {
+  const gridExemption = getStandardGridExemption(node);
+  if (gridExemption !== null) {
+    return gridExemption;
+  }
+  if (node.isStationary || node.hasStasisLink) {
+    return "Stationary or Stasis-linked";
+  }
+  return null;
+}
+
+function getStormShieldExemption(node: DarknetTopologyNode): string | null {
+  const movableExemption = getMovableExemption(node);
+  if (movableExemption !== null) {
+    return movableExemption;
+  }
+  if (!node.hasAdminRights) {
+    return "Unauthenticated";
+  }
+  return null;
+}
+
+function computeRelaySaturation(hops: number): number {
+  return hops > 0 ? 1 - 1 / (1 + 0.35 * hops) : 0;
+}
+
+const RELAY_BREAKDOWN_PILLAR_SPECS: readonly RelayBreakdownPillarSpec[] = [
+  {
+    id: "signalRelay",
+    flag: "darknetSignalRelay",
+    label: "Signal Relay",
+    category: "Auth & Defense",
+    hardCapSummary: "-25.0% auth / -40.0% timeout",
+    isEligible: () => true,
+    getStructuralExemption: () => null,
+    formatAtHops: (hops) => {
+      const mult = Math.max(0.75, 1 - 0.25 * computeRelaySaturation(hops));
+      return `-${Math.min(25, Math.max(0, (1 - mult) * 100)).toFixed(1)}% auth time`;
+    },
+  },
+  {
+    id: "authBonus",
+    flag: "darknetRelayAuthBonus",
+    label: "Breach Synergy",
+    category: "Auth & Defense",
+    hardCapSummary: "+35.0% XP / +50.0% cache / -50.0% debuff",
+    isEligible: (node) => isStandardActiveDarknetGridNode(node),
+    getStructuralExemption: getStandardGridExemption,
+    formatAtHops: (hops) => {
+      const sat = computeRelaySaturation(hops);
+      const xpMult = Math.min(1.35, 1 + 0.35 * sat);
+      const cacheMult = Math.min(1.5, 1 + 0.5 * sat);
+      return `+${Math.min(35, Math.max(0, (xpMult - 1) * 100)).toFixed(1)}% XP, +${Math.min(
+        50,
+        Math.max(0, (cacheMult - 1) * 100),
+      ).toFixed(1)}% cache`;
+    },
+  },
+  {
+    id: "stormShield",
+    flag: "darknetRelayStormShield",
+    label: "Storm Shield",
+    category: "Auth & Defense",
+    hardCapSummary: "<75.0% resist",
+    isEligible: (node) => isStormShieldRelayTarget(node),
+    getStructuralExemption: getStormShieldExemption,
+    formatAtHops: (hops) => {
+      const chance = Math.min(0.75, Math.max(0, 0.75 * computeRelaySaturation(hops)));
+      return `${Math.min(75, Math.max(0, chance * 100)).toFixed(1)}% resist`;
+    },
+  },
+  {
+    id: "cacheBoost",
+    flag: "darknetRelayCacheBoost",
+    label: "Cache Resonance",
+    category: "Yield & Actions",
+    hardCapSummary: "+50.0% payout",
+    isEligible: () => true,
+    getStructuralExemption: () => null,
+    formatAtHops: (hops) => {
+      const mult = Math.min(1.5, 1 + 0.5 * computeRelaySaturation(hops));
+      return `+${Math.min(50, Math.max(0, (mult - 1) * 100)).toFixed(1)}% payout`;
+    },
+  },
+  {
+    id: "phishingBoost",
+    flag: "darknetRelayPhishingBoost",
+    label: "Phishing Synergy",
+    category: "Yield & Actions",
+    hardCapSummary: "-20.0% time / +35.0% yield",
+    isEligible: () => true,
+    getStructuralExemption: () => null,
+    formatAtHops: (hops) => {
+      const sat = computeRelaySaturation(hops);
+      const speedMult = Math.max(0.8, 1 - 0.2 * sat);
+      const yieldMult = Math.min(1.35, 1 + 0.35 * sat);
+      return `-${Math.min(20, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% time, +${Math.min(
+        35,
+        Math.max(0, (yieldMult - 1) * 100),
+      ).toFixed(1)}% yield`;
+    },
+  },
+  {
+    id: "ramReallocBoost",
+    flag: "darknetRelayRamReallocBoost",
+    label: "RAM Liberation",
+    category: "Yield & Actions",
+    hardCapSummary: "-20.0% time / +40.0% RAM",
+    isEligible: () => true,
+    getStructuralExemption: () => null,
+    formatAtHops: (hops) => {
+      const sat = computeRelaySaturation(hops);
+      const speedMult = Math.max(0.8, 1 - 0.2 * sat);
+      const libMult = Math.min(1.4, 1 + 0.4 * sat);
+      return `-${Math.min(20, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% time, +${Math.min(
+        40,
+        Math.max(0, (libMult - 1) * 100),
+      ).toFixed(1)}% RAM`;
+    },
+  },
+  {
+    id: "stockPromoBoost",
+    flag: "darknetRelayStockPromoBoost",
+    label: "Stock Propaganda",
+    category: "Yield & Actions",
+    hardCapSummary: "-20.0% time / +45.0% promo",
+    isEligible: (node) => isRunnableDarknetTarget(node),
+    getStructuralExemption: getRunnableExemption,
+    formatAtHops: (hops) => {
+      const sat = computeRelaySaturation(hops);
+      const speedMult = Math.max(0.8, 1 - 0.2 * sat);
+      const promoMult = Math.min(1.45, 1 + 0.45 * sat);
+      return `-${Math.min(20, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% time, +${Math.min(
+        45,
+        Math.max(0, (promoMult - 1) * 100),
+      ).toFixed(1)}% promo`;
+    },
+  },
+  {
+    id: "migrationBoost",
+    flag: "darknetRelayMigrationBoost",
+    label: "Migration Surge",
+    category: "Topology & Recon",
+    hardCapSummary: "-20.0% time / +50.0% charge",
+    isEligible: (node) => isMovableDarknetTarget(node),
+    getStructuralExemption: getMovableExemption,
+    formatAtHops: (hops) => {
+      const sat = computeRelaySaturation(hops);
+      const speedMult = Math.max(0.8, 1 - 0.2 * sat);
+      const chargeMult = Math.min(1.5, 1 + 0.5 * sat);
+      return `-${Math.min(20, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% time, +${Math.min(
+        50,
+        Math.max(0, (chargeMult - 1) * 100),
+      ).toFixed(1)}% charge`;
+    },
+  },
+  {
+    id: "stasisAccel",
+    flag: "darknetRelayStasisAccel",
+    label: "Stasis Sync",
+    category: "Topology & Recon",
+    hardCapSummary: "-35.0% stasis time",
+    isEligible: (node) => isRunnableDarknetTarget(node),
+    getStructuralExemption: getRunnableExemption,
+    formatAtHops: (hops) => {
+      const speedMult = Math.max(0.65, 1 - 0.35 * computeRelaySaturation(hops));
+      return `-${Math.min(35, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% stasis time`;
+    },
+  },
+  {
+    id: "heartbleedBoost",
+    flag: "darknetRelayHeartbleedBoost",
+    label: "Heartbleed Synergy",
+    category: "Topology & Recon",
+    hardCapSummary: "-25.0% time / +2 logs",
+    isEligible: (node) => isStandardActiveDarknetGridNode(node),
+    getStructuralExemption: getStandardGridExemption,
+    formatAtHops: (hops) => {
+      const speedMult = Math.max(0.75, 1 - 0.25 * computeRelaySaturation(hops));
+      const bonusLogs = hops >= 3 ? 2 : 1;
+      const logWord = bonusLogs === 1 ? "log" : "logs";
+      return `-${Math.min(25, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% time, +${bonusLogs} ${logWord}`;
+    },
+  },
+  {
+    id: "labyrinthBoost",
+    flag: "darknetRelayLabyrinthBoost",
+    label: "Labyrinth Resonance",
+    category: "Topology & Recon",
+    hardCapSummary: "-30.0% recon / +2 radar",
+    isEligible: (node) => isLabyrinthRelayTarget(node),
+    getStructuralExemption: (node) => (isLabyrinthRelayTarget(node) ? null : "Labyrinth-only"),
+    formatAtHops: (hops) => {
+      const speedMult = Math.max(0.7, 1 - 0.3 * computeRelaySaturation(hops));
+      const bonusRadar = hops >= 3 ? 2 : 1;
+      return `-${Math.min(30, Math.max(0, (1 - speedMult) * 100)).toFixed(1)}% recon, +${bonusRadar} radar`;
+    },
+  },
+];
+
+export function buildDarknetRelayBreakdownInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  selectedHost?: string,
+  options: DarknetRelayBreakdownOptions = {},
+): DarknetRelayBreakdownSnapshot {
+  const effectiveGraph = sanitizeRelayGraph(nodesByHost);
+  const ipToHost = buildIpToHostMap(effectiveGraph);
+  const backboneAnalysis = analyzeDarknetRelayBackboneInGraph(effectiveGraph);
+  const relayDepthByHost = new Map<string, number>();
+  for (const bNode of backboneAnalysis.nodes) {
+    relayDepthByHost.set(bNode.hostname, bNode.relayDepth);
+  }
+
+  const backboneSize = backboneAnalysis.backboneSize;
+  const maxRelayDepth = backboneAnalysis.maxRelayDepth;
+  const criticalBridgeHostnames = [...backboneAnalysis.criticalBridgeHostnames];
+  const criticalBridgeCount = criticalBridgeHostnames.length;
+
+  const netWidth =
+    options.netWidth !== undefined && Number.isFinite(options.netWidth) && options.netWidth > 0 ? options.netWidth : 8;
+
+  const enabledByIndex = RELAY_BREAKDOWN_PILLAR_SPECS.map((spec) => isDarknetFlagEnabled(spec.flag));
+  const coveredCountByIndex = new Array<number>(RELAY_BREAKDOWN_PILLAR_SPECS.length).fill(0);
+  const maxHopsByIndex = new Array<number>(RELAY_BREAKDOWN_PILLAR_SPECS.length).fill(0);
+
+  let backdooredMovableCount = 0;
+  let authedMovableCount = 0;
+  let frozenCount = 0;
+  let hasDarkweb = false;
+
+  const nonDarkwebSelectable: Array<{ hostname: string; sortHops: number }> = [];
+
+  for (const node of effectiveGraph.values()) {
+    if (!node.isDarknet) {
+      continue;
+    }
+
+    if (!node.maxRam) {
+      frozenCount++;
+    }
+
+    const isDarkweb = node.hostname === SpecialServers.DarkWeb;
+    if (isDarkweb) {
+      hasDarkweb = true;
+      continue;
+    }
+
+    if (!node.isStationary && !node.hasStasisLink) {
+      if (node.backdoorInstalled) {
+        backdooredMovableCount++;
+      }
+      if (node.hasAdminRights) {
+        authedMovableCount++;
+      }
+    }
+
+    const nodeHops = resolveRelayHopsForTarget(effectiveGraph, ipToHost, relayDepthByHost, node.hostname);
+    const isLab = LABYRINTH_HOSTNAMES.has(node.hostname);
+    const isFrozen = !isLab && !(node.maxRam > 0);
+    nonDarkwebSelectable.push({
+      hostname: node.hostname,
+      sortHops: isFrozen ? 0 : nodeHops,
+    });
+
+    if (nodeHops > 0) {
+      for (let i = 0; i < RELAY_BREAKDOWN_PILLAR_SPECS.length; i++) {
+        if (!enabledByIndex[i]) {
+          continue;
+        }
+        if (RELAY_BREAKDOWN_PILLAR_SPECS[i].isEligible(node)) {
+          coveredCountByIndex[i]++;
+          if (nodeHops > maxHopsByIndex[i]) {
+            maxHopsByIndex[i] = nodeHops;
+          }
+        }
+      }
+    }
+  }
+
+  const signalEnabled = enabledByIndex[0];
+  const authBonusEnabled = enabledByIndex[1];
+
+  const serversAddingToInstability = frozenCount + Math.max(backdooredMovableCount - 2, 0);
+  const timeoutBaseChance = Math.min(0.5, Math.max(0, serversAddingToInstability * 0.03));
+  const timeoutReductionMult =
+    signalEnabled && backboneSize > 0 ? Math.max(0.6, 1 - 0.4 * computeRelaySaturation(backboneSize)) : 1;
+  const timeoutEffectiveChance = signalEnabled
+    ? Math.min(0.5, Math.max(0, timeoutBaseChance * timeoutReductionMult))
+    : timeoutBaseChance;
+
+  const safeBackdoors = Math.max(authedMovableCount / (netWidth * 3), 2);
+  const backdoorSurplus = Math.max(0, backdooredMovableCount - safeBackdoors);
+  const rawBaseDebuff = 1.07 ** backdoorSurplus;
+  const backdoorBaseDebuff = Number.isFinite(rawBaseDebuff) && rawBaseDebuff >= 1 ? rawBaseDebuff : Number.MAX_VALUE;
+  const backdoorReliefMult =
+    authBonusEnabled && backboneSize > 0 ? Math.max(0.5, 1 - 0.5 * computeRelaySaturation(backboneSize)) : 1;
+  let backdoorEffectiveDebuff = backdoorBaseDebuff;
+  if (
+    backdoorSurplus > 0 &&
+    authBonusEnabled &&
+    backboneSize > 0 &&
+    Number.isFinite(backdoorReliefMult) &&
+    backdoorReliefMult > 0 &&
+    backdoorReliefMult < 1
+  ) {
+    const relieved = 1.07 ** (backdoorSurplus * backdoorReliefMult);
+    if (Number.isFinite(relieved) && relieved >= 1 && relieved <= backdoorBaseDebuff) {
+      backdoorEffectiveDebuff = relieved;
+    }
+  }
+
+  const pillars: DarknetRelayBreakdownPillarRow[] = RELAY_BREAKDOWN_PILLAR_SPECS.map((spec, idx) => {
+    const enabled = enabledByIndex[idx];
+    const coveredNodeCount = enabled ? coveredCountByIndex[idx] : 0;
+    const maxHops = enabled ? maxHopsByIndex[idx] : 0;
+    return {
+      id: spec.id,
+      flag: spec.flag,
+      label: spec.label,
+      category: spec.category,
+      enabled,
+      coveredNodeCount,
+      maxLiveSummary: enabled && maxHops > 0 ? spec.formatAtHops(maxHops) : "None",
+      hardCapSummary: spec.hardCapSummary,
+    };
+  });
+
+  nonDarkwebSelectable.sort((a, b) => b.sortHops - a.sortHops || compareStringsLex(a.hostname, b.hostname));
+  const selectableHostnames = nonDarkwebSelectable.map((entry) => entry.hostname);
+  if (hasDarkweb) {
+    selectableHostnames.push(SpecialServers.DarkWeb);
+  }
+
+  let targetNode: DarknetTopologyNode | undefined;
+  if (selectedHost !== undefined && selectedHost.length > 0) {
+    const resolved = resolveNode(effectiveGraph, ipToHost, selectedHost);
+    if (resolved && resolved.isDarknet) {
+      targetNode = resolved;
+    }
+  }
+  if (!targetNode && selectableHostnames.length > 0) {
+    targetNode = effectiveGraph.get(selectableHostnames[0]);
+  }
+
+  let selectedNode: DarknetRelayBreakdownNodeDetail | null = null;
+  if (targetNode) {
+    const targetHops = resolveRelayHopsForTarget(effectiveGraph, ipToHost, relayDepthByHost, targetNode.hostname);
+    const isDarkweb = targetNode.hostname === SpecialServers.DarkWeb;
+    const isLab = LABYRINTH_HOSTNAMES.has(targetNode.hostname);
+    const isFrozen = !isDarkweb && !isLab && !(targetNode.maxRam > 0);
+
+    let role: DarknetRelayBreakdownNodeRole;
+    if (isDarkweb) {
+      role = "darkweb";
+    } else if (isLab) {
+      role = "labyrinth";
+    } else if (isFrozen) {
+      role = "frozen";
+    } else if (relayDepthByHost.has(targetNode.hostname)) {
+      role = "anchor";
+    } else if (targetHops > 0) {
+      role = "covered";
+    } else {
+      role = "uncovered";
+    }
+
+    const adjacentAnchors = new Set<string>();
+    for (const rawNeighbor of targetNode.serversOnNetwork) {
+      const neighbor = resolveNode(effectiveGraph, ipToHost, rawNeighbor);
+      if (!neighbor || neighbor.hostname === targetNode.hostname || !relayDepthByHost.has(neighbor.hostname)) {
+        continue;
+      }
+      adjacentAnchors.add(neighbor.hostname);
+    }
+    const adjacentAnchorHostnames = [...adjacentAnchors].sort(compareStringsLex);
+
+    const signalRelayAuthMult =
+      signalEnabled && targetHops > 0 ? Math.max(0.75, 1 - 0.25 * computeRelaySaturation(targetHops)) : 1;
+    const rawNetAuthMult = backdoorEffectiveDebuff * signalRelayAuthMult;
+    const netAuthTimeMult =
+      Number.isFinite(rawNetAuthMult) && rawNetAuthMult > 0 ? rawNetAuthMult : backdoorEffectiveDebuff;
+
+    const activeEffects: DarknetRelayBreakdownEffectRow[] = [];
+    const exemptions: DarknetRelayBreakdownExemptionRow[] = [];
+
+    for (let i = 0; i < RELAY_BREAKDOWN_PILLAR_SPECS.length; i++) {
+      if (!enabledByIndex[i]) {
+        continue;
+      }
+      const spec = RELAY_BREAKDOWN_PILLAR_SPECS[i];
+      const structuralExemption = spec.getStructuralExemption(targetNode);
+      if (structuralExemption !== null) {
+        exemptions.push({
+          pillarId: spec.id,
+          label: spec.label,
+          reason: structuralExemption,
+        });
+      } else if (targetHops <= 0) {
+        exemptions.push({
+          pillarId: spec.id,
+          label: spec.label,
+          reason: "Out of relay range",
+        });
+      } else {
+        activeEffects.push({
+          pillarId: spec.id,
+          label: spec.label,
+          summary: spec.formatAtHops(targetHops),
+          hardCap: spec.hardCapSummary,
+        });
+      }
+    }
+
+    selectedNode = {
+      hostname: targetNode.hostname,
+      role,
+      hasAdminRights: targetNode.hasAdminRights,
+      relayHops: targetHops,
+      adjacentAnchorHostnames,
+      authTimeStack: {
+        backdoorBaseDebuff,
+        backdoorEffectiveDebuff,
+        signalRelayAuthMult,
+        netAuthTimeMult,
+      },
+      activeEffects,
+      exemptions,
+    };
+  }
+
+  return {
+    network: {
+      backboneSize,
+      maxRelayDepth,
+      criticalBridgeCount,
+      criticalBridgeHostnames,
+      timeoutBaseChance,
+      timeoutEffectiveChance,
+      timeoutReductionMult,
+      backdoorSurplus,
+      backdoorBaseDebuff,
+      backdoorEffectiveDebuff,
+      backdoorReliefMult,
+    },
+    pillars,
+    selectableHostnames,
+    selectedNode,
+  };
 }

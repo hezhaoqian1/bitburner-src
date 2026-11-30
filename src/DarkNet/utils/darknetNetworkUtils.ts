@@ -10,6 +10,7 @@ import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   analyzeDarknetRelayBackboneInGraph,
   analyzeDarknetTopologyHealthInGraph,
+  buildDarknetRelayBreakdownInGraph,
   computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayCacheBonusInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
@@ -26,6 +27,7 @@ import {
   findDarknetShortestPathInGraph,
   getDarknetRelayCoverageMapInGraph,
   getDarknetSignalRelayBackboneHostsInGraph,
+  hasAnyDarknetRelayGameplayFlagEnabled,
   planDarknetRelayChainInGraph,
   planDarknetRelayExpansionInGraph,
   planDarknetRelayHardeningInGraph,
@@ -37,6 +39,7 @@ import {
   type DarknetRelayAnchorRecommendation,
   type DarknetRelayAuthBonus,
   type DarknetRelayBackboneAnalysis,
+  type DarknetRelayBreakdownSnapshot,
   type DarknetRelayCacheBonus,
   type DarknetRelayChainPlan,
   type DarknetRelayChainPlanOptions,
@@ -64,11 +67,13 @@ import {
 } from "./darknetPathfinding";
 
 export {
+  buildDarknetRelayBreakdownInGraph,
   classifyDarknetRelayOverlayEdge,
   computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayOverlayStateInGraph,
   formatDarknetRelayAuthDetail,
   formatDarknetRelayLabyrinthDetail,
+  hasAnyDarknetRelayGameplayFlagEnabled,
 } from "./darknetPathfinding";
 export type { DarknetRelayBackboneNode, DarknetRelayChainStep } from "./darknetPathfinding";
 export type {
@@ -78,6 +83,16 @@ export type {
   DarknetRelayAnchorRecommendation,
   DarknetRelayAuthBonus,
   DarknetRelayBackboneAnalysis,
+  DarknetRelayBreakdownAuthStack,
+  DarknetRelayBreakdownCategory,
+  DarknetRelayBreakdownEffectRow,
+  DarknetRelayBreakdownExemptionRow,
+  DarknetRelayBreakdownNetworkSummary,
+  DarknetRelayBreakdownNodeDetail,
+  DarknetRelayBreakdownNodeRole,
+  DarknetRelayBreakdownOptions,
+  DarknetRelayBreakdownPillarRow,
+  DarknetRelayBreakdownSnapshot,
   DarknetRelayCacheBonus,
   DarknetRelayChainPlan,
   DarknetRelayChainPlanOptions,
@@ -465,19 +480,7 @@ export const computeDarknetRelayStatus = (
   targetHostOrIp: string,
   prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
 ): DarknetRelayStatusSnapshot => {
-  if (
-    !isDarknetFlagEnabled("darknetSignalRelay") &&
-    !isDarknetFlagEnabled("darknetRelayCacheBoost") &&
-    !isDarknetFlagEnabled("darknetRelayPhishingBoost") &&
-    !isDarknetFlagEnabled("darknetRelayRamReallocBoost") &&
-    !isDarknetFlagEnabled("darknetRelayMigrationBoost") &&
-    !isDarknetFlagEnabled("darknetRelayStockPromoBoost") &&
-    !isDarknetFlagEnabled("darknetRelayStasisAccel") &&
-    !isDarknetFlagEnabled("darknetRelayHeartbleedBoost") &&
-    !isDarknetFlagEnabled("darknetRelayStormShield") &&
-    !isDarknetFlagEnabled("darknetRelayLabyrinthBoost") &&
-    !isDarknetFlagEnabled("darknetRelayAuthBonus")
-  ) {
+  if (!hasAnyDarknetRelayGameplayFlagEnabled()) {
     return {
       signalRelayActive: false,
       signalRelayHops: 0,
@@ -577,6 +580,14 @@ export const getDarknetRelayOverlayState = (
   prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
 ): DarknetRelayOverlayGraphState =>
   computeDarknetRelayOverlayStateInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap());
+
+export const getDarknetRelayBreakdownSnapshot = (
+  selectedHost?: string,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayBreakdownSnapshot =>
+  buildDarknetRelayBreakdownInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), selectedHost, {
+    netWidth: NET_WIDTH,
+  });
 
 const isOnAirGap = (x: number): boolean => !!x && !(x % AIR_GAP_DEPTH);
 
