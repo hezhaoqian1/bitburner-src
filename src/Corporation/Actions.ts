@@ -435,7 +435,7 @@ export function purchaseWarehouse(corp: Corporation, division: Division, city: C
 }
 
 export function upgradeWarehouseCost(level: number, amt: number): number {
-  if (!Number.isInteger(amt) || amt < 0 || !Number.isFinite(level)) {
+  if (!Number.isInteger(amt) || amt < 0 || !Number.isFinite(level) || level < 0) {
     return Number.NaN;
   }
   if (amt === 0) {

@@ -137,16 +137,19 @@ export function weightedAverageFinite(oldVal: number, oldWeight: number, newVal:
   if (Number.isFinite(totalW)) {
     const directNum = safeOldV * safeOldW + safeNewV * safeNewW;
     if (Number.isFinite(directNum)) {
-      return directNum / totalW;
+      const directResult = directNum / totalW;
+      if (Number.isFinite(directResult)) {
+        return directResult;
+      }
     }
     const result = safeOldV * (safeOldW / totalW) + safeNewV * (safeNewW / totalW);
-    return Number.isFinite(result) ? result : Math.max(safeOldV, safeNewV);
+    return Number.isFinite(result) ? result : result < 0 ? Math.min(safeOldV, safeNewV) : Math.max(safeOldV, safeNewV);
   }
   const halfOld = safeOldW * 0.5;
   const halfNew = safeNewW * 0.5;
   const halfTotal = halfOld + halfNew;
   const result = safeOldV * (halfOld / halfTotal) + safeNewV * (halfNew / halfTotal);
-  return Number.isFinite(result) ? result : Math.max(safeOldV, safeNewV);
+  return Number.isFinite(result) ? result : result < 0 ? Math.min(safeOldV, safeNewV) : Math.max(safeOldV, safeNewV);
 }
 
 /** Returns a string representing the reason a share sale should fail, or empty string if there is no issue. */

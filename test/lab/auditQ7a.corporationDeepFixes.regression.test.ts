@@ -20,7 +20,11 @@ import {
 } from "../../src/Corporation/Actions";
 import { Corporation } from "../../src/Corporation/Corporation";
 import * as corpConstants from "../../src/Corporation/data/Constants";
-import { buybackSharesFailureReason, sellSharesFailureReason } from "../../src/Corporation/helpers";
+import {
+  buybackSharesFailureReason,
+  sellSharesFailureReason,
+  weightedAverageFinite,
+} from "../../src/Corporation/helpers";
 import { CorporationRoot } from "../../src/Corporation/ui/CorporationRoot";
 import { SpecialServers } from "../../src/Server/data/SpecialServers";
 import { fixDoImportIssue, getNS, initGameEnvironment, setupBasicTestingEnvironment } from "../jest/Utilities";
@@ -235,6 +239,23 @@ describe("Audit Wave Q7-A — Corporation Share Cap (Q7-1), Input/OOM (Q7-2), Ov
     bulkPurchase(corp, agri, srcWh, hw, 1e100);
     expect(Number.isFinite(hw.averagePrice)).toBe(true);
     expect(hw.averagePrice).toBeGreaterThan(0);
+
+    // 3. Fractional and subnormal weights near MAX_VALUE / -MAX_VALUE must stay finite (never round up to +-Infinity)
+    for (const [w1, w2] of [
+      [0.1, 0.5],
+      [0.1, 0.49],
+      [0.11, 0.123],
+      [0.11, 0.4],
+      [1.1e-307, 1.21e-307],
+    ]) {
+      const posAvg = weightedAverageFinite(Number.MAX_VALUE, w1, Number.MAX_VALUE, w2);
+      expect(Number.isFinite(posAvg)).toBe(true);
+      expect(posAvg).toBeGreaterThan(Number.MAX_VALUE * 0.999999999999);
+
+      const negAvg = weightedAverageFinite(-Number.MAX_VALUE, w1, -Number.MAX_VALUE, w2);
+      expect(Number.isFinite(negAvg)).toBe(true);
+      expect(negAvg).toBeLessThan(-Number.MAX_VALUE * 0.999999999999);
+    }
   });
 
   test("Q7-4: CorporationRoot falls back to Overview cleanly instead of crashing when active division is sold", () => {
