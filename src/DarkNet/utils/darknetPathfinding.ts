@@ -1239,6 +1239,85 @@ export function formatDarknetRelayLabyrinthDetail(bonus: DarknetRelayLabyrinthBo
   return `Relay Labyrinth Resonance: depth ${bonus.relayHops} (-${speedPct}% recon time, +${bonus.bonusRadarRadius} radar)`;
 }
 
+export interface DarknetRelayAuthBonus {
+  active: boolean;
+  relayHops: number;
+  relayBackboneSize: number;
+  xpMult: number;
+  cacheChanceMult: number;
+  backdoorReliefMult: number;
+}
+
+export function computeDarknetRelayAuthBonusInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  targetHostOrIp?: string,
+): DarknetRelayAuthBonus {
+  if (!isDarknetFlagEnabled("darknetRelayAuthBonus")) {
+    return {
+      active: false,
+      relayHops: 0,
+      relayBackboneSize: 0,
+      xpMult: 1,
+      cacheChanceMult: 1,
+      backdoorReliefMult: 1,
+    };
+  }
+
+  const ipToHost = buildIpToHostMap(nodesByHost);
+  const relayDepthByHost = computeRelayDepthMapInGraph(nodesByHost, ipToHost);
+  const relayBackboneSize = relayDepthByHost.size;
+  const backdoorReliefMult =
+    relayBackboneSize > 0 ? Math.max(0.5, 1 - 0.5 * (1 - 1 / (1 + 0.35 * relayBackboneSize))) : 1;
+
+  let relayHops = 0;
+  let xpMult = 1;
+  let cacheChanceMult = 1;
+
+  if (targetHostOrIp !== undefined) {
+    const targetNode = resolveNode(nodesByHost, ipToHost, targetHostOrIp);
+    if (isStandardActiveDarknetGridNode(targetNode)) {
+      const targetHops = resolveRelayHopsForTarget(nodesByHost, ipToHost, relayDepthByHost, targetHostOrIp);
+      if (targetHops > 0) {
+        relayHops = targetHops;
+        const saturation = 1 - 1 / (1 + 0.35 * relayHops);
+        xpMult = Math.min(1.35, 1 + 0.35 * saturation);
+        cacheChanceMult = Math.min(1.5, 1 + 0.5 * saturation);
+      }
+    }
+  }
+
+  return {
+    active: relayBackboneSize > 0,
+    relayHops,
+    relayBackboneSize,
+    xpMult,
+    cacheChanceMult,
+    backdoorReliefMult,
+  };
+}
+
+export function formatDarknetRelayAuthDetail(bonus: DarknetRelayAuthBonus): string | null {
+  if (
+    !bonus.active ||
+    !Number.isInteger(bonus.relayHops) ||
+    bonus.relayHops <= 0 ||
+    !Number.isFinite(bonus.xpMult) ||
+    bonus.xpMult <= 1 ||
+    !Number.isFinite(bonus.cacheChanceMult) ||
+    bonus.cacheChanceMult <= 1
+  ) {
+    return null;
+  }
+  const xpPct = Math.min(35, Math.max(0, (bonus.xpMult - 1) * 100));
+  const cachePct = Math.min(50, Math.max(0, (bonus.cacheChanceMult - 1) * 100));
+  const xpText = xpPct.toFixed(1);
+  const cacheText = cachePct.toFixed(1);
+  if (xpText === "0.0" || cacheText === "0.0") {
+    return null;
+  }
+  return `Relay Breach Synergy: depth ${bonus.relayHops} (+${xpText}% auth XP, +${cacheText}% breach cache)`;
+}
+
 export interface DarknetRelayStatusSnapshot {
   signalRelayActive: boolean;
   signalRelayHops: number;
@@ -1278,6 +1357,11 @@ export interface DarknetRelayStatusSnapshot {
   labyrinthRelayHops: number;
   labyrinthSpeedMult: number;
   labyrinthBonusRadarRadius: number;
+  authBonusActive: boolean;
+  authRelayHops: number;
+  authXpMult: number;
+  authCacheChanceMult: number;
+  authBackdoorReliefMult: number;
 }
 
 function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
@@ -1320,6 +1404,11 @@ function createNeutralDarknetRelayStatusSnapshot(): DarknetRelayStatusSnapshot {
     labyrinthRelayHops: 0,
     labyrinthSpeedMult: 1,
     labyrinthBonusRadarRadius: 0,
+    authBonusActive: false,
+    authRelayHops: 0,
+    authXpMult: 1,
+    authCacheChanceMult: 1,
+    authBackdoorReliefMult: 1,
   };
 }
 
@@ -1337,6 +1426,7 @@ export function computeDarknetRelayStatusInGraph(
   const heartbleedEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
   const stormShieldEnabled = isDarknetFlagEnabled("darknetRelayStormShield");
   const labyrinthEnabled = isDarknetFlagEnabled("darknetRelayLabyrinthBoost");
+  const authBonusEnabled = isDarknetFlagEnabled("darknetRelayAuthBonus");
 
   if (
     !signalEnabled &&
@@ -1348,7 +1438,8 @@ export function computeDarknetRelayStatusInGraph(
     !stasisEnabled &&
     !heartbleedEnabled &&
     !stormShieldEnabled &&
-    !labyrinthEnabled
+    !labyrinthEnabled &&
+    !authBonusEnabled
   ) {
     return createNeutralDarknetRelayStatusSnapshot();
   }
@@ -1409,6 +1500,14 @@ export function computeDarknetRelayStatusInGraph(
   const labyrinthSpeedMult = labyrinthBoostActive ? Math.max(0.7, 1 - 0.3 * targetSaturation) : 1;
   const labyrinthBonusRadarRadius = labyrinthBoostActive ? (targetHops >= 3 ? 2 : 1) : 0;
 
+  const authBonusTargetEligible = authBonusEnabled && targetHops > 0 && isStandardActiveDarknetGridNode(targetNode);
+  const authBonusActive = authBonusEnabled && backboneSize > 0;
+  const authRelayHops = authBonusTargetEligible ? targetHops : 0;
+  const authXpMult = authBonusTargetEligible ? Math.min(1.35, 1 + 0.35 * targetSaturation) : 1;
+  const authCacheChanceMult = authBonusTargetEligible ? Math.min(1.5, 1 + 0.5 * targetSaturation) : 1;
+  const authBackdoorReliefMult =
+    authBonusEnabled && backboneSize > 0 ? Math.max(0.5, 1 - 0.5 * (1 - 1 / (1 + 0.35 * backboneSize))) : 1;
+
   return {
     signalRelayActive,
     signalRelayHops,
@@ -1448,6 +1547,11 @@ export function computeDarknetRelayStatusInGraph(
     labyrinthRelayHops,
     labyrinthSpeedMult,
     labyrinthBonusRadarRadius,
+    authBonusActive,
+    authRelayHops,
+    authXpMult,
+    authCacheChanceMult,
+    authBackdoorReliefMult,
   };
 }
 
