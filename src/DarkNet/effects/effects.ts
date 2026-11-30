@@ -19,6 +19,7 @@ import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { populateDarknet } from "../controllers/NetworkGenerator";
 import { type DarknetServerData, getDarknetServer } from "../utils/darknetServerUtils";
 import {
+  computeDarknetRelayAuthBonus,
   computeDarknetRelayHeartbleedBonus,
   computeDarknetRelayLabyrinthBonus,
   computeDarknetRelayMigrationBonus,
@@ -40,8 +41,23 @@ import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 
+const calculateRelayBoostedAuthChaGain = (server: DarknetServer, threads: number, success: boolean): number => {
+  const baseXp = calculatePasswordAttemptChaGain(server, threads, success);
+  if (baseXp <= 0 || !isDarknetFlagEnabled("darknetRelayAuthBonus") || !isHeartbleedRelayTargetServer(server)) {
+    return baseXp;
+  }
+  const bonus = computeDarknetRelayAuthBonus(server.hostname);
+  if (bonus.active && bonus.relayHops > 0 && Number.isFinite(bonus.xpMult) && bonus.xpMult > 1) {
+    const boosted = baseXp * bonus.xpMult;
+    if (Number.isFinite(boosted) && boosted > baseXp) {
+      return boosted;
+    }
+  }
+  return baseXp;
+};
+
 export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid: number) => {
-  Player.gainCharismaExp(calculatePasswordAttemptChaGain(server, threads, true));
+  Player.gainCharismaExp(calculateRelayBoostedAuthChaGain(server, threads, true));
   addSessionToServer(server, pid);
 
   if (server.hasAdminRights) return;
@@ -49,7 +65,22 @@ export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid
   server.hasAdminRights = true;
   addClue(server);
 
-  const chance = 0.1 * 1.05 ** server?.difficulty;
+  const baseChance = 0.1 * 1.05 ** server?.difficulty;
+  let chance = baseChance;
+  if (
+    !isLabyrinthServer(server.hostname) &&
+    server.maxRam &&
+    isDarknetFlagEnabled("darknetRelayAuthBonus") &&
+    isHeartbleedRelayTargetServer(server)
+  ) {
+    const bonus = computeDarknetRelayAuthBonus(server.hostname);
+    if (bonus.active && bonus.relayHops > 0 && Number.isFinite(bonus.cacheChanceMult) && bonus.cacheChanceMult > 1) {
+      const boostedChance = baseChance * bonus.cacheChanceMult;
+      if (Number.isFinite(boostedChance) && boostedChance > baseChance) {
+        chance = Math.min(1, boostedChance);
+      }
+    }
+  }
   if (Math.random() < chance && !isLabyrinthServer(server.hostname) && server.maxRam) {
     addCacheToServer(server, false);
   }
@@ -57,7 +88,7 @@ export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid
 };
 
 export const handleFailedAuth = (server: DarknetServer, threads: number) => {
-  Player.gainCharismaExp(calculatePasswordAttemptChaGain(server, threads, false));
+  Player.gainCharismaExp(calculateRelayBoostedAuthChaGain(server, threads, false));
 };
 
 /**
@@ -133,8 +164,26 @@ export const getBackdoorAuthTimeDebuff = () => {
   const serverCount = getAllMovableDarknetServers().filter((s) => s.hasAdminRights).length;
   const safeBackdoors = Math.max(serverCount / (NET_WIDTH * 3), 2);
   const backdoorSurplus = Math.max(0, backdooredServerCount - safeBackdoors);
+  const baseDebuff = 1.07 ** backdoorSurplus;
 
-  return 1.07 ** backdoorSurplus;
+  if (backdoorSurplus <= 0 || !isDarknetFlagEnabled("darknetRelayAuthBonus")) {
+    return baseDebuff;
+  }
+
+  const bonus = computeDarknetRelayAuthBonus();
+  if (
+    bonus.active &&
+    Number.isFinite(bonus.backdoorReliefMult) &&
+    bonus.backdoorReliefMult > 0 &&
+    bonus.backdoorReliefMult < 1
+  ) {
+    const relieved = 1.07 ** (backdoorSurplus * bonus.backdoorReliefMult);
+    if (Number.isFinite(relieved) && relieved >= 1 && relieved <= baseDebuff) {
+      return relieved;
+    }
+  }
+
+  return baseDebuff;
 };
 
 /**

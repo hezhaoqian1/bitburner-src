@@ -1135,7 +1135,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           2,
         )}x, heartbleed=${status.heartbleedSpeedMult.toFixed(2)}x, stormShield=${(
           status.stormShieldChance * 100
-        ).toFixed(1)}%, labyrinth=${status.labyrinthSpeedMult.toFixed(2)}x`,
+        ).toFixed(1)}%, labyrinth=${status.labyrinthSpeedMult.toFixed(2)}x, authBonus=${status.authXpMult.toFixed(2)}x`,
       );
       return { ...status };
     },

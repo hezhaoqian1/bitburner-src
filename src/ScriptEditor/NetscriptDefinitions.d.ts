@@ -4932,6 +4932,16 @@ export interface DarknetRelayStatus {
   labyrinthSpeedMult: number;
   /** Bonus tile radius added to `labradar()` scans from Relay Labyrinth Resonance (`1` at depth 1-2, `2` at depth 3+, `0` when inactive). */
   labyrinthBonusRadarRadius: number;
+  /** True when Relay Breach Synergy & Backdoor Relief is enabled and an active relay backbone exists. */
+  authBonusActive: boolean;
+  /** Relay hop depth contributing to per-target Relay Breach Synergy on an active grid server (`0` when inactive or exempt). */
+  authRelayHops: number;
+  /** Authentication Charisma XP multiplier from Relay Breach Synergy (`[1, 1.35]`; `1` when inactive or exempt). */
+  authXpMult: number;
+  /** Relative first-breach cache spawn chance multiplier from Relay Breach Synergy (`[1, 1.5]`; `1` when inactive or exempt). */
+  authCacheChanceMult: number;
+  /** Network-wide backdoor surplus exponent relief multiplier from Relay Breach Synergy (`[0.5, 1]`; `1` when inactive). */
+  authBackdoorReliefMult: number;
 }
 
 /**
