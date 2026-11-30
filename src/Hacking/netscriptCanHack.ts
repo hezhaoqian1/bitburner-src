@@ -20,9 +20,13 @@ function baseCheck(server: Server, actionName: string): IReturnStatus {
   }
 
   if (!server.hasAdminRights) {
+    const portHint =
+      server.numOpenPortsRequired > 0 && server.openPortCount < server.numOpenPortsRequired
+        ? ` (${server.openPortCount}/${server.numOpenPortsRequired} ports open). Open enough ports and run ns.nuke("${hostname}") first.`
+        : `. Run ns.nuke("${hostname}") first.`;
     return {
       res: false,
-      msg: `Cannot ${actionName} ${hostname} server because you do not have root access`,
+      msg: `Cannot ${actionName} ${hostname} server because you do not have root access${portHint}`,
     };
   }
 
@@ -39,7 +43,7 @@ export function netscriptCanHack(server: Server, customActionName?: string): IRe
   if (s.requiredHackingSkill > Player.skills.hacking) {
     return {
       res: false,
-      msg: `Cannot hack ${server.hostname} server because your hacking skill is not high enough`,
+      msg: `Cannot hack ${server.hostname} server because your hacking skill (${Player.skills.hacking}) is not high enough (requires ${s.requiredHackingSkill}).`,
     };
   }
 

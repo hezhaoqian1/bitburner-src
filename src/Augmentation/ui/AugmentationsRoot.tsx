@@ -148,25 +148,35 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
             onConfirm={props.installAugmentationsFn}
             confirmationText={
               <>
-                Installing will reset
+                Installing will reset:
                 <br />
                 <br />- money
                 <br />- skill / experience
-                <br />- every server except home
+                <br />- every server except home (and programs besides NUKE.exe)
                 <br />- factions and reputation
                 <br />- current work activity
                 <br />
                 <br />
                 You will keep:
                 <br />
+                <br />- All installed Augmentations (permanently active)
+                <br />- Faction Favor converted from your reputation (speeds up next run)
                 <br />- All scripts on home
-                <br />- home ram and cores
+                <br />- home RAM and cores
                 <br />
                 <br />
-                It is recommended to install several Augmentations at once.
+                Resetting to install Augmentations is the core progression loop — each cycle makes you permanently
+                stronger. It is recommended to install several Augmentations at once.
               </>
             }
           />
+          {Player.queuedAugmentations.length > 0 && (
+            <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+              Installing activates your queued Augmentations permanently and converts earned faction reputation into
+              permanent Favor for faster progress next run. Your scripts and RAM/core upgrades on &apos;home&apos; are
+              kept.
+            </Typography>
+          )}
           <Box sx={{ display: "grid", width: "100%", gridTemplateColumns: "1fr 1fr" }}>
             <Tooltip title={<Typography>'I never asked for this'</Typography>}>
               <span>

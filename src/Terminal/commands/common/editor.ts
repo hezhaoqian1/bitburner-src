@@ -23,12 +23,12 @@ function getScriptTemplate(path: string): string {
   const fileTypeFeature = getFileTypeFeature(getFileType(path));
   if (fileTypeFeature.isTypeScript) {
     return `export async function main(ns: NS) {
-
+  // Tip: use ns.tprint() to print to Terminal, or ns.print() for --tail logs.
 }`;
   } else {
     return `/** @param {NS} ns */
 export async function main(ns) {
-
+  // Tip: use ns.tprint() to print to Terminal, or ns.print() for --tail logs.
 }`;
   }
 }

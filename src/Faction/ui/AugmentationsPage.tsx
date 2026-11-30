@@ -3,14 +3,18 @@ import { Box, Button, Typography, Paper, Container, TextField } from "@mui/mater
 import SearchIcon from "@mui/icons-material/Search";
 
 import { Augmentations } from "../../Augmentation/Augmentations";
-import { getAugCost, getGenericAugmentationPriceMultiplier } from "../../Augmentation/AugmentationHelpers";
+import {
+  getAugCost,
+  getBaseAugmentationPriceMultiplier,
+  getGenericAugmentationPriceMultiplier,
+} from "../../Augmentation/AugmentationHelpers";
 import { AugmentationName, FactionName } from "@enums";
 import { PurchasableAugmentations } from "../../Augmentation/ui/PurchasableAugmentations";
 import { PurchaseAugmentationsOrderSetting } from "../../Settings/SettingEnums";
 import { Settings } from "../../Settings/Settings";
 import { Player } from "@player";
 import { formatBigNumber } from "../../ui/formatNumber";
-import { Router } from "../../ui/Router";
+import { Page, Router } from "../../ui/Router";
 import { Faction } from "../Faction";
 import { getFactionAugmentationsFiltered, hasAugmentationPrereqs, purchaseAugmentation } from "../FactionHelpers";
 import { CONSTANTS } from "../../Constants";
@@ -144,13 +148,24 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
   );
   const owned = augs.filter((aug) => !purchasable.includes(aug));
 
+  const queuedCount = Player.queuedAugmentations.length;
+  const perAugMult = getBaseAugmentationPriceMultiplier();
+  const perAugPct = Math.round((perAugMult - 1) * 100);
+
   let multiplierDescription;
   let multiplierComponent;
   if (faction.name !== FactionName.ShadowsOfAnarchy) {
     multiplierDescription = (
-      <Typography>
-        The price of every Augmentation increases for every queued Augmentation and it is reset when you install them.
-      </Typography>
+      <>
+        <Typography>
+          Each queued Augmentation multiplies remaining Augmentation prices by <b>x{perAugMult.toFixed(2)}</b> (+
+          {perAugPct}%), and the multiplier resets when you install them.
+        </Typography>
+        <Typography variant="body2" sx={{ color: "warning.main", mt: 0.5 }}>
+          Tip: Buy the most expensive Augmentations first to save money. Purchased Augmentations do not take effect
+          until you install them on the Augmentations page.
+        </Typography>
+      </>
     );
     multiplierComponent = (
       <Typography>
@@ -202,6 +217,7 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
               display: "grid",
               gridTemplateColumns: `repeat(${faction.name === FactionName.ShadowsOfAnarchy ? "2" : "3"}, 1fr)`,
               justifyItems: "center",
+              alignItems: "center",
               my: 1,
             }}
           >
@@ -210,6 +226,18 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
               <ReputationInfo favor={faction.favor} playerReputation={faction.playerReputation} boldLabel={true} />
               <FavorInfo favor={faction.favor} boldLabel={true} />
             </Box>
+            {faction.name !== FactionName.ShadowsOfAnarchy && (
+              <Box sx={{ textAlign: "center" }}>
+                <Typography>
+                  <b>Queued to install:</b> {queuedCount}
+                </Typography>
+                {queuedCount > 0 && (
+                  <Button size="small" sx={{ mt: 0.5 }} onClick={() => Router.toPage(Page.Augmentations)}>
+                    Review &amp; Install ({queuedCount})
+                  </Button>
+                )}
+              </Box>
+            )}
           </Box>
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
             <Button onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Cost)}>Sort by Cost</Button>
