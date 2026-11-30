@@ -41,9 +41,8 @@ import {
   determineKeyBindingTypes,
   ScriptEditorAction,
 } from "../../utils/KeyBindingUtils";
-import { createRunningScriptInstance, startWorkerScript } from "../../NetscriptWorker";
-import type { PositiveInteger } from "../../types";
 import { openScripts } from "../EditorData";
+import { launchScriptFromEditor, validateTutorialN00dlesScript } from "./scriptEditorHelpers";
 
 // Extend acorn-walk to support TypeScript nodes.
 extendAcornWalkForTypeScriptNodes(walk.base);
@@ -199,10 +198,9 @@ function Root(props: IProps): React.ReactElement {
         dialogBoxCreate("Don't change the script name for now.");
         return;
       }
-      const cleanCode = currentScript.code.replace(/\s/g, "");
-      const expectedCleanCode = `/**@param{NS}ns*/exportasyncfunctionmain(ns){while(true){awaitns.hack("n00dles");}}`;
-      if (!cleanCode.includes(expectedCleanCode)) {
-        dialogBoxCreate("Please copy and paste the code from the tutorial!");
+      const validation = validateTutorialN00dlesScript(currentScript.code);
+      if (!validation.ok) {
+        dialogBoxCreate(validation.message);
         return;
       }
 
@@ -235,20 +233,16 @@ function Root(props: IProps): React.ReactElement {
       return;
     }
 
+    // During tutorial step 17, saving validates the script and advances to Terminal where `free` and `run` are taught.
+    if (ITutorial.isRunning && ITutorial.currStep === iTutorialSteps.ScriptEditorEditAndSave) {
+      await save();
+      return;
+    }
+
     // Always save before doing anything else.
     await save();
 
-    const result = createRunningScriptInstance(
-      server,
-      currentScript.path,
-      { threads: 1 as PositiveInteger, temporary: false, preventDuplicates: false },
-      [],
-    );
-    if (!result.success) {
-      dialogBoxCreate(result.message);
-      return;
-    }
-    startWorkerScript(result.runningScript, server);
+    launchScriptFromEditor(server, currentScript.path);
   }, [save]);
 
   useEffect(() => {

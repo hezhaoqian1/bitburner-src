@@ -12,6 +12,7 @@ import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import StorageIcon from "@mui/icons-material/Storage";
 import LocationCityIcon from "@mui/icons-material/LocationCity";
 
+import { Player } from "@player";
 import {
   iTutorialPrevStep,
   iTutorialNextStep,
@@ -328,11 +329,14 @@ export function InteractiveTutorialRoot(): React.ReactElement {
       content: (
         <>
           <Typography>
-            This is the script editor. You can use it to program your scripts. Click this text to copy it and paste it
-            into the text editor:
+            This is the script editor. Click the code box below to copy it, then click the editor on the left, select
+            all (Ctrl+A), and paste (Ctrl+V). (You can drag or collapse this Tutorial header anytime.)
           </Typography>
           <br />
-          <Typography component="div" sx={{ whiteSpace: "pre", backgroundColor: "background.paper" }}>
+          <Typography
+            component="div"
+            sx={{ whiteSpace: "pre", overflowX: "auto", backgroundColor: "background.paper" }}
+          >
             {
               <CopyableText
                 value={`/** @param {NS} ns */
@@ -346,18 +350,13 @@ export async function main(ns) {
           </Typography>
           <br />
           <Typography>
-            For anyone with basic programming experience, this code should be straightforward. This script will
-            continuously hack the n00dles server.
+            This script will continuously hack the n00dles server. Use the search bar or{" "}
+            <DocumentationLink page={defaultNsApiPage}>NS API documentation</DocumentationLink> link at the bottom to
+            look up any NS API.
             <br />
             <br />
-            Use the search tool at the bottom to find and have a quick glance at documentation of any NS APIs.
-            <br />
-            <br />
-            To access <DocumentationLink page={defaultNsApiPage}>NS API documentation</DocumentationLink>, press the
-            link at the bottom.
-            <br />
-            <br />
-            To save and close the script editor, press the button at the bottom.
+            To save your script and return to the Terminal, click the <b>Save</b> button at the bottom (or press
+            Ctrl+S).
           </Typography>
         </>
       ),
@@ -451,7 +450,8 @@ export async function main(ns) {
         <>
           <Typography>
             The log for this script won't show much right now (it might show nothing at all) because it just started
-            running...but check back again in a few minutes! <br />
+            running...but check back again in a few minutes! (You can drag, minimize, or close the log window anytime
+            using the buttons in its top-right corner.) <br />
             <br />
             Tip: As you get more RAM, pass -t to run multiple threads (e.g., run {tutorialScriptName} -t 4) to multiply
             its effect. Once you finish the tutorial, a starter handbook will be added to 'home' — read it with "cat
@@ -502,8 +502,9 @@ export async function main(ns) {
       content: (
         <>
           <Typography>
-            You just purchased a Hacknet Node! This Hacknet Node will passively earn you money over time, both online
-            and offline. When you get enough money, you can upgrade your newly-purchased Hacknet Node below.
+            {Player.hacknetNodes.length > 0
+              ? "You just purchased a Hacknet Node! This Hacknet Node will passively earn you money over time, both online and offline. When you get enough money, you can upgrade your newly-purchased Hacknet Node below."
+              : "Hacknet Nodes passively earn you money over time, both online and offline. Whenever you have enough money, you can return to the Hacknet page to purchase and upgrade them."}
             <br />
             <br />
             Let's go to
@@ -591,8 +592,19 @@ export async function main(ns) {
   if (content === undefined) {
     throw new Error(`Invalid step in the tutorial: ${step}`);
   }
+  const isCompactStep = step === iTutorialSteps.ScriptEditorEditAndSave || step === iTutorialSteps.WorldDescription;
   return (
-    <Paper square sx={{ maxWidth: "70vw", p: 2 }}>
+    <Paper
+      square
+      data-testid="tutorial-panel"
+      data-layout={isCompactStep ? "compact" : "standard"}
+      sx={{
+        maxWidth: isCompactStep ? "min(460px, 42vw)" : "min(680px, 58vw)",
+        maxHeight: "calc(100vh - 64px)",
+        overflowY: "auto",
+        p: 2,
+      }}
+    >
       {content.content}
       <br />
       {step !== iTutorialSteps.DocumentationInfo && (
