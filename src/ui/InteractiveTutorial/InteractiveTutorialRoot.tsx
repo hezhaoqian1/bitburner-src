@@ -453,6 +453,10 @@ export async function main(ns) {
             The log for this script won't show much right now (it might show nothing at all) because it just started
             running...but check back again in a few minutes! <br />
             <br />
+            Tip: As you get more RAM, pass -t to run multiple threads (e.g., run {tutorialScriptName} -t 4) to multiply
+            its effect, and read the starter handbook on 'home' with "cat hackers-starting-handbook.lit".
+            <br />
+            <br />
             This covers the basics of hacking. To learn more about writing scripts, select
           </Typography>
           <ListItem>
@@ -515,8 +519,9 @@ export async function main(ns) {
       content: (
         <>
           <Typography>
-            This page lists all of the different locations you can currently travel to. Each location has something that
-            you can do. There's a lot of content out in the world, make sure you explore and discover!
+            This page shows the locations in your current city — hover over any marker or check the Map Legend below to
+            see what each symbol means. Visit a Tech Vendor (marked V, such as Alpha Enterprises in Sector-12) to buy
+            Cloud Servers, a TOR router, or 'home' RAM upgrades.
             <br />
             <br />
             Lastly, click on

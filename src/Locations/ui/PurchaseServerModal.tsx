@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { purchaseServer } from "../../Server/ServerPurchases";
+import React, { useEffect, useState } from "react";
+import { getCloudServerLimit, purchaseServer } from "../../Server/ServerPurchases";
 import { formatRam } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import { Modal } from "../../ui/React/Modal";
@@ -20,9 +20,27 @@ interface IProps {
 export function PurchaseServerModal(props: IProps): React.ReactElement {
   const [hostname, setHostname] = useState("");
 
-  function tryToPurchaseServer(): void {
-    purchaseServer(hostname, props.ram);
+  useEffect(() => {
+    if (!props.open) {
+      setHostname("");
+    }
+  }, [props.open]);
+
+  const reachServerLimit = Player.purchasedServers.length >= getCloudServerLimit();
+  const canBuy = hostname !== "" && Player.canAfford(props.cost) && !reachServerLimit;
+
+  function handleClose(): void {
+    setHostname("");
     props.onClose();
+  }
+
+  function tryToPurchaseServer(): void {
+    const sanitizedHostname = hostname.replace(/\s+/g, "");
+    if (sanitizedHostname === "" || !Player.canAfford(props.cost) || reachServerLimit) {
+      return;
+    }
+    purchaseServer(sanitizedHostname, props.ram);
+    handleClose();
   }
 
   function onKeyUp(event: React.KeyboardEvent<HTMLInputElement>): void {
@@ -36,7 +54,7 @@ export function PurchaseServerModal(props: IProps): React.ReactElement {
   }
 
   return (
-    <Modal open={props.open} onClose={props.onClose}>
+    <Modal open={props.open} onClose={handleClose}>
       <Typography>
         Would you like to purchase a new cloud server with {formatRam(props.ram)} of RAM for{" "}
         <Money money={props.cost} forPurchase={true} />?
@@ -48,13 +66,15 @@ export function PurchaseServerModal(props: IProps): React.ReactElement {
 
       <TextField
         autoFocus
+        value={hostname}
         onKeyUp={onKeyUp}
         onChange={onChange}
         type="text"
         placeholder="Unique Hostname"
+        helperText="Spaces are removed automatically (e.g. pserv-0)."
         InputProps={{
           endAdornment: (
-            <Button onClick={tryToPurchaseServer} disabled={!Player.canAfford(props.cost) || hostname === ""}>
+            <Button onClick={tryToPurchaseServer} disabled={!canBuy}>
               Buy
             </Button>
           ),

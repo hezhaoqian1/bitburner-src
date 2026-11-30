@@ -157,7 +157,14 @@ export function purchaseServer(hostname: string, ram: number): void {
 
   Player.loseMoney(cost, "servers");
 
-  dialogBoxCreate("Cloud server successfully purchased with hostname " + newServ.hostname);
+  dialogBoxCreate(
+    `Cloud server successfully purchased with hostname ${newServ.hostname}.\n` +
+      `It is connected to 'home' with root access.\n` +
+      `Run a script on it from Terminal:\n` +
+      `  scp <script.js> ${newServ.hostname}\n` +
+      `  connect ${newServ.hostname}\n` +
+      `  run <script.js>`,
+  );
 }
 
 // Manually upgrade RAM on home computer (NOT through Netscript)

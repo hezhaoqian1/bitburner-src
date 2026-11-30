@@ -14,6 +14,9 @@ import { Settings } from "../../Settings/Settings";
 
 import { Player } from "@player";
 import { Page, Router } from "../../ui/Router";
+import { formatRam } from "../../ui/formatNumber";
+import Box from "@mui/material/Box";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import { Theme } from "@mui/material/styles";
@@ -23,6 +26,52 @@ interface IProps {
   city: City;
 }
 
+interface LocationMarkerMeta {
+  symbol: string;
+  legend: string;
+}
+
+const LOCATION_TYPE_MARKERS: Record<LocationType, LocationMarkerMeta> = {
+  [LocationType.TechVendor]: { symbol: "V", legend: "Tech Vendor (Servers / RAM / TOR)" },
+  [LocationType.TravelAgency]: { symbol: "T", legend: "Travel Agency" },
+  [LocationType.Company]: { symbol: "C", legend: "Company" },
+  [LocationType.Gym]: { symbol: "G", legend: "Gym" },
+  [LocationType.University]: { symbol: "U", legend: "University" },
+  [LocationType.Hospital]: { symbol: "H", legend: "Hospital" },
+  [LocationType.Slums]: { symbol: "S", legend: "Slums" },
+  [LocationType.StockMarket]: { symbol: "$", legend: "Stock Market" },
+  [LocationType.Casino]: { symbol: "¢", legend: "Casino" },
+  [LocationType.Special]: { symbol: "?", legend: "Special" },
+};
+
+/** Precedence order when a location belongs to multiple types (e.g. Company + TechVendor -> V). */
+const MARKER_PRECEDENCE: readonly LocationType[] = [
+  LocationType.Special,
+  LocationType.Casino,
+  LocationType.University,
+  LocationType.TravelAgency,
+  LocationType.TechVendor,
+  LocationType.StockMarket,
+  LocationType.Slums,
+  LocationType.Hospital,
+  LocationType.Gym,
+  LocationType.Company,
+];
+
+/** Display order for the compact Map Legend below the ASCII map. */
+const LEGEND_ORDER: readonly LocationType[] = [
+  LocationType.TechVendor,
+  LocationType.TravelAgency,
+  LocationType.Company,
+  LocationType.Gym,
+  LocationType.University,
+  LocationType.Hospital,
+  LocationType.Slums,
+  LocationType.StockMarket,
+  LocationType.Casino,
+  LocationType.Special,
+];
+
 const useStyles = makeStyles()((theme: Theme) => ({
   location: {
     color: theme.colors.maplocation,
@@ -30,6 +79,11 @@ const useStyles = makeStyles()((theme: Theme) => ({
     margin: "0px",
     padding: "0px",
     cursor: "pointer",
+  },
+  legendSymbol: {
+    color: theme.colors.maplocation,
+    fontWeight: "bold",
+    marginRight: "0.35em",
   },
 }));
 
@@ -43,23 +97,66 @@ function toLocation(location: Location): void {
   }
 }
 
-function LocationLetter(location: Location, className: string): React.ReactElement {
-  let L = "X";
-  if (location.types.includes(LocationType.Company)) L = "C";
-  if (location.types.includes(LocationType.Gym)) L = "G";
-  if (location.types.includes(LocationType.Hospital)) L = "H";
-  if (location.types.includes(LocationType.Slums)) L = "S";
-  if (location.types.includes(LocationType.StockMarket)) L = "$";
-  if (location.types.includes(LocationType.TechVendor)) L = "T";
-  if (location.types.includes(LocationType.TravelAgency)) L = "T";
-  if (location.types.includes(LocationType.University)) L = "U";
-  if (location.types.includes(LocationType.Casino)) L = "¢";
-  if (location.types.includes(LocationType.Special)) L = "?";
-  if (!location) return <span>*</span>;
+function getPrimaryLocationType(location: Location): LocationType | null {
+  for (const type of MARKER_PRECEDENCE) {
+    if (location.types.includes(type)) {
+      return type;
+    }
+  }
+  return null;
+}
+
+function getLocationTooltip(location: Location): string {
+  if (location.types.includes(LocationType.TechVendor)) {
+    const role = location.types.includes(LocationType.Company) ? "Tech Vendor & Company" : "Tech Vendor";
+    const hasRamRange = location.techVendorMinRam > 0 && location.techVendorMaxRam >= location.techVendorMinRam;
+    const ramRange = hasRamRange
+      ? `Cloud Servers ${formatRam(location.techVendorMinRam)}–${formatRam(location.techVendorMaxRam)}`
+      : "Cloud Servers";
+    return `${location.name} — ${role} (${ramRange}, Home RAM, TOR)`;
+  }
+  if (location.types.includes(LocationType.TravelAgency)) {
+    return `${location.name} — Travel to another city`;
+  }
+  if (location.types.includes(LocationType.Gym)) {
+    return `${location.name} — Gym (Train stats)`;
+  }
+  if (location.types.includes(LocationType.University)) {
+    return `${location.name} — University (Study)`;
+  }
+  if (location.types.includes(LocationType.Hospital)) {
+    return `${location.name} — Hospital (Heal)`;
+  }
+  if (location.types.includes(LocationType.Slums)) {
+    return `${location.name} — The Slums (Crimes)`;
+  }
+  if (location.types.includes(LocationType.StockMarket)) {
+    return `${location.name} — Stock Market`;
+  }
+  if (location.types.includes(LocationType.Casino)) {
+    return `${location.name} — Casino`;
+  }
+  if (location.types.includes(LocationType.Special)) {
+    return location.types.includes(LocationType.Company)
+      ? `${location.name} — Company / Special`
+      : `${location.name} — Special`;
+  }
+  if (location.types.includes(LocationType.Company)) {
+    return `${location.name} — Company`;
+  }
+  return location.name;
+}
+
+function LocationLetter(location: Location | undefined, className: string, key: string): React.ReactElement {
+  if (!location) return <span key={key}>*</span>;
+  const primaryType = getPrimaryLocationType(location);
+  const symbol = primaryType ? LOCATION_TYPE_MARKERS[primaryType].symbol : "X";
   return (
-    <span aria-label={location.name} key={location.name} className={className} onClick={() => toLocation(location)}>
-      <b>{L}</b>
-    </span>
+    <Tooltip key={key} title={getLocationTooltip(location)} describeChild>
+      <span aria-label={location.name} className={className} onClick={() => toLocation(location)}>
+        <b>{symbol}</b>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -94,11 +191,13 @@ function ASCIICity(props: IProps): React.ReactElement {
     Z: 25,
   };
   const { classes } = useStyles();
+  const visibleTypes = new Set<LocationType>();
 
-  const lineElems = (s: string): (string | React.ReactElement)[] => {
+  const lineElems = (s: string, lineIndex: number): (string | React.ReactElement)[] => {
     const elems: (string | React.ReactElement)[] = [];
     const matches: RegExpExecArray[] = [];
     let match: RegExpExecArray | null = null;
+    locationLettersRegex.lastIndex = 0;
     while ((match = locationLettersRegex.exec(s)) !== null) {
       matches.push(match);
     }
@@ -112,7 +211,14 @@ function ASCIICity(props: IProps): React.ReactElement {
       const endI = matches[i].index;
       elems.push(s.slice(startI, endI));
       const locationI = letterMap[s[matches[i].index]];
-      elems.push(LocationLetter(Locations[props.city.locations[locationI]], classes.location));
+      const location: Location | undefined = Locations[props.city.locations[locationI]];
+      if (location) {
+        const primaryType = getPrimaryLocationType(location);
+        if (primaryType) {
+          visibleTypes.add(primaryType);
+        }
+      }
+      elems.push(LocationLetter(location, classes.location, `${lineIndex}-${i}-${location?.name ?? "missing"}`));
     }
     elems.push(s.slice(matches[matches.length - 1].index + 1));
     return elems;
@@ -124,20 +230,50 @@ function ASCIICity(props: IProps): React.ReactElement {
   for (const line of lines) {
     elems.push(
       <Typography key={i} sx={{ lineHeight: "1em", whiteSpace: "pre" }}>
-        {lineElems(line)}
+        {lineElems(line, i)}
       </Typography>,
     );
     i++;
   }
 
-  return <>{elems}</>;
+  const legendTypes = LEGEND_ORDER.filter((type) => visibleTypes.has(type));
+
+  return (
+    <>
+      {elems}
+      {legendTypes.length > 0 && (
+        <Box
+          data-testid="city-map-legend"
+          sx={{ mt: 2, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35em 1.25em" }}
+        >
+          <Typography component="span" variant="body2" color="text.secondary">
+            Map Legend:
+          </Typography>
+          {legendTypes.map((type) => {
+            const meta = LOCATION_TYPE_MARKERS[type];
+            return (
+              <Typography key={type} component="span" variant="body2">
+                <span className={classes.legendSymbol}>{meta.symbol}</span>
+                {meta.legend}
+              </Typography>
+            );
+          })}
+        </Box>
+      )}
+    </>
+  );
 }
 
 function ListCity(props: IProps): React.ReactElement {
   const locationButtons = props.city.locations.map((locName) => {
+    const loc: Location | undefined = Locations[locName];
+    const isTechVendor = loc ? loc.types.includes(LocationType.TechVendor) : false;
     return (
       <React.Fragment key={locName}>
-        <Button onClick={() => toLocation(Locations[locName])}>{locName}</Button>
+        <Button onClick={() => loc && toLocation(loc)}>
+          {locName}
+          {isTechVendor ? " — Tech Vendor (Servers / RAM / TOR)" : ""}
+        </Button>
         <br />
       </React.Fragment>
     );

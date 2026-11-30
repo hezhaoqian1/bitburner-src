@@ -21,7 +21,7 @@ import { formatRam } from "../../ui/formatNumber";
 import { Box } from "@mui/material";
 import { useCycleRerender } from "../../ui/React/hooks";
 
-function ServerButton(props: { ram: number }): React.ReactElement {
+function ServerButton(props: { ram: number; rerender: () => void }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const cost = getCloudServerCost(props.ram);
   const reachLimitOfPrivateServer = Player.purchasedServers.length >= getCloudServerLimit();
@@ -31,25 +31,50 @@ function ServerButton(props: { ram: number }): React.ReactElement {
         Purchase {formatRam(props.ram)} Cloud Server -&nbsp;
         {reachLimitOfPrivateServer ? "Max" : <Money money={cost} forPurchase={true} />}
       </Button>
-      <PurchaseServerModal open={open} onClose={() => setOpen(false)} ram={props.ram} cost={cost} />
+      <PurchaseServerModal
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          props.rerender();
+        }}
+        ram={props.ram}
+        cost={cost}
+      />
     </>
   );
 }
 
 export function TechVendorLocation(props: { loc: Location }): React.ReactElement {
   const rerender = useCycleRerender();
+  const maxCloudRam = getCloudServerMaxRam();
+  const serverLimit = getCloudServerLimit();
+  const ownedServers = Player.purchasedServers.length;
+  const offersStarter2GbServer = props.loc.techVendorMinRam <= 2 && maxCloudRam >= props.loc.techVendorMinRam;
 
   const purchaseServerButtons: React.ReactNode[] = [];
   for (let ram = props.loc.techVendorMinRam; ram <= props.loc.techVendorMaxRam; ram *= 2) {
-    if (ram > getCloudServerMaxRam()) {
+    if (ram > maxCloudRam) {
       break;
     }
-    purchaseServerButtons.push(<ServerButton key={ram} ram={ram} />);
+    purchaseServerButtons.push(<ServerButton key={ram} ram={ram} rerender={rerender} />);
   }
 
   return (
     <>
       <br />
+      <Typography variant="h6">
+        Cloud Servers ({ownedServers} / {serverLimit})
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Cloud servers are private machines connected to 'home' that run your hacking scripts (unlike Hacknet Nodes,
+        which only generate passive income).
+      </Typography>
+      {offersStarter2GbServer && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          Tip: A 2.00GB server only fits minimal scripts. For a full hack/grow/weaken script (~2.60GB) or multiple
+          threads, consider 4.00GB+ or upgrading 'home' RAM below.
+        </Typography>
+      )}
       <Box sx={{ display: "grid", width: "fit-content" }}>{purchaseServerButtons}</Box>
       <br />
       <Typography>
