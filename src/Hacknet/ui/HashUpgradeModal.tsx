@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 
 import { HashUpgrades } from "../HashUpgrades";
 
@@ -7,7 +7,8 @@ import { HacknetUpgradeElem } from "./HacknetUpgradeElem";
 import { Modal } from "../../ui/React/Modal";
 import { Player } from "@player";
 import Typography from "@mui/material/Typography";
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import { getRecordKeys } from "../../Types/Record";
 
 interface IProps {
@@ -16,8 +17,21 @@ interface IProps {
 }
 
 /** Create the pop-up for purchasing upgrades with hashes */
-export function HashUpgradeModal(props: IProps): React.ReactElement {
-  const rerender = useCycleRerender();
+export const HashUpgradeModal = React.memo(function HashUpgradeModal(props: IProps): React.ReactElement {
+  const rerender = useRerender();
+
+  useEffect(() => {
+    if (!props.open) return;
+    return GameCycleEvents.subscribe(rerender);
+  }, [props.open, rerender]);
+
+  if (!props.open) {
+    return (
+      <Modal open={false} onClose={props.onClose} removeFocus={false}>
+        <></>
+      </Modal>
+    );
+  }
 
   const hashManager = Player.hashManager;
   if (!hashManager) {
@@ -38,4 +52,4 @@ export function HashUpgradeModal(props: IProps): React.ReactElement {
       </>
     </Modal>
   );
-}
+});

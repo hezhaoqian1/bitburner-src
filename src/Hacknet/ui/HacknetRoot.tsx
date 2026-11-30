@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 import { GeneralInfo } from "./GeneralInfo";
 import { HacknetNodeElem } from "./HacknetNodeElem";
@@ -32,6 +32,14 @@ export function HacknetRoot(): React.ReactElement {
   const [open, setOpen] = useState(false);
   const rerender = useCycleRerender();
   const [purchaseMultiplier, setPurchaseMultiplier] = useState<number | "MAX">(PurchaseMultipliers.x1);
+  const hasServers = hasHacknetServers();
+  const handleCloseModal = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!hasServers && open) {
+      setOpen(false);
+    }
+  }, [hasServers, open]);
 
   let totalProduction = 0;
   for (let i = 0; i < Player.hacknetNodes.length; ++i) {
@@ -133,7 +141,7 @@ export function HacknetRoot(): React.ReactElement {
       </Grid>
 
       <Box sx={{ display: "grid", width: "100%", gridTemplateColumns: "repeat(auto-fit, 30em)" }}>{nodes}</Box>
-      <HashUpgradeModal open={open} onClose={() => setOpen(false)} />
+      {hasServers && open && <HashUpgradeModal open={open} onClose={handleCloseModal} />}
     </>
   );
 }
