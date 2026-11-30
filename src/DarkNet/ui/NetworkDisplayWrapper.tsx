@@ -33,7 +33,12 @@ import {
   type DarknetTopologyHealthSnapshot,
 } from "../utils/darknetNetworkUtils";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
-import { formatDarknetSignalRelayHeader, formatDarknetTopologyHealthHeader } from "../utils/darknetPathfinding";
+import {
+  formatDarknetSignalRelayHeader,
+  formatDarknetTopologyHealthHeader,
+  hasAnyDarknetRelayGameplayFlagEnabled,
+} from "../utils/darknetPathfinding";
+import { RelayBonusBreakdownModal } from "./RelayBonusBreakdownModal";
 import { ServerDetailsModal } from "./ServerDetailsModal";
 import { AutoCompleteSearchBox } from "../../ui/AutoCompleteSearchBox";
 import { getDarknetServer, hasAdminDarknetNeighbor } from "../utils/darknetServerUtils";
@@ -54,6 +59,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const [netDisplayDepth, setNetDisplayDepth] = useState<number>(1);
   const [searchLabel, setSearchLabel] = useState<string>(initialSearchLabel);
   const [serverOpened, setServerOpened] = useState<DarknetServer | null>(null);
+  const [breakdownOpen, setBreakdownOpen] = useState<boolean>(false);
   const zoomOptions = useMemo(() => [0.12, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1, 1.3], []);
   const { classes } = dnetStyles({});
   const topologyRev = getDarknetTopologyRevision();
@@ -66,6 +72,14 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const relayEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const diagnosticsEnabled = isDarknetFlagEnabled("darknetDiagnostics");
   const overlayEnabled = isDarknetFlagEnabled("darknetRelayTopologyOverlay");
+  const showBreakdownButton = !isWebstormLocked && hasAnyDarknetRelayGameplayFlagEnabled();
+  const handleCloseBreakdown = useCallback(() => setBreakdownOpen(false), []);
+
+  useEffect(() => {
+    if (!showBreakdownButton && breakdownOpen) {
+      setBreakdownOpen(false);
+    }
+  }, [showBreakdownButton, breakdownOpen]);
 
   const headerStats = useMemo(() => {
     let nextInstability = 0;
@@ -309,89 +323,102 @@ export function NetworkDisplayWrapper(): React.ReactElement {
       ) : (
         ""
       )}
+      {showBreakdownButton && breakdownOpen && (
+        <RelayBonusBreakdownModal open={breakdownOpen} onClose={handleCloseBreakdown} />
+      )}
       {DarknetState.mutationLock ? (
         <Typography variant={"h5"} className={classes.gold}>
           [WEBSTORM WARNING]
         </Typography>
       ) : (
-        <Typography variant={"h5"} sx={{ fontWeight: "bold", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          Dark Net
-          {instability > 0 && (
-            <Tooltip
-              title={
-                <>
-                  If too many darknet servers are backdoored (without stasis links) or frozen, it will increase the
-                  chance that authentication attempts return a 408 Request Timeout error even if the password is
-                  correct.
-                  <br />
-                  Most servers will eventually restart or go offline, which removes backdoors over time.
-                  <br />
-                  Current backdoored servers: {backdooredCount}
-                  <br />
-                  Current frozen servers: {frozenCount}
-                </>
-              }
-            >
-              <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
-                (Instability: {instabilityText})
+        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          <Typography
+            variant={"h5"}
+            sx={{ fontWeight: "bold", display: "flex", alignItems: "center", flexWrap: "wrap" }}
+          >
+            Dark Net
+            {instability > 0 && (
+              <Tooltip
+                title={
+                  <>
+                    If too many darknet servers are backdoored (without stasis links) or frozen, it will increase the
+                    chance that authentication attempts return a 408 Request Timeout error even if the password is
+                    correct.
+                    <br />
+                    Most servers will eventually restart or go offline, which removes backdoors over time.
+                    <br />
+                    Current backdoored servers: {backdooredCount}
+                    <br />
+                    Current frozen servers: {frozenCount}
+                  </>
+                }
+              >
+                <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
+                  (Instability: {instabilityText})
+                </Typography>
+              </Tooltip>
+            )}
+            {relayBonus !== null && relayHeaderText !== null && (
+              <Tooltip
+                title={
+                  <>
+                    Authenticated Stasis/Backdoor backbone connected to darkweb reduces Darknet authentication timeouts
+                    and accelerates adjacent authentications.
+                    <br />
+                    Backbone size: {relayBonus.relayBackboneSize}
+                    <br />
+                    Max relay depth: {relayBonus.relayHops}
+                    <br />
+                    Timeout reduction: -
+                    {Number.isFinite(relayBonus.timeoutReductionMult)
+                      ? Math.max(0, Math.min(100, (1 - relayBonus.timeoutReductionMult) * 100)).toFixed(1)
+                      : "0.0"}
+                    %
+                  </>
+                }
+              >
+                <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
+                  {relayHeaderText}
+                </Typography>
+              </Tooltip>
+            )}
+            {topologyHealth !== null && topologyHealthText !== null && (
+              <Tooltip
+                title={
+                  <>
+                    Movable servers: {topologyHealth.movableServers}
+                    <br />
+                    Stasis-linked servers: {topologyHealth.stasisLinkedServers}
+                    <br />
+                    Backdoored servers: {topologyHealth.backdooredServers}
+                    <br />
+                    Frozen servers: {topologyHealth.frozenServers}
+                    <br />
+                    Dangling edges: {topologyHealth.danglingEdgeCount}
+                    <br />
+                    Self-loops: {topologyHealth.selfLoopCount}
+                    <br />
+                    Max reachable depth: {topologyHealth.maxReachableDepthFromDarkweb}
+                  </>
+                }
+              >
+                <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
+                  {topologyHealthText}
+                </Typography>
+              </Tooltip>
+            )}
+            {overlayEnabled && (
+              <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px", opacity: 0.8 }}>
+                (Overlay: Gold=Relay, Red=Bridge, Cyan=Coverage)
               </Typography>
-            </Tooltip>
+            )}
+          </Typography>
+          {showBreakdownButton && (
+            <Button size="small" variant="outlined" onClick={() => setBreakdownOpen(true)}>
+              Relay Breakdown
+            </Button>
           )}
-          {relayBonus !== null && relayHeaderText !== null && (
-            <Tooltip
-              title={
-                <>
-                  Authenticated Stasis/Backdoor backbone connected to darkweb reduces Darknet authentication timeouts
-                  and accelerates adjacent authentications.
-                  <br />
-                  Backbone size: {relayBonus.relayBackboneSize}
-                  <br />
-                  Max relay depth: {relayBonus.relayHops}
-                  <br />
-                  Timeout reduction: -
-                  {Number.isFinite(relayBonus.timeoutReductionMult)
-                    ? Math.max(0, Math.min(100, (1 - relayBonus.timeoutReductionMult) * 100)).toFixed(1)
-                    : "0.0"}
-                  %
-                </>
-              }
-            >
-              <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
-                {relayHeaderText}
-              </Typography>
-            </Tooltip>
-          )}
-          {topologyHealth !== null && topologyHealthText !== null && (
-            <Tooltip
-              title={
-                <>
-                  Movable servers: {topologyHealth.movableServers}
-                  <br />
-                  Stasis-linked servers: {topologyHealth.stasisLinkedServers}
-                  <br />
-                  Backdoored servers: {topologyHealth.backdooredServers}
-                  <br />
-                  Frozen servers: {topologyHealth.frozenServers}
-                  <br />
-                  Dangling edges: {topologyHealth.danglingEdgeCount}
-                  <br />
-                  Self-loops: {topologyHealth.selfLoopCount}
-                  <br />
-                  Max reachable depth: {topologyHealth.maxReachableDepthFromDarkweb}
-                </>
-              }
-            >
-              <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px" }}>
-                {topologyHealthText}
-              </Typography>
-            </Tooltip>
-          )}
-          {overlayEnabled && (
-            <Typography component="span" sx={{ fontStyle: "italic", marginLeft: "10px", opacity: 0.8 }}>
-              (Overlay: Gold=Relay, Red=Bridge, Cyan=Coverage)
-            </Typography>
-          )}
-        </Typography>
+        </Box>
       )}
 
       <div
