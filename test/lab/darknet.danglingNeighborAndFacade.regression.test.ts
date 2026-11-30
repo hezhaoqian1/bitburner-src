@@ -125,6 +125,7 @@ import {
   computeDarknetSignalRelayBonus,
   findDarknetShortestPath,
   getAllMovableDarknetServers,
+  getDarknetRelayBreakdownSnapshot,
   getDarknetRelayCoverageMap,
   getDarknetRelayOverlayState,
   hasDarknetBonusTime,
@@ -136,6 +137,7 @@ import {
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
 import {
   analyzeDarknetRelayBackboneInGraph,
+  buildDarknetRelayBreakdownInGraph,
   classifyDarknetRelayOverlayEdge,
   computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
@@ -158,6 +160,7 @@ import {
   formatDarknetRelayStockPromoDetail,
   formatDarknetRelayStormShieldDetail,
   getDarknetRelayCoverageMapInGraph,
+  hasAnyDarknetRelayGameplayFlagEnabled,
   planDarknetRelayChainInGraph,
   planDarknetRelayExpansionInGraph,
   planDarknetRelayHardeningInGraph,
@@ -1456,6 +1459,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.planDarknetRelayExpansionInGraph).toBe(planDarknetRelayExpansionInGraph);
       expect(DarknetEngineApi.planDarknetRelayHardening).toBe(planDarknetRelayHardening);
       expect(DarknetEngineApi.planDarknetRelayHardeningInGraph).toBe(planDarknetRelayHardeningInGraph);
+      expect(DarknetEngineApi.getDarknetRelayBreakdownSnapshot).toBe(getDarknetRelayBreakdownSnapshot);
+      expect(DarknetEngineApi.buildDarknetRelayBreakdownInGraph).toBe(buildDarknetRelayBreakdownInGraph);
+      expect(DarknetEngineApi.hasAnyDarknetRelayGameplayFlagEnabled).toBe(hasAnyDarknetRelayGameplayFlagEnabled);
       expect(DarknetEngineApi.getDarknetRelayOverlayState).toBe(getDarknetRelayOverlayState);
       expect(DarknetEngineApi.computeDarknetRelayOverlayStateInGraph).toBe(computeDarknetRelayOverlayStateInGraph);
       expect(DarknetEngineApi.classifyDarknetRelayOverlayEdge).toBe(classifyDarknetRelayOverlayEdge);
@@ -1793,6 +1799,16 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       // NO src/DarkNet/ui/* file may belong to any full-repo SCC
       const uiFilesInScc = fullRepoAnalysis.darknetFilesInFullRepoSccs.filter((f) => f.startsWith("DarkNet/ui/"));
       expect(uiFilesInScc).toStrictEqual([]);
+
+      // RelayBonusBreakdownModal.tsx & NetworkDisplayWrapper.tsx have 0 Player / GameCycleEvents runtime imports
+      const breakdownModalFile = normalizePath(path.join(darknetDir, "ui", "RelayBonusBreakdownModal.tsx"));
+      const networkDisplayWrapperFile = normalizePath(path.join(darknetDir, "ui", "NetworkDisplayWrapper.tsx"));
+      const playerFile = normalizePath(path.join(repoRoot, "src", "Player.ts"));
+      const gameCycleEventsFile = normalizePath(path.join(repoRoot, "src", "GameCycleEvents.ts"));
+      expect(analyzer.resolveRuntimeDeps(breakdownModalFile).has(playerFile)).toStrictEqual(false);
+      expect(analyzer.resolveRuntimeDeps(breakdownModalFile).has(gameCycleEventsFile)).toStrictEqual(false);
+      expect(analyzer.resolveRuntimeDeps(networkDisplayWrapperFile).has(playerFile)).toStrictEqual(false);
+      expect(sccDarknetSet.has("DarkNet/ui/RelayBonusBreakdownModal.tsx")).toStrictEqual(false);
 
       // Ratchet guard: DarkNet files inside any full-repo SCC must not grow beyond baseline (21)
       expect(fullRepoAnalysis.darknetFilesInFullRepoSccs.length).toBeLessThanOrEqual(21);
