@@ -32,10 +32,11 @@ export class StaneksGift extends BaseGift {
   }
 
   charge(af: ActiveFragment, threads: number): void {
+    if (!Number.isFinite(threads) || threads <= 0) return;
     if (threads > af.highestCharge) {
       af.numCharge = (af.highestCharge * af.numCharge) / threads + 1;
       af.highestCharge = threads;
-    } else {
+    } else if (af.highestCharge > 0) {
       af.numCharge += threads / af.highestCharge;
     }
 
@@ -82,6 +83,7 @@ export class StaneksGift extends BaseGift {
   }
 
   canPlace(rootX: number, rootY: number, rotation: number, fragment: Fragment): boolean {
+    if (!Number.isInteger(rootX) || !Number.isInteger(rootY)) return false;
     if (rootX < 0 || rootY < 0) return false;
     if (rootX + fragment.width(rotation) > this.width()) return false;
     if (rootY + fragment.height(rotation) > this.height()) return false;

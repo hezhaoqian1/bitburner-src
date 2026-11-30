@@ -497,7 +497,7 @@ export function gainCodingContractReward(
     case CodingContractRewardType.FactionReputation: {
       const factionsThatAllowHacking = Player.factions.filter((fac) => Factions[fac].getInfo().offerHackingWork);
       if (factionsThatAllowHacking.length === 0) {
-        return this.gainCodingContractReward({ type: CodingContractRewardType.Money }, difficulty, adjustedScaling);
+        return this.gainCodingContractReward({ type: CodingContractRewardType.Money }, difficulty, rewardScaling);
       }
       const randomFaction = factionsThatAllowHacking[getRandomIntInclusive(0, factionsThatAllowHacking.length - 1)];
       const repGain = CONSTANTS.CodingContractBaseFactionRepGain * difficulty * adjustedScaling;
@@ -507,7 +507,7 @@ export function gainCodingContractReward(
     case CodingContractRewardType.FactionReputationAll: {
       const factionsThatAllowHacking = Player.factions.filter((fac) => Factions[fac].getInfo().offerHackingWork);
       if (factionsThatAllowHacking.length === 0) {
-        return this.gainCodingContractReward({ type: CodingContractRewardType.Money }, difficulty, adjustedScaling);
+        return this.gainCodingContractReward({ type: CodingContractRewardType.Money }, difficulty, rewardScaling);
       }
 
       const totalGain = CONSTANTS.CodingContractBaseFactionRepGain * difficulty * adjustedScaling;
@@ -530,7 +530,7 @@ export function gainCodingContractReward(
                 : CodingContractRewardType.FactionReputationAll,
           },
           difficulty,
-          adjustedScaling,
+          rewardScaling,
         );
       }
       const randomCompany = companies[getRandomIntInclusive(0, companies.length - 1)];

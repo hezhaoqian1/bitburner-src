@@ -30,6 +30,9 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
     contract: CodingContract,
     answer: unknown,
   ): string {
+    if (server.getContract(contract.fn) !== contract) {
+      throw helpers.errorMessage(ctx, `Cannot find contract '${contract.fn}' on server '${server.hostname}'`);
+    }
     const validationResult = contract.isValid(answer);
     if (!validationResult.success) {
       throw helpers.errorMessage(ctx, validationResult.message);
@@ -117,7 +120,10 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
         difficulty: contract.getDifficulty(),
         numTriesRemaining: () => {
           helpers.checkEnvFlags(ctx);
-          return contract.getMaxNumTries() - contract.tries;
+          if (server.getContract(contract.fn) !== contract) {
+            return 0;
+          }
+          return Math.max(0, contract.getMaxNumTries() - contract.tries);
         },
       } as CodingContractObject;
     },
@@ -129,7 +135,7 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
     getNumTriesRemaining: (ctx, _filename, _host?) => {
       const filename = helpers.string(ctx, "filename", _filename);
       const [contract] = getCodingContract(ctx, _host, filename);
-      return contract.getMaxNumTries() - contract.tries;
+      return Math.max(0, contract.getMaxNumTries() - contract.tries);
     },
     createDummyContract: (ctx, _type, _host?) => {
       const type = getEnumHelper("CodingContractName").nsGetMember(ctx, _type);
