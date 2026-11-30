@@ -15,6 +15,7 @@ import { Requirement } from "../../ui/Components/Requirement";
 import { Faction } from "../Faction";
 import { getFactionAugmentationsFiltered, joinFaction } from "../FactionHelpers";
 import { Factions } from "../Factions";
+import { favorNeededToDonate } from "../formulas/donation";
 import { ShareOption } from "./ShareOption";
 
 export const InvitationsSeen = new Set<FactionName>();
@@ -75,6 +76,15 @@ interface FactionElementProps {
 const FactionElement = (props: FactionElementProps): React.ReactElement => {
   const facInfo = props.faction.getInfo();
   const augsLeft = getFactionAugmentationsFiltered(props.faction).filter((aug) => !Player.hasAugmentation(aug)).length;
+  const hasSavedFavorOnly = !props.faction.isMember && !props.faction.alreadyInvited && props.faction.favor > 0;
+  const showRightMetrics = props.faction.isMember || hasSavedFavorOnly;
+  const favorToDonate = favorNeededToDonate();
+  const canDonate =
+    !props.faction.isBanned &&
+    facInfo.offersWork() &&
+    Number.isFinite(favorToDonate) &&
+    favorToDonate >= 0 &&
+    props.faction.favor >= favorToDonate;
 
   function openFaction(faction: Faction): void {
     Router.toPage(Page.Faction, { faction });
@@ -98,7 +108,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
         display: "grid",
         p: 1,
         alignItems: "center",
-        gridTemplateColumns: "minmax(0, 4fr)" + (props.faction.isMember ? " 1fr" : ""),
+        gridTemplateColumns: "minmax(0, 4fr)" + (showRightMetrics ? " minmax(170px, 1fr)" : ""),
       }}
     >
       <Box display="flex" sx={{ alignItems: "center" }}>
@@ -132,7 +142,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
               alignItems: "center",
             }}
           >
-            {props.faction.discovery === FactionDiscovery.known ? (
+            {props.faction.discovery === FactionDiscovery.known || props.faction.favor > 0 ? (
               <Tooltip
                 title={
                   <>
@@ -191,7 +201,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           </Typography>
 
           <span style={{ display: "flex", alignItems: "center" }}>
-            {props.faction.isMember || props.faction.alreadyInvited ? (
+            {props.faction.isMember || props.faction.alreadyInvited || props.faction.favor > 0 ? (
               <>
                 {!Player.hasGangWith(props.faction.name) && <WorkTypesOffered faction={props.faction} />}
                 <Typography variant="body2" sx={{ display: "flex", whiteSpace: "nowrap" }}>{`${
@@ -215,6 +225,24 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           </Typography>
         </Box>
       )}
+      {hasSavedFavorOnly && (
+        <Box display="grid" sx={{ alignItems: "center", justifyItems: "left", gridAutoFlow: "row" }}>
+          <Typography sx={{ color: Settings.theme.rep }}>{formatFavor(props.faction.favor)} favor</Typography>
+          {props.faction.isBanned ? (
+            <Typography variant="body2" sx={{ color: Settings.theme.disabled }}>
+              Unavailable this run
+            </Typography>
+          ) : canDonate ? (
+            <Typography variant="body2" sx={{ color: "warning.main" }}>
+              Donations unlocked
+            </Typography>
+          ) : facInfo.offersWork() ? (
+            <Typography variant="body2" color="secondary">
+              +{formatFavor(props.faction.favor)}% rep gain
+            </Typography>
+          ) : null}
+        </Box>
+      )}
     </Paper>
   );
 };
@@ -232,9 +260,13 @@ export function FactionsRoot(): React.ReactElement {
   const joinedFactions = Object.values(Factions).filter((faction) => faction.isMember);
   // Display invitations and rumors in the order they were received
   const invitedFactions = Player.factionInvitations.map((facName) => Factions[facName]).filter((faction) => !!faction);
+  // Display previously joined factions that hold permanent Favor so players can track Favor & re-join criteria after resets
+  const savedFavorFactions = Object.values(Factions)
+    .filter((faction) => faction.favor > 0 && !faction.isMember && !faction.alreadyInvited)
+    .sort((a, b) => b.favor - a.favor || a.name.localeCompare(b.name));
   const rumoredFactions = [...Player.factionRumors]
     .map((facName) => Factions[facName])
-    .filter((faction) => !!faction && !faction.isMember && !faction.alreadyInvited);
+    .filter((faction) => !!faction && !faction.isMember && !faction.alreadyInvited && faction.favor <= 0);
 
   return (
     <Container disableGutters maxWidth="lg" sx={{ mx: 0, mb: 10 }}>
@@ -308,6 +340,22 @@ export function FactionsRoot(): React.ReactElement {
           </Box>
         </span>
       </Box>
+      {savedFavorFactions.length > 0 && (
+        <Box className="factions-saved-favor" sx={{ mt: 2, pr: { md: "180px" } }}>
+          <Typography variant="h5" color="primary">
+            Saved Favor (Previously Joined)
+          </Typography>
+          <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+            Your earned Favor carries over across resets (+1% reputation gain per Favor). Hover a faction name to see
+            its re-join requirements.
+          </Typography>
+          <Box sx={{ display: "grid", gap: 1, gridAutoRows: "minmax(70px, auto)" }}>
+            {savedFavorFactions.map((faction) => (
+              <FactionElement key={faction.name} faction={faction} rerender={rerender} />
+            ))}
+          </Box>
+        </Box>
+      )}
       <div style={{ margin: "15px 0" }}>
         <Typography variant="h5" color="primary">
           Share RAM

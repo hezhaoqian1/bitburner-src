@@ -54,6 +54,80 @@ function setInitialExpForPlayer() {
   Player.hp.current = Player.hp.max;
 }
 
+function formatResetRam(gb: number): string {
+  if (!Number.isFinite(gb) || gb < 0) return "0GB";
+  if (gb >= 1_048_576) {
+    const pb = gb / 1_048_576;
+    return `${Number.isInteger(pb) ? pb : pb.toFixed(2)}PB`;
+  }
+  if (gb >= 1_024) {
+    const tb = gb / 1_024;
+    return `${Number.isInteger(tb) ? tb : tb.toFixed(2)}TB`;
+  }
+  return `${Number.isInteger(gb) ? gb : gb.toFixed(2)}GB`;
+}
+
+function formatResetFavor(favor: number): string {
+  if (!Number.isFinite(favor) || favor < 0) return "0.0";
+  return favor < 1 ? favor.toFixed(2) : favor.toFixed(1);
+}
+
+function printPostResetSummary(
+  homeComp: { scripts: { size: number }; maxRam: number },
+  favorBefore: ReadonlyMap<FactionName, number>,
+): void {
+  const augCount = Player.augmentations.length;
+  if (augCount > 0) {
+    Terminal.print(
+      `Augmentation reset complete — ${augCount} permanent Augmentation${
+        augCount === 1 ? "" : "s"
+      } active (see Stats / Augmentations).`,
+    );
+  } else {
+    Terminal.print("Soft reset complete — stats, money, and remote servers have been reset.");
+  }
+
+  const savedFavorEntries = Object.values(Factions)
+    .filter((f) => f.favor >= 0.01)
+    .map((f) => ({
+      name: f.name,
+      favor: f.favor,
+      delta: Math.max(0, f.favor - (favorBefore.get(f.name) ?? 0)),
+    }))
+    .sort((a, b) => {
+      const aGained = a.delta >= 0.01 ? 1 : 0;
+      const bGained = b.delta >= 0.01 ? 1 : 0;
+      return bGained - aGained || b.delta - a.delta || b.favor - a.favor || a.name.localeCompare(b.name);
+    });
+
+  if (savedFavorEntries.length > 0) {
+    const shown = savedFavorEntries.slice(0, 3).map((entry) => {
+      const base = `${entry.name} ${formatResetFavor(entry.favor)}`;
+      return entry.delta >= 0.01 ? `${base} (+${formatResetFavor(entry.delta)})` : base;
+    });
+    const extra = savedFavorEntries.length > 3 ? ` (+${savedFavorEntries.length - 3} more)` : "";
+    Terminal.print(`Saved Faction Favor: ${shown.join(", ")}${extra} — view all on the Factions page.`);
+  }
+
+  const scriptCount = homeComp.scripts.size;
+  const homeRamStr = formatResetRam(homeComp.maxRam);
+  if (scriptCount > 0) {
+    Terminal.print(
+      `Kept ${scriptCount} script${
+        scriptCount === 1 ? "" : "s"
+      } and ${homeRamStr} RAM on home (scripts stop on reset). Type 'ls' to view them and re-run your starter script.`,
+    );
+  } else {
+    Terminal.print(
+      `Kept your home computer (${homeRamStr} RAM). Run 'nano' to write a starter script or hack 'n00dles' to rebuild.`,
+    );
+  }
+
+  Terminal.print(
+    "Quick start: run scripts against 'n00dles' (or study Computer Science for free at City -> Rothman University) to level Hacking fast, then check Factions / Milestones.",
+  );
+}
+
 // Prestige by purchasing augmentation
 export function prestigeAugmentation(): void {
   // We must kill all scripts before doing anything else.
@@ -108,8 +182,12 @@ export function prestigeAugmentation(): void {
   }
 
   // Gain favor for Companies and Factions
+  const favorBefore = new Map<FactionName, number>();
   for (const company of Object.values(Companies)) company.prestigeAugmentation();
-  for (const faction of Object.values(Factions)) faction.prestigeAugmentation();
+  for (const faction of Object.values(Factions)) {
+    favorBefore.set(faction.name, faction.favor);
+    faction.prestigeAugmentation();
+  }
 
   // Stop a Terminal action if there is one.
   Terminal.prestige();
@@ -202,6 +280,7 @@ export function prestigeAugmentation(): void {
   InvitationsSeen.clear();
 
   setInitialExpForPlayer();
+  printPostResetSummary(homeComp, favorBefore);
 }
 
 // Prestige by destroying Bit Node and gaining a Source File

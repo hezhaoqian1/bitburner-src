@@ -77,7 +77,7 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
 
   return (
     <Paper sx={{ my: 1, p: 1 }}>
-      <Typography>
+      <Typography sx={{ pr: { md: "180px" } }}>
         You can share free RAM of your home computer with your factions to get a bonus multiplier for reputation gain.
         Each time you share your free RAM, you get a boost for {ShareBonusTime / 1000} seconds. After that, you lose the
         boost and get back your shared RAM. You can share free RAM of other servers that you have admin rights to by
