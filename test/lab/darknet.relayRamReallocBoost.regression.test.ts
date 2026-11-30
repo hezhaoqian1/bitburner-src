@@ -476,6 +476,14 @@ describe("Darknet PR-D11 — Relay-Assisted RAM Liberation (darknetRelayRamReall
       leaf.difficulty = 1;
       leaf.blockedRam = 20;
       leaf.updateRamUsed(20);
+      // Isolate leaf from any random pre-existing edges to r1/darkweb so freezing r2 deterministically breaks its relay chain
+      for (const existing of [...leaf.serversOnNetwork]) {
+        const other = GetServer(existing);
+        if (other) {
+          other.serversOnNetwork = other.serversOnNetwork.filter((h) => h !== leaf.hostname);
+        }
+      }
+      leaf.serversOnNetwork = [];
       connectServers(r1, r2);
       connectServers(r2, leaf);
 
