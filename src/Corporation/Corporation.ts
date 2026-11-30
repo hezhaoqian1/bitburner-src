@@ -63,6 +63,13 @@ function addFiniteCap(a: number, b: number): number {
   return sum >= 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
 }
 
+function clampPositiveOverflow(value: number): number {
+  if (Number.isFinite(value)) {
+    return value;
+  }
+  return value > 0 ? Number.MAX_VALUE : 0;
+}
+
 function isAllowedUnlock(entry: unknown): entry is CorpUnlockName {
   return isMember("CorpUnlockName", entry) || entry === "VeChain";
 }
@@ -419,27 +426,27 @@ export class Corporation {
   }
 
   determineValuation(): void {
-    this.valuationsList.push(this.cycleValuation); //Add current valuation to the list
+    this.valuationsList.push(clampFinite(this.cycleValuation)); //Add current valuation to the list
     if (this.valuationsList.length > corpConstants.valuationLength) this.valuationsList.shift();
-    let val = this.valuationsList.reduce((a, b) => a + b); //Calculate valuations sum
-    val /= this.valuationsList.length; //Calculate the average
-    this.valuation = val;
+    const len = this.valuationsList.length;
+    this.valuation = this.valuationsList.reduce((acc, v) => addFiniteCap(acc, clampFinite(v) / len), 0);
   }
 
   updateTotalAssets(): void {
-    let assets = this.funds;
+    let assets = clampFinite(this.funds);
     this.divisions.forEach((ind) => {
-      assets += ind.calculateRecoupableValue();
+      assets = addFiniteCap(assets, clampFinite(ind.calculateRecoupableValue()));
       for (const warehouse of getRecordValues(ind.warehouses)) {
         for (const mat of getRecordValues(warehouse.materials)) {
-          assets += mat.stored * mat.averagePrice;
+          assets = addFiniteCap(assets, clampPositiveOverflow(mat.stored * mat.averagePrice));
         }
         for (const prod of ind.products.values()) {
-          assets += prod.cityData[warehouse.city].stored * prod.cityData[warehouse.city].productionCost;
+          const cityData = prod.cityData[warehouse.city];
+          assets = addFiniteCap(assets, clampPositiveOverflow(cityData.stored * cityData.productionCost));
         }
       }
     });
-    this.previousTotalAssets = this.totalAssets;
+    this.previousTotalAssets = clampFinite(this.totalAssets);
     this.totalAssets = assets;
   }
 
@@ -454,10 +461,14 @@ export class Corporation {
     if (ceoOwnership === null) {
       ceoOwnership = this.numShares / this.totalShares;
     }
-    const ceoConfidence = 0.5 + Math.sqrt(Math.max(0, ceoOwnership));
-    const marketCap = this.valuation * ceoConfidence;
-    const targetPrice = marketCap / this.totalShares;
-    return Number.isFinite(targetPrice) ? targetPrice : 0;
+    const safeOwnership = Number.isFinite(ceoOwnership) ? Math.max(0, ceoOwnership) : 0;
+    const ceoConfidence = 0.5 + Math.sqrt(safeOwnership);
+    const safeValuation = clampFinite(this.valuation);
+    const targetPrice = (safeValuation / this.totalShares) * ceoConfidence;
+    if (Number.isFinite(targetPrice)) {
+      return targetPrice;
+    }
+    return safeValuation > 0 ? Number.MAX_VALUE : 0;
   }
 
   updateSharePrice(): void {
@@ -467,7 +478,9 @@ export class Corporation {
     } else {
       this.sharePrice *= 1 - Math.random() * 0.01;
     }
-    if (this.sharePrice <= 0.01) {
+    if (!Number.isFinite(this.sharePrice)) {
+      this.sharePrice = this.sharePrice > 0 ? Number.MAX_VALUE : 0.01;
+    } else if (this.sharePrice <= 0.01) {
       this.sharePrice = 0.01;
     }
   }
@@ -485,50 +498,83 @@ export class Corporation {
     if (!Number.isFinite(this.totalShares) || this.totalShares <= 0) {
       return [0, 0, 0];
     }
-    let sharesRemaining = numShares;
-    let sharesUntilUpdate = this.shareSalesUntilPriceUpdate;
-    let sharePrice = this.sharePrice;
-    let sharesSold = 0;
-    let profit = 0;
+    let sharePrice =
+      Number.isFinite(this.sharePrice) && this.sharePrice >= 0
+        ? this.sharePrice
+        : this.sharePrice > 0
+        ? Number.MAX_VALUE
+        : 0;
+    let sharesUntilUpdate =
+      Number.isFinite(this.shareSalesUntilPriceUpdate) && this.shareSalesUntilPriceUpdate > 0
+        ? Math.min(this.shareSalesUntilPriceUpdate, corpConstants.sharesPerPriceUpdate)
+        : corpConstants.sharesPerPriceUpdate;
 
-    const sharesPerStep = Math.sign(numShares || 1) * corpConstants.sharesPerPriceUpdate;
-    const maxIterations = Math.ceil(numShares / sharesPerStep);
+    if (!Number.isFinite(numShares) || numShares === 0) {
+      return [0, sharePrice, sharesUntilUpdate];
+    }
 
-    if (isNaN(maxIterations) || maxIterations > 10e6) {
+    const sign = Math.sign(numShares);
+    let remainingAbs = Math.abs(numShares);
+    const totalSteps =
+      remainingAbs < sharesUntilUpdate
+        ? 1
+        : 1 + Math.ceil((remainingAbs - sharesUntilUpdate) / corpConstants.sharesPerPriceUpdate);
+
+    if (!Number.isFinite(totalSteps) || totalSteps > 10e6) {
       console.error(
-        `Something went wrong or unexpected when calculating share sale. Max iterations calculated to be ${maxIterations}`,
+        `Something went wrong or unexpected when calculating share sale. Max iterations calculated to be ${totalSteps}`,
       );
       return [0, 0, 0];
     }
 
-    for (let i = 0; i < maxIterations; ++i) {
-      if (Math.abs(sharesRemaining) < Math.abs(sharesUntilUpdate)) {
-        profit += sharePrice * sharesRemaining;
-        sharesUntilUpdate -= sharesRemaining;
+    let sharesSold = 0;
+    let profit = 0;
+
+    while (remainingAbs > 0) {
+      if (remainingAbs < sharesUntilUpdate) {
+        profit = addFiniteCap(profit, clampFinite(sharePrice * (sign * remainingAbs)));
+        sharesUntilUpdate -= remainingAbs;
+        remainingAbs = 0;
         break;
       } else {
-        profit += sharePrice * sharesPerStep;
-        sharesRemaining -= sharesPerStep;
-        sharesSold += sharesPerStep;
+        const stepShares = sign * sharesUntilUpdate;
+        profit = addFiniteCap(profit, clampFinite(sharePrice * stepShares));
+        remainingAbs -= sharesUntilUpdate;
+        sharesSold += stepShares;
 
         // Update the share price
         const ceoOwnership = (this.numShares - sharesSold) / this.totalShares;
         const targetPrice = this.getTargetSharePrice(ceoOwnership);
-        if (sharePrice <= targetPrice) {
-          sharePrice *= 1 + 0.5 * 0.01;
-        } else {
-          sharePrice *= 1 - 0.5 * 0.01;
+        if (sharePrice > 0) {
+          if (sharePrice <= targetPrice) {
+            sharePrice *= 1 + 0.5 * 0.01;
+          } else {
+            sharePrice *= 1 - 0.5 * 0.01;
+          }
+          if (!Number.isFinite(sharePrice)) {
+            sharePrice = Number.MAX_VALUE;
+          } else if (sharePrice <= 0.01) {
+            sharePrice = 0.01;
+          }
         }
         sharesUntilUpdate = corpConstants.sharesPerPriceUpdate;
       }
     }
 
-    return [profit, sharePrice, sharesUntilUpdate];
+    return [profit === 0 ? 0 : profit, sharePrice, sharesUntilUpdate];
   }
 
   calculateShareBuyback(numShares: number): [cost: number, sharePrice: number, sharesUntilUpdate: number] {
+    if (!Number.isFinite(this.totalShares) || this.totalShares <= 0) {
+      return [0, 0, 0];
+    }
+    if (!Number.isFinite(numShares) || numShares <= 0) {
+      const [, sharePrice, sharesUntilUpdate] = this.calculateShareSale(0);
+      return [0, sharePrice, sharesUntilUpdate];
+    }
     const [profit, sharePrice, sharesUntilUpdate] = this.calculateShareSale(-numShares);
-    const cost = -1.1 * profit;
+    const rawCost = -1.1 * profit;
+    const cost = rawCost === 0 ? 0 : clampFinite(rawCost);
     return [cost, sharePrice, sharesUntilUpdate];
   }
 
@@ -793,13 +839,6 @@ export class Corporation {
       corporation.maxDivisions = 20 * currentNodeMults.CorporationDivisions;
     }
     if (
-      typeof corporation.totalShares !== "number" ||
-      !Number.isFinite(corporation.totalShares) ||
-      corporation.totalShares < 0
-    ) {
-      corporation.totalShares = corpConstants.initialShares;
-    }
-    if (
       typeof corporation.numShares !== "number" ||
       !Number.isFinite(corporation.numShares) ||
       corporation.numShares < 0
@@ -821,9 +860,23 @@ export class Corporation {
       corporation.issuedShares = 0;
     }
     if (
-      typeof corporation.shareSalesUntilPriceUpdate !== "number" ||
-      !Number.isFinite(corporation.shareSalesUntilPriceUpdate)
+      typeof corporation.totalShares !== "number" ||
+      !Number.isFinite(corporation.totalShares) ||
+      corporation.totalShares <= 0
     ) {
+      const shareSum = addFiniteCap(
+        addFiniteCap(corporation.numShares, corporation.investorShares),
+        corporation.issuedShares,
+      );
+      corporation.totalShares = Math.max(corpConstants.initialShares, shareSum);
+    }
+    if (
+      typeof corporation.shareSalesUntilPriceUpdate !== "number" ||
+      !Number.isFinite(corporation.shareSalesUntilPriceUpdate) ||
+      corporation.shareSalesUntilPriceUpdate <= 0
+    ) {
+      corporation.shareSalesUntilPriceUpdate = corpConstants.sharesPerPriceUpdate;
+    } else if (corporation.shareSalesUntilPriceUpdate > corpConstants.sharesPerPriceUpdate) {
       corporation.shareSalesUntilPriceUpdate = corpConstants.sharesPerPriceUpdate;
     }
     if (typeof corporation.shareSaleCooldown !== "number" || !Number.isFinite(corporation.shareSaleCooldown)) {

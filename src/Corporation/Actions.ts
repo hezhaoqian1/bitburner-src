@@ -143,20 +143,27 @@ export function issueDividends(corporation: Corporation, rate: number): void {
 }
 
 export function goPublic(corporation: Corporation, numShares: number): void {
-  const ceoOwnership = (corporation.numShares - numShares) / corporation.totalShares;
-  const initialSharePrice = corporation.getTargetSharePrice(ceoOwnership);
-
-  if (isNaN(numShares) || numShares < 0) {
+  if (corporation.public) {
+    throw new Error("Corporation is already public");
+  }
+  if (!Number.isInteger(numShares) || numShares < 0) {
     throw new Error("Invalid value for number of issued shares");
   }
   if (numShares > corporation.numShares) {
     throw new Error("You don't have that many shares to issue!");
   }
+  const ceoOwnership =
+    Number.isFinite(corporation.totalShares) && corporation.totalShares > 0
+      ? (corporation.numShares - numShares) / corporation.totalShares
+      : 0;
+  const initialSharePrice = corporation.getTargetSharePrice(ceoOwnership);
+
   corporation.public = true;
   corporation.sharePrice = initialSharePrice;
   corporation.issuedShares += numShares;
   corporation.numShares -= numShares;
-  corporation.gainFunds(numShares * initialSharePrice, "public equity");
+  const ipoFunds = numShares * initialSharePrice;
+  corporation.gainFunds(Number.isFinite(ipoFunds) ? ipoFunds : ipoFunds > 0 ? Number.MAX_VALUE : 0, "public equity");
 }
 
 export function issueNewShares(
