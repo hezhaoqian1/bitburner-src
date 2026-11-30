@@ -35,7 +35,13 @@ export const GraftableAugmentations = (): Record<string, GraftableAugmentation> 
   return gAugs;
 };
 
-const canGraft = (aug: GraftableAugmentation): Result => {
+const canGraft = (aug: GraftableAugmentation | undefined): Result => {
+  if (!aug) {
+    return { success: false, message: "No augmentation selected." };
+  }
+  if (Player.hasAugmentation(aug.augmentation.name)) {
+    return { success: false, message: "You already own or have queued this augmentation." };
+  }
   if (Player.city !== CityName.NewTokyo) {
     return { success: false, message: "You must be in New Tokyo to begin grafting an augmentation." };
   }
@@ -70,17 +76,23 @@ const AugPreReqsChecklist = (props: IProps): React.ReactElement => {
 };
 
 export const GraftingRoot = (): React.ReactElement => {
-  const graftableAugmentations = useState(GraftableAugmentations())[0];
+  const [graftableAugmentations] = useState(GraftableAugmentations);
 
-  const [selectedAug, setSelectedAug] = useState(getGraftingAvailableAugs()[0]);
+  const [selectedAug, setSelectedAug] = useState<AugmentationName | undefined>(() => getGraftingAvailableAugs()[0]);
   const [graftOpen, setGraftOpen] = useState(false);
   const [filterText, setFilterText] = useState("");
-  const selectedAugmentation = Augmentations[selectedAug];
   const rerender = useCycleRerender();
+
+  const availableAugs = getGraftingAvailableAugs();
+  const effectiveSelectedAug =
+    selectedAug !== undefined && availableAugs.includes(selectedAug) ? selectedAug : availableAugs[0];
+  const selectedGraftableAug =
+    effectiveSelectedAug !== undefined ? graftableAugmentations[effectiveSelectedAug] : undefined;
+  const selectedAugmentation = effectiveSelectedAug !== undefined ? Augmentations[effectiveSelectedAug] : undefined;
 
   const matches = (s1: string, s2: string) => s1.toLowerCase().includes(s2.toLowerCase());
   const getAugsSorted = (): AugmentationName[] => {
-    const augs = getGraftingAvailableAugs();
+    const augs = [...availableAugs];
     if (Settings.PurchaseAugmentationsOrder === PurchaseAugmentationsOrderSetting.Cost) {
       augs.sort((a, b) => graftableAugmentations[a].cost - graftableAugmentations[b].cost);
     }
@@ -100,7 +112,7 @@ export const GraftingRoot = (): React.ReactElement => {
     rerender();
   };
 
-  const checkResult = canGraft(graftableAugmentations[selectedAug]);
+  const checkResult = canGraft(selectedGraftableAug);
 
   return (
     <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
@@ -135,7 +147,7 @@ export const GraftingRoot = (): React.ReactElement => {
             </Button>
           </Box>
         </Paper>
-        {getGraftingAvailableAugs().length > 0 ? (
+        {effectiveSelectedAug !== undefined && selectedGraftableAug && selectedAugmentation ? (
           <Paper sx={{ mb: 1, width: "fit-content", display: "grid", gridTemplateColumns: "1fr 3fr" }}>
             <Box>
               <TextField
@@ -148,7 +160,7 @@ export const GraftingRoot = (): React.ReactElement => {
               />
               <List sx={{ height: 400, overflowY: "scroll", borderRight: `1px solid ${Settings.theme.welllight}` }}>
                 {getAugsSorted().map((k, i) => (
-                  <ListItemButton key={i + 1} onClick={() => setSelectedAug(k)} selected={selectedAug === k}>
+                  <ListItemButton key={i + 1} onClick={() => setSelectedAug(k)} selected={effectiveSelectedAug === k}>
                     <Typography
                       sx={{
                         color: canGraft(graftableAugmentations[k]).success
@@ -164,14 +176,14 @@ export const GraftingRoot = (): React.ReactElement => {
             </Box>
             <Box sx={{ m: 1 }}>
               <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-                <Construction sx={{ mr: 1 }} /> {selectedAug}
+                <Construction sx={{ mr: 1 }} /> {effectiveSelectedAug}
               </Typography>
               <Tooltip title={checkResult.message}>
                 <span>
                   <Button onClick={() => setGraftOpen(true)} sx={{ width: "100%" }} disabled={!checkResult.success}>
                     Graft Augmentation (
                     <Typography>
-                      <Money money={graftableAugmentations[selectedAug].cost} forPurchase={true} />
+                      <Money money={selectedGraftableAug.cost} forPurchase={true} />
                     </Typography>
                     )
                   </Button>
@@ -181,7 +193,7 @@ export const GraftingRoot = (): React.ReactElement => {
                 open={graftOpen}
                 onClose={() => setGraftOpen(false)}
                 onConfirm={() => {
-                  const checkResult = canGraft(graftableAugmentations[selectedAug]);
+                  const checkResult = canGraft(selectedGraftableAug);
                   if (!checkResult.success) {
                     setGraftOpen(false);
                     dialogBoxCreate(checkResult.message);
@@ -189,7 +201,7 @@ export const GraftingRoot = (): React.ReactElement => {
                   }
                   Player.startWork(
                     new GraftingWork({
-                      augmentation: selectedAug,
+                      augmentation: effectiveSelectedAug,
                       singularity: false,
                     }),
                   );
@@ -201,7 +213,7 @@ export const GraftingRoot = (): React.ReactElement => {
                     Cancelling grafting will <b>not</b> save grafting progress, and the money you spend will <b>not</b>{" "}
                     be returned.
                     {!Player.hasAugmentation(AugmentationName.CongruityImplant) &&
-                      selectedAug !== AugmentationName.CongruityImplant && (
+                      effectiveSelectedAug !== AugmentationName.CongruityImplant && (
                         <>
                           <br />
                           <br />
@@ -214,9 +226,7 @@ export const GraftingRoot = (): React.ReactElement => {
               <Box sx={{ maxHeight: 330, overflowY: "scroll" }}>
                 <Typography color={Settings.theme.info}>
                   <b>Time to Graft:</b>{" "}
-                  {convertTimeMsToTimeElapsedString(
-                    calculateGraftingTimeWithBonus(graftableAugmentations[selectedAug]),
-                  )}
+                  {convertTimeMsToTimeElapsedString(calculateGraftingTimeWithBonus(selectedGraftableAug))}
                   {/* Use formula so the displayed creation time is accurate to player bonus */}
                 </Typography>
 

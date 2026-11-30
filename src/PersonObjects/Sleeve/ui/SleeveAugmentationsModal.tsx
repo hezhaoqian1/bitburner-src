@@ -13,7 +13,11 @@ interface IProps {
 }
 
 export function SleeveAugmentationsModal(props: IProps): React.ReactElement {
-  const rerender = useRerender(150);
+  const rerender = useRerender(props.open ? 150 : undefined);
+
+  if (!props.open) {
+    return <></>;
+  }
 
   // Array of all owned Augmentations. Names only
   const ownedAugNames = props.sleeve.augmentations.map((e) => e.name);

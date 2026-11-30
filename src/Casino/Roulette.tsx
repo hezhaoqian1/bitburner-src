@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
@@ -107,23 +107,30 @@ function Single(s: number): Strategy {
 }
 
 export function Roulette(): React.ReactElement {
-  const [rng] = useState(new WHRNG(new Date().getTime()));
+  const [rng] = useState(() => new WHRNG(new Date().getTime()));
   const [investment, setInvestment] = useState(initialBet);
   const [canPlay, setCanPlay] = useState(true);
   const [status, setStatus] = useState<string | JSX.Element>("waiting");
   const [n, setN] = useState(0);
   const [lock, setLock] = useState(true);
+  const spinTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const i = window.setInterval(step, 50);
-    return () => clearInterval(i);
-  });
+    return () => {
+      if (spinTimeoutRef.current !== null) {
+        window.clearTimeout(spinTimeoutRef.current);
+        spinTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
-  function step(): void {
-    if (!lock) {
+  useEffect(() => {
+    if (lock) return;
+    const i = window.setInterval(() => {
       setN(Math.floor(Math.random() * 37));
-    }
-  }
+    }, 50);
+    return () => window.clearInterval(i);
+  }, [lock]);
 
   function currentNumber(): string {
     if (n === 0) return "0";
@@ -132,15 +139,20 @@ export function Roulette(): React.ReactElement {
   }
 
   function play(strategy: Strategy): void {
-    if (reachedLimit() || !hasEnoughMoney(investment)) {
+    if (!canPlay || investment <= 0 || reachedLimit() || !hasEnoughMoney(investment)) {
       return;
     }
 
+    const wager = investment;
     setCanPlay(false);
     setLock(false);
     setStatus("playing");
 
-    setTimeout(() => {
+    if (spinTimeoutRef.current !== null) {
+      window.clearTimeout(spinTimeoutRef.current);
+    }
+    spinTimeoutRef.current = window.setTimeout(() => {
+      spinTimeoutRef.current = null;
       let n = Math.floor(rng.random() * 37);
       let status = <></>;
       let gain = 0;
@@ -153,14 +165,14 @@ export function Roulette(): React.ReactElement {
         }
       }
       if (playerWin) {
-        gain = investment * strategy.payout;
+        gain = wager * strategy.payout;
         status = (
           <>
             won <Money money={gain} />
           </>
         );
       } else {
-        gain = -investment;
+        gain = -wager;
         status = (
           <>
             lost <Money money={-gain} />

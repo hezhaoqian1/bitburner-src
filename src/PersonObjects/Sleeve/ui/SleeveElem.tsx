@@ -258,18 +258,22 @@ export function SleeveElem(props: SleeveElemProps): React.ReactElement {
           {percentBar}
         </span>
       </Paper>
-      <MoreStatsModal open={statsOpen} onClose={() => setStatsOpen(false)} sleeve={props.sleeve} />
-      <TravelModal
-        open={travelOpen}
-        onClose={() => setTravelOpen(false)}
-        sleeve={props.sleeve}
-        rerender={props.rerender}
-      />
-      <SleeveAugmentationsModal
-        open={augmentationsOpen}
-        onClose={() => setAugmentationsOpen(false)}
-        sleeve={props.sleeve}
-      />
+      {statsOpen && <MoreStatsModal open={statsOpen} onClose={() => setStatsOpen(false)} sleeve={props.sleeve} />}
+      {travelOpen && (
+        <TravelModal
+          open={travelOpen}
+          onClose={() => setTravelOpen(false)}
+          sleeve={props.sleeve}
+          rerender={props.rerender}
+        />
+      )}
+      {augmentationsOpen && (
+        <SleeveAugmentationsModal
+          open={augmentationsOpen}
+          onClose={() => setAugmentationsOpen(false)}
+          sleeve={props.sleeve}
+        />
+      )}
     </>
   );
 }

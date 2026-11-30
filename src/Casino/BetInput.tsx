@@ -39,8 +39,10 @@ export function BetInput({
       setHelperText("Must bet a positive amount");
     } else if (bet > maxBet) {
       // This is for the player's convenience. They can type a bunch of 9s, and we will set the max bet for them.
+      isValid = true;
       setBetValue(String(maxBet));
       setBet(maxBet);
+      setHelperText("");
     } else {
       // Valid wager
       isValid = true;

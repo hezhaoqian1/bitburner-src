@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
@@ -138,17 +138,23 @@ const initialBet = 1000;
 const maxBet = 1e6;
 
 export function SlotMachine(): React.ReactElement {
-  const [rng] = useState(new WHRNG(Player.totalPlaytime));
+  const [rng] = useState(() => new WHRNG(Player.totalPlaytime));
   const [index, setIndex] = useState<number[]>([0, 0, 0, 0, 0]);
   const [locks, setLocks] = useState<number[]>([0, 0, 0, 0, 0]);
   const [investment, setInvestment] = useState(initialBet);
   const [canPlay, setCanPlay] = useState(true);
   const [status, setStatus] = useState<string | JSX.Element>("waiting");
+  const lockTimeoutRef = useRef<number | null>(null);
+  const stepRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    const i = window.setInterval(step, 50);
-    return () => clearInterval(i);
-  });
+    return () => {
+      if (lockTimeoutRef.current !== null) {
+        window.clearTimeout(lockTimeoutRef.current);
+        lockTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   function step(): void {
     let stoppedOne = false;
@@ -159,12 +165,21 @@ export function SlotMachine(): React.ReactElement {
       stoppedOne = true;
     }
 
+    if (!stoppedOne) return;
     setIndex(copy);
 
-    if (stoppedOne && copy.every((e, i) => e === locks[i])) {
+    if (copy.every((e, i) => e === locks[i])) {
       checkWinnings(getTable(copy, symbols));
     }
   }
+
+  stepRef.current = step;
+
+  useEffect(() => {
+    if (canPlay) return;
+    const i = window.setInterval(() => stepRef.current(), 50);
+    return () => window.clearInterval(i);
+  }, [canPlay]);
 
   function getTable(index: number[], symbols: string[]): string[][] {
     return [
@@ -187,14 +202,19 @@ export function SlotMachine(): React.ReactElement {
   }
 
   function play(): void {
-    if (reachedLimit() || !hasEnoughMoney(investment)) {
+    if (!canPlay || investment <= 0 || reachedLimit() || !hasEnoughMoney(investment)) {
       return;
     }
     setStatus("playing");
     win(-investment);
-    if (!canPlay) return;
     unlock();
-    setTimeout(lock, rng.random() * 2000 + 1000);
+    if (lockTimeoutRef.current !== null) {
+      window.clearTimeout(lockTimeoutRef.current);
+    }
+    lockTimeoutRef.current = window.setTimeout(() => {
+      lockTimeoutRef.current = null;
+      lock();
+    }, rng.random() * 2000 + 1000);
   }
 
   function lock(): void {
