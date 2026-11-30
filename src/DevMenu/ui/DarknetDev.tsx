@@ -152,6 +152,12 @@ export function DarknetDev(): React.ReactElement {
     rerender();
   };
 
+  const toggleRelayAuthBonus = (newValue: boolean): void => {
+    setDarknetFlag("darknetRelayAuthBonus", newValue);
+    notifyDarknetStateChanged();
+    rerender();
+  };
+
   const changeSelectedServerType = (event: SelectChangeEvent<string>): void => {
     const option = serverTypeOptions.find((opt) => opt.label === event.target.value);
     if (!option) return;
@@ -390,6 +396,18 @@ export function DarknetDev(): React.ReactElement {
               <>
                 Paint a 3-tier tactical signal relay overlay on the Darknet canvas: gold backbone edges, crimson
                 critical-bridge warnings, and dashed cyan active coverage rays.
+              </>
+            }
+          />
+          <OptionSwitch
+            checked={isDarknetFlagEnabled("darknetRelayAuthBonus")}
+            onChange={(newValue) => toggleRelayAuthBonus(newValue)}
+            text="Experimental: Relay Breach Synergy"
+            tooltip={
+              <>
+                Boost authentication Charisma XP (up to +35%) and first-breach cache discovery chance (up to +50%) on
+                active grid servers connected to an active Stasis/Backdoor relay chain, and relieve network-wide
+                backdoor authentication slowdown (up to -50% surplus exponent).
               </>
             }
           />

@@ -17,6 +17,7 @@ import { Settings } from "../../Settings/Settings";
 import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   buildDarknetTopologyNodeMap,
+  computeDarknetRelayAuthBonus,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
   computeDarknetRelayLabyrinthBonus,
@@ -30,6 +31,7 @@ import {
   computeDarknetSignalRelayBonus,
 } from "../utils/darknetNetworkUtils";
 import {
+  formatDarknetRelayAuthDetail,
   formatDarknetRelayCacheDetail,
   formatDarknetRelayHeartbleedDetail,
   formatDarknetRelayLabyrinthDetail,
@@ -40,6 +42,7 @@ import {
   formatDarknetRelayStockPromoDetail,
   formatDarknetRelayStormShieldDetail,
   formatDarknetServerRelayDetail,
+  type DarknetRelayAuthBonus,
   type DarknetRelayCacheBonus,
   type DarknetRelayHeartbleedBonus,
   type DarknetRelayLabyrinthBonus,
@@ -81,6 +84,7 @@ export const ServerDetailsModal = ({
     heartbleedBonus: DarknetRelayHeartbleedBonus | null;
     stormShieldBonus: DarknetRelayStormShieldBonus | null;
     labyrinthBonus: DarknetRelayLabyrinthBonus | null;
+    authBonus: DarknetRelayAuthBonus | null;
   } | null>(null);
 
   useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
@@ -129,6 +133,7 @@ export const ServerDetailsModal = ({
   const heartbleedBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayHeartbleedBoost");
   const stormShieldFlagEnabled = isDarknetFlagEnabled("darknetRelayStormShield");
   const labyrinthBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayLabyrinthBoost");
+  const authBonusFlagEnabled = isDarknetFlagEnabled("darknetRelayAuthBonus");
   const hasCaches = server.caches.length > 0;
   const hasBlockedRam = ramBlock > 0;
   const isMovableServer =
@@ -152,7 +157,7 @@ export const ServerDetailsModal = ({
     stasisAccelFlagEnabled,
   )}|${String(heartbleedBoostFlagEnabled)}|${String(stormShieldFlagEnabled)}|${String(
     labyrinthBoostFlagEnabled,
-  )}|${topologyRevision}`;
+  )}|${String(authBonusFlagEnabled)}|${topologyRevision}`;
   let serverRelay: DarknetSignalRelayBonus | null;
   let cacheBoost: DarknetRelayCacheBonus | null;
   let phishingBoost: DarknetRelayPhishingBonus | null;
@@ -163,6 +168,7 @@ export const ServerDetailsModal = ({
   let heartbleedBoost: DarknetRelayHeartbleedBonus | null;
   let stormShieldBonus: DarknetRelayStormShieldBonus | null;
   let labyrinthBonus: DarknetRelayLabyrinthBonus | null;
+  let authBonus: DarknetRelayAuthBonus | null;
   if (relayCacheRef.current?.key === relayCacheKey) {
     serverRelay = relayCacheRef.current.relayBonus;
     cacheBoost = relayCacheRef.current.cacheBonus;
@@ -174,6 +180,7 @@ export const ServerDetailsModal = ({
     heartbleedBoost = relayCacheRef.current.heartbleedBonus;
     stormShieldBonus = relayCacheRef.current.stormShieldBonus;
     labyrinthBonus = relayCacheRef.current.labyrinthBonus;
+    authBonus = relayCacheRef.current.authBonus;
   } else {
     const needRelay = server.hasAdminRights && relayFlagEnabled;
     const needCacheBoost = server.hasAdminRights && hasCaches && cacheBoostFlagEnabled;
@@ -185,6 +192,7 @@ export const ServerDetailsModal = ({
     const needHeartbleedBoost = server.hasAdminRights && canRelayHeartbleed && heartbleedBoostFlagEnabled;
     const needStormShield = server.hasAdminRights && isMovableServer && stormShieldFlagEnabled;
     const needLabyrinthBoost = isLabServer && labyrinthBoostFlagEnabled;
+    const needAuthBonus = canRelayHeartbleed && authBonusFlagEnabled;
     const activeFlagCount =
       Number(needRelay) +
       Number(needCacheBoost) +
@@ -195,7 +203,8 @@ export const ServerDetailsModal = ({
       Number(needStasisAccel) +
       Number(needHeartbleedBoost) +
       Number(needStormShield) +
-      Number(needLabyrinthBoost);
+      Number(needLabyrinthBoost) +
+      Number(needAuthBonus);
     if (activeFlagCount >= 2) {
       const status = computeDarknetRelayStatus(server.hostname, buildDarknetTopologyNodeMap());
       serverRelay = needRelay
@@ -276,6 +285,16 @@ export const ServerDetailsModal = ({
             bonusRadarRadius: status.labyrinthBonusRadarRadius,
           }
         : null;
+      authBonus = needAuthBonus
+        ? {
+            active: status.authBonusActive,
+            relayHops: status.authRelayHops,
+            relayBackboneSize: status.relayBackboneSize,
+            xpMult: status.authXpMult,
+            cacheChanceMult: status.authCacheChanceMult,
+            backdoorReliefMult: status.authBackdoorReliefMult,
+          }
+        : null;
     } else {
       serverRelay = needRelay ? computeDarknetSignalRelayBonus(server.hostname) : null;
       cacheBoost = needCacheBoost ? computeDarknetRelayCacheBonus(server.hostname) : null;
@@ -287,6 +306,7 @@ export const ServerDetailsModal = ({
       heartbleedBoost = needHeartbleedBoost ? computeDarknetRelayHeartbleedBonus(server.hostname) : null;
       stormShieldBonus = needStormShield ? computeDarknetRelayStormShield(server.hostname) : null;
       labyrinthBonus = needLabyrinthBoost ? computeDarknetRelayLabyrinthBonus(server.hostname) : null;
+      authBonus = needAuthBonus ? computeDarknetRelayAuthBonus(server.hostname) : null;
     }
     relayCacheRef.current = {
       key: relayCacheKey,
@@ -300,6 +320,7 @@ export const ServerDetailsModal = ({
       heartbleedBonus: heartbleedBoost,
       stormShieldBonus,
       labyrinthBonus,
+      authBonus,
     };
   }
   const relayDetail = serverRelay !== null ? formatDarknetServerRelayDetail(serverRelay) : null;
@@ -312,6 +333,7 @@ export const ServerDetailsModal = ({
   const heartbleedBoostDetail = heartbleedBoost !== null ? formatDarknetRelayHeartbleedDetail(heartbleedBoost) : null;
   const stormShieldDetail = stormShieldBonus !== null ? formatDarknetRelayStormShieldDetail(stormShieldBonus) : null;
   const labyrinthBoostDetail = labyrinthBonus !== null ? formatDarknetRelayLabyrinthDetail(labyrinthBonus) : null;
+  const authBonusDetail = authBonus !== null ? formatDarknetRelayAuthDetail(authBonus) : null;
 
   const logContent = recentLogs.map((log, index) => (
     <pre
@@ -432,6 +454,13 @@ export const ServerDetailsModal = ({
                   <Typography color="secondary">{labyrinthBoostDetail}</Typography>
                 </Tooltip>
               )}
+              {authBonus !== null && authBonusDetail !== null && (
+                <Tooltip
+                  title={`Relay Breach Synergy (depth ${authBonus.relayHops}) boosts authentication Charisma XP, increases first-breach cache discovery chance on this server, and relieves network-wide backdoor authentication slowdown.`}
+                >
+                  <Typography color="secondary">{authBonusDetail}</Typography>
+                </Tooltip>
+              )}
               <br />
               <div style={{ maxWidth: "300px" }}>
                 <ServerSummary server={server} enableAuth={true} showDetails={true} classes={classes} />
@@ -451,6 +480,13 @@ export const ServerDetailsModal = ({
                   title={`Relay Labyrinth Resonance (depth ${labyrinthBonus.relayHops}) accelerates Labyrinth recon (labreport/labradar) and expands labradar scan radius on this Labyrinth server.`}
                 >
                   <Typography color="secondary">{labyrinthBoostDetail}</Typography>
+                </Tooltip>
+              )}
+              {canRelayHeartbleed && authBonus !== null && authBonusDetail !== null && (
+                <Tooltip
+                  title={`Relay Breach Synergy (depth ${authBonus.relayHops}) boosts authentication Charisma XP, increases first-breach cache discovery chance on this server, and relieves network-wide backdoor authentication slowdown.`}
+                >
+                  <Typography color="secondary">{authBonusDetail}</Typography>
                 </Tooltip>
               )}
               <PasswordPrompt server={server} onClose={onClose} />
