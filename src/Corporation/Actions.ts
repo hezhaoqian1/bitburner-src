@@ -18,6 +18,7 @@ import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
 import { getRecordValues } from "../Types/Record";
 import {
   calculateOfficeSizeUpgradeCost,
+  calculateUpgradeCost,
   sellSharesFailureReason,
   buybackSharesFailureReason,
   issueNewSharesFailureReason,
@@ -25,6 +26,7 @@ import {
   canCreateCorporation,
   convertCreatingCorporationCheckResultToMessage,
   evaluateCorpFormula,
+  weightedAverageFinite,
 } from "./helpers";
 import type { PositiveInteger } from "../types";
 import { Factions } from "../Faction/Factions";
@@ -176,7 +178,8 @@ export function issueNewShares(
   const ceoOwnership = corporation.numShares / (corporation.totalShares + amount);
   const newSharePrice = corporation.getTargetSharePrice(ceoOwnership);
 
-  const profit = (amount * (corporation.sharePrice + newSharePrice)) / 2;
+  const rawProfit = amount * (corporation.sharePrice / 2 + newSharePrice / 2);
+  const profit = Number.isFinite(rawProfit) ? rawProfit : rawProfit > 0 ? Number.MAX_VALUE : 0;
 
   const cooldownMultiplier = corporation.totalShares / corpConstants.initialShares;
   corporation.issueNewSharesCooldown = corpConstants.issueNewSharesCooldown * cooldownMultiplier;
@@ -206,7 +209,8 @@ export function acceptInvestmentOffer(corporation: Corporation): void {
   const val = corporation.valuation;
   const percShares = corpConstants.fundingRoundShares[corporation.fundingRound];
   const roundMultiplier = corpConstants.fundingRoundMultiplier[corporation.fundingRound];
-  const funding = val * percShares * roundMultiplier;
+  const rawFunding = val * percShares * roundMultiplier;
+  const funding = Number.isFinite(rawFunding) ? rawFunding : rawFunding > 0 ? Number.MAX_VALUE : 0;
   const investShares = Math.floor(corpConstants.initialShares * percShares);
   corporation.fundingRound++;
   corporation.gainFunds(funding, "private equity");
@@ -346,8 +350,7 @@ export function bulkPurchase(
     throw new Error(`You cannot afford this purchase.`);
   }
   corp.loseFunds(cost, "materials");
-  material.averagePrice =
-    (material.averagePrice * material.stored + material.marketPrice * amt) / (material.stored + amt);
+  material.averagePrice = weightedAverageFinite(material.averagePrice, material.stored, material.marketPrice, amt);
   material.stored += amt;
   warehouse.sizeUsed = warehouse.sizeUsed + amt * matSize;
 }
@@ -357,6 +360,9 @@ export function sellShares(corporation: Corporation, numShares: number): number 
   if (failureReason) throw new Error(failureReason);
 
   const [profit, newSharePrice, newSharesUntilUpdate] = corporation.calculateShareSale(numShares);
+  if (!Number.isFinite(newSharesUntilUpdate) || newSharesUntilUpdate <= 0) {
+    throw new Error("Unable to calculate share sale for the requested amount.");
+  }
 
   corporation.numShares -= numShares;
   corporation.issuedShares += numShares;
@@ -372,6 +378,9 @@ export function buyBackShares(corporation: Corporation, numShares: number): bool
   if (failureReason) throw new Error(failureReason);
 
   const [cost, newSharePrice, newSharesUntilUpdate] = corporation.calculateShareBuyback(numShares);
+  if (!Number.isFinite(newSharesUntilUpdate) || newSharesUntilUpdate <= 0) {
+    throw new Error("Unable to calculate share buyback for the requested amount.");
+  }
 
   corporation.numShares += numShares;
   corporation.issuedShares -= numShares;
@@ -396,9 +405,12 @@ export function buyTea(corp: Corporation, office: OfficeSpace): boolean {
 }
 
 export function throwParty(corp: Corporation, office: OfficeSpace, costPerEmployee: number): number {
+  if (!Number.isFinite(costPerEmployee) || costPerEmployee <= 0 || office.numEmployees <= 0) {
+    return 0;
+  }
   const mult = 1 + costPerEmployee / 10e6;
   const cost = costPerEmployee * office.numEmployees;
-  if (corp.funds < cost) {
+  if (!Number.isFinite(mult) || !Number.isFinite(cost) || corp.funds < cost) {
     return 0;
   }
 
@@ -423,15 +435,26 @@ export function purchaseWarehouse(corp: Corporation, division: Division, city: C
 }
 
 export function upgradeWarehouseCost(level: number, amt: number): number {
-  return Array.from(Array(amt).keys()).reduce(
-    (acc, index) => acc + corpConstants.warehouseSizeUpgradeCostBase * Math.pow(1.07, level + 1 + index),
-    0,
-  );
+  if (!Number.isInteger(amt) || amt < 0 || !Number.isFinite(level)) {
+    return Number.NaN;
+  }
+  if (amt === 0) {
+    return 0;
+  }
+  if (amt <= 10_000) {
+    let acc = 0;
+    for (let index = 0; index < amt; index++) {
+      acc += corpConstants.warehouseSizeUpgradeCostBase * Math.pow(1.07, level + 1 + index);
+    }
+    return acc;
+  }
+  return calculateUpgradeCost(corpConstants.warehouseSizeUpgradeCostBase, 1.07, level + 1, amt as PositiveInteger);
 }
 
 export function upgradeWarehouse(corp: Corporation, division: Division, warehouse: Warehouse, amt = 1): void {
+  if (!Number.isInteger(amt) || amt < 1) return;
   const sizeUpgradeCost = upgradeWarehouseCost(warehouse.level, amt);
-  if (corp.funds < sizeUpgradeCost) return;
+  if (!Number.isFinite(sizeUpgradeCost) || corp.funds < sizeUpgradeCost) return;
   warehouse.level += amt;
   warehouse.updateSize(corp, division);
   corp.loseFunds(sizeUpgradeCost, "warehouse");
@@ -459,7 +482,8 @@ export function makeProduct(
   if (!division.offices[city]) {
     throw new Error(`Cannot develop a product in a city without an office!`);
   }
-  if (productName == null || productName === "") {
+  const sanitizedName = typeof productName === "string" ? productName.replace(/[<>]/g, "").trim() : "";
+  if (sanitizedName === "") {
     throw new Error("You must specify a name for your product!");
   }
   if (!division.makesProducts) {
@@ -473,7 +497,7 @@ export function makeProduct(
   }
 
   const product = new Product({
-    name: productName.replace(/[<>]/g, "").trim(), //Sanitize for HTMl elements?
+    name: sanitizedName, // Sanitize for HTML elements
     createCity: city,
     designInvestment: designInvest,
     advertisingInvestment: marketingInvest,

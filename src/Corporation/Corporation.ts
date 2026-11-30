@@ -520,7 +520,7 @@ export class Corporation {
         ? 1
         : 1 + Math.ceil((remainingAbs - sharesUntilUpdate) / corpConstants.sharesPerPriceUpdate);
 
-    if (!Number.isFinite(totalSteps) || totalSteps > 10e6) {
+    if (!Number.isFinite(totalSteps) || totalSteps > 10e6 + 1) {
       console.error(
         `Something went wrong or unexpected when calculating share sale. Max iterations calculated to be ${totalSteps}`,
       );
@@ -592,7 +592,7 @@ export class Corporation {
     const val = this.valuation;
     const percShares = corpConstants.fundingRoundShares[this.fundingRound];
     const roundMultiplier = corpConstants.fundingRoundMultiplier[this.fundingRound];
-    const funding = val * percShares * roundMultiplier;
+    const funding = clampPositiveOverflow(val * percShares * roundMultiplier);
     const investShares = Math.floor(corpConstants.initialShares * percShares);
     return {
       funds: funding,

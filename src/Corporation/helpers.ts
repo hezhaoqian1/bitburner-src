@@ -124,12 +124,38 @@ export function calculateMaxAffordableUpgrade(corp: Corporation, upgrade: CorpUp
   return sanitizedValue as PositiveInteger | 0;
 }
 
+/** Maximum shares permitted in a single sell/buyback transaction (matches 10e6 price-update steps in Corporation.calculateShareSale). */
+export const MAX_SHARES_PER_TRANSACTION = 1e13;
+
+export function weightedAverageFinite(oldVal: number, oldWeight: number, newVal: number, newWeight: number): number {
+  const safeOldW = Number.isFinite(oldWeight) && oldWeight > 0 ? oldWeight : 0;
+  const safeNewW = Number.isFinite(newWeight) && newWeight > 0 ? newWeight : 0;
+  const safeOldV = Number.isFinite(oldVal) ? oldVal : 0;
+  const safeNewV = Number.isFinite(newVal) ? newVal : 0;
+  const totalW = safeOldW + safeNewW;
+  if (totalW <= 0) return safeNewV;
+  if (Number.isFinite(totalW)) {
+    const directNum = safeOldV * safeOldW + safeNewV * safeNewW;
+    if (Number.isFinite(directNum)) {
+      return directNum / totalW;
+    }
+    const result = safeOldV * (safeOldW / totalW) + safeNewV * (safeNewW / totalW);
+    return Number.isFinite(result) ? result : Math.max(safeOldV, safeNewV);
+  }
+  const halfOld = safeOldW * 0.5;
+  const halfNew = safeNewW * 0.5;
+  const halfTotal = halfOld + halfNew;
+  const result = safeOldV * (halfOld / halfTotal) + safeNewV * (halfNew / halfTotal);
+  return Number.isFinite(result) ? result : Math.max(safeOldV, safeNewV);
+}
+
 /** Returns a string representing the reason a share sale should fail, or empty string if there is no issue. */
 export function sellSharesFailureReason(corp: Corporation, numShares: number): string {
   if (!isPositiveInteger(numShares)) return "Number of shares must be a positive integer.";
   else if (numShares > corp.numShares) return "You do not have that many shares to sell.";
   else if (numShares === corp.numShares) return "You cannot sell all your shares.";
-  else if (numShares > 1e14) return `Cannot sell more than ${formatShares(1e14)} shares at a time.`;
+  else if (numShares > MAX_SHARES_PER_TRANSACTION)
+    return `Cannot sell more than ${formatShares(MAX_SHARES_PER_TRANSACTION)} shares at a time.`;
   else if (!corp.public) return "Cannot sell shares before going public.";
   else if (corp.shareSaleCooldown)
     return `Cannot sell shares for another ${corp.convertCooldownToString(corp.shareSaleCooldown)}.`;
@@ -140,7 +166,8 @@ export function sellSharesFailureReason(corp: Corporation, numShares: number): s
 export function buybackSharesFailureReason(corp: Corporation, numShares: number): string {
   if (!isPositiveInteger(numShares)) return "Number of shares must be a positive integer.";
   if (numShares > corp.issuedShares) return "Not enough shares are available for buyback.";
-  if (numShares > 1e14) return `Cannot buy more than ${formatShares(1e14)} shares at a time.`;
+  if (numShares > MAX_SHARES_PER_TRANSACTION)
+    return `Cannot buy more than ${formatShares(MAX_SHARES_PER_TRANSACTION)} shares at a time.`;
   if (!corp.public) return "Cannot buy back shares before going public.";
 
   const [cost] = corp.calculateShareBuyback(numShares);

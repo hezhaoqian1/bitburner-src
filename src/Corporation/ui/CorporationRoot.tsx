@@ -24,20 +24,30 @@ export function CorporationRoot(): React.ReactElement {
   }
 
   const canExpand = corporation.divisions.size < corporation.maxDivisions;
+  const activeTab: string | number =
+    divisionName === "Overview"
+      ? "Overview"
+      : divisionName === -1
+      ? canExpand
+        ? -1
+        : "Overview"
+      : typeof divisionName === "string" && corporation.divisions.has(divisionName)
+      ? divisionName
+      : "Overview";
 
   return (
     <Context.Corporation.Provider value={corporation}>
-      <Tabs variant="scrollable" value={divisionName} onChange={handleChange} scrollButtons>
+      <Tabs variant="scrollable" value={activeTab} onChange={handleChange} scrollButtons>
         <Tab label={corporation.name} value={"Overview"} />
         {[...corporation.divisions.values()].map((div) => (
           <Tab key={div.name} label={div.name} value={div.name} />
         ))}
         {canExpand && <Tab label={"Expand"} value={-1} />}
       </Tabs>
-      {divisionName === "Overview" && <Overview rerender={rerender} />}
-      {divisionName === -1 && <NewDivisionTab setDivisionName={setDivisionName} />}
-      {typeof divisionName === "string" && divisionName !== "Overview" && (
-        <MainPanel rerender={rerender} divisionName={divisionName + ""} />
+      {activeTab === "Overview" && <Overview rerender={rerender} />}
+      {activeTab === -1 && <NewDivisionTab setDivisionName={setDivisionName} />}
+      {typeof activeTab === "string" && activeTab !== "Overview" && (
+        <MainPanel rerender={rerender} divisionName={activeTab + ""} />
       )}
     </Context.Corporation.Provider>
   );

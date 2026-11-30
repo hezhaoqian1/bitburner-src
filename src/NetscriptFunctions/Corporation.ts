@@ -198,10 +198,7 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       checkAccess(ctx, CorpUnlockName.WarehouseAPI);
       const divisionName = helpers.string(ctx, "divisionName", _divisionName);
       const cityName = getEnumHelper("CityName").nsGetMember(ctx, _cityName);
-      const amt = helpers.number(ctx, "amount", _amt);
-      if (amt < 1) {
-        throw helpers.errorMessage(ctx, "You must provide a positive number");
-      }
+      const amt = helpers.positiveInteger(ctx, "amount", _amt);
       const warehouse = getWarehouse(divisionName, cityName);
       return upgradeWarehouseCost(warehouse.level, amt);
     },
@@ -289,11 +286,8 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       checkAccess(ctx, CorpUnlockName.WarehouseAPI);
       const divisionName = helpers.string(ctx, "divisionName", _divisionName);
       const cityName = getEnumHelper("CityName").nsGetMember(ctx, _cityName);
-      const amt = helpers.number(ctx, "amount", _amt);
+      const amt = helpers.positiveInteger(ctx, "amount", _amt);
       const corporation = getCorporation();
-      if (amt < 1) {
-        throw helpers.errorMessage(ctx, "You must provide a positive number");
-      }
       upgradeWarehouse(corporation, getDivision(divisionName), getWarehouse(divisionName, cityName), amt);
     },
     sellMaterial: (ctx, _divisionName, _cityName, _materialName, _amt, _price) => {
@@ -553,7 +547,7 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       const cityName = getEnumHelper("CityName").nsGetMember(ctx, _cityName);
       const costPerEmployee = helpers.number(ctx, "costPerEmployee", _costPerEmployee);
 
-      if (costPerEmployee < 0) {
+      if (!Number.isFinite(costPerEmployee) || costPerEmployee < 0) {
         throw new Error("Invalid value for Cost Per Employee field! Must be numeric and greater than 0");
       }
       const corporation = getCorporation();

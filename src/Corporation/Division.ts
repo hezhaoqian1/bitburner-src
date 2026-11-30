@@ -15,7 +15,7 @@ import { Corporation } from "./Corporation";
 import { JSONMap, JSONSet } from "../Types/Jsonable";
 import { PartialRecord, getRecordEntries, getRecordKeys, getRecordValues } from "../Types/Record";
 import { Material } from "./Material";
-import { calculateMarkupMultiplier, evaluateCorpFormula } from "./helpers";
+import { calculateMarkupMultiplier, evaluateCorpFormula, weightedAverageFinite } from "./helpers";
 import { exceptionAlert } from "../utils/helpers/exceptionAlert";
 import { throwIfReachable } from "../utils/helpers/throwIfReachable";
 import { assertObject } from "../utils/TypeAssertion";
@@ -507,8 +507,8 @@ export class Division {
       );
       return 0;
     }
-    // sellAmt must be a non-negative number.
-    if (sellAmt < 0) {
+    // sellAmt must be a non-negative finite number.
+    if (!Number.isFinite(sellAmt) || sellAmt < 0) {
       sellAmt = 0;
     }
 
@@ -565,16 +565,17 @@ export class Division {
         return 0;
       }
     }
+    const safeUiPrice = Number.isFinite(sCost) ? sCost : 0;
     if (isMaterial) {
-      item.uiMarketPrice = sCost;
+      item.uiMarketPrice = safeUiPrice;
     } else {
-      item.uiMarketPrice[city] = sCost;
+      item.uiMarketPrice[city] = safeUiPrice;
     }
 
     const markupMultiplier = calculateMarkupMultiplier(sCost, marketPrice, markupLimit);
 
     // Calculate how much of the material sells (per second)
-    const maxSellPerSecond =
+    const rawMaxSellPerSecond =
       qualityAndEffectiveRatingFactor *
       marketFactor *
       markupMultiplier *
@@ -582,6 +583,7 @@ export class Division {
       corporation.getSalesMult() *
       advertisingFactor *
       this.getSalesMultiplier();
+    const maxSellPerSecond = Number.isNaN(rawMaxSellPerSecond) || rawMaxSellPerSecond < 0 ? 0 : rawMaxSellPerSecond;
 
     sellAmt = Math.min(maxSellPerSecond, sellAmt);
     sellAmt = sellAmt * corpConstants.secondsPerMarketCycle * marketCycles;
@@ -593,7 +595,7 @@ export class Division {
         item.cityData[city].actualSellAmount = value;
       }
     };
-    if (sellAmt < 0) {
+    if (!Number.isFinite(sellAmt) || sellAmt < 0) {
       console.error(`sellAmt calculated to be negative for ${name} in ${this.name}'s ${city}`);
       setActualSellAmount(0);
       return 0;
@@ -912,6 +914,9 @@ export class Division {
                   continue;
                 }
                 amt = amt * corpConstants.secondsPerMarketCycle * marketCycles;
+                if (!Number.isFinite(amt) && !(amt > 0)) {
+                  continue;
+                }
 
                 if (mat.stored < amt) {
                   amt = mat.stored;
@@ -926,26 +931,26 @@ export class Division {
                   const maxAmt = Math.floor((expWarehouse.size - expWarehouse.sizeUsed) / MaterialInfo[matName].size);
                   amt = Math.min(maxAmt, amt);
                 }
-                if (amt <= 0) {
+                if (!Number.isFinite(amt) || amt <= 0) {
                   continue;
                 }
-                expWarehouse.materials[matName].importAmount +=
-                  amt / (corpConstants.secondsPerMarketCycle * marketCycles);
+                const targetMat = expWarehouse.materials[matName];
+                targetMat.importAmount += amt / (corpConstants.secondsPerMarketCycle * marketCycles);
 
                 //Pretty sure this can cause some issues if there are multiple sources importing same material to same warehouse
                 //but this will do for now
-                expWarehouse.materials[matName].quality = Math.max(
+                targetMat.quality = Math.max(
                   0.1,
-                  (expWarehouse.materials[matName].quality * expWarehouse.materials[matName].stored +
-                    amt * mat.quality) /
-                    (expWarehouse.materials[matName].stored + amt),
+                  weightedAverageFinite(targetMat.quality, targetMat.stored, mat.quality, amt),
                 );
 
-                expWarehouse.materials[matName].averagePrice =
-                  (expWarehouse.materials[matName].averagePrice * expWarehouse.materials[matName].stored +
-                    expWarehouse.materials[matName].marketPrice * amt) /
-                  (expWarehouse.materials[matName].stored + amt);
-                expWarehouse.materials[matName].stored += amt;
+                targetMat.averagePrice = weightedAverageFinite(
+                  targetMat.averagePrice,
+                  targetMat.stored,
+                  targetMat.marketPrice,
+                  amt,
+                );
+                targetMat.stored += amt;
                 mat.stored -= amt;
                 mat.exportedLastCycle += amt;
                 expIndustry.updateWarehouseSizeUsed(expWarehouse);
