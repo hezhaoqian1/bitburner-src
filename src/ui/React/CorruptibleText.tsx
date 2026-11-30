@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Settings } from "../../Settings/Settings";
 
+const GLITCH_INTERVAL_MS = 100;
+const RESTORE_DELAY_MS = 500;
+const MAX_PENDING_RESTORES = 5;
+
 function replace(str: string, i: number, char: string): string {
+  if (i < 0 || i >= str.length) return str;
   return str.substring(0, i) + char + str.substring(i + 1);
 }
 
@@ -32,35 +37,43 @@ export function CorruptibleText(props: CorruptibleTextProps): JSX.Element {
   useEffect(() => {
     setContent(props.content);
 
-    if (Settings.DisableTextEffects) {
+    if (Settings.DisableTextEffects || props.content.length === 0) {
       return;
     }
 
-    let counter = 5;
-    const timers: number[] = [];
-    const intervalId = setInterval(() => {
+    let mounted = true;
+    let counter = 1;
+    const activeTimers = new Set<number>();
+    const intervalId = window.setInterval(() => {
+      if (!mounted) return;
       counter--;
       if (counter > 0) return;
-      counter = Math.random() * 5;
-      const index = Math.random() * props.content.length;
+      counter = Math.floor(Math.random() * 2) + 1;
+      if (activeTimers.size >= MAX_PENDING_RESTORES) return;
+
+      const index = Math.floor(Math.random() * props.content.length);
       const letter = props.content.charAt(index);
-      setContent((content) => replace(content, index, randomize(letter, false)));
-      timers.push(
-        window.setTimeout(() => {
-          setContent((content) => replace(content, index, letter));
-        }, 500),
-      );
-    }, 20);
+      setContent((current) => replace(current, index, randomize(letter, false)));
+      const timerId = window.setTimeout(() => {
+        activeTimers.delete(timerId);
+        if (!mounted) return;
+        setContent((current) => replace(current, index, letter));
+      }, RESTORE_DELAY_MS);
+      activeTimers.add(timerId);
+    }, GLITCH_INTERVAL_MS);
 
     return () => {
-      clearInterval(intervalId);
-      timers.forEach((timerId) => clearTimeout(timerId));
+      mounted = false;
+      window.clearInterval(intervalId);
+      for (const timerId of activeTimers) {
+        window.clearTimeout(timerId);
+      }
+      activeTimers.clear();
     };
   }, [props.content]);
 
   if (Settings.DisableTextEffects) {
-    const spoileredContent = content.replaceAll(/./g, (c) => randomize(c, true));
-    return <span>{props.spoiler ? spoileredContent : content}</span>;
+    return <span>{props.spoiler ? props.content.replaceAll(/./g, (c) => randomize(c, true)) : props.content}</span>;
   }
 
   return <span>{content}</span>;
