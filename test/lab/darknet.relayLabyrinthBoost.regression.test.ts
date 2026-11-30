@@ -252,7 +252,7 @@ describe("Darknet PR-D23 — Relay Labyrinth Resonance (darknetRelayLabyrinthBoo
 
         // Exact 38-field computeDarknetRelayStatusInGraph Object.is parity
         const status = computeDarknetRelayStatusInGraph(g, SpecialServers.NormalLab);
-        expect(Object.keys(status).length).toStrictEqual(38);
+        expect(Object.keys(status).length).toStrictEqual(43);
         expect(status.labyrinthBoostActive).toBe(bonus.active);
         expect(status.labyrinthRelayHops).toBe(bonus.relayHops);
         expect(Object.is(status.labyrinthSpeedMult, bonus.speedMult)).toBe(true);
@@ -505,7 +505,7 @@ describe("Darknet PR-D23 — Relay Labyrinth Resonance (darknetRelayLabyrinthBoo
       // getRelayStatus returns 38 fields matching depth-2 Labyrinth Resonance & 0 save drift
       const saveBefore = JSON.stringify(getDarkNetSave());
       const labStatus = nsAdj.dnet.getRelayStatus(lab.hostname);
-      expect(Object.keys(labStatus).length).toBe(38);
+      expect(Object.keys(labStatus).length).toBe(43);
       expect(labStatus.labyrinthBoostActive).toBe(true);
       expect(labStatus.labyrinthRelayHops).toBe(2);
       expect(labStatus.labyrinthBonusRadarRadius).toBe(1);
@@ -676,7 +676,7 @@ describe("Darknet PR-D23 — Relay Labyrinth Resonance (darknetRelayLabyrinthBoo
 
       expect(devHost.textContent).toContain("Experimental: Relay Labyrinth Resonance");
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(13);
+      expect(checkboxes.length).toStrictEqual(14);
       const labSwitch = checkboxes[11];
       expect(labSwitch.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayLabyrinthBoost")).toStrictEqual(false);

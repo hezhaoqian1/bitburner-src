@@ -111,6 +111,7 @@ import { addCacheToServer, generateCacheFilename } from "../../src/DarkNet/utils
 import {
   analyzeDarknetRelayBackbone,
   analyzeDarknetTopologyHealth,
+  computeDarknetRelayAuthBonus,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
   computeDarknetRelayLabyrinthBonus,
@@ -136,6 +137,7 @@ import {
 import {
   analyzeDarknetRelayBackboneInGraph,
   classifyDarknetRelayOverlayEdge,
+  computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayLabyrinthBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
@@ -146,6 +148,7 @@ import {
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
   computeDarknetRelayStormShieldInGraph,
+  formatDarknetRelayAuthDetail,
   formatDarknetRelayHeartbleedDetail,
   formatDarknetRelayLabyrinthDetail,
   formatDarknetRelayMigrationDetail,
@@ -1432,6 +1435,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.computeDarknetRelayLabyrinthBonus).toBe(computeDarknetRelayLabyrinthBonus);
       expect(DarknetEngineApi.computeDarknetRelayLabyrinthBonusInGraph).toBe(computeDarknetRelayLabyrinthBonusInGraph);
       expect(DarknetEngineApi.formatDarknetRelayLabyrinthDetail).toBe(formatDarknetRelayLabyrinthDetail);
+      expect(DarknetEngineApi.computeDarknetRelayAuthBonus).toBe(computeDarknetRelayAuthBonus);
+      expect(DarknetEngineApi.computeDarknetRelayAuthBonusInGraph).toBe(computeDarknetRelayAuthBonusInGraph);
+      expect(DarknetEngineApi.formatDarknetRelayAuthDetail).toBe(formatDarknetRelayAuthDetail);
       expect(DarknetEngineApi.getLabyrinthReconDuration).toBe(getLabyrinthReconDuration);
       expect(DarknetEngineApi.getLabyrinthRadarRange).toBe(getLabyrinthRadarRange);
       expect(DarknetEngineApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);
@@ -1509,6 +1515,9 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
         computeDarknetRelayLabyrinthBonusInGraph,
       );
       expect(DarknetNetscriptApi.formatDarknetRelayLabyrinthDetail).toBe(formatDarknetRelayLabyrinthDetail);
+      expect(DarknetNetscriptApi.computeDarknetRelayAuthBonus).toBe(computeDarknetRelayAuthBonus);
+      expect(DarknetNetscriptApi.computeDarknetRelayAuthBonusInGraph).toBe(computeDarknetRelayAuthBonusInGraph);
+      expect(DarknetNetscriptApi.formatDarknetRelayAuthDetail).toBe(formatDarknetRelayAuthDetail);
       expect(DarknetNetscriptApi.getLabyrinthReconDuration).toBe(getLabyrinthReconDuration);
       expect(DarknetNetscriptApi.getLabyrinthRadarRange).toBe(getLabyrinthRadarRange);
       expect(DarknetNetscriptApi.computeDarknetRelayStatus).toBe(computeDarknetRelayStatus);

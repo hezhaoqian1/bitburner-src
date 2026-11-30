@@ -333,7 +333,7 @@ describe("Darknet PR-D21 — Relay Storm & Drift Shield (darknetRelayStormShield
 
         // Unified 34-field single-BFS status matches standalone helper Object.is
         const status = computeDarknetRelayStatusInGraph(g, "leaf");
-        expect(Object.keys(status).length).toStrictEqual(38);
+        expect(Object.keys(status).length).toStrictEqual(43);
         expect(Object.is(status.stormShieldActive, bonus.active)).toStrictEqual(true);
         expect(Object.is(status.stormShieldHops, bonus.relayHops)).toStrictEqual(true);
         expect(Object.is(status.stormShieldChance, bonus.shieldChance)).toStrictEqual(true);
@@ -556,7 +556,7 @@ describe("Darknet PR-D21 — Relay Storm & Drift Shield (darknetRelayStormShield
       // Verify 34-field ns.dnet.getRelayStatus parity for leaf, r2, unauthedLeaf, r1
       const ns = getNS(SpecialServers.DarkWeb);
       const leafStatus: DarknetRelayStatus = ns.dnet.getRelayStatus(leaf.hostname);
-      expect(Object.keys(leafStatus).length).toStrictEqual(38);
+      expect(Object.keys(leafStatus).length).toStrictEqual(43);
       expect(leafStatus.stormShieldActive).toStrictEqual(true);
       expect(leafStatus.stormShieldHops).toStrictEqual(2);
       expect(leafStatus.stormShieldChance).toBeCloseTo(0.75 * (1 - 1 / 1.7), 6);
@@ -870,7 +870,7 @@ describe("Darknet PR-D21 — Relay Storm & Drift Shield (darknetRelayStormShield
       expect(devHost.textContent).toContain("Experimental: Relay Storm Shield");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(13);
+      expect(checkboxes.length).toStrictEqual(14);
       const stormShieldCheckbox = checkboxes[10];
       expect(stormShieldCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayStormShield")).toStrictEqual(false);

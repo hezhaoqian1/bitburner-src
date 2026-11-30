@@ -767,7 +767,7 @@ describe("Darknet PR-D26 — Tactical Relay Topology Canvas Overlay (darknetRela
 
       expect(devHost.textContent).toContain("Experimental: Relay Topology Overlay");
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(13);
+      expect(checkboxes.length).toStrictEqual(14);
 
       const overlayCheckbox = checkboxes[12];
       expect(overlayCheckbox.checked).toBe(false);

@@ -681,7 +681,7 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       expect(devHost.textContent).toContain("Experimental: Relay Cache Resonance");
 
       const checkboxes = Array.from(devHost.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      expect(checkboxes.length).toStrictEqual(13);
+      expect(checkboxes.length).toStrictEqual(14);
       const cacheBoostCheckbox = checkboxes[3];
       expect(cacheBoostCheckbox.checked).toStrictEqual(false);
       expect(isDarknetFlagEnabled("darknetRelayCacheBoost")).toStrictEqual(false);
