@@ -531,6 +531,22 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         if (!canHack.res) {
           throw helpers.errorMessage(ctx, canHack.msg || "");
         }
+      } else {
+        if (server.purchasedByPlayer) {
+          throw helpers.errorMessage(ctx, `Cannot backdoor ${server.hostname} server because it is your server`);
+        }
+        if (!server.hasAdminRights) {
+          throw helpers.errorMessage(
+            ctx,
+            `Cannot backdoor Darknet server '${server.hostname}' because you do not have admin rights. Authenticate with it first.`,
+          );
+        }
+        if (server.requiredHackingSkill && server.requiredHackingSkill > Player.skills.hacking) {
+          throw helpers.errorMessage(
+            ctx,
+            `Cannot backdoor ${server.hostname} server because your hacking skill (${Player.skills.hacking}) is not high enough (requires ${server.requiredHackingSkill}).`,
+          );
+        }
       }
 
       if (server.backdoorInstalled) {
@@ -547,6 +563,12 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       );
 
       return helpers.netscriptDelay(ctx, installTime).then(function () {
+        if (server instanceof DarknetServer && (!server.hasAdminRights || GetServer(server.hostname) !== server)) {
+          throw helpers.errorMessage(
+            ctx,
+            `Failed to install backdoor on '${server.hostname}' because admin rights or server connection were lost.`,
+          );
+        }
         helpers.log(ctx, () => `Successfully installed backdoor on '${server.hostname}'`);
         const wasBackdoored = server.backdoorInstalled;
         server.backdoorInstalled = true;

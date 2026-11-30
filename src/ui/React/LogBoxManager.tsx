@@ -28,6 +28,8 @@ import { dialogBoxCreate } from "./DialogBox";
 import { makeStyles } from "tss-react/mui";
 import { logBoxBaseZIndex } from "./Constants";
 import { clampNumber } from "../../utils/helpers/clampNumber";
+import { roundToTwo } from "../../utils/helpers/roundToTwo";
+import { formatRam } from "../formatNumber";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 
 let layerCounter = 0;
@@ -305,6 +307,9 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
     if (server === null) return;
     const s = findRunningScriptByPid(script.pid);
     if (s === null) {
+      if (!server.hasAdminRights) {
+        return dialogBoxCreate(`Could not launch script. You do not have admin rights on ${server.hostname}.`);
+      }
       const baseScript = server.scripts.get(script.filename);
       if (!baseScript) {
         return dialogBoxCreate(
@@ -315,6 +320,22 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
       if (!ramUsage) {
         return dialogBoxCreate(`Could not calculate ram usage for ${script.filename} on ${server.hostname}.`);
       }
+      const totalRamNeeded = roundToTwo(ramUsage * script.threads);
+      const ramAvailable = server.maxRam - server.ramUsed;
+      if (!Number.isFinite(totalRamNeeded) || totalRamNeeded < 0 || totalRamNeeded > ramAvailable + 0.001) {
+        return dialogBoxCreate(
+          `Not enough RAM on ${server.hostname} to rerun ${script.filename} (${script.threads} thread${
+            script.threads === 1 ? "" : "s"
+          }): needs ${formatRam(totalRamNeeded)}, only ${formatRam(Math.max(0, ramAvailable))} free.`,
+        );
+      }
+      // Snapshot stats before attempting launch so any failed start never wipes historical tail metrics
+      const prevRamUsage = script.ramUsage;
+      const prevDataMap = script.dataMap;
+      const prevOnlineExpGained = script.onlineExpGained;
+      const prevOnlineMoneyMade = script.onlineMoneyMade;
+      const prevOnlineRunningTime = script.onlineRunningTime;
+
       // Reset some things, because we're reusing the RunningScript instance
       script.ramUsage = ramUsage;
       script.dataMap = new Map();
@@ -322,7 +343,14 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
       script.onlineMoneyMade = 0;
       script.onlineRunningTime = 0.01;
 
-      startWorkerScript(script, server);
+      const startedPid = startWorkerScript(script, server);
+      if (startedPid === 0) {
+        script.ramUsage = prevRamUsage;
+        script.dataMap = prevDataMap;
+        script.onlineExpGained = prevOnlineExpGained;
+        script.onlineMoneyMade = prevOnlineMoneyMade;
+        script.onlineRunningTime = prevOnlineRunningTime;
+      }
       rerender();
     } else {
       console.warn(`Tried to rerun pid ${script.pid} that was already running!`);
