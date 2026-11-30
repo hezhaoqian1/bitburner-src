@@ -20,7 +20,7 @@ import { GangConstants } from "./data/Constants";
 import { GangMemberTasks } from "./GangMemberTasks";
 import { IAscensionResult } from "./IAscensionResult";
 
-import { AllGangs, getClashWinChance, getDefaultAllGangs } from "./AllGangs";
+import { AllGangs, getClashWinChance, getDefaultAllGangs, sanitizeAllGangsData } from "./AllGangs";
 import { GangMember } from "./GangMember";
 
 import { WorkerScript } from "../Netscript/WorkerScript";
@@ -210,8 +210,14 @@ export class Gang {
     const gangName = this.facName;
     for (const name of Object.keys(AllGangs)) {
       if (Object.hasOwn(AllGangs, name)) {
+        if (!Number.isFinite(AllGangs[name].power) || AllGangs[name].power < 0) {
+          AllGangs[name].power = 0;
+        }
         if (name == gangName) {
-          AllGangs[name].power += this.calculatePower();
+          const playerPowerGain = this.calculatePower();
+          if (Number.isFinite(playerPowerGain) && playerPowerGain > 0) {
+            AllGangs[name].power += playerPowerGain;
+          }
         } else {
           // All NPC gangs get random power gains
           const gainRoll = Math.random();
@@ -219,12 +225,15 @@ export class Gang {
             // Multiplicative gain (50% chance)
             // This is capped per cycle, to prevent it from getting out of control
             const multiplicativeGain = AllGangs[name].power * 0.005;
-            AllGangs[name].power += Math.min(0.85, multiplicativeGain);
+            AllGangs[name].power += Math.min(0.85, Math.max(0, multiplicativeGain));
           } else {
             // Additive gain (50% chance)
             const powerMult = PowerMultiplier[name];
             if (powerMult === undefined) throw new Error("Should not be undefined");
-            const additiveGain = 0.75 * gainRoll * AllGangs[name].territory * powerMult;
+            const clampedTerritory = Number.isFinite(AllGangs[name].territory)
+              ? Math.min(1, Math.max(0, AllGangs[name].territory))
+              : 0;
+            const additiveGain = 0.75 * gainRoll * clampedTerritory * powerMult;
             AllGangs[name].power += additiveGain;
           }
         }
@@ -238,6 +247,21 @@ export class Gang {
       // Engagement turned off, but still a positive clash chance. So there's
       // still a chance of clashing but it slowly goes down over time
       this.territoryClashChance = Math.max(0, this.territoryClashChance - 0.01);
+    }
+
+    // Heal corrupted out-of-bounds or non-positive total territory before territory clash processing
+    const preClashEntries = Object.values(AllGangs);
+    let preClashTotal = 0;
+    let hasCorruptTerritory = false;
+    for (const g of preClashEntries) {
+      if (!Number.isFinite(g.territory) || g.territory < 0 || g.territory > 1) {
+        hasCorruptTerritory = true;
+        break;
+      }
+      preClashTotal += g.territory;
+    }
+    if (hasCorruptTerritory || !Number.isFinite(preClashTotal) || preClashTotal <= 0) {
+      sanitizeAllGangsData(AllGangs);
     }
 
     // Then process territory
@@ -286,11 +310,23 @@ export class Gang {
           }
         }
 
-        const total = Object.values(AllGangs)
-          .map((g) => g.territory)
-          .reduce((p, c) => p + c, 0);
+        const allGangEntries = Object.values(AllGangs);
+        let total = 0;
+        for (const g of allGangEntries) {
+          if (!Number.isFinite(g.territory) || g.territory < 0) {
+            g.territory = 0;
+          }
+          total += g.territory;
+        }
         if (Number.isFinite(total) && total > 0) {
-          Object.values(AllGangs).forEach((g) => (g.territory /= total));
+          for (const g of allGangEntries) {
+            g.territory /= total;
+          }
+        } else if (allGangEntries.length > 0) {
+          const uniform = 1 / allGangEntries.length;
+          for (const g of allGangEntries) {
+            g.territory = uniform;
+          }
         }
       }
     }

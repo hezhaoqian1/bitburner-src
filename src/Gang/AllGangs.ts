@@ -47,6 +47,76 @@ export function resetGangs(): void {
   AllGangs = getDefaultAllGangs();
 }
 
+export function sanitizeAllGangsData(data: Record<string, GangTerritory>): void {
+  const entries = Object.values(data);
+  let territorySum = 0;
+  let needsTerritoryNormalization = false;
+  for (const gang of entries) {
+    if (!Number.isFinite(gang.power) || gang.power < 0) {
+      gang.power = 0;
+    } else if (gang.power === 0) {
+      gang.power = 0;
+    }
+    if (!Number.isFinite(gang.territory) || gang.territory < 0) {
+      gang.territory = 0;
+      needsTerritoryNormalization = true;
+    } else {
+      if (gang.territory === 0) {
+        gang.territory = 0;
+      } else if (gang.territory > 1) {
+        needsTerritoryNormalization = true;
+      }
+      territorySum += gang.territory;
+    }
+  }
+  if (
+    needsTerritoryNormalization ||
+    !Number.isFinite(territorySum) ||
+    territorySum <= 0 ||
+    Math.abs(territorySum - 1) > 1e-6
+  ) {
+    if (Number.isFinite(territorySum) && territorySum > 0) {
+      for (const gang of entries) {
+        gang.territory /= territorySum;
+      }
+    } else if (!Number.isFinite(territorySum)) {
+      let maxTerritory = 0;
+      for (const gang of entries) {
+        if (gang.territory > maxTerritory) {
+          maxTerritory = gang.territory;
+        }
+      }
+      if (maxTerritory > 0) {
+        let scaledSum = 0;
+        for (const gang of entries) {
+          gang.territory /= maxTerritory;
+          scaledSum += gang.territory;
+        }
+        if (Number.isFinite(scaledSum) && scaledSum > 0) {
+          for (const gang of entries) {
+            gang.territory /= scaledSum;
+          }
+        } else if (entries.length > 0) {
+          const uniform = 1 / entries.length;
+          for (const gang of entries) {
+            gang.territory = uniform;
+          }
+        }
+      } else if (entries.length > 0) {
+        const uniform = 1 / entries.length;
+        for (const gang of entries) {
+          gang.territory = uniform;
+        }
+      }
+    } else if (entries.length > 0) {
+      const uniform = 1 / entries.length;
+      for (const gang of entries) {
+        gang.territory = uniform;
+      }
+    }
+  }
+}
+
 export function loadAllGangs(saveString: string): void {
   let allGangsData: unknown;
   let validate;
@@ -67,6 +137,7 @@ export function loadAllGangs(saveString: string): void {
     }, 1000);
     return;
   }
+  sanitizeAllGangsData(allGangsData);
   AllGangs = allGangsData;
 }
 
