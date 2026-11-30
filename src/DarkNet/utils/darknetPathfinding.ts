@@ -450,9 +450,9 @@ export interface DarknetRelayOverlayGraphState {
   coveredTargetHosts: ReadonlySet<string>;
 }
 
-export function computeDarknetRelayOverlayStateInGraph(
+function sanitizeRelayGraph(
   nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
-): DarknetRelayOverlayGraphState {
+): ReadonlyMap<string, DarknetTopologyNode> {
   let sanitizedGraph: Map<string, DarknetTopologyNode> | null = null;
   for (const [host, node] of nodesByHost.entries()) {
     if (
@@ -469,7 +469,13 @@ export function computeDarknetRelayOverlayStateInGraph(
       });
     }
   }
-  const effectiveGraph: ReadonlyMap<string, DarknetTopologyNode> = sanitizedGraph ?? nodesByHost;
+  return sanitizedGraph ?? nodesByHost;
+}
+
+export function computeDarknetRelayOverlayStateInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayOverlayGraphState {
+  const effectiveGraph = sanitizeRelayGraph(nodesByHost);
   const backboneAnalysis = analyzeDarknetRelayBackboneInGraph(effectiveGraph);
   const coverageMap = getDarknetRelayCoverageMapInGraph(effectiveGraph, {
     coveredOnly: true,
@@ -2897,6 +2903,557 @@ export function planDarknetRelayExpansionInGraph(
     targetHostname,
     beforeTargetRelayHops,
     afterTargetRelayHops,
+    steps,
+  };
+}
+
+export interface DarknetRelayHardeningOptions {
+  maxNewAnchors?: number;
+  targetBridge?: string;
+  requireAdminRights?: boolean;
+}
+
+export interface DarknetRelayHardeningStep {
+  stepIndex: number;
+  hostname: string;
+  hasAdminRights: boolean;
+  eliminatedBridges: string[];
+  introducedBridges: string[];
+  projectedCriticalBridgeCount: number;
+  projectedBackboneSize: number;
+  projectedCoverageCount: number;
+}
+
+export interface DarknetRelayHardeningPlan {
+  found: boolean;
+  alreadyHardened: boolean;
+  budget: number;
+  targetBridge: string | null;
+  targetBridgeEliminated: boolean;
+  baselineCriticalBridgeHostnames: string[];
+  projectedCriticalBridgeHostnames: string[];
+  eliminatedBridgeHostnames: string[];
+  introducedBridgeHostnames: string[];
+  netBridgesReduced: number;
+  baselineBackboneSize: number;
+  projectedBackboneSize: number;
+  baselineCoverageCount: number;
+  projectedCoverageCount: number;
+  steps: DarknetRelayHardeningStep[];
+}
+
+interface EvaluatedSingleHardeningCandidate {
+  hostname: string;
+  hasAdminRights: boolean;
+  netReduced: number;
+  eliminatedCount: number;
+  introducedCount: number;
+  coverageCount: number;
+  backboneSize: number;
+}
+
+interface EvaluatedMultiHopHardeningCandidate {
+  chain: string[];
+  adminCount: number;
+  netReduced: number;
+  eliminatedCount: number;
+  introducedCount: number;
+  coverageCount: number;
+  backboneSize: number;
+}
+
+const MAX_MULTIHOP_HARDENING_CHAINS = 256;
+
+function computeRelayHardeningCoverageCount(graph: ReadonlyMap<string, DarknetTopologyNode>): number {
+  const coverage = getDarknetRelayCoverageMapInGraph(graph);
+  return coverage.coveredStandardServers + coverage.coveredLabyrinthServers;
+}
+
+function isBetterSingleHardeningCandidate(
+  candidate: EvaluatedSingleHardeningCandidate,
+  best: EvaluatedSingleHardeningCandidate,
+): boolean {
+  if (candidate.netReduced !== best.netReduced) {
+    return candidate.netReduced > best.netReduced;
+  }
+  if (candidate.eliminatedCount !== best.eliminatedCount) {
+    return candidate.eliminatedCount > best.eliminatedCount;
+  }
+  if (candidate.introducedCount !== best.introducedCount) {
+    return candidate.introducedCount < best.introducedCount;
+  }
+  if (candidate.coverageCount !== best.coverageCount) {
+    return candidate.coverageCount > best.coverageCount;
+  }
+  if (candidate.backboneSize !== best.backboneSize) {
+    return candidate.backboneSize > best.backboneSize;
+  }
+  if (candidate.hasAdminRights !== best.hasAdminRights) {
+    return candidate.hasAdminRights;
+  }
+  return compareStringsLex(candidate.hostname, best.hostname) < 0;
+}
+
+function isBetterMultiHopHardeningCandidate(
+  candidate: EvaluatedMultiHopHardeningCandidate,
+  best: EvaluatedMultiHopHardeningCandidate,
+): boolean {
+  if (candidate.chain.length !== best.chain.length) {
+    return candidate.chain.length < best.chain.length;
+  }
+  if (candidate.netReduced !== best.netReduced) {
+    return candidate.netReduced > best.netReduced;
+  }
+  if (candidate.eliminatedCount !== best.eliminatedCount) {
+    return candidate.eliminatedCount > best.eliminatedCount;
+  }
+  if (candidate.introducedCount !== best.introducedCount) {
+    return candidate.introducedCount < best.introducedCount;
+  }
+  if (candidate.coverageCount !== best.coverageCount) {
+    return candidate.coverageCount > best.coverageCount;
+  }
+  if (candidate.backboneSize !== best.backboneSize) {
+    return candidate.backboneSize > best.backboneSize;
+  }
+  if (candidate.adminCount !== best.adminCount) {
+    return candidate.adminCount > best.adminCount;
+  }
+  return comparePathsLex(candidate.chain, best.chain) < 0;
+}
+
+function findShortestMultiHopBypassChainsForBridge(
+  workingGraph: Map<string, DarknetTopologyNode>,
+  ipToHost: ReadonlyMap<string, string>,
+  bridgeHost: string,
+  currentBackboneSet: ReadonlySet<string>,
+  eligibleSet: ReadonlySet<string>,
+  maxDepth: number,
+): string[][] {
+  const bridgeNode = workingGraph.get(bridgeHost);
+  if (!bridgeNode || maxDepth < 2) {
+    return [];
+  }
+
+  let upstreamDepthMap: Map<string, number>;
+  workingGraph.set(bridgeHost, { ...bridgeNode, hasStasisLink: false, backdoorInstalled: false });
+  try {
+    upstreamDepthMap = computeRelayDepthMapInGraph(workingGraph, ipToHost);
+  } finally {
+    workingGraph.set(bridgeHost, bridgeNode);
+  }
+
+  const upstream = new Set<string>(upstreamDepthMap.keys());
+  if (workingGraph.has(SpecialServers.DarkWeb)) {
+    upstream.add(SpecialServers.DarkWeb);
+  }
+
+  const downstream = new Set<string>();
+  for (const host of currentBackboneSet) {
+    if (host !== bridgeHost && !upstream.has(host)) {
+      downstream.add(host);
+    }
+  }
+  if (downstream.size === 0 || upstream.size === 0) {
+    return [];
+  }
+
+  const distByHost = new Map<string, number>();
+  const parentsByHost = new Map<string, string[]>();
+  const terminalPrevSet = new Set<string>();
+  let frontier = [...upstream].sort(compareStringsLex);
+  let kMinFound: number | null = null;
+
+  for (let depth = 0; depth <= maxDepth && frontier.length > 0 && kMinFound === null; depth++) {
+    const nextFrontierSet = new Set<string>();
+    for (const currHost of frontier) {
+      const currNode = workingGraph.get(currHost);
+      if (!currNode) {
+        continue;
+      }
+      const resolvedNeighbors = new Set<string>();
+      for (const rawNeighbor of currNode.serversOnNetwork) {
+        const nextNode = resolveNode(workingGraph, ipToHost, rawNeighbor);
+        if (nextNode && nextNode.hostname !== currHost) {
+          resolvedNeighbors.add(nextNode.hostname);
+        }
+      }
+      const sortedNeighbors = [...resolvedNeighbors].sort(compareStringsLex);
+
+      for (const nextHost of sortedNeighbors) {
+        if (depth >= 2 && downstream.has(nextHost)) {
+          kMinFound = depth;
+          terminalPrevSet.add(currHost);
+          continue;
+        }
+        if (depth < maxDepth && kMinFound === null && eligibleSet.has(nextHost)) {
+          const nextDepth = depth + 1;
+          const prevDist = distByHost.get(nextHost);
+          if (prevDist === undefined) {
+            distByHost.set(nextHost, nextDepth);
+            parentsByHost.set(nextHost, [currHost]);
+            nextFrontierSet.add(nextHost);
+          } else if (prevDist === nextDepth) {
+            const parents = parentsByHost.get(nextHost);
+            if (parents) {
+              parents.push(currHost);
+            }
+          }
+        }
+      }
+    }
+    if (kMinFound !== null) {
+      break;
+    }
+    frontier = [...nextFrontierSet].sort(compareStringsLex);
+  }
+
+  if (kMinFound === null || terminalPrevSet.size === 0) {
+    return [];
+  }
+
+  const chains: string[][] = [];
+  const reversedAcc: string[] = [];
+
+  const collectChains = (host: string, remDist: number): void => {
+    if (chains.length >= MAX_MULTIHOP_HARDENING_CHAINS) {
+      return;
+    }
+    reversedAcc.push(host);
+    if (remDist === 1) {
+      chains.push([...reversedAcc].reverse());
+    } else {
+      const parents = parentsByHost.get(host);
+      if (parents) {
+        for (const parent of parents) {
+          if (chains.length >= MAX_MULTIHOP_HARDENING_CHAINS) {
+            break;
+          }
+          collectChains(parent, remDist - 1);
+        }
+      }
+    }
+    reversedAcc.pop();
+  };
+
+  for (const endHost of [...terminalPrevSet].sort(compareStringsLex)) {
+    if (chains.length >= MAX_MULTIHOP_HARDENING_CHAINS) {
+      break;
+    }
+    collectChains(endHost, kMinFound);
+  }
+
+  return chains;
+}
+
+export function planDarknetRelayHardeningInGraph(
+  nodesByHost: ReadonlyMap<string, DarknetTopologyNode>,
+  options: DarknetRelayHardeningOptions = {},
+): DarknetRelayHardeningPlan {
+  const rawBudget = options.maxNewAnchors ?? 1;
+  const budget = !Number.isFinite(rawBudget) || rawBudget < 0 ? 0 : Math.floor(rawBudget);
+  const requireAdminRights = options.requireAdminRights === true;
+
+  const effectiveGraph = sanitizeRelayGraph(nodesByHost);
+  const ipToHost = buildIpToHostMap(effectiveGraph);
+  const baseAnalysis = analyzeDarknetRelayBackboneInGraph(effectiveGraph);
+  const baseBridges = [...baseAnalysis.criticalBridgeHostnames];
+  const baseBridgeSet = new Set<string>(baseBridges);
+  const baselineCoverageCount = computeRelayHardeningCoverageCount(effectiveGraph);
+
+  let resolvedTargetBridge: string | null = null;
+  if (options.targetBridge !== undefined && options.targetBridge.length > 0) {
+    const resolvedNode = resolveNode(effectiveGraph, ipToHost, options.targetBridge);
+    if (resolvedNode && resolvedNode.isDarknet) {
+      resolvedTargetBridge = resolvedNode.hostname;
+    }
+  }
+
+  const makeEarlyPlan = (alreadyHardened: boolean): DarknetRelayHardeningPlan => ({
+    found: false,
+    alreadyHardened,
+    budget,
+    targetBridge: resolvedTargetBridge,
+    targetBridgeEliminated: false,
+    baselineCriticalBridgeHostnames: [...baseBridges],
+    projectedCriticalBridgeHostnames: [...baseBridges],
+    eliminatedBridgeHostnames: [],
+    introducedBridgeHostnames: [],
+    netBridgesReduced: 0,
+    baselineBackboneSize: baseAnalysis.backboneSize,
+    projectedBackboneSize: baseAnalysis.backboneSize,
+    baselineCoverageCount,
+    projectedCoverageCount: baselineCoverageCount,
+    steps: [],
+  });
+
+  if (baseBridges.length === 0) {
+    return makeEarlyPlan(true);
+  }
+  if (
+    options.targetBridge !== undefined &&
+    (resolvedTargetBridge === null || !baseBridgeSet.has(resolvedTargetBridge))
+  ) {
+    return makeEarlyPlan(false);
+  }
+  if (budget <= 0) {
+    return makeEarlyPlan(false);
+  }
+
+  const workingGraph = new Map<string, DarknetTopologyNode>(effectiveGraph);
+  let currentAnalysis = baseAnalysis;
+  let currentBridges = [...baseBridges];
+  let currentBridgeSet = new Set<string>(currentBridges);
+  let currentBackboneSet = new Set<string>(currentAnalysis.nodes.map((n) => n.hostname));
+  let currentCoverageCount = baselineCoverageCount;
+  let remainingBudget = budget;
+  const steps: DarknetRelayHardeningStep[] = [];
+
+  const applyAnchorStep = (hostname: string): void => {
+    const origNode = workingGraph.get(hostname);
+    if (!origNode) {
+      return;
+    }
+    const prevBridges = currentBridges;
+    const prevBridgeSet = currentBridgeSet;
+    const origHasAdminRights = origNode.hasAdminRights;
+
+    workingGraph.set(hostname, {
+      ...origNode,
+      hasAdminRights: true,
+      hasStasisLink: true,
+      backdoorInstalled: true,
+    });
+
+    const nextAnalysis = analyzeDarknetRelayBackboneInGraph(workingGraph);
+    const nextBridges = [...nextAnalysis.criticalBridgeHostnames];
+    const nextBridgeSet = new Set<string>(nextBridges);
+    const nextCoverageCount = computeRelayHardeningCoverageCount(workingGraph);
+
+    const eliminatedBridges = prevBridges.filter((h) => !nextBridgeSet.has(h)).sort(compareStringsLex);
+    const introducedBridges = nextBridges.filter((h) => !prevBridgeSet.has(h)).sort(compareStringsLex);
+
+    steps.push({
+      stepIndex: steps.length + 1,
+      hostname,
+      hasAdminRights: origHasAdminRights,
+      eliminatedBridges,
+      introducedBridges,
+      projectedCriticalBridgeCount: nextBridges.length,
+      projectedBackboneSize: nextAnalysis.backboneSize,
+      projectedCoverageCount: nextCoverageCount,
+    });
+
+    currentAnalysis = nextAnalysis;
+    currentBridges = nextBridges;
+    currentBridgeSet = nextBridgeSet;
+    currentBackboneSet = new Set<string>(nextAnalysis.nodes.map((n) => n.hostname));
+    currentCoverageCount = nextCoverageCount;
+    remainingBudget--;
+  };
+
+  while (remainingBudget > 0 && currentBridges.length > 0) {
+    if (resolvedTargetBridge !== null && !currentBridgeSet.has(resolvedTargetBridge)) {
+      break;
+    }
+
+    const eligibleNodes: DarknetTopologyNode[] = [];
+    for (const node of workingGraph.values()) {
+      if (
+        isStandardActiveDarknetGridNode(node) &&
+        !isRelayAnchor(node) &&
+        !currentBackboneSet.has(node.hostname) &&
+        (!requireAdminRights || node.hasAdminRights)
+      ) {
+        eligibleNodes.push(node);
+      }
+    }
+    if (eligibleNodes.length === 0) {
+      break;
+    }
+    eligibleNodes.sort((a, b) => compareStringsLex(a.hostname, b.hostname));
+
+    // Phase A: Exhaustive 1-anchor bypass
+    let bestSingle: EvaluatedSingleHardeningCandidate | null = null;
+    for (const cand of eligibleNodes) {
+      workingGraph.set(cand.hostname, {
+        ...cand,
+        hasAdminRights: true,
+        hasStasisLink: true,
+        backdoorInstalled: true,
+      });
+      try {
+        const simAnalysis = analyzeDarknetRelayBackboneInGraph(workingGraph);
+        const simBridges = simAnalysis.criticalBridgeHostnames;
+        const netReduced = currentBridges.length - simBridges.length;
+        if (netReduced <= 0) {
+          continue;
+        }
+        const simBridgeSet = new Set<string>(simBridges);
+        if (resolvedTargetBridge !== null && simBridgeSet.has(resolvedTargetBridge)) {
+          continue;
+        }
+        let eliminatedCount = 0;
+        for (const h of currentBridges) {
+          if (!simBridgeSet.has(h)) {
+            eliminatedCount++;
+          }
+        }
+        let introducedCount = 0;
+        for (const h of simBridges) {
+          if (!currentBridgeSet.has(h)) {
+            introducedCount++;
+          }
+        }
+        const simCoverageCount = computeRelayHardeningCoverageCount(workingGraph);
+        const evaluated: EvaluatedSingleHardeningCandidate = {
+          hostname: cand.hostname,
+          hasAdminRights: cand.hasAdminRights,
+          netReduced,
+          eliminatedCount,
+          introducedCount,
+          coverageCount: simCoverageCount,
+          backboneSize: simAnalysis.backboneSize,
+        };
+        if (bestSingle === null || isBetterSingleHardeningCandidate(evaluated, bestSingle)) {
+          bestSingle = evaluated;
+        }
+      } finally {
+        workingGraph.set(cand.hostname, cand);
+      }
+    }
+
+    if (bestSingle !== null) {
+      applyAnchorStep(bestSingle.hostname);
+      continue;
+    }
+
+    // Phase B: Multi-hop bypass detour (only when Phase A found none and remainingBudget >= 2)
+    if (remainingBudget < 2) {
+      break;
+    }
+
+    const eligibleSet = new Set<string>(eligibleNodes.map((n) => n.hostname));
+    const maxSearchDepth = Math.min(remainingBudget, workingGraph.size);
+    const bridgesToInspect =
+      resolvedTargetBridge !== null ? [resolvedTargetBridge] : [...currentBridges].sort(compareStringsLex);
+    const seenChains = new Set<string>();
+    let bestMulti: EvaluatedMultiHopHardeningCandidate | null = null;
+
+    for (const bridgeHost of bridgesToInspect) {
+      const candidateChains = findShortestMultiHopBypassChainsForBridge(
+        workingGraph,
+        ipToHost,
+        bridgeHost,
+        currentBackboneSet,
+        eligibleSet,
+        maxSearchDepth,
+      );
+      for (const chain of candidateChains) {
+        const key = chain.join("\0");
+        if (seenChains.has(key)) {
+          continue;
+        }
+        seenChains.add(key);
+
+        const savedOriginals: Array<[string, DarknetTopologyNode]> = [];
+        let adminCount = 0;
+        for (const hopHost of chain) {
+          const orig = workingGraph.get(hopHost);
+          if (!orig) {
+            continue;
+          }
+          savedOriginals.push([hopHost, orig]);
+          if (orig.hasAdminRights) {
+            adminCount++;
+          }
+          workingGraph.set(hopHost, {
+            ...orig,
+            hasAdminRights: true,
+            hasStasisLink: true,
+            backdoorInstalled: true,
+          });
+        }
+        try {
+          if (savedOriginals.length !== chain.length) {
+            continue;
+          }
+          const simAnalysis = analyzeDarknetRelayBackboneInGraph(workingGraph);
+          const simBridges = simAnalysis.criticalBridgeHostnames;
+          const netReduced = currentBridges.length - simBridges.length;
+          if (netReduced <= 0) {
+            continue;
+          }
+          const simBridgeSet = new Set<string>(simBridges);
+          if (resolvedTargetBridge !== null && simBridgeSet.has(resolvedTargetBridge)) {
+            continue;
+          }
+          let eliminatedCount = 0;
+          for (const h of currentBridges) {
+            if (!simBridgeSet.has(h)) {
+              eliminatedCount++;
+            }
+          }
+          let introducedCount = 0;
+          for (const h of simBridges) {
+            if (!currentBridgeSet.has(h)) {
+              introducedCount++;
+            }
+          }
+          const simCoverageCount = computeRelayHardeningCoverageCount(workingGraph);
+          const evaluated: EvaluatedMultiHopHardeningCandidate = {
+            chain,
+            adminCount,
+            netReduced,
+            eliminatedCount,
+            introducedCount,
+            coverageCount: simCoverageCount,
+            backboneSize: simAnalysis.backboneSize,
+          };
+          if (bestMulti === null || isBetterMultiHopHardeningCandidate(evaluated, bestMulti)) {
+            bestMulti = evaluated;
+          }
+        } finally {
+          for (const [hopHost, orig] of savedOriginals) {
+            workingGraph.set(hopHost, orig);
+          }
+        }
+      }
+    }
+
+    if (bestMulti === null) {
+      break;
+    }
+
+    for (const hopHost of bestMulti.chain) {
+      applyAnchorStep(hopHost);
+    }
+  }
+
+  const projectedBridges = [...currentBridges];
+  const projectedBridgeSet = new Set<string>(projectedBridges);
+  const eliminatedBridgeHostnames = baseBridges.filter((h) => !projectedBridgeSet.has(h)).sort(compareStringsLex);
+  const introducedBridgeHostnames = projectedBridges.filter((h) => !baseBridgeSet.has(h)).sort(compareStringsLex);
+  const targetBridgeEliminated =
+    resolvedTargetBridge !== null &&
+    baseBridgeSet.has(resolvedTargetBridge) &&
+    !projectedBridgeSet.has(resolvedTargetBridge);
+
+  return {
+    found: steps.length > 0,
+    alreadyHardened: false,
+    budget,
+    targetBridge: resolvedTargetBridge,
+    targetBridgeEliminated,
+    baselineCriticalBridgeHostnames: [...baseBridges],
+    projectedCriticalBridgeHostnames: projectedBridges,
+    eliminatedBridgeHostnames,
+    introducedBridgeHostnames,
+    netBridgesReduced: baseBridges.length - projectedBridges.length,
+    baselineBackboneSize: baseAnalysis.backboneSize,
+    projectedBackboneSize: currentAnalysis.backboneSize,
+    baselineCoverageCount,
+    projectedCoverageCount: currentCoverageCount,
     steps,
   };
 }
