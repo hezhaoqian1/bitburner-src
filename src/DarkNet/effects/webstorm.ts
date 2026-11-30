@@ -1,4 +1,5 @@
 import { DarknetEvents, DarknetState, triggerNextUpdate } from "../models/DarknetStateStore";
+import { sleep } from "../../utils/Utility";
 import { SnackbarEvents } from "../../ui/React/Snackbar";
 import { CompletedProgramName, ToastVariant } from "@enums";
 import {
@@ -27,30 +28,18 @@ export const launchWebstorm = async (suppressToast = false) => {
     return;
   }
   let isCancelled = false;
-  let activeTimer: ReturnType<typeof setTimeout> | null = null;
-  let activeReject: ((reason: unknown) => void) | null = null;
+  const abortController = new AbortController();
   let cancelLock: (() => void) | null = null;
-
-  const clearActiveSleep = (): void => {
-    if (activeTimer !== null) {
-      clearTimeout(activeTimer);
-      activeTimer = null;
-    }
-    activeReject = null;
-  };
 
   try {
     cancelLock = () => {
       isCancelled = true;
-      const rejectActive = activeReject;
-      clearActiveSleep();
-      try {
-        if (DarknetState.mutationLock === cancelLock) {
-          DarknetState.mutationLock = null;
-          DarknetEvents.emit();
-        }
-      } finally {
-        rejectActive?.(cancelled);
+      if (!abortController.signal.aborted) {
+        abortController.abort(cancelled);
+      }
+      if (DarknetState.mutationLock === cancelLock) {
+        DarknetState.mutationLock = null;
+        DarknetEvents.emit();
       }
     };
     DarknetState.mutationLock = cancelLock;
@@ -59,18 +48,21 @@ export const launchWebstorm = async (suppressToast = false) => {
       return;
     }
 
-    const cancellableSleep = (ms: number): Promise<void> => {
+    const cancellableSleep = async (ms: number): Promise<void> => {
       if (isCancelled) {
-        return Promise.reject(cancelled);
+        throw cancelled;
       }
-      return new Promise<void>((resolve, reject) => {
-        activeReject = reject;
-        activeTimer = setTimeout(() => {
-          activeTimer = null;
-          activeReject = null;
-          resolve();
-        }, ms);
-      });
+      try {
+        await sleep(ms, abortController.signal);
+      } catch (ex) {
+        if (isCancelled) {
+          throw cancelled;
+        }
+        throw ex;
+      }
+      if (isCancelled) {
+        throw cancelled;
+      }
     };
 
     if (!suppressToast) {
@@ -114,7 +106,9 @@ export const launchWebstorm = async (suppressToast = false) => {
   } catch (ex) {
     if (ex !== cancelled) throw ex;
   } finally {
-    clearActiveSleep();
+    if (!abortController.signal.aborted) {
+      abortController.abort(cancelled);
+    }
     if (DarknetState.mutationLock === cancelLock) {
       DarknetState.mutationLock = null;
       DarknetEvents.emit();
