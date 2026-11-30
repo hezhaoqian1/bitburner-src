@@ -2,6 +2,7 @@ import { Program } from "./Program";
 import { CONSTANTS } from "../Constants";
 import { BaseServer } from "../Server/BaseServer";
 import { Server } from "../Server/Server";
+import { SpecialServers } from "../Server/data/SpecialServers";
 import { Terminal } from "../Terminal";
 import { Player } from "@player";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
@@ -68,10 +69,32 @@ export const Programs: Record<CompletedProgramName, Program> = {
         server.hasAdminRights = true;
         Terminal.print("NUKE successful! Gained root access to " + server.hostname);
         Terminal.print("You can now run scripts on this server.");
+        const isFactionBackdoorServer =
+          server.hostname === SpecialServers.CyberSecServer ||
+          server.hostname === SpecialServers.NiteSecServer ||
+          server.hostname === SpecialServers.TheBlackHandServer ||
+          server.hostname === SpecialServers.BitRunnersServer;
+        if (isFactionBackdoorServer && !server.backdoorInstalled) {
+          if (Player.skills.hacking >= server.requiredHackingSkill) {
+            Terminal.print(
+              `Tip: '${server.hostname}' is a faction server — run 'backdoor' while connected here to unlock a faction invitation!`,
+            );
+          } else {
+            Terminal.print(
+              `Tip: '${server.hostname}' is a faction server — once your Hacking reaches ${server.requiredHackingSkill} (currently ${Player.skills.hacking}), connect here and run 'backdoor' to unlock a faction invitation!`,
+            );
+          }
+        }
         return;
       }
 
-      Terminal.print("NUKE unsuccessful. Not enough ports have been opened");
+      const needed = server.numOpenPortsRequired - server.openPortCount;
+      const howToGet = Player.hasTorRouter()
+        ? "Run 'buy -l' to purchase port-opening programs (e.g. BruteSSH.exe), or craft them on the 'Create Program' page."
+        : "Buy a TOR router ($200k) at a Tech Vendor (marked 'V' on the City map) to use 'buy -l', or craft port openers (e.g. BruteSSH.exe) on the 'Create Program' page.";
+      Terminal.error(
+        `NUKE unsuccessful on '${server.hostname}'. Not enough ports have been opened (${server.openPortCount}/${server.numOpenPortsRequired}; need ${needed} more). ${howToGet}`,
+      );
     },
   }),
   [CompletedProgramName.bruteSsh]: new Program({

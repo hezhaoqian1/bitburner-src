@@ -302,7 +302,10 @@ export function validateConnections(start: BaseServer, path: string[]): Result<{
   for (const host of path) {
     const next = GetServer(host);
     if (next === null) {
-      return { success: false, message: `Invalid host: '${host}'` };
+      return {
+        success: false,
+        message: `Invalid host: '${host}'. Run 'scan' or 'scan-analyze 3' to check valid server hostnames.`,
+      };
     }
     if (next === current) {
       continue;
@@ -310,7 +313,7 @@ export function validateConnections(start: BaseServer, path: string[]): Result<{
     if (!next.backdoorInstalled && !next.purchasedByPlayer && !current.serversOnNetwork.includes(next.hostname)) {
       return {
         success: false,
-        message: `Cannot directly connect from ${current.hostname} to ${host}. Make sure the server is backdoored or adjacent to ${current.hostname}`,
+        message: `Cannot directly connect from ${current.hostname} to ${host} (not adjacent and no backdoor installed). Run 'scan-analyze 5' to trace the route and connect one hop at a time.`,
       };
     }
     current = next;

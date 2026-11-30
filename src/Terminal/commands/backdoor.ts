@@ -13,7 +13,10 @@ import { notifyDarknetStateChanged } from "../../DarkNet/api/DarknetStateApi";
 
 export function backdoor(args: (string | number | boolean)[], server: BaseServer): undefined | TerminalAction {
   if (args.length !== 0) {
-    Terminal.error("Incorrect usage of backdoor command. Usage: backdoor");
+    const maybeTarget = String(args[0]);
+    Terminal.error(
+      `Incorrect usage of backdoor command. 'backdoor' takes no arguments and targets your currently connected server ('${server.hostname}'). First run 'connect ${maybeTarget}', then run 'backdoor'.`,
+    );
     return;
   }
 
@@ -23,17 +26,32 @@ export function backdoor(args: (string | number | boolean)[], server: BaseServer
   }
   if (server.purchasedByPlayer) {
     Terminal.error(
-      "Cannot install a backdoor on your own machines! You are currently connected to your home PC or one of your cloud servers.",
+      `Cannot install a backdoor on your own machine ('${server.hostname}'). First run 'connect <target>' to reach a foreign server, gain root access with 'run NUKE.exe', then run 'backdoor'.`,
     );
     return;
   }
   if (!server.hasAdminRights) {
-    Terminal.error("You do not have admin rights for this machine!");
+    if (server instanceof DarknetServer) {
+      Terminal.error(
+        `You do not have admin rights on Darknet server '${server.hostname}'. Authenticate with it before installing a backdoor.`,
+      );
+      return;
+    }
+    if (server.openPortCount < server.numOpenPortsRequired) {
+      const needed = server.numOpenPortsRequired - server.openPortCount;
+      Terminal.error(
+        `You do not have root access on '${server.hostname}' (${server.openPortCount}/${server.numOpenPortsRequired} ports open; need ${needed} more). Open enough ports with port-opener programs (e.g. BruteSSH.exe via TOR 'buy -l' or 'Create Program'), then run 'run NUKE.exe' before 'backdoor'.`,
+      );
+      return;
+    }
+    Terminal.error(
+      `You do not have root access on '${server.hostname}' yet (${server.openPortCount}/${server.numOpenPortsRequired} ports open). Run 'run NUKE.exe' first, then run 'backdoor'.`,
+    );
     return;
   }
   if (server.requiredHackingSkill && server.requiredHackingSkill > Player.skills.hacking) {
     Terminal.error(
-      "Your hacking skill is not high enough to install a backdoor on this machine. Try analyzing the machine to determine the required hacking skill.",
+      `Your hacking skill (${Player.skills.hacking}) is too low to install a backdoor on '${server.hostname}' (requires Hacking ${server.requiredHackingSkill}).`,
     );
     return;
   }

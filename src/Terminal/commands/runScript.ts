@@ -1,5 +1,7 @@
 import { Terminal } from "../../Terminal";
+import { Player } from "@player";
 import { BaseServer } from "../../Server/BaseServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { LogBoxEvents } from "../../ui/React/LogBoxManager";
 import { createRunningScriptInstance, startWorkerScript } from "../../NetscriptWorker";
 import libarg from "arg";
@@ -9,6 +11,7 @@ import { ScriptFilePath, isLegacyScript } from "../../Paths/ScriptFilePath";
 import { sendDeprecationNotice } from "./common/deprecation";
 import { roundToTwo } from "../../utils/helpers/roundToTwo";
 import { RamCostConstants } from "../../Netscript/RamCostGenerator";
+import { formatRam } from "../../ui/formatNumber";
 import { pluralize } from "../../utils/I18nUtils";
 
 export function runScript(
@@ -62,7 +65,20 @@ export function runScript(
     args,
   );
   if (!result.success) {
-    Terminal.error(result.message);
+    let hint = "";
+    if (!server.scripts.has(scriptPath)) {
+      if (server.hostname !== SpecialServers.Home && Player.getHomeComputer().scripts.has(scriptPath)) {
+        hint = ` It exists on 'home' — copy it first with 'home; scp ${scriptPath} ${server.hostname}; connect ${server.hostname}'.`;
+      } else {
+        hint = ` Run 'ls' to check files on '${server.hostname}'.`;
+      }
+    } else if (!server.hasAdminRights) {
+      hint = ` Run 'run NUKE.exe' on '${server.hostname}' first (after opening enough ports) to gain root access.`;
+    } else if (result.message.startsWith("Cannot run ")) {
+      const availableRam = Math.max(0, server.maxRam - server.ramUsed);
+      hint = ` Available RAM on '${server.hostname}': ${formatRam(availableRam)} / ${formatRam(server.maxRam)}.`;
+    }
+    Terminal.error(`${result.message}${hint}`);
     return;
   }
 

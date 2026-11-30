@@ -5,7 +5,7 @@ import { listAllDarkwebItems, buyAllDarkwebItems, buyDarkwebItem } from "../../D
 export function buy(args: (string | number | boolean)[]): undefined {
   if (!Player.hasTorRouter()) {
     Terminal.error(
-      `You need to be able to connect to the Dark Web to use the "buy" command. (Maybe there's a TOR router you can buy somewhere)`,
+      `You need a TOR router to use the "buy" command. Visit a Tech Vendor (marked 'V' on the City map, e.g. Alpha Enterprises in Sector-12) to purchase a TOR router ($200k), then run "buy -l" from any server.`,
     );
     return;
   }

@@ -18,14 +18,33 @@ import { ServerConstants } from "../../Server/data/Constants";
 import { formatExp, formatMoney, formatSecurity } from "../../ui/formatNumber";
 
 export function hack(args: (string | number | boolean)[], server: BaseServer): undefined | TerminalAction {
-  if (args.length !== 0) return Terminal.error("Incorrect usage of hack command. Usage: hack");
-  if (server.purchasedByPlayer) return Terminal.error("Cannot hack your own machines!");
-  if (!server.hasAdminRights) return Terminal.error("You do not have admin rights for this machine!");
+  if (args.length !== 0) {
+    const maybeTarget = String(args[0]);
+    return Terminal.error(
+      `Incorrect usage of hack command. 'hack' takes no arguments and targets your currently connected server ('${server.hostname}'). First run 'connect ${maybeTarget}', then run 'hack'.`,
+    );
+  }
+  if (server.purchasedByPlayer) {
+    return Terminal.error(
+      `Cannot hack your own machine ('${server.hostname}')! First run 'connect <target>' to reach a foreign server (use 'scan' to see neighbors).`,
+    );
+  }
+  if (!server.hasAdminRights) {
+    if (server instanceof Server && server.openPortCount < server.numOpenPortsRequired) {
+      const needed = server.numOpenPortsRequired - server.openPortCount;
+      return Terminal.error(
+        `You do not have root access on '${server.hostname}' (${server.openPortCount}/${server.numOpenPortsRequired} ports open; need ${needed} more). Open enough ports first, then run 'run NUKE.exe'.`,
+      );
+    }
+    return Terminal.error(
+      `You do not have root access on '${server.hostname}'! Run 'run NUKE.exe' first to gain root access.`,
+    );
+  }
   // Acts as a functional check that the server is hackable. Hacknet servers should already be filtered out anyway by purchasedByPlayer
   if (server.requiredHackingSkill === undefined) return Terminal.error("Cannot hack this server.");
   if (server.requiredHackingSkill > Player.skills.hacking) {
     return Terminal.error(
-      "Your hacking skill is not high enough to hack this machine. Try analyzing the machine to determine the required hacking skill",
+      `Your hacking skill (${Player.skills.hacking}) is too low to hack '${server.hostname}' (requires Hacking ${server.requiredHackingSkill}).`,
     );
   }
 

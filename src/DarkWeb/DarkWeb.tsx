@@ -56,7 +56,7 @@ export function buyDarkwebItem(itemName: string): void {
 
   // return if invalid
   if (item === null) {
-    Terminal.error("Unrecognized item: " + itemName);
+    Terminal.error(`Unrecognized Dark Web item: '${itemName}'. Run 'buy -l' to see exact program names and prices.`);
     return;
   }
 
@@ -68,7 +68,11 @@ export function buyDarkwebItem(itemName: string): void {
 
   // return if the player doesn't have enough money
   if (Player.money < item.price) {
-    Terminal.error("Not enough money to purchase " + item.program);
+    Terminal.error(
+      `Not enough money to purchase ${item.program} (costs ${formatMoney(item.price)}, you have ${formatMoney(
+        Player.money,
+      )}).`,
+    );
     return;
   }
 

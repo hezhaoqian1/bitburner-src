@@ -24,8 +24,10 @@ export function purchaseTorRouter(): void {
   getTorRouter();
   dialogBoxCreate(
     "You have purchased a TOR router!\n" +
-      "You now have access to the dark web from your home computer.\n" +
-      `Use the "buy" command in the terminal to purchase programs.`,
+      "You now have access to the dark web from any server in Terminal:\n" +
+      `  buy -l             List available Dark Web programs & prices\n` +
+      `  buy BruteSSH.exe   Purchase a specific program (e.g. port opener)\n` +
+      `  buy -a             Purchase all affordable unowned programs`,
   );
 }
 
