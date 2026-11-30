@@ -454,7 +454,8 @@ export async function main(ns) {
             running...but check back again in a few minutes! <br />
             <br />
             Tip: As you get more RAM, pass -t to run multiple threads (e.g., run {tutorialScriptName} -t 4) to multiply
-            its effect, and read the starter handbook on 'home' with "cat hackers-starting-handbook.lit".
+            its effect. Once you finish the tutorial, a starter handbook will be added to 'home' — read it with "cat
+            hackers-starting-handbook.lit".
             <br />
             <br />
             This covers the basics of hacking. To learn more about writing scripts, select

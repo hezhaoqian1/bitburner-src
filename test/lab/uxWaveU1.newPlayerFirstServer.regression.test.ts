@@ -341,6 +341,7 @@ describe("Wave U1 — New-Player Onboarding & First-Server UX Polish", () => {
       ReactDOM.render(withTheme(React.createElement(InteractiveTutorialRoot)), host);
     });
     expect(host.textContent).toContain("-t");
+    expect(host.textContent).toContain("Once you finish the tutorial");
     expect(host.textContent).toContain("cat hackers-starting-handbook.lit");
   });
 });
