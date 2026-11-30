@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-11-30 23:56 (+08:00) | **Phase**: **96 Real Bugs Closed + New-Player Onboarding UX Waves U1 & U2 Landed (`33f0437..6800110`, Both Red-Team `APPROVE` + Real-Chrome `16373` Live-Verified) + Complete 11-Pillar Darknet Relay Evolution & 9-Part Read-Only `ns.dnet` Tactical APIs | Full-Repo Serial Jest `148/148` (`5,565` passed, `141/141` snapshots) Green | 314 Commits Total (`#1–#27` Pushed, `#28–#314` Local `ahead 287` Awaiting GitHub Keyring Refresh)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `6800110` + docs, **314 Commits**)
+- **Updated**: 2026-12-01 00:52 (+08:00) | **Phase**: **96 Real Bugs Closed + New-Player Onboarding UX Waves U1 & U2 Landed (`33f0437..6800110`, Both Red-Team `APPROVE` + Real-Chrome `16373` Live-Verified) + Fresh-Save→First-Auto-Hack Playthrough Logged for Wave U3 + Complete 11-Pillar Darknet Relay Evolution & 9-Part Read-Only `ns.dnet` Tactical APIs | Full-Repo Serial Jest `148/148` (`5,565` passed, `141/141` snapshots) Green | 315 Commits Total (`#1–#27` Pushed, `#28–#315` Local `ahead 288` Awaiting GitHub Keyring Refresh)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `6800110` + docs, **315 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 314 Commits：`#1–#27` 已推 GitHub，`#28–#314` 已本地提交待重新认证推送）
+## 2. 已合入 Commits（`dev..HEAD` = 315 Commits：`#1–#27` 已推 GitHub，`#28–#315` 已本地提交待重新认证推送）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -149,16 +149,43 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **Feature Flag 注册表门禁**（[darknet.featureFlagsAndValidation.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.featureFlagsAndValidation.regression.test.ts)）：校验全部 16 项 Flag（含十一大中继支柱与 3 阶画布叠加层）默认 `false`、作用域隔离、原型污染免疫与 `getDarkNetSave()` schema 零漂移。
 - **Step 1–11 专项回归与实机验屏**：
   - Step 1–11、3 阶画布叠加层（`PR-D26`）与只读加成明细弹窗（`PR-D29`）全部回归与实机验屏截图见上（含 [darknet.relayAuthBonus.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayAuthBonus.regression.test.ts) 与 [darknet.relayBonusBreakdown.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayBonusBreakdown.regression.test.ts)，以及 Chrome `16373` 实机截屏 [darknet_relay_breakdown_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_relay_breakdown_modal_16373.png)）。
-  - **最新整仓全量 Jest 总扫**：**`146/146` 套件、`5,551` passed、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、全仓 0-SCC 零违规）。
+  - **最新整仓全量 Jest 总扫**：**`148/148` 套件、`5,565` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、全仓 0-SCC 零违规）。
   - **PR-D12 / PR-D13 / PR-D18 / PR-D19 / PR-D20 / PR-D22 / PR-D24 / PR-D25 / PR-D27 完整九件套只读 `ns.dnet` 战术 API**：全部 RED→GREEN + 红队随机图暴力对拍 `APPROVE` + Chrome `16373` 实机脚本验屏全通。
 - **质量审计与三大模块真 Bug 回归矩阵（Wave Q1–Q7 & Wave S1/S2/S3 全部关闭并红队 `APPROVE`）**：`auditQ1`–`auditQ7d` + [auditS1.saveMigrationAndImport.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS1.saveMigrationAndImport.regression.test.ts)（14/14）、[auditS2.stockMarketDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS2.stockMarketDeepFixes.regression.test.ts)（7/7）、[auditS3.darknetDeepBugs.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS3.darknetDeepBugs.regression.test.ts)（10/10）。
 
 ---
 
-## 4. 当前管线状态 & 推送阻塞
+## 4. 新存档 → 首个自动黑服务器脚本实测记录（`74b952c` Chrome `16373`）与 Wave U3 候选排序
 
-- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#306`（`ahead 279`）暂存本地未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可执行 `git push github ai-lab/bitburner-refactor`。
+### 4.1 实测路径与耗时
+
+- **自动化真机完整实操（一步不跳走完 29 步教程 → 写并跑通首个多机自动黑服脚本）**：
+  - `0s → 15.09s`：开机 → 交互教程 Steps 0–17（`Stats` → `Terminal` → `help/ls/scan/scan-analyze/connect n00dles/analyze/run NUKE.exe/hack/home/nano n00dles.js` → 粘贴保存教程脚本）
+  - `15.09s → 21.94s`：教程 Steps 18–29（`free/run/Active Scripts/tail/Hacknet/City/Documentation/Finish Tutorial`，完成后确认 `hackers-starting-handbook.lit` 出现在 `home`）
+  - `21.94s → 36.63s`：打开 Script Editor 实测 `Run` 按钮与 3 种常见新手写脚本失误（忘写 `await`、没 root 调 `ns.hack`、拼错 API 名）→ 编写 `auto-hack.js`（`2.40GB`）与 `deploy.js`（`4.55GB`），自动对 `home` 相邻 **6 台 0-port 服务器**（`n00dles` 1t + `foodnstuff`/`sigma-cosmetics`/`joesguns`/`hong-fang-tea`/`harakiri-sushi` 各 6t = `31` 线程）+ `home` 3 线程共计 **34 线程**一键自动开黑，全程 **`0` Page Error**（2 条 console error 为故意构造的 `wrong-fn.js` 测试脚本报错），验完已关闭 Chrome 与 `16373` 端口。
+- **真实首次上手玩家预估耗时**：约 **15–25 分钟**（读教程 + 处理编辑器遮挡/粘贴坑 + 看新手手册 + 写出第一个 `auto-hack.js`）。
+- **实机过程截图**：
+  - 教程浮窗遮挡编辑器：[autohack_01_tutorial_script_editor.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/autohack_01_tutorial_script_editor.png)
+  - 教程 + `tail` 浮窗遮挡城市地图：[autohack_02_tutorial_city_world.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/autohack_02_tutorial_city_world.png)
+  - 脚本编辑器界面与静默 `Run` 按钮：[autohack_03_script_editor_run_ui.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/autohack_03_script_editor_run_ui.png)
+  - 新手忘写 `await` 原生报错弹窗（对比参考，原版已足够清晰）：[autohack_04_forgot_await_error.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/autohack_04_forgot_await_error.png)
+  - 首个多机自动黑服脚本 `deploy.js` + `auto-hack.js -t 3 --tail` 实机运行：[autohack_05_autohack_running_tail.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/autohack_05_autohack_running_tail.png)
+
+### 4.2 剩余最卡人的 4 处痛点（Wave U3 建议按此顺序排期）
+
+| 优先级 | 实测卡点与感受 | 代码定位 | 建议修法（零玩法平衡改动） |
+| :----: | :------------- | :------- | :------------------------- |
+| **#1（最卡）** | **教程浮窗直接糊死 Script Editor 第 1–4 行代码 + 文案没点名 `Save` + 校验过脆还放行语法错误**：教程窗尺寸达 `1044×598px`，盖住整个代码编辑区，新手连点进第 1 行都要先发现右上角极小的 `^` 折叠按钮；文案说 `"press the button at the bottom"` 但底栏有 6 个按钮且没写 **`Save`**；[ScriptEditorRoot.tsx](file:///D:/oss-labs/bitburner/src/ScriptEditor/ui/ScriptEditorRoot.tsx#L202-L207) 用 `cleanCode.includes(...)` 导致单引号 `'n00dles'` 或漏 JSDoc 注释被拒，反而漏删默认大括号造成的**语法报错脚本会被直接放行保存**，下一步 `run`/`tail` 连续报错！ | `src/ScriptEditor/ui/ScriptEditorRoot.tsx:202-216`、`src/ui/InteractiveTutorial/InteractiveTutorialRoot.tsx:340-363` | ① 编辑器步骤自动收敛教程浮窗宽度或放到右下角/右侧不遮代码行，并给「一键写入教程代码」或明确提示 `Ctrl+A` 全选替换 + 点底栏 **`Save`**；② 校验改为容忍单双引号/可选注释与分号，且在保存前先检查是否存在语法解析错误（有语法错误时提示先 `Ctrl+A` 清空再粘贴，不放行坏文件）。 |
+| **#2** | **脚本编辑器底栏 `Run` 按钮完全“哑火”无反馈**：新手写完第一个脚本顺手点 **`Run`**，既无 toast 也不切终端也不开日志，屏幕上完全没变化（仅后台静默按 1 线程启动）。新手误以为没点上连点多次，瞬间把 `8GB` 内存吃满，也不知道想开多线程 `-t` 需回终端。 | `src/ScriptEditor/ui/ScriptEditorRoot.tsx:223-252` | 成功启动后弹出非阻塞 Snackbar 提示（如 `Started auto-hack.js on home (PID X, 1 thread) — use Terminal 'run auto-hack.js -t N' for multiple threads`），让玩家立刻确认脚本已跑起来并顺带学会多线程。 |
+| **#3** | **教程 `tail` 浮窗 + 教程窗双重遮挡城市地图，且 Step 25 `Hacknet` 允许跳过却祝贺买了节点**：`tail n00dles.js` 弹出的日志窗一直悬在屏幕正中，走到 `City` 步时直接把 `V [alpha ent.]` 和 Map Legend 遮掉一大半；且 `HacknetNodesIntroduction`（`canNext: true`）点 `Next` 没买节点，下一步仍提示 `"You just purchased a Hacknet Node!"`。 | `src/ui/InteractiveTutorial/InteractiveTutorialRoot.tsx:488-531` | ① Step 25 根据实际 `Player.hacknetNodes.length > 0` 切换祝贺文案（未购买时提示可随时回来买，不再睁眼说瞎话）；② 教程步骤中提示可拖动/关闭日志窗口或适当收敛浮窗高度，避免盖住城市地图核心区域。 |
+| **#4** | **脚本内 `ns.hack()` 缺 root 报错未指路 `ns.nuke()` + 空白新建模板缺少输出提示**：实测忘写 `await` 原生提示已经很棒（不需改动），但没 root 调 `ns.hack("foodnstuff")` 只报 `do not have root access` 未提示调 `ns.nuke()`；新建 `.js` 默认 4 行空模板未附带一行注释区分 `ns.tprint()`（打印到终端）与 `ns.print()`（打印到 `--tail`），熟悉 JS 的新手常误写 `console.log()` 找不到输出。 | `src/NetscriptFunctions/Hack.ts` / `src/ScriptEditor/ui/ScriptEditorRoot.tsx` | ① `ns.hack`/`grow`/`weaken` 无 root 报错追加一句提示 `Run ns.nuke(target) (after opening enough ports) first.`；② 新脚本默认注释温和补一句 `// Tip: use ns.tprint() for Terminal output, or ns.print() with --tail`。 |
+
+---
+
+## 5. 当前管线状态 & 推送阻塞
+
+- **GitHub 推送阻塞（待重新认证）**：Windows keyring 中 `hezhaoqian1` token 失效（`gh auth status` -> `The token in keyring is invalid`），导致 `#28–#315`（`ahead 288`）暂存本地未推。请在交互终端运行 `gh auth refresh -h github.com` 后即可执行 `git push github ai-lab/bitburner-refactor`。
 - **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用，临时任务子代理完工即清理）**：
   1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D29` 暗网演进与 UI 明细弹窗、Track C 暗网 8 真 Bug、Audit Wave R5B、Wave S3 暗网 4 真 Bug 与 Wave Q6-C/D。
-  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D28`、Tracks A/B/C 与全部审计波次（含 `Wave Q1–Q7`, `Wave S1–S3`）审校。
-  3. **`Quality & Stability Auditor` (`f28d7393`, 只读 — 待命)**：已完成多轮四大类深度严审（`Wave Q1–Q7` 等真实缺陷全部 RED→GREEN 归零）。
+  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D28`、Tracks A/B/C、全部质量审计波次（`Wave Q1–Q7`, `Wave S1–S3`）及 `Wave U1`/`Wave U2` 审校。
+  3. **`Quality & Stability Auditor` (`f28d7393`, 只读 — 待命)**：已完成多轮四大类深度严审（`Wave Q1–Q7` 全部清零，**Wave Q8 10 项已验证真实 Bug** 已就绪待执行）。
