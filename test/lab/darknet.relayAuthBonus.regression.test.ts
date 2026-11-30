@@ -708,11 +708,14 @@ describe("Darknet PR-D28 — Pillar 11: Relay Breach Synergy & Backdoor Relief (
       expect(getBackdoorAuthTimeDebuff()).toBe(1);
       expect(authBonusSpy).not.toHaveBeenCalled();
 
-      // 2. Create positive backdoor surplus (backdoor 6 extra movable servers)
+      // 2. Create positive backdoor surplus (backdoor 6 extra movable servers; set maxRam = 0 so
+      // random populateDarknet() edges to darknet-gate cannot form an accidental secondary relay chain
+      // when r1.maxRam = 0 is tested below).
       for (const srv of movable.slice(0, 6)) {
         srv.hasAdminRights = true;
         srv.backdoorInstalled = true;
         srv.hasStasisLink = false;
+        srv.maxRam = 0;
       }
 
       // Flag OFF -> exact vanilla debuff > 1, 0 calls to computeDarknetRelayAuthBonus
