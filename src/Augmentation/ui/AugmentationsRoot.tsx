@@ -171,7 +171,7 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
             }
           />
           {Player.queuedAugmentations.length > 0 && (
-            <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+            <Typography variant="body2" color="secondary" sx={{ mb: 1, pr: { md: "180px" } }}>
               Installing activates your queued Augmentations permanently and converts earned faction reputation into
               permanent Favor for faster progress next run. Your scripts and RAM/core upgrades on &apos;home&apos; are
               kept.

@@ -206,38 +206,40 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
         <Button onClick={() => Router.back()}>Back</Button>
         <Typography variant="h4">Faction Augmentations - {faction.name}</Typography>
         <Paper sx={{ p: 1, mb: 1 }}>
-          <Typography>
-            These are all of the Augmentations that are available to purchase from <b>{faction.name}</b>. Augmentations
-            are powerful upgrades that will enhance your abilities.
-          </Typography>
-          <br />
-          {multiplierDescription}
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: `repeat(${faction.name === FactionName.ShadowsOfAnarchy ? "2" : "3"}, 1fr)`,
-              justifyItems: "center",
-              alignItems: "center",
-              my: 1,
-            }}
-          >
-            {multiplierComponent}
-            <Box>
-              <ReputationInfo favor={faction.favor} playerReputation={faction.playerReputation} boldLabel={true} />
-              <FavorInfo favor={faction.favor} boldLabel={true} />
-            </Box>
-            {faction.name !== FactionName.ShadowsOfAnarchy && (
-              <Box sx={{ textAlign: "center" }}>
-                <Typography>
-                  <b>Queued to install:</b> {queuedCount}
-                </Typography>
-                {queuedCount > 0 && (
-                  <Button size="small" sx={{ mt: 0.5 }} onClick={() => Router.toPage(Page.Augmentations)}>
-                    Review &amp; Install ({queuedCount})
-                  </Button>
-                )}
+          <Box sx={{ pr: { md: "180px" } }}>
+            <Typography>
+              These are all of the Augmentations that are available to purchase from <b>{faction.name}</b>.
+              Augmentations are powerful upgrades that will enhance your abilities.
+            </Typography>
+            <br />
+            {multiplierDescription}
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${faction.name === FactionName.ShadowsOfAnarchy ? "2" : "3"}, 1fr)`,
+                justifyItems: "center",
+                alignItems: "center",
+                my: 1,
+              }}
+            >
+              {multiplierComponent}
+              <Box>
+                <ReputationInfo favor={faction.favor} playerReputation={faction.playerReputation} boldLabel={true} />
+                <FavorInfo favor={faction.favor} boldLabel={true} />
               </Box>
-            )}
+              {faction.name !== FactionName.ShadowsOfAnarchy && (
+                <Box sx={{ textAlign: "center" }}>
+                  <Typography>
+                    <b>Queued to install:</b> {queuedCount}
+                  </Typography>
+                  {queuedCount > 0 && (
+                    <Button size="small" sx={{ mt: 0.5 }} onClick={() => Router.toPage(Page.Augmentations)}>
+                      Review &amp; Install ({queuedCount})
+                    </Button>
+                  )}
+                </Box>
+              )}
+            </Box>
           </Box>
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
             <Button onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Cost)}>Sort by Cost</Button>
