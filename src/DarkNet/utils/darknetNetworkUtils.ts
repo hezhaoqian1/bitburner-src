@@ -10,6 +10,7 @@ import { isDarknetFlagEnabled } from "../DarknetFeatureFlags";
 import {
   analyzeDarknetRelayBackboneInGraph,
   analyzeDarknetTopologyHealthInGraph,
+  computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayCacheBonusInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayLabyrinthBonusInGraph,
@@ -34,6 +35,7 @@ import {
   type DarknetPathResult,
   type DarknetRelayAnchorOptions,
   type DarknetRelayAnchorRecommendation,
+  type DarknetRelayAuthBonus,
   type DarknetRelayBackboneAnalysis,
   type DarknetRelayCacheBonus,
   type DarknetRelayChainPlan,
@@ -63,7 +65,9 @@ import {
 
 export {
   classifyDarknetRelayOverlayEdge,
+  computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayOverlayStateInGraph,
+  formatDarknetRelayAuthDetail,
   formatDarknetRelayLabyrinthDetail,
 } from "./darknetPathfinding";
 export type { DarknetRelayBackboneNode, DarknetRelayChainStep } from "./darknetPathfinding";
@@ -72,6 +76,7 @@ export type {
   DarknetPathResult,
   DarknetRelayAnchorOptions,
   DarknetRelayAnchorRecommendation,
+  DarknetRelayAuthBonus,
   DarknetRelayBackboneAnalysis,
   DarknetRelayCacheBonus,
   DarknetRelayChainPlan,
@@ -439,6 +444,23 @@ export const computeDarknetRelayLabyrinthBonus = (
   return computeDarknetRelayLabyrinthBonusInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
 };
 
+export const computeDarknetRelayAuthBonus = (
+  targetHostOrIp?: string,
+  prebuiltNodesByHost?: ReadonlyMap<string, DarknetTopologyNode>,
+): DarknetRelayAuthBonus => {
+  if (!isDarknetFlagEnabled("darknetRelayAuthBonus")) {
+    return {
+      active: false,
+      relayHops: 0,
+      relayBackboneSize: 0,
+      xpMult: 1,
+      cacheChanceMult: 1,
+      backdoorReliefMult: 1,
+    };
+  }
+  return computeDarknetRelayAuthBonusInGraph(prebuiltNodesByHost ?? buildDarknetTopologyNodeMap(), targetHostOrIp);
+};
+
 export const computeDarknetRelayStatus = (
   targetHostOrIp: string,
   prebuiltNodes?: ReadonlyMap<string, DarknetTopologyNode>,
@@ -453,7 +475,8 @@ export const computeDarknetRelayStatus = (
     !isDarknetFlagEnabled("darknetRelayStasisAccel") &&
     !isDarknetFlagEnabled("darknetRelayHeartbleedBoost") &&
     !isDarknetFlagEnabled("darknetRelayStormShield") &&
-    !isDarknetFlagEnabled("darknetRelayLabyrinthBoost")
+    !isDarknetFlagEnabled("darknetRelayLabyrinthBoost") &&
+    !isDarknetFlagEnabled("darknetRelayAuthBonus")
   ) {
     return {
       signalRelayActive: false,
@@ -494,6 +517,11 @@ export const computeDarknetRelayStatus = (
       labyrinthRelayHops: 0,
       labyrinthSpeedMult: 1,
       labyrinthBonusRadarRadius: 0,
+      authBonusActive: false,
+      authRelayHops: 0,
+      authXpMult: 1,
+      authCacheChanceMult: 1,
+      authBackdoorReliefMult: 1,
     };
   }
   return computeDarknetRelayStatusInGraph(prebuiltNodes ?? buildDarknetTopologyNodeMap(), targetHostOrIp);

@@ -33,6 +33,7 @@ export { hasDarknetAccess } from "../utils/darknetAuthUtils";
 export {
   analyzeDarknetRelayBackbone,
   analyzeDarknetTopologyHealth,
+  computeDarknetRelayAuthBonus,
   computeDarknetRelayCacheBonus,
   computeDarknetRelayHeartbleedBonus,
   computeDarknetRelayLabyrinthBonus,
@@ -57,6 +58,7 @@ export {
   type DarknetPathResult,
   type DarknetRelayAnchorOptions,
   type DarknetRelayAnchorRecommendation,
+  type DarknetRelayAuthBonus,
   type DarknetRelayBackboneAnalysis,
   type DarknetRelayBackboneNode,
   type DarknetRelayCacheBonus,
@@ -92,6 +94,7 @@ export {
 export {
   analyzeDarknetRelayBackboneInGraph,
   classifyDarknetRelayOverlayEdge,
+  computeDarknetRelayAuthBonusInGraph,
   computeDarknetRelayHeartbleedBonusInGraph,
   computeDarknetRelayLabyrinthBonusInGraph,
   computeDarknetRelayMigrationBonusInGraph,
@@ -102,6 +105,7 @@ export {
   computeDarknetRelayStatusInGraph,
   computeDarknetRelayStockPromoBonusInGraph,
   computeDarknetRelayStormShieldInGraph,
+  formatDarknetRelayAuthDetail,
   formatDarknetRelayHeartbleedDetail,
   formatDarknetRelayLabyrinthDetail,
   formatDarknetRelayMigrationDetail,
