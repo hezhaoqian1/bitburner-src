@@ -65,12 +65,12 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
       <Typography variant="h6">
         Cloud Servers ({ownedServers} / {serverLimit})
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
         Cloud servers are private machines connected to 'home' that run your hacking scripts (unlike Hacknet Nodes,
         which only generate passive income).
       </Typography>
       {offersStarter2GbServer && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography variant="body2" sx={{ mb: 1, maxWidth: "75ch", color: "warning.main" }}>
           Tip: A 2.00GB server only fits minimal scripts. For a full hack/grow/weaken script (~2.60GB) or multiple
           threads, consider 4.00GB+ or upgrading 'home' RAM below.
         </Typography>

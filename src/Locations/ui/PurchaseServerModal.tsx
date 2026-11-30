@@ -71,7 +71,6 @@ export function PurchaseServerModal(props: IProps): React.ReactElement {
         onChange={onChange}
         type="text"
         placeholder="Unique Hostname"
-        helperText="Spaces are removed automatically (e.g. pserv-0)."
         InputProps={{
           endAdornment: (
             <Button onClick={tryToPurchaseServer} disabled={!canBuy}>
@@ -80,6 +79,9 @@ export function PurchaseServerModal(props: IProps): React.ReactElement {
           ),
         }}
       />
+      <Typography variant="body2" color="secondary" sx={{ mt: 1 }}>
+        Spaces are removed automatically (e.g. pserv-0).
+      </Typography>
     </Modal>
   );
 }

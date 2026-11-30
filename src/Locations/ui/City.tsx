@@ -152,7 +152,15 @@ function LocationLetter(location: Location | undefined, className: string, key: 
   const primaryType = getPrimaryLocationType(location);
   const symbol = primaryType ? LOCATION_TYPE_MARKERS[primaryType].symbol : "X";
   return (
-    <Tooltip key={key} title={getLocationTooltip(location)} describeChild>
+    <Tooltip
+      key={key}
+      title={
+        <Typography variant="body2" sx={{ maxWidth: "42ch", whiteSpace: "normal" }}>
+          {getLocationTooltip(location)}
+        </Typography>
+      }
+      describeChild
+    >
       <span aria-label={location.name} className={className} onClick={() => toLocation(location)}>
         <b>{symbol}</b>
       </span>
@@ -244,9 +252,16 @@ function ASCIICity(props: IProps): React.ReactElement {
       {legendTypes.length > 0 && (
         <Box
           data-testid="city-map-legend"
-          sx={{ mt: 2, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35em 1.25em" }}
+          sx={{
+            mt: 2,
+            maxWidth: "80ch",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "0.35em 1.25em",
+          }}
         >
-          <Typography component="span" variant="body2" color="text.secondary">
+          <Typography component="span" variant="body2" color="secondary">
             Map Legend:
           </Typography>
           {legendTypes.map((type) => {
