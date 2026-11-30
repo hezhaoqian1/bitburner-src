@@ -143,7 +143,7 @@ export function NetscriptBladeburner(): InternalAPI<INetscriptBladeburner> {
         return action.getSuccessRange(bladeburner, Player);
       }
       checkSleeveAPIAccess(ctx);
-      const sleeveNumber = helpers.number(ctx, "sleeve", _sleeve);
+      const sleeveNumber = helpers.integer(ctx, "sleeve", _sleeve);
       checkSleeveNumber(ctx, sleeveNumber);
       switch (action.type) {
         case BladeburnerActionType.General:

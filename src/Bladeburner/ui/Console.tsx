@@ -72,44 +72,44 @@ export function Console(props: IProps): React.ReactElement {
 
     if (event.key === KEY.UP_ARROW) {
       // up
-      let i = consoleHistoryIndex;
       const len = consoleHistory.length;
       if (len === 0) {
         return;
       }
+      let i = consoleHistoryIndex;
       if (i < 0 || i > len) {
-        setConsoleHistoryIndex(len);
+        i = len;
       }
-
-      if (i !== 0) {
+      if (i > 0) {
         i = i - 1;
       }
       setConsoleHistoryIndex(i);
-      const prevCommand = consoleHistory[i];
+      const prevCommand = consoleHistory[i] ?? "";
       event.currentTarget.value = prevCommand;
       setCommand(prevCommand);
     }
 
     if (event.key === KEY.DOWN_ARROW) {
-      const i = consoleHistoryIndex;
       const len = consoleHistory.length;
-
-      if (len == 0) {
+      if (len === 0) {
         return;
       }
+      let i = consoleHistoryIndex;
       if (i < 0 || i > len) {
-        setConsoleHistoryIndex(len);
+        i = len;
       }
 
       // Latest command, put nothing
-      if (i == len || i == len - 1) {
+      if (i >= len - 1) {
         setConsoleHistoryIndex(len);
         event.currentTarget.value = "";
+        setCommand("");
       } else {
-        setConsoleHistoryIndex(consoleHistoryIndex + 1);
-        const prevCommand = consoleHistory[consoleHistoryIndex + 1];
-        event.currentTarget.value = prevCommand;
-        setCommand(prevCommand);
+        const nextIndex = i + 1;
+        setConsoleHistoryIndex(nextIndex);
+        const nextCommand = consoleHistory[nextIndex] ?? "";
+        event.currentTarget.value = nextCommand;
+        setCommand(nextCommand);
       }
     }
   }
