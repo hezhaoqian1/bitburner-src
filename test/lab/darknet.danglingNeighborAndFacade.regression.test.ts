@@ -129,6 +129,7 @@ import {
   hasDarknetBonusTime,
   planDarknetRelayChain,
   planDarknetRelayExpansion,
+  planDarknetRelayHardening,
   planDarknetRelaySwap,
   recommendNextDarknetRelayAnchor,
 } from "../../src/DarkNet/utils/darknetNetworkUtils";
@@ -156,6 +157,7 @@ import {
   getDarknetRelayCoverageMapInGraph,
   planDarknetRelayChainInGraph,
   planDarknetRelayExpansionInGraph,
+  planDarknetRelayHardeningInGraph,
   planDarknetRelaySwapInGraph,
   recommendNextDarknetRelayAnchorInGraph,
 } from "../../src/DarkNet/utils/darknetPathfinding";
@@ -1446,6 +1448,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetEngineApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
       expect(DarknetEngineApi.planDarknetRelayExpansion).toBe(planDarknetRelayExpansion);
       expect(DarknetEngineApi.planDarknetRelayExpansionInGraph).toBe(planDarknetRelayExpansionInGraph);
+      expect(DarknetEngineApi.planDarknetRelayHardening).toBe(planDarknetRelayHardening);
+      expect(DarknetEngineApi.planDarknetRelayHardeningInGraph).toBe(planDarknetRelayHardeningInGraph);
       expect(DarknetEngineApi.getDarknetRelayOverlayState).toBe(getDarknetRelayOverlayState);
       expect(DarknetEngineApi.computeDarknetRelayOverlayStateInGraph).toBe(computeDarknetRelayOverlayStateInGraph);
       expect(DarknetEngineApi.classifyDarknetRelayOverlayEdge).toBe(classifyDarknetRelayOverlayEdge);
@@ -1521,6 +1525,8 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(DarknetNetscriptApi.getDarknetRelayCoverageMapInGraph).toBe(getDarknetRelayCoverageMapInGraph);
       expect(DarknetNetscriptApi.planDarknetRelayExpansion).toBe(planDarknetRelayExpansion);
       expect(DarknetNetscriptApi.planDarknetRelayExpansionInGraph).toBe(planDarknetRelayExpansionInGraph);
+      expect(DarknetNetscriptApi.planDarknetRelayHardening).toBe(planDarknetRelayHardening);
+      expect(DarknetNetscriptApi.planDarknetRelayHardeningInGraph).toBe(planDarknetRelayHardeningInGraph);
       expect(DarknetNetscriptApi.computeDarknetSignalRelayBonus).toBe(computeDarknetSignalRelayBonus);
     });
 
