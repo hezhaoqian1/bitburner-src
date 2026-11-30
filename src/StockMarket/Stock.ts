@@ -515,6 +515,25 @@ export class Stock {
     ) {
       stock.playerAvgShortPx = 0;
     }
+    if (stock.playerShares > stock.maxShares) {
+      stock.playerShares = stock.maxShares;
+    }
+    const remainingMaxShort = Math.max(0, stock.maxShares - stock.playerShares);
+    if (stock.playerShortShares > remainingMaxShort) {
+      stock.playerShortShares = remainingMaxShort;
+    }
+    if (stock.playerShares === 0) {
+      stock.playerShares = 0;
+      stock.playerAvgPx = 0;
+    } else if (stock.playerAvgPx === 0) {
+      stock.playerAvgPx = 0;
+    }
+    if (stock.playerShortShares === 0) {
+      stock.playerShortShares = 0;
+      stock.playerAvgShortPx = 0;
+    } else if (stock.playerAvgShortPx === 0) {
+      stock.playerAvgShortPx = 0;
+    }
     if (
       typeof stock.shareTxForMovement !== "number" ||
       !Number.isFinite(stock.shareTxForMovement) ||
