@@ -46,9 +46,10 @@ describe("Audit Wave Q7-B — Coding Contracts (Q7-5, Q7-6) & Stanek's Gift (Q7-
     const handle = ns.codingcontract.getContract(contract.fn, SpecialServers.Home);
     const answer = contract.getAnswer();
     expect(answer).not.toBeNull();
+    const answerStr = String(answer);
 
     const moneyBefore = Player.money;
-    const firstReward = handle.submit(answer);
+    const firstReward = handle.submit(answerStr);
     expect(firstReward).not.toBe("");
     const moneyAfterFirst = Player.money;
     expect(moneyAfterFirst).toBeGreaterThan(moneyBefore);
@@ -56,7 +57,7 @@ describe("Audit Wave Q7-B — Coding Contracts (Q7-5, Q7-6) & Stanek's Gift (Q7-
     expect(handle.numTriesRemaining()).toBe(0);
 
     // Second submit on the same handle must throw and must NOT grant extra money
-    expect(() => handle.submit(answer)).toThrow(/Cannot find contract/);
+    expect(() => handle.submit(answerStr)).toThrow(/Cannot find contract/);
     expect(Player.money).toBe(moneyAfterFirst);
     expect(handle.numTriesRemaining()).toBe(0);
   });
@@ -75,17 +76,18 @@ describe("Audit Wave Q7-B — Coding Contracts (Q7-5, Q7-6) & Stanek's Gift (Q7-
     const handle = ns.codingcontract.getContract(contract.fn, SpecialServers.Home);
     const maxTries = contract.getMaxNumTries();
     const answer = contract.getAnswer();
-    const wrongAnswer = typeof answer === "number" ? answer + 1 : 0;
+    const answerStr = String(answer);
+    const wrongAnswerStr = String(typeof answer === "number" ? answer + 1 : 0);
 
     for (let i = 0; i < maxTries; i++) {
-      expect(handle.submit(wrongAnswer)).toBe("");
+      expect(handle.submit(wrongAnswerStr)).toBe("");
     }
     expect(home.getContract(contract.fn)).toBeNull();
     expect(handle.numTriesRemaining()).toBe(0);
 
     const moneyBefore = Player.money;
     // Submitting the right answer after self-destruct must throw and pay $0
-    expect(() => handle.submit(answer)).toThrow(/Cannot find contract/);
+    expect(() => handle.submit(answerStr)).toThrow(/Cannot find contract/);
     expect(Player.money).toBe(moneyBefore);
     expect(handle.numTriesRemaining()).toBe(0);
 
@@ -97,7 +99,7 @@ describe("Audit Wave Q7-B — Coding Contracts (Q7-5, Q7-6) & Stanek's Gift (Q7-
       1,
     );
     home.contracts.push(replacement);
-    expect(() => handle.submit(replacement.getAnswer())).toThrow(/Cannot find contract/);
+    expect(() => handle.submit(String(replacement.getAnswer()))).toThrow(/Cannot find contract/);
     expect(home.getContract(replacement.fn)).toBe(replacement);
     expect(Player.money).toBe(moneyBefore);
   });
