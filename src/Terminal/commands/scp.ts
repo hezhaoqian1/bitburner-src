@@ -34,10 +34,16 @@ export function scp(args: (string | number | boolean)[], server: BaseServer): un
     // Validate .lit files
     if (path.endsWith(".lit")) {
       if (!isMember("LiteratureName", path) || !server.messages.includes(path)) {
-        const homeHint =
-          server.hostname !== SpecialServers.Home && Player.getHomeComputer().messages.includes(path as LiteratureName)
-            ? ` It exists on 'home' — run 'home' first, then 'scp ${path} ${destHostname}'.`
-            : ` Run 'ls' to check files on '${server.hostname}'.`;
+        let homeHint = ` Run 'ls' to check files on '${server.hostname}'.`;
+        if (
+          server.hostname !== SpecialServers.Home &&
+          Player.getHomeComputer().messages.includes(path as LiteratureName)
+        ) {
+          homeHint =
+            destServer.hostname === SpecialServers.Home
+              ? ` It already exists on 'home'.`
+              : ` It exists on 'home' — run 'home' first, then 'scp ${path} ${destHostname}'.`;
+        }
         return Terminal.error(`scp failed: ${path} does not exist on server ${server.hostname}.${homeHint}`);
       }
       files.push(path);
@@ -51,10 +57,13 @@ export function scp(args: (string | number | boolean)[], server: BaseServer): un
     }
     const sourceContentFile = server.getContentFile(path);
     if (!sourceContentFile) {
-      const homeHint =
-        server.hostname !== SpecialServers.Home && Player.getHomeComputer().getContentFile(path)
-          ? ` It exists on 'home' — run 'home' first, then 'scp ${path} ${destHostname}'.`
-          : ` Run 'ls' to check files on '${server.hostname}'.`;
+      let homeHint = ` Run 'ls' to check files on '${server.hostname}'.`;
+      if (server.hostname !== SpecialServers.Home && Player.getHomeComputer().getContentFile(path)) {
+        homeHint =
+          destServer.hostname === SpecialServers.Home
+            ? ` It already exists on 'home'.`
+            : ` It exists on 'home' — run 'home' first, then 'scp ${path} ${destHostname}'.`;
+      }
       return Terminal.error(`scp failed: ${path} does not exist on server ${server.hostname}.${homeHint}`);
     }
     files.push(sourceContentFile);

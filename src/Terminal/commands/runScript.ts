@@ -1,6 +1,7 @@
 import { Terminal } from "../../Terminal";
 import { Player } from "@player";
 import { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { LogBoxEvents } from "../../ui/React/LogBoxManager";
 import { createRunningScriptInstance, startWorkerScript } from "../../NetscriptWorker";
@@ -67,13 +68,21 @@ export function runScript(
   if (!result.success) {
     let hint = "";
     if (!server.scripts.has(scriptPath)) {
-      if (server.hostname !== SpecialServers.Home && Player.getHomeComputer().scripts.has(scriptPath)) {
-        hint = ` It exists on 'home' — copy it first with 'home; scp ${scriptPath} ${server.hostname}; connect ${server.hostname}'.`;
+      const home = Player.getHomeComputer();
+      if (server.hostname !== SpecialServers.Home && home.scripts.has(scriptPath)) {
+        const canDirectConnectFromHome =
+          server.purchasedByPlayer || server.backdoorInstalled || home.serversOnNetwork.includes(server.hostname);
+        hint = canDirectConnectFromHome
+          ? ` It exists on 'home' — copy it first with 'home; scp ${scriptPath} ${server.hostname}; connect ${server.hostname}'.`
+          : ` It exists on 'home' — copy it from 'home' with 'scp ${scriptPath} ${server.hostname}', then reconnect to '${server.hostname}'.`;
       } else {
         hint = ` Run 'ls' to check files on '${server.hostname}'.`;
       }
     } else if (!server.hasAdminRights) {
-      hint = ` Run 'run NUKE.exe' on '${server.hostname}' first (after opening enough ports) to gain root access.`;
+      hint =
+        server instanceof DarknetServer
+          ? ` Authenticate with Darknet server '${server.hostname}' first to gain admin rights.`
+          : ` Run 'run NUKE.exe' on '${server.hostname}' first (after opening enough ports) to gain root access.`;
     } else if (result.message.startsWith("Cannot run ")) {
       const availableRam = Math.max(0, server.maxRam - server.ramUsed);
       hint = ` Available RAM on '${server.hostname}': ${formatRam(availableRam)} / ${formatRam(server.maxRam)}.`;

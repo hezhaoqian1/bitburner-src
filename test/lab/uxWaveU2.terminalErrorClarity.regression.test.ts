@@ -182,6 +182,16 @@ describe("Wave U2 — Actionable Terminal Errors & Early Progression Guidance", 
     expect(skillErr).toContain("42");
     expect(skillErr).toContain("100");
     expect(skillErr).toContain("hack-target");
+
+    // 5. Unauthenticated DarknetServer must report "Cannot hack this server." instead of suggesting NUKE.exe
+    const dnet = new DarknetServer();
+    dnet.hostname = "dnet-hack-test";
+    dnet.hasAdminRights = false;
+    Terminal.clear();
+    hack([], dnet);
+    const dnetErr = getLastTerminalText();
+    expect(dnetErr).toContain("Cannot hack this server.");
+    expect(dnetErr).not.toContain("NUKE.exe");
   });
 
   test("U2-4: NUKE.exe explains exact open/required ports + where to get port openers, and hints backdoor on faction servers", () => {
@@ -304,19 +314,41 @@ describe("Wave U2 — Actionable Terminal Errors & Early Progression Guidance", 
     AddToAllServers(remote);
     connectServers(home, remote);
 
-    // 1. Running `worker.js` on `pserv-u2` before copying it tells player it exists on `home` + exact scp command
+    // 1. Running `worker.js` on directly connectable `pserv-u2` suggests one-liner with `connect pserv-u2`
     Terminal.clear();
     runScript(scriptPath, [], remote);
     const missingOnRemote = getLastTerminalText();
     expect(missingOnRemote).toContain("Script worker.js does not exist on pserv-u2.");
-    expect(missingOnRemote).toContain("scp worker.js pserv-u2");
+    expect(missingOnRemote).toContain("home; scp worker.js pserv-u2; connect pserv-u2");
+
+    // 1b. Running `worker.js` on a multi-hop foreign server must NOT suggest invalid direct `home; ...; connect <host>`
+    const multiHop = new Server({
+      hostname: "deep-hop-u2",
+      maxRam: 8,
+      adminRights: true,
+      numOpenPortsRequired: 0,
+    });
+    AddToAllServers(multiHop);
+    Terminal.clear();
+    runScript(scriptPath, [], multiHop);
+    const missingOnDeep = getLastTerminalText();
+    expect(missingOnDeep).toContain("scp worker.js deep-hop-u2");
+    expect(missingOnDeep).toContain("reconnect to 'deep-hop-u2'");
+    expect(missingOnDeep).not.toContain("; connect deep-hop-u2");
 
     // 2. Running `scp worker.js n00dles` while accidentally on `pserv-u2` tells player file is on `home`
     Terminal.clear();
     scp(["worker.js", "n00dles"], remote);
     const scpWrongHost = getLastTerminalText();
     expect(scpWrongHost).toContain("does not exist on server pserv-u2");
-    expect(scpWrongHost).toContain("home");
+    expect(scpWrongHost).toContain("scp worker.js n00dles");
+
+    // 2b. Running `scp worker.js home` when file is already on `home` avoids redundant self-copy advice
+    Terminal.clear();
+    scp(["worker.js", "home"], remote);
+    const scpToHome = getLastTerminalText();
+    expect(scpToHome).toContain("It already exists on 'home'.");
+    expect(scpToHome).not.toContain("scp worker.js home");
 
     // 3. Running `runScript` on foreign server without root access hints `run NUKE.exe`
     const unrooted = new Server({ hostname: "unrooted-u2", maxRam: 8, numOpenPortsRequired: 0 });
@@ -327,6 +359,17 @@ describe("Wave U2 — Actionable Terminal Errors & Early Progression Guidance", 
     const noRoot = getLastTerminalText();
     expect(noRoot).toContain("You do not have root access on unrooted-u2.");
     expect(noRoot).toContain("run NUKE.exe");
+
+    // 3b. Running `runScript` on unauthenticated DarknetServer hints Authenticate instead of NUKE.exe
+    const dnet = new DarknetServer();
+    dnet.hostname = "dnet-run-u2";
+    dnet.hasAdminRights = false;
+    dnet.writeToScriptFile(scriptPath, "export async function main(ns) {}");
+    Terminal.clear();
+    runScript(scriptPath, [], dnet);
+    const dnetNoRoot = getLastTerminalText();
+    expect(dnetNoRoot).toContain("Authenticate");
+    expect(dnetNoRoot).not.toContain("NUKE.exe");
 
     // 4. Running a script exceeding available RAM shows exact available / max RAM on that server
     remote.writeToScriptFile(

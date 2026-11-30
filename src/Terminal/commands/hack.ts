@@ -29,6 +29,8 @@ export function hack(args: (string | number | boolean)[], server: BaseServer): u
       `Cannot hack your own machine ('${server.hostname}')! First run 'connect <target>' to reach a foreign server (use 'scan' to see neighbors).`,
     );
   }
+  // Acts as a functional check that the server is hackable (e.g. DarknetServer has no requiredHackingSkill and cannot be nuked or manually hacked)
+  if (server.requiredHackingSkill === undefined) return Terminal.error("Cannot hack this server.");
   if (!server.hasAdminRights) {
     if (server instanceof Server && server.openPortCount < server.numOpenPortsRequired) {
       const needed = server.numOpenPortsRequired - server.openPortCount;
@@ -40,8 +42,6 @@ export function hack(args: (string | number | boolean)[], server: BaseServer): u
       `You do not have root access on '${server.hostname}'! Run 'run NUKE.exe' first to gain root access.`,
     );
   }
-  // Acts as a functional check that the server is hackable. Hacknet servers should already be filtered out anyway by purchasedByPlayer
-  if (server.requiredHackingSkill === undefined) return Terminal.error("Cannot hack this server.");
   if (server.requiredHackingSkill > Player.skills.hacking) {
     return Terminal.error(
       `Your hacking skill (${Player.skills.hacking}) is too low to hack '${server.hostname}' (requires Hacking ${server.requiredHackingSkill}).`,
