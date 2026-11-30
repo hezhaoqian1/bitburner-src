@@ -9,6 +9,7 @@ import { resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
 import { getFactionsSave, loadFactions } from "./Faction/Factions";
 import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { resetGangPromise } from "./Gang/Gang";
+import { reconcilePlayerHacknetNodes } from "./Hacknet/HacknetHelpers";
 import { Player, setPlayer, loadPlayer } from "./Player";
 import { GetServer, saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
 import { SpecialServers } from "./Server/data/SpecialServers";
@@ -619,6 +620,8 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
     }
     createNewUpdateText();
   }
+
+  reconcilePlayerHacknetNodes();
 
   if (hasDarknetAccess()) {
     populateDarknet();

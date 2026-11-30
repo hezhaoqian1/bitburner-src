@@ -385,6 +385,37 @@ export function purchaseCacheUpgrade(node: HacknetServer, levels = 1): boolean {
   return true;
 }
 
+export function reconcilePlayerHacknetNodes(): void {
+  const originalNodes = Array.isArray(Player.hacknetNodes) ? Player.hacknetNodes : [];
+  if (hasHacknetServers()) {
+    const seenServers = new Set<HacknetServer>();
+    const validServerHostnames: string[] = [];
+    for (const node of originalNodes) {
+      if (typeof node !== "string") {
+        continue;
+      }
+      const hserver = GetServer(node);
+      if (hserver instanceof HacknetServer && !seenServers.has(hserver)) {
+        seenServers.add(hserver);
+        validServerHostnames.push(node);
+      }
+    }
+    if (
+      !Array.isArray(Player.hacknetNodes) ||
+      validServerHostnames.length !== originalNodes.length ||
+      validServerHostnames.some((hostname, idx) => originalNodes[idx] !== hostname)
+    ) {
+      Player.hacknetNodes = validServerHostnames;
+      updateHashManagerCapacity();
+    }
+  } else {
+    const validNodes = originalNodes.filter((node): node is HacknetNode => node instanceof HacknetNode);
+    if (!Array.isArray(Player.hacknetNodes) || validNodes.length !== originalNodes.length) {
+      Player.hacknetNodes = validNodes;
+    }
+  }
+}
+
 export function processHacknetEarnings(numCycles: number): number {
   // Determine if player has Hacknet Nodes or Hacknet Servers, then
   // call the appropriate function
@@ -393,10 +424,8 @@ export function processHacknetEarnings(numCycles: number): number {
   }
   if (hasHacknetServers()) {
     return processAllHacknetServerEarnings(numCycles);
-  } else if (Player.hacknetNodes[0] instanceof HacknetNode) {
-    return processAllHacknetNodeEarnings(numCycles);
   } else {
-    return 0;
+    return processAllHacknetNodeEarnings(numCycles);
   }
 }
 
@@ -404,7 +433,9 @@ function processAllHacknetNodeEarnings(numCycles: number): number {
   let total = 0;
   for (let i = 0; i < Player.hacknetNodes.length; ++i) {
     const node = Player.hacknetNodes[i];
-    if (typeof node === "string") throw new Error("player node should not be hostname string");
+    if (!(node instanceof HacknetNode)) {
+      continue;
+    }
     node.updateMoneyGainRate(Player.mults.hacknet_node_money);
     total += processSingleHacknetNodeEarnings(numCycles, node);
   }
@@ -429,9 +460,13 @@ function processAllHacknetServerEarnings(numCycles: number): number {
     // hacknetNodes array only contains the hostnames of the servers.
     // Also, update the hash rate before processing
     const hostname = Player.hacknetNodes[i];
-    if (hostname instanceof HacknetNode) throw new Error(`player nodes should not be HacknetNode`);
+    if (typeof hostname !== "string") {
+      continue;
+    }
     const hserver = GetServer(hostname);
-    if (!(hserver instanceof HacknetServer)) throw new Error(`player nodes must be HacknetServer`);
+    if (!(hserver instanceof HacknetServer)) {
+      continue;
+    }
     hserver.updateHashRate(Player.mults.hacknet_node_money);
     const h = hserver.process(numCycles);
     hashes += h;
@@ -466,12 +501,11 @@ export function updateHashManagerCapacity(): void {
 
   let total = 0;
   for (let i = 0; i < nodes.length; ++i) {
-    if (typeof nodes[i] !== "string") {
+    const hostname = nodes[i];
+    if (typeof hostname !== "string") {
       Player.hashManager.updateCapacity(0);
       return;
     }
-    const hostname = nodes[i];
-    if (hostname instanceof HacknetNode) throw new Error(`player nodes should not be HacknetNode`);
     const h = GetServer(hostname);
     if (!(h instanceof HacknetServer)) {
       Player.hashManager.updateCapacity(0);
