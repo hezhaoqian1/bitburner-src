@@ -14,32 +14,46 @@ import { AugmentationName, FactionName } from "@enums";
 import { Augmentations } from "../Augmentations";
 import { PurchaseAugmentationModal } from "./PurchaseAugmentationModal";
 import { getAugCost, getAugLevel } from "../AugmentationHelpers";
+import { getAugmentationBlockers, getKnownFactionsOfferingAug } from "../augmentationPlanning";
 import { Requirement } from "../../ui/Components/Requirement";
 
 interface IPreReqsProps {
   aug: Augmentation;
+  factionName?: FactionName;
 }
 
 const PreReqs = (props: IPreReqsProps): React.ReactElement => {
   const ownedPreReqs = props.aug.prereqs.filter((aug) => Player.hasAugmentation(aug));
-  const hasPreReqs = props.aug.prereqs.length > 0 && ownedPreReqs.length === props.aug.prereqs.length;
+  const missingCount = props.aug.prereqs.length - ownedPreReqs.length;
+  const hasPreReqs = props.aug.prereqs.length > 0 && missingCount === 0;
 
   return (
     <Tooltip
       title={
         <>
           <Typography sx={{ color: Settings.theme.money }}>
-            This Augmentation has the following pre-requisite(s):
+            This Augmentation has the following prerequisite{props.aug.prereqs.length === 1 ? "" : "s"}:
           </Typography>
-          {props.aug.prereqs.map((preAug) => (
-            <Requirement
-              fulfilled={Player.hasAugmentation(preAug)}
-              value={preAug}
-              color={Settings.theme.money}
-              incompleteColor={Settings.theme.error}
-              key={preAug}
-            />
-          ))}
+          <Typography variant="body2" color="secondary" sx={{ mb: 0.5 }}>
+            Queued prerequisites already count.
+          </Typography>
+          {props.aug.prereqs.map((preAug) => {
+            const fulfilled = Player.hasAugmentation(preAug);
+            const knownFactions = fulfilled ? [] : getKnownFactionsOfferingAug(preAug, Player, props.factionName);
+            const label =
+              !fulfilled && knownFactions.length > 0
+                ? `${preAug} (available from ${knownFactions.join(", ")})`
+                : preAug;
+            return (
+              <Requirement
+                fulfilled={fulfilled}
+                value={label}
+                color={Settings.theme.money}
+                incompleteColor={Settings.theme.error}
+                key={preAug}
+              />
+            );
+          })}
         </>
       }
     >
@@ -49,19 +63,19 @@ const PreReqs = (props: IPreReqsProps): React.ReactElement => {
           fontSize: "0.9rem",
           display: "flex",
           alignItems: "center",
+          whiteSpace: "nowrap",
           color: hasPreReqs ? Settings.theme.successlight : Settings.theme.error,
-          gridArea: "prereqs",
         }}
       >
         {hasPreReqs ? (
           <>
-            <CheckCircle fontSize="small" sx={{ mr: 1 }} />
-            Pre-requisites Owned
+            <CheckCircle fontSize="small" sx={{ mr: 0.75 }} />
+            Prerequisites Owned
           </>
         ) : (
           <>
-            <Report fontSize="small" sx={{ mr: 1 }} />
-            Missing {props.aug.prereqs.length - ownedPreReqs.length} pre-requisite(s)
+            <Report fontSize="small" sx={{ mr: 0.75 }} />
+            Missing {missingCount} prerequisite{missingCount === 1 ? "" : "s"}
           </>
         )}
       </Typography>
@@ -114,6 +128,7 @@ const Exclusive = (props: IExclusiveProps): React.ReactElement => {
 interface IPurchasableAugsProps {
   augNames: AugmentationName[];
   ownedAugNames: AugmentationName[];
+  allFactionAugs?: readonly AugmentationName[];
 
   canPurchase: (aug: Augmentation) => boolean;
   purchaseAugmentation: (aug: Augmentation, showModal: (open: boolean) => void) => void;
@@ -129,7 +144,7 @@ export const PurchasableAugmentations = (props: IPurchasableAugsProps): React.Re
     <Container
       maxWidth="lg"
       disableGutters
-      sx={{ mx: 0, display: "grid", gridTemplateColumns: "repeat(1, 1fr)", gap: 0.75 }}
+      sx={{ mx: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0.75, width: "100%" }}
     >
       {props.augNames.map((augName) => (
         <PurchasableAugmentation key={augName} parent={props} augName={augName} owned={false} />
@@ -153,9 +168,27 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
   const aug = Augmentations[props.augName];
   if (!aug) return <></>;
   const purchasable = !props.owned && props.parent.canPurchase(aug);
+  const isSleeve = Boolean(props.parent.sleeveAugs);
+  const isInstalled =
+    !isSleeve && props.owned && Player.augmentations.some((ownedAug) => ownedAug.name === props.augName);
+  const isQueued =
+    !isSleeve &&
+    props.owned &&
+    !isInstalled &&
+    Player.queuedAugmentations.some((queuedAug) => queuedAug.name === props.augName);
+  const buttonLabel = !props.owned
+    ? "Buy"
+    : isSleeve
+    ? "Owned"
+    : isQueued
+    ? "Queued"
+    : isInstalled
+    ? "Installed"
+    : "Owned";
+
   const augLevel = getAugLevel(aug);
   const augCosts = getAugCost(aug);
-  const cost = props.parent.sleeveAugs ? aug.baseCost : augCosts.moneyCost;
+  const cost = isSleeve ? aug.baseCost : augCosts.moneyCost;
   const repCost = augCosts.repCost;
   const info = typeof aug.info === "string" ? <span>{aug.info}</span> : aug.info;
   const description = (
@@ -171,33 +204,96 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
     </>
   );
 
+  const blockerLines: string[] = [];
+  if (!props.owned && !purchasable) {
+    const blockers = getAugmentationBlockers(props.augName, props.parent.faction, Player, isSleeve);
+    if (blockers.missingMoney > 0) {
+      blockerLines.push(
+        Number.isFinite(blockers.missingMoney)
+          ? `Need ${formatMoney(blockers.missingMoney)} more`
+          : "Insufficient money",
+      );
+    }
+    if (blockers.missingRep > 0) {
+      blockerLines.push(
+        Number.isFinite(blockers.missingRep)
+          ? `Need ${formatReputation(blockers.missingRep)} more rep`
+          : "Insufficient faction reputation",
+      );
+    }
+    for (const pre of blockers.missingPrereqs) {
+      const fromText = pre.knownFactions.length > 0 ? ` (available from ${pre.knownFactions.join(", ")})` : "";
+      blockerLines.push(`Missing prerequisite: ${pre.name}${fromText}`);
+    }
+    if (blockerLines.length === 0) {
+      blockerLines.push("Cannot purchase right now");
+    }
+  }
+
+  const actionButton = (
+    <Button
+      onClick={() =>
+        props.parent.purchaseAugmentation(aug, (isOpen): void => {
+          setOpen(isOpen);
+        })
+      }
+      disabled={!purchasable}
+      sx={{
+        minWidth: "84px",
+        height: "36px",
+        flexShrink: 0,
+        mr: 1,
+        ...(isQueued ? { "&.Mui-disabled": { color: Settings.theme.warning } } : {}),
+      }}
+    >
+      {buttonLabel}
+    </Button>
+  );
+
+  const wrappedActionButton =
+    !props.owned && !purchasable ? (
+      <Tooltip
+        title={
+          <>
+            {blockerLines.map((line) => (
+              <Typography key={line} variant="body2">
+                {line}
+              </Typography>
+            ))}
+          </>
+        }
+      >
+        <span>{actionButton}</span>
+      </Tooltip>
+    ) : isQueued ? (
+      <Tooltip title={<Typography variant="body2">Queued — install on the Augmentations page to activate.</Typography>}>
+        <span>{actionButton}</span>
+      </Tooltip>
+    ) : (
+      actionButton
+    );
+
   return (
     <Paper
       sx={{
-        p: 0.5,
+        p: 0.75,
         display: "grid",
-        gridTemplateColumns: "minmax(0, 4fr) 1.4fr",
+        gridTemplateColumns: props.owned
+          ? "minmax(0, 1fr)"
+          : { xs: "minmax(0, 1fr)", sm: "minmax(0, 3fr) minmax(220px, 1.4fr)" },
+        alignItems: "center",
         gap: 1,
-        opacity: props.owned ? 0.75 : 1,
-        minWidth: "1100px",
+        opacity: isQueued ? 0.9 : props.owned ? 0.75 : 1,
+        width: "100%",
+        minWidth: 0,
       }}
     >
       <>
-        <Box sx={{ display: "flex", alignItems: "center" }}>
-          <Button
-            onClick={() =>
-              props.parent.purchaseAugmentation(aug, (open): void => {
-                setOpen(open);
-              })
-            }
-            disabled={!purchasable}
-            sx={{ width: "48px", height: "36px", float: "left", clear: "none", mr: 1 }}
-          >
-            {props.owned ? "Owned" : "Buy"}
-          </Button>
+        <Box sx={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+          {wrappedActionButton}
 
-          <Box sx={{ maxWidth: props.owned ? "100%" : "85%" }}>
-            <Box sx={{ display: "grid", alignItems: "center", gridTemplateAreas: `"title exclusive prereqs"` }}>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", rowGap: 0.25, minWidth: 0 }}>
               <Tooltip
                 title={
                   <>
@@ -211,11 +307,15 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
               >
                 <Typography
                   sx={{
-                    gridArea: "title",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
-                    color: !purchasable ? Settings.theme.disabled : Settings.theme.primary,
+                    maxWidth: "100%",
+                    color: isQueued
+                      ? Settings.theme.warning
+                      : !purchasable
+                      ? Settings.theme.disabled
+                      : Settings.theme.primary,
                   }}
                 >
                   {aug.name}
@@ -223,14 +323,14 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
                 </Typography>
               </Tooltip>
 
-              {aug.factions.length === 1 && !props.parent.sleeveAugs && <Exclusive aug={aug} />}
-              {aug.prereqs.length > 0 && !props.parent.sleeveAugs && <PreReqs aug={aug} />}
+              {aug.factions.length === 1 && !isSleeve && <Exclusive aug={aug} />}
+              {aug.prereqs.length > 0 && !isSleeve && <PreReqs aug={aug} factionName={props.parent.faction?.name} />}
             </Box>
           </Box>
         </Box>
 
         {props.owned || (
-          <Box sx={{ display: "grid", alignItems: "center", gridTemplateColumns: "1fr 1fr" }}>
+          <Box sx={{ display: "grid", alignItems: "center", gridTemplateColumns: "1fr 1fr", gap: 0.5, minWidth: 0 }}>
             <Requirement
               fulfilled={cost === 0 || Player.money >= cost}
               value={formatMoney(cost)}
@@ -257,6 +357,7 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
             }}
             faction={props.parent.faction}
             aug={aug}
+            allFactionAugs={props.parent.allFactionAugs}
           />
         )}
       </>

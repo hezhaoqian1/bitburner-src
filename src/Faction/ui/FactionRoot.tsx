@@ -108,7 +108,7 @@ function MainPage({ faction, rerender, onAugmentations }: IMainProps): React.Rea
   // Flags for whether special options (gang, sleeve purchases, donate, etc.)
   // should be shown
   const favorToDonate = favorNeededToDonate();
-  const canDonate = faction.favor >= favorToDonate;
+  const canDonate = Number.isFinite(favorToDonate) && favorToDonate >= 0 && faction.favor >= favorToDonate;
 
   const hackingRepPerSec = factionInfo.offerHackingWork
     ? calculateFactionRep(Player, FactionWorkType.hacking, faction.favor) * CYCLES_PER_SEC

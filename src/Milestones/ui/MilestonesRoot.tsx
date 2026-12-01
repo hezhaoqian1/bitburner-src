@@ -12,6 +12,9 @@ import { Player } from "@player";
 import { Factions } from "../../Faction/Factions";
 import { favorNeededToDonate } from "../../Faction/formulas/donation";
 import { formatFavor } from "../../ui/formatNumber";
+import { useCycleRerender } from "../../ui/React/hooks";
+
+const MSG_FILE_PATTERN = /\b([a-z0-9_-]+\.msg)\b/i;
 
 const HackingProgressionFactions: readonly FactionName[] = [
   FactionName.CyberSec,
@@ -30,12 +33,22 @@ function highestMilestone(milestones: Milestone[]): number {
 }
 
 export function MilestonesRoot(): JSX.Element {
+  useCycleRerender();
+
   const n = highestMilestone(Milestones);
   const milestones = Milestones.map((milestone: Milestone, i: number) => {
     if (i <= n + 1) {
+      const fulfilled = milestone.fulfilled();
+      const title = milestone.title();
+      const msgMatch = !fulfilled ? title.match(MSG_FILE_PATTERN) : null;
       return (
         <Typography key={i}>
-          [{milestone.fulfilled() ? "x" : " "}] {milestone.title()}
+          [{fulfilled ? "x" : " "}] {title}
+          {msgMatch && (
+            <Box component="span" sx={{ color: "secondary.main", ml: 1, fontSize: "0.9em" }}>
+              (run &quot;cat {msgMatch[1]}&quot; in Terminal)
+            </Box>
+          )}
         </Typography>
       );
     }
@@ -60,9 +73,9 @@ export function MilestonesRoot(): JSX.Element {
   }).filter((entry) => entry.reached);
 
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, pr: { md: "180px" } }}>
       <Typography variant="h4">Milestones</Typography>
-      <Box mx={2} sx={{ pr: { md: "180px" } }}>
+      <Box mx={2}>
         <Typography>
           Milestones don&apos;t reward you for completing them. They are here to guide you if you&apos;re lost. Per-run
           server and faction milestones reset when you install Augmentations, while your installed Augmentations and

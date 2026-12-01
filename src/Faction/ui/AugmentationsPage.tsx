@@ -3,6 +3,7 @@ import { Box, Button, Typography, Paper, Container, TextField } from "@mui/mater
 import SearchIcon from "@mui/icons-material/Search";
 
 import { Augmentations } from "../../Augmentation/Augmentations";
+import { computeOptimalAugBatchPlan } from "../../Augmentation/augmentationPlanning";
 import {
   getAugCost,
   getBaseAugmentationPriceMultiplier,
@@ -22,11 +23,13 @@ import { CONSTANTS } from "../../Constants";
 import { useRerender } from "../../ui/React/hooks";
 import { ReputationInfo } from "../../ui/React/ReputationInfo";
 import { FavorInfo } from "../../ui/React/FavorInfo";
+import { Money } from "../../ui/React/Money";
 
 /** Root React Component for displaying a faction's "Purchase Augmentations" page */
 export function AugmentationsPage({ faction }: { faction: Faction }): React.ReactElement {
   const rerender = useRerender(400);
   const [filterText, setFilterText] = useState("");
+  const [costDescending, setCostDescending] = useState(true);
 
   const matches = (s1: string, s2: string) => s1.toLowerCase().includes(s2.toLowerCase());
   const factionAugs = useMemo(() => getFactionAugmentationsFiltered(faction), [faction]);
@@ -65,6 +68,14 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
     }
   }
 
+  function compareNumbers(a: number, b: number, descending: boolean): number {
+    if (a === b) return 0;
+    if (Number.isNaN(a) && Number.isNaN(b)) return 0;
+    if (Number.isNaN(a)) return 1;
+    if (Number.isNaN(b)) return -1;
+    return descending ? (b > a ? 1 : -1) : a > b ? 1 : -1;
+  }
+
   function getAugsSortedByCost(): AugmentationName[] {
     const augs = getAugs();
     augs.sort((augName1, augName2) => {
@@ -74,7 +85,13 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
         throw new Error("Invalid Augmentation Names");
       }
 
-      return getAugCost(aug1).moneyCost - getAugCost(aug2).moneyCost;
+      const cost1 = getAugCost(aug1);
+      const cost2 = getAugCost(aug2);
+      const costDiff = compareNumbers(cost1.moneyCost, cost2.moneyCost, costDescending);
+      if (costDiff !== 0) {
+        return costDiff;
+      }
+      return compareNumbers(cost1.repCost, cost2.repCost, true) || augName1.localeCompare(augName2);
     });
 
     return augs;
@@ -133,6 +150,16 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
   }
 
   function switchSortOrder(newOrder: PurchaseAugmentationsOrderSetting): void {
+    if (
+      newOrder === PurchaseAugmentationsOrderSetting.Cost &&
+      Settings.PurchaseAugmentationsOrder === PurchaseAugmentationsOrderSetting.Cost
+    ) {
+      setCostDescending((prev) => !prev);
+      return;
+    }
+    if (newOrder === PurchaseAugmentationsOrderSetting.Cost) {
+      setCostDescending(true);
+    }
     Settings.PurchaseAugmentationsOrder = newOrder;
     rerender();
   }
@@ -152,6 +179,17 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
   const queuedCount = Player.queuedAugmentations.length;
   const perAugMult = getBaseAugmentationPriceMultiplier();
   const perAugPct = Math.round((perAugMult - 1) * 100);
+  const batchPlan = computeOptimalAugBatchPlan(factionAugs, faction, Player);
+  const activeOrder = Settings.PurchaseAugmentationsOrder;
+  const getSortButtonSx = (order: PurchaseAugmentationsOrderSetting) =>
+    activeOrder === order
+      ? {
+          borderColor: Settings.theme.primary,
+          backgroundColor: Settings.theme.backgroundprimary,
+          color: Settings.theme.primarylight,
+          fontWeight: "bold",
+        }
+      : undefined;
 
   let multiplierDescription;
   let multiplierComponent;
@@ -193,18 +231,34 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
   }
 
   return (
-    <>
+    <Box sx={{ pr: { md: "180px" } }}>
       <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
         <Button onClick={() => Router.back()}>Back</Button>
         <Typography variant="h4">Faction Augmentations - {faction.name}</Typography>
         <Paper sx={{ p: 1, mb: 1 }}>
-          <Box sx={{ pr: { md: "180px" } }}>
+          <Box>
             <Typography>
               These are all of the Augmentations that are available to purchase from <b>{faction.name}</b>.
               Augmentations are powerful upgrades that will enhance your abilities.
             </Typography>
             <br />
             {multiplierDescription}
+            {batchPlan.count >= 2 && Number.isFinite(batchPlan.totalMoneyCost) && (
+              <Typography
+                variant="body2"
+                sx={{ color: batchPlan.canAffordAll ? "success.main" : "warning.main", mt: 0.75 }}
+              >
+                Batch plan ({batchPlan.count} unlocked unique augs, optimal order): Total{" "}
+                <Money money={batchPlan.totalMoneyCost} /> —{" "}
+                {batchPlan.canAffordAll ? (
+                  "Can afford all!"
+                ) : (
+                  <>
+                    Need <Money money={batchPlan.shortfall} /> more
+                  </>
+                )}
+              </Typography>
+            )}
             <Box
               sx={{
                 display: "grid",
@@ -233,15 +287,35 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
               )}
             </Box>
           </Box>
-          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-            <Button onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Cost)}>Sort by Cost</Button>
-            <Button onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Reputation)}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" }, gap: 0.5 }}>
+            <Button
+              aria-pressed={activeOrder === PurchaseAugmentationsOrderSetting.Cost}
+              sx={getSortButtonSx(PurchaseAugmentationsOrderSetting.Cost)}
+              onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Cost)}
+            >
+              {activeOrder === PurchaseAugmentationsOrderSetting.Cost && !costDescending
+                ? "Sort by Cost (Low -> High)"
+                : "Sort by Cost (High -> Low)"}
+            </Button>
+            <Button
+              aria-pressed={activeOrder === PurchaseAugmentationsOrderSetting.Reputation}
+              sx={getSortButtonSx(PurchaseAugmentationsOrderSetting.Reputation)}
+              onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Reputation)}
+            >
               Sort by Reputation
             </Button>
-            <Button onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Default)}>
+            <Button
+              aria-pressed={activeOrder === PurchaseAugmentationsOrderSetting.Default}
+              sx={getSortButtonSx(PurchaseAugmentationsOrderSetting.Default)}
+              onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Default)}
+            >
               Sort by Default Order
             </Button>
-            <Button onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Purchasable)}>
+            <Button
+              aria-pressed={activeOrder === PurchaseAugmentationsOrderSetting.Purchasable}
+              sx={getSortButtonSx(PurchaseAugmentationsOrderSetting.Purchasable)}
+              onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Purchasable)}
+            >
               Sort by Purchasable
             </Button>
           </Box>
@@ -262,6 +336,7 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
       <PurchasableAugmentations
         augNames={purchasable}
         ownedAugNames={owned}
+        allFactionAugs={factionAugs}
         canPurchase={(aug) => {
           const costs = getAugCost(aug);
           return (
@@ -282,6 +357,6 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
         rep={faction.playerReputation}
         faction={faction}
       />
-    </>
+    </Box>
   );
 }
