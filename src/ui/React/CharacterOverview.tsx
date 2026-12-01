@@ -245,6 +245,7 @@ interface WorkInProgressOverviewProps {
   header: React.ReactNode;
   children: React.ReactNode;
   penalized: boolean;
+  isCrime?: boolean;
 }
 
 const onClickFocusWork = (): void => {
@@ -256,13 +257,17 @@ function WorkInProgressOverview({
   children,
   header,
   penalized,
+  isCrime = false,
 }: WorkInProgressOverviewProps): React.ReactElement {
   const { classes } = useStyles();
   const focusSpeedPct = Math.round(CONSTANTS.BaseFocusBonus * 100);
   const focusPenaltyPct = 100 - focusSpeedPct;
-  const focusTooltip = penalized
-    ? `Running in background at ${focusSpeedPct}% speed (${focusPenaltyPct}% multitasking penalty). Click Focus to return to 100%.`
-    : "Running in background at 100% speed. Click Focus to view full progress.";
+  const focusTooltip = !penalized
+    ? "Running in background at 100% speed. Click Focus to view full progress."
+    : isCrime
+    ? `Running in background: 100% speed & money, ${focusSpeedPct}% EXP & karma (${focusPenaltyPct}% multitasking penalty). Click Focus to return to 100%.`
+    : `Running in background at ${focusSpeedPct}% speed (${focusPenaltyPct}% multitasking penalty). Click Focus to return to 100%.`;
+  const penaltyCaption = isCrime ? `${focusSpeedPct}% EXP (unfocused)` : `${focusSpeedPct}% speed (unfocused)`;
   return (
     <>
       <TableRow>
@@ -290,13 +295,13 @@ function WorkInProgressOverview({
               </Tooltip>
               {penalized && (
                 <Typography variant="caption" sx={{ color: "warning.main", display: "block", mt: 0.25 }}>
-                  {focusSpeedPct}% speed (unfocused)
+                  {penaltyCaption}
                 </Typography>
               )}
             </TableCell>
           </TableRow>
         ),
-        [classes.cellNone, focusSpeedPct, focusTooltip, penalized],
+        [classes.cellNone, focusTooltip, penalized, penaltyCaption],
       )}
     </>
   );
@@ -391,7 +396,12 @@ function Work(): React.ReactElement {
     !(companyJob !== undefined && CompanyPositions[companyJob]?.isPartTime);
 
   return (
-    <WorkInProgressOverview tooltip={details} header={header} penalized={isUnfocusedWorkPenalized}>
+    <WorkInProgressOverview
+      tooltip={details}
+      header={header}
+      penalized={isUnfocusedWorkPenalized}
+      isCrime={isCrimeWork(Player.currentWork)}
+    >
       {innerText}
     </WorkInProgressOverview>
   );

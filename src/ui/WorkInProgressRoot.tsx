@@ -228,7 +228,13 @@ export function WorkInProgressRoot(): React.ReactElement {
     const crime = Player.currentWork.getCrime();
     const completion = (Player.currentWork.unitCompleted / crime.time) * 100;
     const gains = Player.currentWork.earnings();
-    const successChance = crime.successRate(Player);
+    const rawChance = crime.successRate(Player);
+    const successChance = Number.isFinite(rawChance) ? Math.max(0, Math.min(1, rawChance)) : 0;
+    const rawExpectedMoneyPerSec =
+      Number.isFinite(crime.time) && crime.time > 0 && Number.isFinite(gains.money) && gains.money > 0
+        ? (successChance * gains.money) / (crime.time / 1000)
+        : 0;
+    const expectedMoneyPerSec = Number.isFinite(rawExpectedMoneyPerSec) ? rawExpectedMoneyPerSec : 0;
     workInfo = {
       buttons: {
         cancel: () => {
@@ -244,8 +250,12 @@ export function WorkInProgressRoot(): React.ReactElement {
       gains: [
         <tr key="header">
           <td>
-            <Typography>Success chance: {formatPercent(successChance)}</Typography>
-            <Typography>Gains (on success)</Typography>
+            <Typography>
+              Success chance: {formatPercent(successChance)} | Time: {convertTimeMsToTimeElapsedString(crime.time)} |
+              Expected: <Money money={expectedMoneyPerSec} />
+              /sec
+            </Typography>
+            <Typography>Gains (on success &mdash; 25% stat EXP on failure)</Typography>
           </td>
         </tr>,
         <StatsRow key="money" name="Money:" color={Settings.theme.money}>
@@ -536,9 +546,11 @@ export function WorkInProgressRoot(): React.ReactElement {
   const multitaskingPenalized = hasUnfocusedMultitaskingPenalty(Player.currentWork);
   const multitaskingSpeedPct = Math.round(CONSTANTS.BaseFocusBonus * 100);
   const multitaskingPenaltyPct = 100 - multitaskingSpeedPct;
-  const unfocusNote = multitaskingPenalized
-    ? `Multitasking runs work in the background at ${multitaskingSpeedPct}% speed (${multitaskingPenaltyPct}% penalty). Click Focus in the top-right Overview panel anytime to return to 100%.`
-    : "Multitasking runs work in the background at 100% speed (no multitasking penalty).";
+  const unfocusNote = !multitaskingPenalized
+    ? "Multitasking runs work in the background at 100% speed (no multitasking penalty)."
+    : isCrimeWork(Player.currentWork)
+    ? `Multitasking keeps crime speed and money at 100%, while stat EXP and karma gain run at ${multitaskingSpeedPct}% (${multitaskingPenaltyPct}% penalty). Click Focus in the top-right Overview panel anytime to return to 100%.`
+    : `Multitasking runs work in the background at ${multitaskingSpeedPct}% speed (${multitaskingPenaltyPct}% penalty). Click Focus in the top-right Overview panel anytime to return to 100%.`;
 
   return (
     <Container
