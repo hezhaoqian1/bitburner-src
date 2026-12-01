@@ -118,7 +118,11 @@ export const proper2ColoringOfAGraph: Pick<CodingContractTypes, CodingContractNa
         }
       }
 
-      return data[1].every(([a, b]) => answer[a] !== answer[b]);
+      return (
+        proper2ColoringOfAGraph[CodingContractName.Proper2ColoringOfAGraph].validateAnswer(answer) &&
+        answer.length === data[0] &&
+        data[1].every(([a, b]) => answer[a] !== answer[b])
+      );
     },
     convertAnswer: (ans) => {
       const parsedAnswer = parseArrayString(ans.replace(/\s/g, ""));
@@ -127,6 +131,16 @@ export const proper2ColoringOfAGraph: Pick<CodingContractTypes, CodingContractNa
       }
       return parsedAnswer;
     },
-    validateAnswer: (ans): ans is (1 | 0)[] => Array.isArray(ans) && !ans.some((a) => a !== 1 && a !== 0),
+    validateAnswer: (ans): ans is (1 | 0)[] => {
+      if (!Array.isArray(ans)) {
+        return false;
+      }
+      for (let i = 0; i < ans.length; i++) {
+        if (ans[i] !== 0 && ans[i] !== 1) {
+          return false;
+        }
+      }
+      return true;
+    },
   },
 };

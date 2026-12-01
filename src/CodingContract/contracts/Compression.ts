@@ -67,7 +67,24 @@ export const compression: Pick<
       return out;
     },
     solver: (plain, answer) => {
-      return compression[CodingContractName.CompressionIRLECompression].getAnswer(plain) === answer;
+      const optimal = compression[CodingContractName.CompressionIRLECompression].getAnswer(plain);
+      if (optimal === null || answer.length !== optimal.length || answer.length % 2 !== 0) {
+        return false;
+      }
+      let decoded = "";
+      for (let i = 0; i < answer.length; i += 2) {
+        const countCode = answer.charCodeAt(i);
+        // Run lengths must be a single ASCII digit '1'..'9'
+        if (countCode < 0x31 || countCode > 0x39) {
+          return false;
+        }
+        const count = countCode - 0x30;
+        decoded += answer[i + 1].repeat(count);
+        if (decoded.length > plain.length) {
+          return false;
+        }
+      }
+      return decoded === plain;
     },
     convertAnswer: (ans) => ans.replace(/\s/g, ""),
     validateAnswer: (ans): ans is string => typeof ans === "string",
