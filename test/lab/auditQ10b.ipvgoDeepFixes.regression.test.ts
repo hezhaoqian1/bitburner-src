@@ -128,7 +128,7 @@ describe("Wave Q10-B — IPvGO Deep P0 Fixes (Q10-4, Q10-5, Q10-6)", () => {
       expect(Number.isFinite(noneStats?.nodePower)).toBe(true);
       expect(noneStats?.nodePower).toBeGreaterThanOrEqual(0);
 
-      const serialized = getGoSave();
+      const serialized = JSON.stringify(getGoSave());
       Go.prestigeSourceFile();
       expect(loadGo(serialized)).toBe(true);
       expect(Go.stats[GoOpponent.Netburners]).toEqual({
