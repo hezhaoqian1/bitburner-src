@@ -374,6 +374,55 @@ export class GangMember {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): GangMember {
     const member = Generic_fromJSON(GangMember, value.data, GangMember.includedKeys);
+    const sanitizeNonNegative = (raw: unknown, fallback = 0): number =>
+      typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : fallback;
+    const sanitizePositive = (raw: unknown, fallback = 1): number =>
+      typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : fallback;
+    const sanitizeSkill = (raw: unknown, exp: number, mult: number, ascPoints: number): number => {
+      if (typeof raw === "number" && Number.isFinite(raw) && raw >= 1) {
+        return raw;
+      }
+      const computed = calculateSkill(exp, mult * calculateAscensionMult(ascPoints));
+      return Number.isFinite(computed) && computed >= 1 ? computed : 1;
+    };
+
+    member.name = typeof (member.name as unknown) === "string" ? member.name : "";
+    const rawTask: unknown = member.task;
+    member.task =
+      typeof rawTask === "string" && Object.hasOwn(GangMemberTasks, rawTask)
+        ? (rawTask as GangTaskName)
+        : GangTaskNameEnum.Unassigned;
+
+    member.earnedRespect = sanitizeNonNegative(member.earnedRespect, 0);
+
+    member.hack_exp = sanitizeNonNegative(member.hack_exp, 0);
+    member.str_exp = sanitizeNonNegative(member.str_exp, 0);
+    member.def_exp = sanitizeNonNegative(member.def_exp, 0);
+    member.dex_exp = sanitizeNonNegative(member.dex_exp, 0);
+    member.agi_exp = sanitizeNonNegative(member.agi_exp, 0);
+    member.cha_exp = sanitizeNonNegative(member.cha_exp, 0);
+
+    member.hack_mult = sanitizePositive(member.hack_mult, 1);
+    member.str_mult = sanitizePositive(member.str_mult, 1);
+    member.def_mult = sanitizePositive(member.def_mult, 1);
+    member.dex_mult = sanitizePositive(member.dex_mult, 1);
+    member.agi_mult = sanitizePositive(member.agi_mult, 1);
+    member.cha_mult = sanitizePositive(member.cha_mult, 1);
+
+    member.hack_asc_points = sanitizeNonNegative(member.hack_asc_points, 0);
+    member.str_asc_points = sanitizeNonNegative(member.str_asc_points, 0);
+    member.def_asc_points = sanitizeNonNegative(member.def_asc_points, 0);
+    member.dex_asc_points = sanitizeNonNegative(member.dex_asc_points, 0);
+    member.agi_asc_points = sanitizeNonNegative(member.agi_asc_points, 0);
+    member.cha_asc_points = sanitizeNonNegative(member.cha_asc_points, 0);
+
+    member.hack = sanitizeSkill(member.hack, member.hack_exp, member.hack_mult, member.hack_asc_points);
+    member.str = sanitizeSkill(member.str, member.str_exp, member.str_mult, member.str_asc_points);
+    member.def = sanitizeSkill(member.def, member.def_exp, member.def_mult, member.def_asc_points);
+    member.dex = sanitizeSkill(member.dex, member.dex_exp, member.dex_mult, member.dex_asc_points);
+    member.agi = sanitizeSkill(member.agi, member.agi_exp, member.agi_mult, member.agi_asc_points);
+    member.cha = sanitizeSkill(member.cha, member.cha_exp, member.cha_mult, member.cha_asc_points);
+
     const rawUpgrades: unknown = member.upgrades;
     if (!Array.isArray(rawUpgrades)) {
       member.upgrades = [];

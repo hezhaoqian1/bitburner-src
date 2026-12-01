@@ -389,11 +389,20 @@ export class Gang {
     if (this.members.length >= GangConstants.MaximumGangMembers) {
       return 0;
     }
-    const numFreeMembers = GangConstants.numFreeMembers;
-    const recruitCostBase = GangConstants.recruitThresholdBase;
-    const membersRecruitabile =
-      Math.floor(Math.max(Math.log(this.respect), 0) / Math.log(recruitCostBase)) + numFreeMembers;
-    return Math.min(membersRecruitabile, GangConstants.MaximumGangMembers) - this.members.length;
+    const respect = Number.isNaN(this.respect) || this.respect < 0 ? 0 : this.respect;
+    let recruits = 0;
+    for (let nextIndex = this.members.length; nextIndex < GangConstants.MaximumGangMembers; nextIndex++) {
+      const threshold =
+        nextIndex < GangConstants.numFreeMembers
+          ? 0
+          : Math.pow(GangConstants.recruitThresholdBase, nextIndex - GangConstants.numFreeMembers + 1);
+      if (respect >= threshold) {
+        recruits++;
+      } else {
+        break;
+      }
+    }
+    return recruits;
   }
 
   recruitMember(name: string): RecruitmentResult {
@@ -451,11 +460,28 @@ export class Gang {
     return 0.015 * Math.max(0.002, this.getTerritory()) * memberTotal;
   }
 
+  private subtractRespect(lostRespect: number): void {
+    const totalRespect = this.respect;
+    if (Number.isNaN(totalRespect) || totalRespect <= 1) {
+      this.respect = 1;
+      return;
+    }
+    if (Number.isNaN(lostRespect) || lostRespect <= 0) {
+      return;
+    }
+    if (!Number.isFinite(lostRespect)) {
+      this.respect = 1;
+      return;
+    }
+    const nextRespect = totalRespect - lostRespect;
+    this.respect = Number.isNaN(nextRespect) ? 1 : Math.max(1, nextRespect);
+  }
+
   killMember(member: GangMember): void {
     // Player loses a percentage of total respect, plus whatever respect that member has earned
     const totalRespect = this.respect;
     const lostRespect = 0.05 * totalRespect + member.earnedRespect;
-    this.respect = Math.max(1, totalRespect - lostRespect);
+    this.subtractRespect(lostRespect);
 
     for (let i = 0; i < this.members.length; ++i) {
       if (member.name === this.members[i].name) {
@@ -473,7 +499,7 @@ export class Gang {
   ascendMember(member: GangMember, workerScript?: WorkerScript): IAscensionResult {
     try {
       const res = member.ascend();
-      this.respect = Math.max(1, this.respect - res.respect);
+      this.subtractRespect(res.respect);
       if (workerScript) {
         workerScript.log("gang.ascendMember", () => `Ascended Gang member ${member.name}`);
       }

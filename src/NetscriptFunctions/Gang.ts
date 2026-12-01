@@ -199,13 +199,22 @@ export function NetscriptGang(): InternalAPI<IGang> {
       const taskName = getEnumHelper("GangTaskNameEnum").nsGetMember(ctx, _taskName, "taskName");
       const gang = getGang(ctx);
       const member = getGangMember(ctx, memberName);
+      if (taskName === GangTaskNameEnum.Unassigned) {
+        const success = member.assignToTask(GangTaskNameEnum.Unassigned);
+        ctx.workerScript.log(
+          "gang.setMemberTask",
+          () => `Successfully assigned Gang Member '${memberName}' to '${taskName}' task`,
+        );
+        return success;
+      }
       if (!gang.getAllTaskNames().includes(taskName)) {
         ctx.workerScript.log(
           "gang.setMemberTask",
           () =>
             `Failed to assign Gang Member '${memberName}' to Invalid task '${taskName}'. '${memberName}' is now Unassigned`,
         );
-        return member.assignToTask(GangTaskNameEnum.Unassigned);
+        member.assignToTask(GangTaskNameEnum.Unassigned);
+        return false;
       }
       const success = member.assignToTask(taskName);
       if (success) {
@@ -304,16 +313,23 @@ export function NetscriptGang(): InternalAPI<IGang> {
       const memberName = helpers.string(ctx, "memberName", _memberName);
       getGang(ctx);
       const member = getGangMember(ctx, memberName);
-      if (!member.canAscend()) return;
       const preInstall = member.getCurrentAscensionMults();
       const postInstall = member.getPostInstallPoints();
+      const safeRatio = (postPoints: number, preMult: number): number => {
+        const postMult = member.calculateAscensionMult(postPoints);
+        if (!Number.isFinite(preMult) || preMult <= 0 || !Number.isFinite(postMult)) {
+          return 1;
+        }
+        const ratio = postMult / preMult;
+        return Number.isFinite(ratio) ? ratio : 1;
+      };
       return {
-        hack: member.calculateAscensionMult(postInstall.hack) / preInstall.hack,
-        str: member.calculateAscensionMult(postInstall.str) / preInstall.str,
-        def: member.calculateAscensionMult(postInstall.def) / preInstall.def,
-        dex: member.calculateAscensionMult(postInstall.dex) / preInstall.dex,
-        agi: member.calculateAscensionMult(postInstall.agi) / preInstall.agi,
-        cha: member.calculateAscensionMult(postInstall.cha) / preInstall.cha,
+        hack: safeRatio(postInstall.hack, preInstall.hack),
+        str: safeRatio(postInstall.str, preInstall.str),
+        def: safeRatio(postInstall.def, preInstall.def),
+        dex: safeRatio(postInstall.dex, preInstall.dex),
+        agi: safeRatio(postInstall.agi, preInstall.agi),
+        cha: safeRatio(postInstall.cha, preInstall.cha),
       };
     },
     setTerritoryWarfare: (ctx, _engage) => {
