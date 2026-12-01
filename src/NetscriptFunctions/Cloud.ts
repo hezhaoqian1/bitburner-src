@@ -1,6 +1,7 @@
 import { Cloud } from "@nsdefs";
 import { InternalAPI } from "../Netscript/APIWrapper";
 import { helpers } from "../Netscript/NetscriptHelpers";
+import { cancelPendingSpawnsForServer } from "../Netscript/SafeTimeout";
 import { Player } from "@player";
 import {
   getCloudServerUpgradeCost,
@@ -174,6 +175,9 @@ export function NetscriptCloud(): InternalAPI<Cloud> {
         );
         return false;
       }
+
+      // Cancel any pending delayed ns.spawn() callbacks targeting this deleted server
+      cancelPendingSpawnsForServer(hostname);
 
       // Delete from all servers
       DeleteServer(hostname);

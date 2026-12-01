@@ -32,11 +32,16 @@ export function killWorkerScriptByPid(pid: number, killer?: WorkerScript): boole
 
 const MAX_KILL_PASSES = 10;
 
+export interface KillServerScriptsOptions {
+  excludePid?: number;
+  cancelPendingSpawns?: boolean;
+}
+
 export const killAllScripts = (): void => {
   for (let pass = 0; pass < MAX_KILL_PASSES; ++pass) {
     let killedAny = false;
     for (const server of GetAllServers(true)) {
-      if (killServerScriptsPass(server, "Script killed.")) {
+      if (killServerScriptsPass(server, "Script killed.") > 0) {
         killedAny = true;
       }
     }
@@ -61,24 +66,36 @@ export const killAllScripts = (): void => {
   cancelAllPendingSpawns();
 };
 
-export const killServerScripts = (server: BaseServer, message: string): void => {
+export const killServerScripts = (server: BaseServer, message: string, options?: KillServerScriptsOptions): number => {
+  const excludePid = options?.excludePid;
+  const cancelPendingSpawns = options?.cancelPendingSpawns ?? true;
+  let scriptsKilled = 0;
+
   for (let pass = 0; pass < MAX_KILL_PASSES; ++pass) {
-    if (!killServerScriptsPass(server, message)) {
+    const passKilled = killServerScriptsPass(server, message, excludePid);
+    scriptsKilled += passKilled;
+    if (passKilled === 0) {
       break;
     }
   }
 
   // Hard invariant: force-stop any remaining scripts on this server after bounded graceful passes
   for (const pid of snapshotServerPids(server)) {
+    if (excludePid !== undefined && pid === excludePid) continue;
     const ws = workerScripts.get(pid);
     if (ws) {
       ws.log("", () => message);
       forceStopWorkerScript(ws);
+      ++scriptsKilled;
     }
   }
 
   // Cancel any pending delayed ns.spawn() callbacks targeting this server
-  cancelPendingSpawnsForServer(server.hostname);
+  if (cancelPendingSpawns) {
+    cancelPendingSpawnsForServer(server.hostname);
+  }
+
+  return scriptsKilled;
 };
 
 function snapshotServerPids(server: BaseServer): number[] {
@@ -91,19 +108,20 @@ function snapshotServerPids(server: BaseServer): number[] {
   return pids;
 }
 
-function killServerScriptsPass(server: BaseServer, message: string): boolean {
-  let killedAny = false;
+function killServerScriptsPass(server: BaseServer, message: string, excludePid?: number): number {
+  let passKilled = 0;
   for (const pid of snapshotServerPids(server)) {
+    if (excludePid !== undefined && pid === excludePid) continue;
     if (killWorkerScriptWithMessage(pid, message)) {
-      killedAny = true;
+      ++passKilled;
     }
   }
-  return killedAny;
+  return passKilled;
 }
 
 function killWorkerScriptWithMessage(pid: number, message: string): boolean {
   const ws = workerScripts.get(pid);
-  if (ws) {
+  if (ws && !ws.stopFlag && !ws.exiting) {
     ws.log("", () => message);
     stopAndCleanUpWorkerScript(ws);
     return true;
