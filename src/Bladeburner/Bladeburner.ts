@@ -1616,7 +1616,10 @@ export class Bladeburner implements OperationTeam {
         if (!Object.hasOwn(rawSkills, skill.name)) continue;
         const level = rawSkills[skill.name];
         if (typeof level === "number" && Number.isFinite(level) && level > 0) {
-          sanitizedSkills[skill.name] = level;
+          const clamped = Math.min(Math.floor(level), skill.maxLvl);
+          if (clamped > 0) {
+            sanitizedSkills[skill.name] = clamped;
+          }
         }
       }
       bladeburner.skills = sanitizedSkills;
