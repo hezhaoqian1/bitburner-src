@@ -23,6 +23,9 @@ import type { PlayerOwnedAugmentation } from "../PlayerOwnedAugmentation";
 export function InstalledAugmentations(): React.ReactElement {
   const rerender = useRerender();
   const totalInstalledCount = Player.augmentations.length;
+  const hasInstalledNfg = Player.augmentations.some(
+    (aug) => aug.name === AugmentationName.NeuroFluxGovernor && Number.isInteger(aug.level) && aug.level >= 1,
+  );
   const sourceAugs = Player.augmentations
     .slice()
     .filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor && Boolean(Augmentations[aug.name]));
@@ -137,10 +140,10 @@ export function InstalledAugmentations(): React.ReactElement {
         </Paper>
       ) : (
         <Paper sx={{ p: 1 }}>
-          {totalInstalledCount === 0 ? (
-            <Typography>No Augmentations have been installed yet</Typography>
-          ) : (
+          {hasInstalledNfg ? (
             <Typography color="secondary">Only NeuroFlux Governor is currently installed.</Typography>
+          ) : (
+            <Typography>No Augmentations have been installed yet</Typography>
           )}
         </Paper>
       )}

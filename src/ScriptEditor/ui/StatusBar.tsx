@@ -46,6 +46,8 @@ export class StatusBar {
   onCloseHandler: ((query: string) => void) | null;
   onKeyDownHandler: ((e: React.KeyboardEvent, query: string, close: () => void) => void) | null;
   onKeyUpHandler: ((e: React.KeyboardEvent, query: string, close: () => void) => void) | null;
+  notificationTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  isCleared = false;
 
   // node is used to setup the status bar. However, we use it to forward the resulting status bar to the outside.
   // sanitizer is weird, so we use it to forward a rerender hook.
@@ -130,8 +132,17 @@ export class StatusBar {
     this.editor.focus();
   };
 
+  clearNotificationTimeout = () => {
+    if (this.notificationTimeoutId !== null) {
+      clearTimeout(this.notificationTimeoutId);
+      this.notificationTimeoutId = null;
+    }
+  };
+
   // this is used to clean up the status bar on unmount.
   clear = () => {
+    this.isCleared = true;
+    this.clearNotificationTimeout();
     this.node.current = null;
   };
 
@@ -148,6 +159,7 @@ export class StatusBar {
   // this is used to show notifications.
   // The package passes a new HTMLElement, but we only want to show the text.
   showNotification(html: HTMLElement) {
+    if (this.isCleared) return;
     // Registers are too big for the status bar, so we show them in a modal.
     if (html.innerText.startsWith("----------Registers----------\n\n") && html.innerText.length > 31) {
       this.parseRegisters(html);
@@ -158,10 +170,12 @@ export class StatusBar {
     else this.notification = html.innerText;
 
     const currentNotification = this.notification;
+    this.clearNotificationTimeout();
 
-    setTimeout(() => {
-      // don't update if the notification has changed in the meantime
-      if (this.notification !== currentNotification) return;
+    this.notificationTimeoutId = setTimeout(() => {
+      this.notificationTimeoutId = null;
+      // don't update if cleared/unmounted or notification has changed in the meantime
+      if (this.isCleared || this.notification !== currentNotification) return;
       this.notification = "";
       this.update();
     }, 5000);

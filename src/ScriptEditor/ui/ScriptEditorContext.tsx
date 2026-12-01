@@ -6,6 +6,7 @@ import { BaseServer } from "../../Server/BaseServer";
 import { Settings } from "../../Settings/Settings";
 import { useBoolean } from "../../ui/React/hooks";
 import { formatRam } from "../../ui/formatNumber";
+import { roundToTwo } from "../../utils/helpers/roundToTwo";
 
 import type { AST } from "../../utils/ScriptTransformer";
 import type { Options } from "./Options";
@@ -13,6 +14,9 @@ import { type ScriptFilePath } from "../../Paths/ScriptFilePath";
 
 export interface ScriptEditorContextShape {
   ram: string;
+  ramCost: number | null;
+  hasRAMError: boolean;
+  hasDomRamEntry: boolean;
   ramEntries: string[][];
   showRAMError: (error?: RamCalculationFailure) => void;
   updateRAM: (ast: AST, path: ScriptFilePath, server: BaseServer) => void;
@@ -29,11 +33,17 @@ const ScriptEditorContext = React.createContext({} as ScriptEditorContextShape);
 
 export function ScriptEditorContextProvider({ children }: { children: React.ReactNode }) {
   const [ram, setRAM] = useState("RAM: ???");
+  const [ramCost, setRamCost] = useState<number | null>(null);
+  const [hasRAMError, setHasRAMError] = useState(false);
+  const [hasDomRamEntry, setHasDomRamEntry] = useState(false);
   const [ramEntries, setRamEntries] = useState<string[][]>([["???", ""]]);
 
   const showRAMError: ScriptEditorContextShape["showRAMError"] = (error) => {
     if (!error) {
       setRAM("N/A");
+      setRamCost(null);
+      setHasRAMError(false);
+      setHasDomRamEntry(false);
       setRamEntries([["N/A", ""]]);
       return;
     }
@@ -53,19 +63,26 @@ export function ScriptEditorContextProvider({ children }: { children: React.Reac
         break;
     }
     setRAM(`RAM: ${errorType}`);
+    setRamCost(null);
+    setHasRAMError(true);
+    setHasDomRamEntry(false);
     setRamEntries([[errorType, error.errorMessage ?? ""]]);
   };
 
   const updateRAM: ScriptEditorContextShape["updateRAM"] = (ast, path, server) => {
     const ramUsage = calculateRamUsage(ast, path, server.hostname, server.scripts);
     if (ramUsage.cost && ramUsage.cost > 0) {
+      const roundedCost = roundToTwo(ramUsage.cost);
       const entries = ramUsage.entries?.sort((a, b) => b.cost - a.cost) ?? [];
       const entriesDisp = [];
       for (const entry of entries) {
         entriesDisp.push([`${entry.name} (${entry.type})`, formatRam(entry.cost)]);
       }
 
-      setRAM("RAM: " + formatRam(ramUsage.cost));
+      setRAM("RAM: " + formatRam(roundedCost));
+      setRamCost(roundedCost);
+      setHasRAMError(false);
+      setHasDomRamEntry(entries.some((entry) => entry.type === "dom"));
       setRamEntries(entriesDisp);
       return;
     }
@@ -74,6 +91,9 @@ export function ScriptEditorContextProvider({ children }: { children: React.Reac
       showRAMError(ramUsage);
     } else {
       setRAM("RAM: Unknown Error");
+      setRamCost(null);
+      setHasRAMError(true);
+      setHasDomRamEntry(false);
       setRamEntries([["Unknown Error", ""]]);
     }
   };
@@ -119,6 +139,9 @@ export function ScriptEditorContextProvider({ children }: { children: React.Reac
     <ScriptEditorContext.Provider
       value={{
         ram,
+        ramCost,
+        hasRAMError,
+        hasDomRamEntry,
         ramEntries,
         showRAMError,
         updateRAM,

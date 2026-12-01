@@ -25,6 +25,7 @@ import { dialogBoxCreate } from "./ui/React/DialogBox";
 import { staneksGift } from "./CotMG/Helper";
 import { ProgramsSeen } from "./Programs/ui/ProgramsRoot";
 import { InvitationsSeen } from "./Faction/ui/FactionsRoot";
+import { resetPostResetBannerDismissal } from "./Milestones/postResetRecoveryState";
 import { CONSTANTS } from "./Constants";
 import { LogBoxClearEvents } from "./ui/React/LogBoxManager";
 import { initCircadianModulator } from "./Augmentation/Augmentations";
@@ -284,6 +285,7 @@ export function prestigeAugmentation(): void {
   resetPidCounter();
   ProgramsSeen.clear();
   InvitationsSeen.clear();
+  resetPostResetBannerDismissal();
 
   setInitialExpForPlayer();
   printPostResetSummary(homeComp, favorBefore);
@@ -452,6 +454,7 @@ export function prestigeSourceFile(isFlume: boolean): void {
   // Clear recent scripts
   recentScripts.splice(0, recentScripts.length);
   resetPidCounter();
+  resetPostResetBannerDismissal();
 
   setInitialExpForPlayer();
 

@@ -10,9 +10,10 @@ import Typography from "@mui/material/Typography";
 import { AugmentationName, FactionDiscovery, FactionName } from "@enums";
 import { Player } from "@player";
 import { Factions } from "../../Faction/Factions";
-import { favorNeededToDonate } from "../../Faction/formulas/donation";
 import { formatFavor } from "../../ui/formatNumber";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { getSavedFavorCount, hasPostResetProgress } from "../postResetRecovery";
+import { PostResetRecoveryBanner } from "./PostResetRecoveryBanner";
 
 const MSG_FILE_PATTERN = /\b([a-z0-9_-]+\.msg)\b/i;
 
@@ -56,9 +57,8 @@ export function MilestonesRoot(): JSX.Element {
   });
 
   const installedAugCount = Player.augmentations.length;
-  const factionsWithFavorCount = Object.values(Factions).filter((f) => f.favor > 0).length;
-  const hasPostResetProgress = installedAugCount > 0 || factionsWithFavorCount > 0;
-  const favorToDonate = favorNeededToDonate();
+  const factionsWithFavorCount = getSavedFavorCount();
+  const showPostResetProgress = hasPostResetProgress();
 
   const reachedHackingFactions = HackingProgressionFactions.map((factionName) => {
     const faction = Factions[factionName];
@@ -88,7 +88,7 @@ export function MilestonesRoot(): JSX.Element {
         </Typography>
         {milestones}
 
-        {hasPostResetProgress && (
+        {showPostResetProgress && (
           <>
             <Paper sx={{ p: 1.5, my: 2 }}>
               <Typography variant="h6" color="primary" sx={{ mb: 0.5 }}>
@@ -119,32 +119,7 @@ export function MilestonesRoot(): JSX.Element {
               )}
             </Paper>
 
-            <Paper sx={{ p: 1.5, my: 2 }}>
-              <Typography variant="h6" color="primary" sx={{ mb: 0.5 }}>
-                New Run Quick Start
-              </Typography>
-              <Typography variant="body2">
-                1. <b>Restart your scripts on home:</b> Open Terminal and type <b>ls</b> — your scripts and home
-                RAM/cores are preserved (just stopped on reset). Re-run your starter script against <b>n00dles</b>.
-              </Typography>
-              <Typography variant="body2" sx={{ mt: 0.5 }}>
-                2. <b>Rebuild Hacking from Level 1 fast:</b> Run hacking scripts on <b>n00dles</b> or study{" "}
-                <b>Computer Science</b> for free at <b>City -&gt; Rothman University</b>.
-              </Typography>
-              <Typography variant="body2" sx={{ mt: 0.5 }}>
-                3. <b>Re-unlock port openers &amp; faction servers:</b> Buy the <b>TOR router</b> (
-                <b>City -&gt; V Tech Vendor</b>, $200k) and use <b>buy -l</b> or <b>Create Program</b> to re-root and{" "}
-                <b>backdoor</b> target servers faster with your permanent multipliers.
-              </Typography>
-              <Typography variant="body2" sx={{ mt: 0.5 }}>
-                4. <b>Leverage your saved Favor:</b> Check the <b>Factions</b> page to track your permanent Favor (+1%
-                reputation gain per Favor
-                {Number.isFinite(favorToDonate) && favorToDonate > 0
-                  ? `; reaching ${favorToDonate} Favor unlocks cash donations`
-                  : ""}
-                ).
-              </Typography>
-            </Paper>
+            <PostResetRecoveryBanner variant="milestones" />
           </>
         )}
       </Box>

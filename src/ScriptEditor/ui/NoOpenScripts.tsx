@@ -1,28 +1,209 @@
-import React from "react";
+import React, { useState } from "react";
 
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Container from "@mui/material/Container";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
+import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
+import { Player } from "@player";
+import type { ContentFilePath } from "../../Paths/ContentFile";
+import { isLegacyScript, resolveScriptFilePath } from "../../Paths/ScriptFilePath";
+import { resolveTextFilePath } from "../../Paths/TextFilePath";
+import { GetServer } from "../../Server/AllServers";
+import type { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { Settings } from "../../Settings/Settings";
+import { formatRam } from "../../ui/formatNumber";
+import { Page, Router } from "../../ui/Router";
+import { getDefaultNewScriptTemplate } from "./scriptEditorHelpers";
 
-export function NoOpenScripts() {
+export interface NoOpenScriptsProps {
+  onOpenFile: (hostname: string, filename: ContentFilePath, initialCode?: string) => void;
+}
+
+interface ServerScriptItem {
+  filename: ContentFilePath;
+  ramText: string | null;
+}
+
+function getSortedServerScripts(server: BaseServer): ServerScriptItem[] {
+  const entries = [...server.scripts.values()].sort((a, b) => a.filename.localeCompare(b.filename));
+  return entries.map((script) => {
+    const ram = script.getRamUsage(server.scripts);
+    const ramText = ram !== null && Number.isFinite(ram) && ram > 0 ? formatRam(ram) : null;
+    return { filename: script.filename, ramText };
+  });
+}
+
+export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactElement {
+  const [newFilename, setNewFilename] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const home = Player.getHomeComputer();
+  const currentServer = GetServer(Player.currentServer);
+  const homeScripts = getSortedServerScripts(home);
+  const isBlockedDarknetServer =
+    currentServer instanceof DarknetServer &&
+    currentServer.hostname !== SpecialServers.DarkWeb &&
+    (!(currentServer.maxRam > 0) || !currentServer.hasAdminRights);
+  const remoteScripts =
+    currentServer !== null && currentServer.hostname !== SpecialServers.Home && !isBlockedDarknetServer
+      ? getSortedServerScripts(currentServer)
+      : [];
+
+  function handleCreateAndOpen(): void {
+    const trimmed = newFilename.trim();
+    if (trimmed === "") {
+      setErrorMsg("Enter a filename (e.g. hack-manager.js).");
+      return;
+    }
+
+    const scriptPath = resolveScriptFilePath(trimmed);
+    const textPath = scriptPath ? null : resolveTextFilePath(trimmed);
+    const resolvedPath: ContentFilePath | null = scriptPath ?? textPath;
+    if (!resolvedPath) {
+      setErrorMsg("Invalid filename or extension. Supported: .js, .jsx, .ts, .tsx, .txt, .json, .css");
+      return;
+    }
+    if (scriptPath && isLegacyScript(scriptPath)) {
+      setErrorMsg("Legacy .script files are deprecated. Use .js or .ts instead.");
+      return;
+    }
+
+    const existing = home.getContentFile(resolvedPath);
+    if (existing) {
+      setNewFilename("");
+      setErrorMsg("");
+      onOpenFile(SpecialServers.Home, resolvedPath, existing.content);
+      return;
+    }
+
+    if (scriptPath) {
+      const template = getDefaultNewScriptTemplate(scriptPath);
+      home.writeToScriptFile(scriptPath, template);
+      setNewFilename("");
+      setErrorMsg("");
+      onOpenFile(SpecialServers.Home, scriptPath, template);
+    } else if (textPath) {
+      home.writeToTextFile(textPath, "");
+      setNewFilename("");
+      setErrorMsg("");
+      onOpenFile(SpecialServers.Home, textPath, "");
+    }
+  }
+
   return (
-    <div
-      style={{
-        display: "flex",
-        height: "100%",
-        width: "100%",
-        justifyContent: "center",
-        alignItems: "center",
-      }}
+    <Container
+      disableGutters
+      maxWidth="md"
+      sx={{ mx: 0, p: 2, pr: { md: "180px" }, height: "100%", overflowY: "auto" }}
     >
-      <span style={{ color: Settings.theme.primary, fontSize: "20px", textAlign: "center" }}>
-        <Typography variant="h4">No open files</Typography>
-        <Typography variant="h5">
-          Use <code>nano FILENAME</code> in
-          <br />
-          the terminal to open files
+      <Typography variant="h4" color="primary">
+        Script Editor
+      </Typography>
+      <Typography variant="body2" color="secondary" sx={{ mb: 2 }}>
+        No files are currently open. Open an existing script, create a new one, or return to the Terminal.
+      </Typography>
+
+      <Paper sx={{ p: 1.5, mb: 2 }}>
+        <Typography variant="h6" color="primary" sx={{ mb: 1 }}>
+          Create a new script (on home)
         </Typography>
-      </span>
-    </div>
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <TextField
+            value={newFilename}
+            onChange={(e) => {
+              setNewFilename(e.target.value);
+              if (errorMsg) setErrorMsg("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleCreateAndOpen();
+              }
+            }}
+            placeholder="e.g. hack-manager.js"
+            size="small"
+            sx={{
+              flex: 1,
+              minWidth: 220,
+              "& .MuiInputBase-input": {
+                color: Settings.theme.primary,
+                "&::placeholder": {
+                  color: Settings.theme.secondary,
+                  opacity: 0.85,
+                },
+              },
+            }}
+            InputProps={{ spellCheck: false }}
+          />
+          <Button onClick={handleCreateAndOpen}>Create &amp; Open</Button>
+        </Box>
+        {errorMsg && (
+          <Typography variant="body2" color="error" sx={{ mt: 0.75 }}>
+            {errorMsg}
+          </Typography>
+        )}
+      </Paper>
+
+      <Paper sx={{ p: 1.5, mb: 2 }}>
+        <Typography variant="h6" color="primary" sx={{ mb: 0.5 }}>
+          Open an existing script (home)
+        </Typography>
+        {homeScripts.length > 0 ? (
+          <List dense disablePadding sx={{ maxHeight: 280, overflowY: "auto" }}>
+            {homeScripts.map(({ filename, ramText }) => (
+              <ListItemButton
+                key={filename}
+                onClick={() => onOpenFile(SpecialServers.Home, filename)}
+                sx={{ display: "flex", justifyContent: "space-between", gap: 2, px: 1 }}
+              >
+                <Typography color="primary">{filename}</Typography>
+                {ramText && (
+                  <Typography variant="body2" color="secondary">
+                    {ramText}
+                  </Typography>
+                )}
+              </ListItemButton>
+            ))}
+          </List>
+        ) : (
+          <Typography variant="body2" color="secondary">
+            No scripts on home yet. Create one above or use <code>nano FILENAME</code> in the Terminal.
+          </Typography>
+        )}
+      </Paper>
+
+      {currentServer !== null && remoteScripts.length > 0 && (
+        <Paper sx={{ p: 1.5, mb: 2 }}>
+          <Typography variant="h6" color="primary" sx={{ mb: 0.5 }}>
+            Scripts on {currentServer.hostname}
+          </Typography>
+          <List dense disablePadding sx={{ maxHeight: 220, overflowY: "auto" }}>
+            {remoteScripts.map(({ filename, ramText }) => (
+              <ListItemButton
+                key={`${currentServer.hostname}:${filename}`}
+                onClick={() => onOpenFile(currentServer.hostname, filename)}
+                sx={{ display: "flex", justifyContent: "space-between", gap: 2, px: 1 }}
+              >
+                <Typography color="primary">{filename}</Typography>
+                {ramText && (
+                  <Typography variant="body2" color="secondary">
+                    {ramText}
+                  </Typography>
+                )}
+              </ListItemButton>
+            ))}
+          </List>
+        </Paper>
+      )}
+
+      <Button onClick={() => Router.toPage(Page.Terminal)}>Go to Terminal</Button>
+    </Container>
   );
 }

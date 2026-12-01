@@ -10,6 +10,7 @@ import { Settings } from "../../Settings/Settings";
 import { Programs } from "../Programs";
 import { CreateProgramWork, isCreateProgramWork } from "../../Work/CreateProgramWork";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { Factions } from "../../Faction/Factions";
 import { calculateIntelligenceBonus } from "../../PersonObjects/formulas/intelligence";
 import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
 
@@ -65,6 +66,9 @@ export function ProgramsRoot(): React.ReactElement {
     return maxCompletion;
   };
 
+  const hasPostResetProgress =
+    Player.augmentations.length > 0 || Object.values(Factions).some((f) => Number.isFinite(f.favor) && f.favor > 0);
+
   return (
     <Container disableGutters maxWidth="lg" sx={{ mx: 0, mb: 10, pr: { md: "180px" } }}>
       <Typography variant="h4">Create program</Typography>
@@ -78,6 +82,13 @@ export function ProgramsRoot(): React.ReactElement {
           ? "Tip: Higher Hacking speeds up coding, and paused progress is saved on 'home' (*-INC). Since you own a TOR router, you can also buy programs instantly in Terminal with 'buy -l'."
           : "Tip: Higher Hacking speeds up coding, and paused progress is saved on 'home' (*-INC). Or buy a TOR router ($200k at a Tech Vendor 'V' in City) to buy programs instantly in Terminal with 'buy -l'."}
       </Typography>
+      {hasPostResetProgress && !Player.hasProgram(CompletedProgramName.bruteSsh) && !Player.hasTorRouter() && (
+        <Typography color="secondary" sx={{ mt: 0.75 }}>
+          Programs (besides NUKE.exe and augmentation-granted tools) reset when you install Augmentations — your
+          permanent Hacking multipliers rebuild levels faster, or buy a TOR router ($200k at Tech Vendor &apos;V&apos;
+          in City) for &apos;buy -l&apos;.
+        </Typography>
+      )}
 
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", my: 1 }}>
         {programs.map((program) => {

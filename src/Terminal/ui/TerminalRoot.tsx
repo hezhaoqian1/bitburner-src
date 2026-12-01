@@ -14,6 +14,7 @@ import { ANSIITypography } from "../../ui/React/ANSIITypography";
 import { useRerender } from "../../ui/React/hooks";
 import { TerminalActionTimer } from "./TerminalActionTimer";
 import { ConnectLink } from "./ConnectLink";
+import { TerminalPostResetRecoveryBanner } from "../../Milestones/ui/PostResetRecoveryBanner";
 import { Player } from "@player";
 import { Settings } from "../../Settings/Settings";
 
@@ -544,6 +545,7 @@ export function TerminalRoot(): React.ReactElement {
 
   return (
     <div className={classes.container}>
+      <TerminalPostResetRecoveryBanner />
       <ul
         key={key}
         id="terminal"

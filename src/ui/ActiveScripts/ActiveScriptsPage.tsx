@@ -2,17 +2,31 @@ import type { BaseServer } from "../../Server/BaseServer";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
-import { MenuItem, Typography, Select, SelectChangeEvent, TextField, IconButton, List } from "@mui/material";
+import {
+  Box,
+  Button,
+  IconButton,
+  List,
+  MenuItem,
+  Paper,
+  Select,
+  SelectChangeEvent,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage, Search } from "@mui/icons-material";
 
 import { ScriptProduction } from "./ScriptProduction";
 import { ServerAccordion } from "./ServerAccordion";
 
+import { hasPostResetProgress } from "../../Milestones/postResetRecovery";
 import { workerScripts } from "../../Netscript/WorkerScripts";
 import { GetAllServers, GetServer } from "../../Server/AllServers";
 import { Settings } from "../../Settings/Settings";
 import { isPositiveInteger } from "../../types";
 import { SpecialServers } from "../../Server/data/SpecialServers";
+import { formatRam } from "../formatNumber";
+import { Page, Router } from "../Router";
 import { useRerender } from "../React/hooks";
 
 interface IProps {
@@ -156,16 +170,33 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
   const firstServerNumber = serverData.length === 0 ? 0 : adjustedIndex + 1;
   const lastServerNumber = serverData.length === 0 ? 0 : adjustedIndex + dataToShow.length;
 
+  const homeServer = serverData.length === 0 && filter === "" ? GetServer(SpecialServers.Home) : null;
+  const homeScriptsCount = homeServer?.scripts.size ?? 0;
+  const homeMaxRam = homeServer && Number.isFinite(homeServer.maxRam) && homeServer.maxRam > 0 ? homeServer.maxRam : 0;
+  const showPostResetEmpty = serverData.length === 0 && filter === "" && hasPostResetProgress() && homeScriptsCount > 0;
+
   return (
     <>
-      <Typography>
-        This page displays a list of all of your scripts that are currently running across every machine. It also
-        provides information about each script's production. The scripts are categorized by the hostnames of the servers
-        on which they are running.
-      </Typography>
+      <Box sx={{ pr: { md: "200px" } }}>
+        <Typography>
+          This page displays a list of all of your scripts that are currently running across every machine. It also
+          provides information about each script&apos;s production. The scripts are categorized by the hostnames of the
+          servers on which they are running.
+        </Typography>
 
-      <ScriptProduction />
-      <div style={{ width: "100%", display: "flex", alignItems: "center" }}>
+        <ScriptProduction />
+      </Box>
+      <Box
+        sx={{
+          width: "100%",
+          boxSizing: "border-box",
+          display: "flex",
+          alignItems: "center",
+          flexWrap: "wrap",
+          rowGap: 1,
+          pr: { md: "200px" },
+        }}
+      >
         <PaginationControls
           firstServerNumber={firstServerNumber}
           lastServerNumber={lastServerNumber}
@@ -196,20 +227,56 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
           InputProps={{ startAdornment: <Search />, spellCheck: false }}
           size="small"
         />
-      </div>
-      <List dense={true}>
-        {dataToShow.map((server) => (
-          <ServerAccordion
-            key={server.hostname}
-            server={server}
-            ramUsed={server.ramUsed}
-            maxRam={server.maxRam}
-            filter={filter}
-            scriptsPerPage={scriptsPerPage}
-            startOpen={!!props.serverName}
-          />
-        ))}
-      </List>
+      </Box>
+      {serverData.length === 0 ? (
+        <Paper sx={{ p: 1.5, my: 1.5, mr: { md: "200px" } }}>
+          {filter !== "" ? (
+            <>
+              <Typography>No active scripts match &quot;{filter}&quot;.</Typography>
+              <Button sx={{ mt: 1 }} onClick={() => setFilter("")}>
+                Clear filter
+              </Button>
+            </>
+          ) : (
+            <>
+              <Typography>
+                {showPostResetEmpty
+                  ? `No scripts are currently running. Installing Augmentations stops active scripts, but your ${homeScriptsCount} script${
+                      homeScriptsCount === 1 ? "" : "s"
+                    } and ${formatRam(homeMaxRam)} on 'home' were preserved.`
+                  : "No scripts are currently running. Open the Script Editor or Terminal to create and run a script."}
+              </Typography>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+                <Button
+                  onClick={() =>
+                    Router.toPage(Page.ScriptEditor, {
+                      files: new Map(),
+                      options: { vim: Settings.MonacoDefaultToVim, hostname: SpecialServers.Home },
+                    })
+                  }
+                >
+                  Open Script Editor
+                </Button>
+                <Button onClick={() => Router.toPage(Page.Terminal)}>Go to Terminal</Button>
+              </Box>
+            </>
+          )}
+        </Paper>
+      ) : (
+        <List dense={true}>
+          {dataToShow.map((server) => (
+            <ServerAccordion
+              key={server.hostname}
+              server={server}
+              ramUsed={server.ramUsed}
+              maxRam={server.maxRam}
+              filter={filter}
+              scriptsPerPage={scriptsPerPage}
+              startOpen={!!props.serverName}
+            />
+          ))}
+        </List>
+      )}
       <div style={{ display: "flex", alignItems: "center" }}>
         {serversPerPage <= serverData.length && (
           <PaginationControls
