@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { makeStyles } from "tss-react/mui";
 import { type ErrorRecord, ErrorState } from "./ErrorState";
 import { useRerender } from "../ui/React/hooks";
-import { Typography, Tooltip } from "@mui/material";
+import { Box, Button, Paper, Tooltip, Typography } from "@mui/material";
 import { Theme } from "@mui/material/styles";
 
 export function RecentErrorsPage(): React.ReactElement {
@@ -28,6 +28,13 @@ export function RecentErrorsPage(): React.ReactElement {
     ErrorState.ErrorUpdate.emit({ ...error, force: true });
   };
 
+  const clearErrors = (): void => {
+    ErrorState.Errors.length = 0;
+    ErrorState.UnreadErrors = 0;
+    ErrorState.ActiveError = null;
+    rerender();
+  };
+
   const formatMessage = (message: string): string => {
     /**
      * - Add a zero-width space after each slash to allow clean wrapping.
@@ -37,48 +44,78 @@ export function RecentErrorsPage(): React.ReactElement {
   };
 
   return (
-    <div>
-      <Typography component="div" sx={{ height: "100vh", overflowY: "auto", scrollbarWidth: "thin" }}>
-        <table className={classes.errorTable}>
-          <thead>
-            <tr>
-              <th className={classes.cellText}>Count</th>
-              <th className={classes.cellText}>Type</th>
-              <th className={classes.cellText}>Message</th>
-              <th className={classes.cellText}>Script</th>
-              <th className={classes.cellText}>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ErrorState.Errors.map((e, i) => (
-              <tr key={i} className={classes.errorRow} onClick={() => showError(e)}>
-                <td className={classes.cellText}>
-                  <div className={classes.xsmall}>{e.occurrences}</div>
-                </td>
-                <td className={classes.cellText}>
-                  <div className={classes.xsmall}>{e.errorType}</div>
-                </td>
-                <td>
-                  <div className={classes.errorText} key={i}>
-                    {formatMessage(e.message)}
-                  </div>
-                </td>
-                <td className={classes.cellText}>
-                  <div className={classes.small}>
-                    <Tooltip title={<>{formatMessage(e.scriptName)}</>}>
-                      <div style={{ textOverflow: "ellipsis", overflow: "auto" }}>{formatMessage(e.scriptName)}</div>
-                    </Tooltip>
-                  </div>
-                </td>
-                <td className={classes.cellText}>
-                  <div className={classes.xsmall}>{e.time.toLocaleString()}</div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Typography>
-    </div>
+    <Box sx={{ pr: { md: "200px" }, mt: 1 }}>
+      {ErrorState.Errors.length === 0 ? (
+        <Paper sx={{ p: 1.5, my: 1 }}>
+          <Typography color="secondary">No recent script errors.</Typography>
+        </Paper>
+      ) : (
+        <>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 1,
+              mb: 1,
+            }}
+          >
+            <Typography variant="body2" color="secondary">
+              Click any error row to inspect its full stack trace.
+            </Typography>
+            <Button size="small" color="error" onClick={clearErrors}>
+              Clear Errors
+            </Button>
+          </Box>
+          <Typography
+            component="div"
+            sx={{ maxHeight: "calc(100vh - 160px)", overflowY: "auto", scrollbarWidth: "thin" }}
+          >
+            <table className={classes.errorTable}>
+              <thead>
+                <tr>
+                  <th className={classes.cellText}>Count</th>
+                  <th className={classes.cellText}>Type</th>
+                  <th className={classes.cellText}>Message</th>
+                  <th className={classes.cellText}>Script</th>
+                  <th className={classes.cellText}>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ErrorState.Errors.map((e, i) => (
+                  <tr key={i} className={classes.errorRow} onClick={() => showError(e)}>
+                    <td className={classes.cellText}>
+                      <div className={classes.xsmall}>{e.occurrences}</div>
+                    </td>
+                    <td className={classes.cellText}>
+                      <div className={classes.xsmall}>{e.errorType}</div>
+                    </td>
+                    <td>
+                      <div className={classes.errorText} key={i}>
+                        {formatMessage(e.message)}
+                      </div>
+                    </td>
+                    <td className={classes.cellText}>
+                      <div className={classes.small}>
+                        <Tooltip title={<>{formatMessage(e.scriptName)}</>}>
+                          <div style={{ textOverflow: "ellipsis", overflow: "auto" }}>
+                            {formatMessage(e.scriptName)}
+                          </div>
+                        </Tooltip>
+                      </div>
+                    </td>
+                    <td className={classes.cellText}>
+                      <div className={classes.xsmall}>{e.time.toLocaleString()}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Typography>
+        </>
+      )}
+    </Box>
   );
 }
 

@@ -6,12 +6,14 @@ import { killWorkerScriptByPid } from "../../Netscript/killWorkerScript";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
+import Tooltip from "@mui/material/Tooltip";
 
 import Draggable, { DraggableEvent } from "react-draggable";
 import { ResizableBox, ResizeCallbackData } from "react-resizable";
 import IconButton from "@mui/material/IconButton";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import CloseIcon from "@mui/icons-material/Close";
+import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import StopCircleIcon from "@mui/icons-material/StopCircle";
@@ -29,10 +31,11 @@ import { makeStyles } from "tss-react/mui";
 import { logBoxBaseZIndex } from "./Constants";
 import { clampNumber } from "../../utils/helpers/clampNumber";
 import { roundToTwo } from "../../utils/helpers/roundToTwo";
-import { formatRam } from "../formatNumber";
+import { formatRam, formatThreads } from "../formatNumber";
 import { helpers } from "../../Netscript/NetscriptHelpers";
 
 let layerCounter = 0;
+let spawnCounter = 0;
 
 export const LogBoxEvents = new EventEmitter<[RunningScript]>();
 export const LogBoxCloserEvents = new EventEmitter<[number]>();
@@ -40,13 +43,37 @@ export const LogBoxClearEvents = new EventEmitter<[]>();
 
 // Min width/height of a log window
 const minWindowSize: [number, number] = [150, 33];
+const DEFAULT_LOGBOX_WIDTH = 500;
+const DEFAULT_LOGBOX_HEIGHT = 500;
+const CASCADE_CYCLE = 6;
+const CASCADE_STEP_PX = 28;
+
+/** Computes staggered default spawn coordinates clamped to the current viewport. */
+export function computeDefaultLogBoxPosition(
+  spawnIndex: number,
+  viewportWidth = window.innerWidth,
+  viewportHeight = window.innerHeight,
+): { x: number; y: number } {
+  const safeW = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1024;
+  const safeH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 768;
+  const safeIdx = Number.isFinite(spawnIndex) && spawnIndex >= 0 ? Math.floor(spawnIndex) : 0;
+  const step = safeIdx % CASCADE_CYCLE;
+  const baseX = safeW * 0.4;
+  const baseY = safeH * 0.3;
+  const maxX = Math.max(0, safeW - DEFAULT_LOGBOX_WIDTH);
+  const maxY = Math.max(0, safeH - DEFAULT_LOGBOX_HEIGHT);
+  return {
+    x: clampNumber(baseX + step * CASCADE_STEP_PX, 0, maxX),
+    y: clampNumber(baseY + step * CASCADE_STEP_PX, 0, maxY),
+  };
+}
 
 // Dynamic properties (size, position) bound to a specific rendered instance of a LogBox
 export class LogBoxProperties {
-  x = window.innerWidth * 0.4;
-  y = window.innerHeight * 0.3;
-  width = 500;
-  height = 500;
+  x: number;
+  y: number;
+  width = DEFAULT_LOGBOX_WIDTH;
+  height = DEFAULT_LOGBOX_HEIGHT;
   fontSize: number | undefined = undefined;
   minimized = false;
 
@@ -54,7 +81,10 @@ export class LogBoxProperties {
   rootRef: React.RefObject<Draggable>;
   private pendingRafId: number | null = null;
 
-  constructor(rerender: () => void, rootRef: React.RefObject<Draggable>) {
+  constructor(rerender: () => void, rootRef: React.RefObject<Draggable>, spawnIndex = 0) {
+    const pos = computeDefaultLogBoxPosition(spawnIndex);
+    this.x = pos.x;
+    this.y = pos.y;
     this.rerender = rerender;
     this.rootRef = rootRef;
   }
@@ -115,6 +145,7 @@ export class LogBoxProperties {
 interface Log {
   id: number; // The PID of the script *when the window was first opened*
   script: RunningScript;
+  spawnIndex: number;
 }
 
 let logs: Log[] = [];
@@ -126,6 +157,9 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
   const closePid = useCallback(
     (pid: number) => {
       logs = logs.filter((log) => log.script.pid !== pid);
+      if (logs.length === 0) {
+        spawnCounter = 0;
+      }
       rerender();
     },
     [rerender],
@@ -135,9 +169,13 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
     () =>
       LogBoxEvents.subscribe((script: RunningScript) => {
         if (logs.some((l) => l.script.pid === script.pid)) return;
+        if (logs.length === 0) {
+          spawnCounter = 0;
+        }
         logs.push({
           id: script.pid,
           script,
+          spawnIndex: spawnCounter++,
         });
         rerender();
       }),
@@ -157,6 +195,7 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
     () =>
       LogBoxClearEvents.subscribe(() => {
         logs = [];
+        spawnCounter = 0;
         rerender();
       }),
     [rerender],
@@ -165,13 +204,22 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
   //Close tail windows by their id
   function close(id: number): void {
     logs = logs.filter((l) => l.id !== id);
+    if (logs.length === 0) {
+      spawnCounter = 0;
+    }
     rerender();
   }
 
   return (
     <>
       {logs.map((log) => (
-        <LogWindow hidden={hidden} key={log.id} script={log.script} onClose={() => close(log.id)} />
+        <LogWindow
+          hidden={hidden}
+          key={log.id}
+          script={log.script}
+          spawnIndex={log.spawnIndex}
+          onClose={() => close(log.id)}
+        />
       ))}
     </>
   );
@@ -179,6 +227,7 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
 
 interface LogWindowProps {
   script: RunningScript;
+  spawnIndex: number;
   onClose: () => void;
   hidden: boolean;
 }
@@ -209,7 +258,7 @@ function isOnScreen(node: HTMLDivElement): boolean {
   return !(bounds.right < 0 || bounds.bottom < 0 || bounds.left > innerWidth || bounds.top > innerHeight);
 }
 
-function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElement {
+function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): React.ReactElement {
   const draggableRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<Draggable>(null);
   const { classes } = useStyles();
@@ -218,7 +267,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
   const rerender = useRerender();
   const propsRef = useRef<LogBoxProperties | null>(null);
   if (propsRef.current === null) {
-    propsRef.current = new LogBoxProperties(rerender, rootRef);
+    propsRef.current = new LogBoxProperties(rerender, rootRef, spawnIndex);
   }
   const tailProps = propsRef.current;
   script.tailProps = tailProps;
@@ -363,15 +412,35 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
   function title(): React.ReactElement {
     const displayTitle = script.title;
     const titleText = typeof displayTitle === "string" ? displayTitle : script.getDefaultTitle();
+    const metadataLine = `Server: ${script.server} | PID: ${script.pid} | Threads: ${formatThreads(
+      script.threads,
+    )} | Status: ${isAlive ? "Running" : "Stopped"}`;
     return (
-      <Typography
-        variant="h6"
-        sx={{ marginRight: "auto", textOverflow: "ellipsis", whiteSpace: "nowrap", overflow: "hidden" }}
-        title={titleText}
+      <Tooltip
+        placement="top-start"
+        title={
+          <>
+            <Typography variant="body2">{titleText}</Typography>
+            <Typography variant="body2" color="secondary">
+              {metadataLine}
+            </Typography>
+          </>
+        }
       >
-        {displayTitle}
-      </Typography>
+        <Typography
+          variant="h6"
+          sx={{ marginRight: "auto", textOverflow: "ellipsis", whiteSpace: "nowrap", overflow: "hidden" }}
+          data-tail-metadata={metadataLine}
+        >
+          {displayTitle}
+        </Typography>
+      </Tooltip>
     );
+  }
+
+  function clearLogs(): void {
+    script.clearLog();
+    rerender();
   }
 
   function minimize(): void {
@@ -427,7 +496,7 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
   };
 
   return (
-    <Draggable handle=".drag" onDrag={onDrag} ref={rootRef} onMouseDown={updateLayer}>
+    <Draggable handle=".drag" cancel=".logbox-header-actions" onDrag={onDrag} ref={rootRef} onMouseDown={updateLayer}>
       <Box
         display={hidden ? "none" : "flex"}
         sx={{
@@ -468,27 +537,42 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
             <Paper className="drag" sx={{ display: "flex", alignItems: "center", cursor: "grab" }} ref={draggableRef}>
               {title()}
 
-              <span style={{ minWidth: "fit-content", height: `${minWindowSize[1]}px` }}>
+              <span
+                className="logbox-header-actions"
+                style={{ minWidth: "fit-content", height: `${minWindowSize[1]}px` }}
+              >
                 {!isAlive ? (
-                  <IconButton title="Re-run script" className={classes.titleButton} onClick={run} onTouchEnd={run}>
-                    <PlayCircleIcon />
-                  </IconButton>
+                  <Tooltip title="Re-run script" describeChild>
+                    <IconButton aria-label="Re-run script" className={classes.titleButton} onClick={run}>
+                      <PlayCircleIcon />
+                    </IconButton>
+                  </Tooltip>
                 ) : (
-                  <IconButton title="Stop script" className={classes.titleButton} onClick={kill} onTouchEnd={kill}>
-                    <StopCircleIcon color="error" />
-                  </IconButton>
+                  <Tooltip title="Stop script" describeChild>
+                    <IconButton aria-label="Stop script" className={classes.titleButton} onClick={kill}>
+                      <StopCircleIcon color="error" />
+                    </IconButton>
+                  </Tooltip>
                 )}
-                <IconButton
-                  title={tailProps.minimized ? "Expand" : "Minimize"}
-                  className={classes.titleButton}
-                  onClick={minimize}
-                  onTouchEnd={minimize}
-                >
-                  {tailProps.minimized ? <ExpandMoreIcon /> : <ExpandLessIcon />}
-                </IconButton>
-                <IconButton title="Close window" className={classes.titleButton} onClick={onClose} onTouchEnd={onClose}>
-                  <CloseIcon />
-                </IconButton>
+                <Tooltip title="Clear logs" describeChild>
+                  <IconButton aria-label="Clear logs" className={classes.titleButton} onClick={clearLogs}>
+                    <DeleteSweepIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title={tailProps.minimized ? "Expand" : "Minimize"} describeChild>
+                  <IconButton
+                    aria-label={tailProps.minimized ? "Expand" : "Minimize"}
+                    className={classes.titleButton}
+                    onClick={minimize}
+                  >
+                    {tailProps.minimized ? <ExpandMoreIcon /> : <ExpandLessIcon />}
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Close window" describeChild>
+                  <IconButton aria-label="Close window" className={classes.titleButton} onClick={onClose}>
+                    <CloseIcon />
+                  </IconButton>
+                </Tooltip>
               </span>
             </Paper>
 
@@ -503,13 +587,19 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
               onKeyDown={textAreaKeyDown}
             >
               <div style={{ display: "flex", flexDirection: "column" }}>
-                {script.logs.map(
-                  (line: React.ReactNode, i: number): React.ReactNode =>
-                    typeof line !== "string" ? (
-                      line
-                    ) : (
-                      <ANSIITypography key={i} text={line} color={helpers.getTextColor(line)} styles={ansiStyles} />
-                    ),
+                {script.logs.length === 0 ? (
+                  <Typography variant="body2" color="secondary" sx={{ p: 1, fontStyle: "italic" }}>
+                    No log output yet — use ns.print() to log here.
+                  </Typography>
+                ) : (
+                  script.logs.map(
+                    (line: React.ReactNode, i: number): React.ReactNode =>
+                      typeof line !== "string" ? (
+                        line
+                      ) : (
+                        <ANSIITypography key={i} text={line} color={helpers.getTextColor(line)} styles={ansiStyles} />
+                      ),
+                  )
                 )}
               </div>
             </Paper>

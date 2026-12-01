@@ -14,6 +14,7 @@ import Button from "@mui/material/Button";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
+import Tooltip from "@mui/material/Tooltip";
 import IconButton from "@mui/material/IconButton";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -51,6 +52,7 @@ const useStyles = makeStyles()({
 
 interface IProps {
   workerScript: WorkerScript;
+  pid?: number;
   filename: ScriptFilePath;
   ramUsage: number;
   threads: number;
@@ -80,6 +82,14 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
     <Box mx={6}>
       <Table padding="none" size="small">
         <TableBody>
+          <TableRow>
+            <TableCell className={classes.noborder}>
+              <Typography>└ PID:</Typography>
+            </TableCell>
+            <TableCell className={classes.noborder}>
+              <Typography>{scriptRef.pid}</Typography>
+            </TableCell>
+          </TableRow>
           <TableRow>
             <TableCell className={classes.noborder}>
               <Typography>└ Threads:</Typography>
@@ -165,15 +175,18 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
       </Table>
 
       <Button onClick={logClickHandler}>LOG</Button>
-      <IconButton onClick={killScriptClickHandler}>
-        <DeleteIcon color="error" />
-      </IconButton>
+      <Tooltip title="Kill script">
+        <IconButton aria-label="Kill script" onClick={killScriptClickHandler}>
+          <DeleteIcon color="error" />
+        </IconButton>
+      </Tooltip>
     </Box>
   );
 }
 
 export const WorkerScriptAccordion = React.memo(function WorkerScriptAccordion({
   workerScript,
+  pid,
   filename,
   ramUsage,
   threads,
@@ -183,9 +196,13 @@ export const WorkerScriptAccordion = React.memo(function WorkerScriptAccordion({
   const [open, setOpen] = React.useState(false);
 
   const toggleOpen = React.useCallback(() => setOpen((old) => !old), []);
+  const resolvedPid = pid ?? workerScript.pid;
   const headerText = React.useMemo(
-    () => `└ ${filename} (${formatRam(ramUsage * threads)}) ${JSON.stringify(args)}`,
-    [filename, ramUsage, threads, args],
+    () =>
+      `└ ${filename} -t ${formatThreads(threads)} (${formatRam(
+        ramUsage * threads,
+      )}) [PID ${resolvedPid}] ${JSON.stringify(args)}`,
+    [filename, ramUsage, threads, resolvedPid, args],
   );
 
   return (

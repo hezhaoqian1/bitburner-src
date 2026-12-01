@@ -5,6 +5,7 @@ import type { BaseServer } from "../../Server/BaseServer";
 import type { WorkerScript } from "../../Netscript/WorkerScript";
 import { workerScripts } from "../../Netscript/WorkerScripts";
 import { WorkerScriptAccordion } from "./WorkerScriptAccordion";
+import { matchesScriptArgs } from "./activeScriptsHelpers";
 import { IconButton, List, Typography } from "@mui/material";
 import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage } from "@mui/icons-material";
 import { useRerender } from "../React/hooks";
@@ -26,10 +27,17 @@ export function ServerAccordionContent({
 
   // Lazily collect live WorkerScripts for THIS open server only
   const scripts: WorkerScript[] = [];
-  const hostnameMatches = !filter || server.hostname.includes(filter);
+  const lowerFilter = filter.toLowerCase();
+  const hostnameMatches = lowerFilter === "" || server.hostname.toLowerCase().includes(lowerFilter);
   for (const byPid of server.runningScriptMap.values()) {
     for (const rs of byPid.values()) {
-      if (!hostnameMatches && !rs.filename.includes(filter)) continue;
+      if (
+        !hostnameMatches &&
+        !rs.filename.toLowerCase().includes(lowerFilter) &&
+        !matchesScriptArgs(rs.args, lowerFilter)
+      ) {
+        continue;
+      }
       const ws = workerScripts.get(rs.pid);
       if (ws) {
         scripts.push(ws);
@@ -84,6 +92,7 @@ export function ServerAccordionContent({
           <WorkerScriptAccordion
             key={ws.pid}
             workerScript={ws}
+            pid={ws.pid}
             filename={ws.name}
             ramUsage={ws.scriptRef.ramUsage}
             threads={ws.scriptRef.threads}

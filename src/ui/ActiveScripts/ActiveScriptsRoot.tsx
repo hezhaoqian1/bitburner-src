@@ -3,7 +3,7 @@
  * and provides information about all of the player's scripts that are currently running
  */
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Button, Tab, Tabs } from "@mui/material";
+import { Box, Button, Tab, Tabs, Tooltip, Typography } from "@mui/material";
 
 import { ActiveScriptsPage } from "./ActiveScriptsPage";
 import { RecentScriptsPage } from "./RecentScriptsPage";
@@ -11,8 +11,10 @@ import { RecentErrorsPage } from "../../ErrorHandling/RecentErrorsPage";
 import { useRerender } from "../React/hooks";
 import { GameCycleEvents } from "../../GameCycleEvents";
 import { errorModalsAreSuppressed, ErrorState, toggleSuppressErrorModals } from "../../ErrorHandling/ErrorState";
+import { ConfirmationModal } from "../React/ConfirmationModal";
 import { OptionSwitch } from "../React/OptionSwitch";
 import { killAllScripts } from "../../Netscript/killWorkerScript";
+import { workerScripts } from "../../Netscript/WorkerScripts";
 import { ComplexPage, SimplePage } from "@enums";
 import { Router } from "../Router";
 import { Settings } from "../../Settings/Settings";
@@ -24,20 +26,24 @@ export type ComponentProps = {
   serverName?: string;
 };
 
-function getHeaderFingerprint(): string {
+function getHeaderFingerprint(trackScriptCount: boolean): string {
   const suppressSetting = Settings.SuppressErrorModals ? 1 : 0;
   const suppressed = !Settings.SuppressErrorModals && errorModalsAreSuppressed() ? 1 : 0;
   const preventUntilMs = ErrorState.PreventModalsUntil.getTime();
-  return `${ErrorState.UnreadErrors}|${suppressSetting}|${suppressed}|${preventUntilMs}`;
+  const runningState = trackScriptCount ? workerScripts.size : workerScripts.size > 0 ? 1 : 0;
+  return `${ErrorState.UnreadErrors}|${suppressSetting}|${suppressed}|${preventUntilMs}|${runningState}`;
 }
 
 export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.ReactElement {
   const [tab, setTab] = useState<ActiveScriptsTab>(page);
+  const [killAllOpen, setKillAllOpen] = useState(false);
   const rerender = useRerender();
 
   const suppressed = !Settings.SuppressErrorModals && errorModalsAreSuppressed();
   const preventUntilMs = suppressed ? ErrorState.PreventModalsUntil.getTime() : 0;
-  const headerFingerprint = getHeaderFingerprint();
+  const killAllOpenRef = useRef(killAllOpen);
+  killAllOpenRef.current = killAllOpen;
+  const headerFingerprint = getHeaderFingerprint(killAllOpen);
   const lastFingerprintRef = useRef(headerFingerprint);
   lastFingerprintRef.current = headerFingerprint;
 
@@ -50,7 +56,10 @@ export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.R
 
   useEffect(() => {
     const checkForUpdate = (): void => {
-      const nextFingerprint = getHeaderFingerprint();
+      if (killAllOpenRef.current && workerScripts.size === 0) {
+        setKillAllOpen(false);
+      }
+      const nextFingerprint = getHeaderFingerprint(killAllOpenRef.current);
       if (nextFingerprint !== lastFingerprintRef.current) {
         lastFingerprintRef.current = nextFingerprint;
         rerender();
@@ -64,6 +73,15 @@ export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.R
       unsubscribeCycle();
     };
   }, [rerender]);
+
+  const runningScriptCount = workerScripts.size;
+  const hasRunningScripts = runningScriptCount > 0;
+
+  useEffect(() => {
+    if (killAllOpen && runningScriptCount === 0) {
+      setKillAllOpen(false);
+    }
+  }, [killAllOpen, runningScriptCount]);
 
   useEffect(() => {
     if (!suppressed) return;
@@ -135,10 +153,37 @@ export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.R
             wrapperStyles={{ marginLeft: "20px" }}
           />
         )}
-        <Button color="error" onClick={killAllScripts} sx={{ margin: 0 }}>
-          Kill All Scripts
-        </Button>
+        <Tooltip
+          title={hasRunningScripts ? "Stop all running scripts across all servers" : "No scripts are currently running"}
+        >
+          <span>
+            <Button color="error" disabled={!hasRunningScripts} onClick={() => setKillAllOpen(true)} sx={{ margin: 0 }}>
+              Kill All Scripts
+            </Button>
+          </span>
+        </Tooltip>
       </Box>
+
+      <ConfirmationModal
+        open={killAllOpen}
+        onClose={() => setKillAllOpen(false)}
+        onConfirm={() => {
+          setKillAllOpen(false);
+          killAllScripts();
+          rerender();
+        }}
+        confirmationText={
+          <Typography sx={{ mb: 1.5 }}>
+            Kill all <b>{runningScriptCount}</b> running script{runningScriptCount === 1 ? "" : "s"} across all servers?
+            This stops all active scripts immediately.
+          </Typography>
+        }
+        additionalButton={
+          <Button sx={{ ml: 1 }} onClick={() => setKillAllOpen(false)}>
+            Cancel
+          </Button>
+        }
+      />
 
       {tab === ComplexPage.ActiveScripts && <ActiveScriptsPage serverName={serverName} />}
       {tab === SimplePage.RecentlyKilledScripts && <RecentScriptsPage />}
