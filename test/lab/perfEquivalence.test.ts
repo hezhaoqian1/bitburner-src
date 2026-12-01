@@ -153,9 +153,16 @@ interface GoldenRecord {
  */
 const GOLDEN_HASHES: GoldenRecord = {
   syntheticEndgame100Ticks: {
-    PlayerSave: "6478e8e10e84a7094576551cc6d09ad974173e013882f7020490b3d113259f05",
+    // Updated in Audit Wave Q12-B (`FactionHelpers.joinFaction`, Q12-CF-1): Scenario A's setup
+    // loops `joinFaction` over both mutual enemies `Sector-12` and `Volhaven` (lines 387–395).
+    // Previously `joinFaction(Volhaven)` bypassed `Volhaven.isBanned === true`; it now cleanly
+    // refuses the banned enemy faction. All 6 other Scenario A subsystem hashes, `hotPathDigest`,
+    // and 100% of Scenario B (`v3.0.1.gz`) remained bit-for-bit identical (prior hashes:
+    // `PlayerSave`: `6478e8e10e84a7094576551cc6d09ad974173e013882f7020490b3d113259f05`,
+    // `FactionsSave`: `70f8434f18054d18eb6d63bb4d11378e35744cccb0df3a9da5700bbdaae4dca0`).
+    PlayerSave: "eaecf89616d43cc6e59bbca0a7ea2941ab41d934985f282572f7fa0e496f5cc7",
     AllServersSave: "442c14072afb3c01ad1f3720061d4207c02903df2192077e318737f5e27c72a0",
-    FactionsSave: "70f8434f18054d18eb6d63bb4d11378e35744cccb0df3a9da5700bbdaae4dca0",
+    FactionsSave: "cbeba87757044962fa01bbe679cc663d956bd6a3950ad7602797b437797dc3cb",
     // Updated in Audit Wave Q12-A (`Work/Formulas.ts` `calculateCompanyWorkStats`, Q12-SW-2):
     // Scenario A sets SF15 = 3 (`Player.exp.charisma = 1e8`) with Sleeves 1/4/7 doing
     // `SleeveCompanyWork` (`MegaCorp`, `ECorp`, `KuaiGongInternational`). Previously `sf15Mult`
@@ -169,7 +176,7 @@ const GOLDEN_HASHES: GoldenRecord = {
     DarknetSave: "74755b486abd56213486deb64baea1336e46afcbd639c28aefde39a05bad5fe0",
     StaneksGiftSave: "2fa2209b582cef40608fbf9b73e8708b504a7dad0148d82a9e856210f77b0dee",
     hotPathDigest: "a7860bd271b4cc9051259fc53981e2a669d67efc924eb1decd1baad3dbc3748b",
-    overallStateHash: "dee4518677644e7109ff1ef4cfc8f4ec6d807f7fbbd42846709d66756607c129",
+    overallStateHash: "b2b88f52bfdf16790680ed3f4fb40231edcdc1f859628ba8233c2a67662dde21",
   },
   legacyV301Save100Ticks: {
     PlayerSave: "a165ba2ebf47fd31ea6bb19b0925fe98352b96a2015c226e238b2d038c34dbe5",
