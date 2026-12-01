@@ -111,6 +111,9 @@ export const spiralizeMatrix: Pick<CodingContractTypes, CodingContractName.Spira
       return spiral;
     },
     solver: (data, answer) => {
+      if (!spiralizeMatrix[CodingContractName.SpiralizeMatrix].validateAnswer(answer)) {
+        return false;
+      }
       const spiral = spiralizeMatrix[CodingContractName.SpiralizeMatrix].getAnswer(data);
 
       if (spiral === null) {
@@ -133,6 +136,14 @@ export const spiralizeMatrix: Pick<CodingContractTypes, CodingContractName.Spira
       }
       return parsedAnswer;
     },
-    validateAnswer: (ans): ans is number[] => Array.isArray(ans) && ans.every((n) => typeof n === "number"),
+    validateAnswer: (ans): ans is number[] => {
+      if (!Array.isArray(ans)) return false;
+      for (let i = 0; i < ans.length; i++) {
+        if (!Object.hasOwn(ans, i) || typeof ans[i] !== "number" || !Number.isFinite(ans[i])) {
+          return false;
+        }
+      }
+      return true;
+    },
   },
 };

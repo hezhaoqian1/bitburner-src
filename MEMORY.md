@@ -1,5 +1,22 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Wave Q13 收官 + Wave U9 块 1–3 合入（2026-12-02 04:12）
+
+- **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `d9af6f0`，本交接提交后累计 `417` 提交，本地领先 `github` `37` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
+- **Wave Q13 已完成提交（12 个真 Bug [6× P0, 6× P1] 全量 RED→GREEN + 红队 `APPROVE`，累计 169 个 Q 系列真 Bug 清零）**：
+  - `Q13-A`（`6c6708b` / `5254672`，Hacknet & HashManager 3 项，红队二审 `APPROVE`）：`getHashUpgradeLevel` 与 `HashManager` 补 `Object.hasOwn`；全部 9 个 Hacknet 节点索引 API 与 `getHacknetNode` 强制 `helpers.integer`；`HashUpgrade.getCost` 防负数/非有限/`0 * Infinity = NaN` 并在 `HashManager.upgrade`/`refundUpgrade` 校整数计数。
+  - `Q13-B`（`b8359eb` / `6e83a87`，Coding Contracts 4 项，红队二审 `APPROVE`）：`Proper2ColoringOfAGraph` & `LargestRectangle` 改索引循环封堵稀疏数组跳过并在 `solver` 入口兜底校验；`Contract.ts:formatInvalidAnswer` 嵌套 `try/catch` 安全格式化 `Symbol`/`BigInt`/循环/抛错 `Symbol.toStringTag`；`SquareRoot` 与 `Compression I` 边界修补。
+  - `Q13-C`（`a6fab12` / `6ee46cb`，Terminal 安全与 `.cct` 运行器 3 项，红队一审 `APPROVE`）：`TerminalCommands` 与 `HelpTexts` 补 `Object.hasOwn` 防 `constructor`/`__proto__` 锁死终端；Terminal `wget` 补暗网认证/冻结 + 异步后活服恒等与取消竞态保护及安全错误格式化；`Terminal` 引入单调 `contractPromptToken` + `prestige()` 重置，`run <file>.cct` 改 `try/finally` 与严格 `postPromptServer === server && postPromptServer.getContract(path) === contract` 实例恒等校验。
+  - `Q13-D`（`f0d36e2` / `432554c`，Core Netscript & `formatNumber` 3 项，红队一审 `APPROVE`）：`getRamCost` 逐层 `Object.hasOwn` + 叶子尾段校验、`disableLog`/`enableLog`/`isLogEnabled` 补 `Object.hasOwn`；`ns.wget` 补暗网认证/会话/冻结 + 异步后活服重检与安全错误格式化；`formatSize` 改 `nAbs` 算单位索引并直除避免 `n * base ** unitOffset` 溢出，修复负数 `"NaNundefined"` 与 `1e306` 误显 `"∞EB"`，`formatMoney(n, true)` 补 `!Number.isFinite(n) || Math.abs(n) >= 0.001`。
+  - **测试确定性修复（`f6e60da`，红队 `APPROVE`）**：根治 `auditQ10d` 因 `populateDarknet()` 先插 `labyrinth` 导致偶发抽中无连边孤立节点的 RNG 波动，统一 `auditQ10d`/`auditQ13c`/`auditQ13d` 的 `getNonDarkwebDarknetServer()` 要求 `!s.isStationary && s.serversOnNetwork.length > 0 && GetReachableServer(s.hostname) === s`（连跑 `10/10` 全通）。
+- **搭档 `oss-bitburner-2` Wave U9 块 1–3 合入（`d9af6f0`，红队 `1c037947` 静审 `APPROVE`）**：合入 `0da3166`（`Tabs.tsx` 过滤脏状态真 Bug）、`a3e33bd`（`augmentationPlanning.ts` Horn/Sidney 最优批量规划 + `AugmentationsPage` 降序排序高亮 + NFG 防坑）、`f98555d`（中期阵营/邀请/捐款计算器/`MilestonesRoot` 实时刷新）；0 冲突、0 新增 SCC、Q12-B 不变量 100% 保留，已在 `D:\oss-labs\bitburner-board\SYNC.md` 回复。
+- **全仓总验（`d9af6f0`）**：**`184/184` Jest 全绿（`5,752` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed、0 open-handle 告警）**、双 `tsc` 0 错、`webpack --mode development` 20.9s 成功、0-SCC `19/19` 零新增边、`perfEquivalence` 100-tick **0% 漂移**。
+- **活跃子代理（按 2026-12-02 `SUBAGENT_POLICY.md` 持续复用，均健康无上下文吃紧）**：
+  - 编码 `Core Engine & Test Engineer` (`f7fffff9`)、只读红队 `Red-Team Diff Reviewer` (`1c037947`)、只读审计 `Codebase Bug Auditor` (`86597f59`) 全部 `inherit` 复用。
+  - **下一步 Wave Q14（已审计 12 个已核实真 Bug [6× P0, 6× P1]，分 4 小批，与搭档 Wave U9-A3 零交集）**：`Q14-A`（剩余 5 个 Coding Contracts 稀疏数组崩溃/非有限值）→ `Q14-B`（Terminal `rm`/`mv`/`cp`/`editor`/`backdoor` 暗网鉴权与异步保护）→ `Q14-C`（`isPowerOfTwo` 32 位截断 0 元白嫖云服务器 RAM / UI IP 主机名丢档崩溃、`Directory` 空服 `cd /`、`GlobbedFiles` ReDoS、`upload` 暗网校验）→ `Q14-D`（IPvGO `.find()` 假值崩溃与 19×19 测试盘、Gang 公式 `TypeError`/`Infinity`/负声望、`ns.flags` 崩溃与 `__proto__` 污染）。*(另记 `NetworkGenerator.ts:93-94` `5 - NET_WIDTH = -5` 留待 Q15 排查。)*
+
+---
+
 ## Wave Q12 收官 & Red-Team Reviewer 轮换交接（2026-12-02 01:19）
 
 - **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `663d1b6`，本交接提交后累计 `401` 提交，本地领先 `github` `21` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。

@@ -54,6 +54,9 @@ export const mergeOverlappingIntervals: Pick<CodingContractTypes, CodingContract
       return result;
     },
     solver: (data, answer) => {
+      if (!mergeOverlappingIntervals[CodingContractName.MergeOverlappingIntervals].validateAnswer(answer)) {
+        return false;
+      }
       const result = mergeOverlappingIntervals[CodingContractName.MergeOverlappingIntervals].getAnswer(data);
 
       if (result === null) {
@@ -76,8 +79,25 @@ export const mergeOverlappingIntervals: Pick<CodingContractTypes, CodingContract
       }
       return parsedAnswer;
     },
-    validateAnswer: (ans): ans is [number, number][] =>
-      Array.isArray(ans) &&
-      ans.every((a) => Array.isArray(a) && a.length === 2 && a.every((n) => typeof n === "number")),
+    validateAnswer: (ans): ans is [number, number][] => {
+      if (!Array.isArray(ans)) return false;
+      for (let i = 0; i < ans.length; i++) {
+        if (!Object.hasOwn(ans, i)) return false;
+        const a: unknown = ans[i];
+        if (
+          !Array.isArray(a) ||
+          a.length !== 2 ||
+          !Object.hasOwn(a, 0) ||
+          !Object.hasOwn(a, 1) ||
+          typeof a[0] !== "number" ||
+          !Number.isFinite(a[0]) ||
+          typeof a[1] !== "number" ||
+          !Number.isFinite(a[1])
+        ) {
+          return false;
+        }
+      }
+      return true;
+    },
   },
 };

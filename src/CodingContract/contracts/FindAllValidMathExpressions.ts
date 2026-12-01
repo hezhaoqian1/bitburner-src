@@ -89,6 +89,9 @@ export const findAllValidMathExpressions: Pick<CodingContractTypes, CodingContra
       return result;
     },
     solver: (data, answer) => {
+      if (!findAllValidMathExpressions[CodingContractName.FindAllValidMathExpressions].validateAnswer(answer)) {
+        return false;
+      }
       const result = findAllValidMathExpressions[CodingContractName.FindAllValidMathExpressions].getAnswer(data);
 
       if (result === null) {
@@ -112,6 +115,14 @@ export const findAllValidMathExpressions: Pick<CodingContractTypes, CodingContra
       }
       return parsedAnswer;
     },
-    validateAnswer: (ans): ans is string[] => Array.isArray(ans) && ans.every((s) => typeof s === "string"),
+    validateAnswer: (ans): ans is string[] => {
+      if (!Array.isArray(ans)) return false;
+      for (let i = 0; i < ans.length; i++) {
+        if (!Object.hasOwn(ans, i) || typeof ans[i] !== "string") {
+          return false;
+        }
+      }
+      return true;
+    },
   },
 };

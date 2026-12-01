@@ -98,6 +98,9 @@ export const sanitizeParenthesesInExpression: Pick<
       return res;
     },
     solver: (data, answer) => {
+      if (!sanitizeParenthesesInExpression[CodingContractName.SanitizeParenthesesInExpression].validateAnswer(answer)) {
+        return false;
+      }
       const res = sanitizeParenthesesInExpression[CodingContractName.SanitizeParenthesesInExpression].getAnswer(data);
 
       if (res === null) {
@@ -123,6 +126,14 @@ export const sanitizeParenthesesInExpression: Pick<
       }
       return parsedAnswer;
     },
-    validateAnswer: (ans): ans is string[] => Array.isArray(ans) && ans.every((s) => typeof s === "string"),
+    validateAnswer: (ans): ans is string[] => {
+      if (!Array.isArray(ans)) return false;
+      for (let i = 0; i < ans.length; i++) {
+        if (!Object.hasOwn(ans, i) || typeof ans[i] !== "string") {
+          return false;
+        }
+      }
+      return true;
+    },
   },
 };
