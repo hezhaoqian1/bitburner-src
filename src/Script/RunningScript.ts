@@ -244,8 +244,49 @@ export class RunningScript {
         ? Object.entries(rawDataMap).filter(isValidDataMapEntry)
         : [];
     runningScript.dataMap = new Map(validEntries);
-    if (!Number.isFinite(runningScript.onlineRunningTime) || runningScript.onlineRunningTime <= 0) {
+
+    if (runningScript.title_ !== null && typeof runningScript.title_ !== "string") {
+      runningScript.title_ = null;
+    }
+    if (Array.isArray(runningScript.args)) {
+      const sanitizedArgs: ScriptArg[] = [];
+      for (let i = 0; i < runningScript.args.length; ++i) {
+        if (!Object.hasOwn(runningScript.args, i)) {
+          continue;
+        }
+        const arg: unknown = runningScript.args[i];
+        if (typeof arg === "string" || typeof arg === "boolean") {
+          sanitizedArgs.push(arg);
+        } else if (typeof arg === "number" && Number.isFinite(arg)) {
+          sanitizedArgs.push(arg === 0 ? 0 : arg);
+        }
+      }
+      runningScript.args = sanitizedArgs;
+    }
+
+    runningScript.onlineMoneyMade = sanitizeFiniteRunningScriptNumber(runningScript.onlineMoneyMade, 0);
+    runningScript.offlineMoneyMade = sanitizeFiniteRunningScriptNumber(runningScript.offlineMoneyMade, 0);
+    runningScript.onlineExpGained = sanitizeFiniteRunningScriptNumber(runningScript.onlineExpGained, 0);
+    runningScript.offlineExpGained = sanitizeFiniteRunningScriptNumber(runningScript.offlineExpGained, 0);
+
+    if (
+      typeof runningScript.onlineRunningTime !== "number" ||
+      !Number.isFinite(runningScript.onlineRunningTime) ||
+      runningScript.onlineRunningTime <= 0
+    ) {
       runningScript.onlineRunningTime = 0.01;
+    }
+    if (
+      typeof runningScript.offlineRunningTime !== "number" ||
+      !Number.isFinite(runningScript.offlineRunningTime) ||
+      runningScript.offlineRunningTime < 0
+    ) {
+      runningScript.offlineRunningTime = 0.01;
+    } else if (runningScript.offlineRunningTime === 0) {
+      runningScript.offlineRunningTime = 0;
+    }
+    if (typeof runningScript.temporary !== "boolean") {
+      runningScript.temporary = false;
     }
 
     return runningScript;
@@ -270,6 +311,13 @@ export class RunningScript {
       this.dataMap.set(hostname, [0, 0, 0, 0]);
     }
   }
+}
+
+function sanitizeFiniteRunningScriptNumber(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return value === 0 ? 0 : value;
 }
 
 function isValidDataMapEntry(entry: [string, unknown]): entry is [string, number[]] {

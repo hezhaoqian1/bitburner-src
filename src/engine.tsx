@@ -221,10 +221,10 @@ const Engine = {
     // OK, but it's much simpler to reason about if we can assume that the
     // entire function has been performed after a save.
     if (Engine.Counters.autoSaveCounter <= 0) {
-      if (Settings.AutosaveInterval == null) {
+      if (typeof Settings.AutosaveInterval !== "number" || !Number.isFinite(Settings.AutosaveInterval)) {
         Settings.AutosaveInterval = 60;
       }
-      if (Settings.AutosaveInterval === 0) {
+      if (Settings.AutosaveInterval <= 0) {
         warnAutosaveDisabled();
         Engine.Counters.autoSaveCounter = 60 * 5; // Let's check back in a bit
       } else {

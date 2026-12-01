@@ -262,6 +262,55 @@ export function loadSettings(saveString: string) {
     }
   }
   /**
+   * Validate Locale, fractionalDigits, AutosaveInterval, and numeric capacity/UI bounds so corrupt saves
+   * cannot throw Intl.NumberFormat RangeErrors or trigger 5Hz autosave storms.
+   */
+  if (Settings.Locale.trim().length === 0) {
+    Settings.Locale = defaults.Locale;
+  } else {
+    try {
+      new Intl.NumberFormat([Settings.Locale, "en"]);
+    } catch {
+      Settings.Locale = defaults.Locale;
+    }
+  }
+  if (!Number.isInteger(Settings.fractionalDigits) || Settings.fractionalDigits < 0 || Settings.fractionalDigits > 20) {
+    Settings.fractionalDigits = defaults.fractionalDigits;
+  }
+  if (Settings.AutosaveInterval < 0) {
+    Settings.AutosaveInterval = defaults.AutosaveInterval;
+  }
+  if (!Number.isInteger(Settings.MaxRecentScriptsCapacity) || Settings.MaxRecentScriptsCapacity < 0) {
+    Settings.MaxRecentScriptsCapacity = defaults.MaxRecentScriptsCapacity;
+  }
+  if (Settings.MaxLogCapacity < 0) {
+    Settings.MaxLogCapacity = defaults.MaxLogCapacity;
+  }
+  if (Settings.MaxPortCapacity < 1) {
+    Settings.MaxPortCapacity = defaults.MaxPortCapacity;
+  }
+  if (Settings.MaxTerminalCapacity < 1) {
+    Settings.MaxTerminalCapacity = defaults.MaxTerminalCapacity;
+  }
+  if (!Number.isInteger(Settings.ActiveScriptsServerPageSize) || Settings.ActiveScriptsServerPageSize < 1) {
+    Settings.ActiveScriptsServerPageSize = defaults.ActiveScriptsServerPageSize;
+  }
+  if (!Number.isInteger(Settings.ActiveScriptsScriptPageSize) || Settings.ActiveScriptsScriptPageSize < 1) {
+    Settings.ActiveScriptsScriptPageSize = defaults.ActiveScriptsScriptPageSize;
+  }
+  if (Settings.TailRenderInterval < 100) {
+    Settings.TailRenderInterval = defaults.TailRenderInterval;
+  }
+  if (Settings.MonacoFontSize < 1) {
+    Settings.MonacoFontSize = defaults.MonacoFontSize;
+  }
+  if (!Number.isInteger(Settings.MonacoTabSize) || Settings.MonacoTabSize < 1) {
+    Settings.MonacoTabSize = defaults.MonacoTabSize;
+  }
+  if (Settings.RemoteFileApiReconnectionDelay < 0) {
+    Settings.RemoteFileApiReconnectionDelay = defaults.RemoteFileApiReconnectionDelay;
+  }
+  /**
    * The hostname and port of RFA have not been validated properly, so the save data may contain invalid data. In that
    * case, we set them to the default value.
    */
