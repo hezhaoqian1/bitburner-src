@@ -1,6 +1,9 @@
 import { Terminal } from "../../Terminal";
 import type { TerminalAction } from "../TerminalAction";
 import type { BaseServer } from "../../Server/BaseServer";
+import { GetServer } from "../../Server/AllServers";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { combinePath, isFilePath } from "../../Paths/FilePath";
 import { hasTextExtension, validTextExtensions } from "../../Paths/TextFilePath";
 import { hasScriptExtension, validScriptExtensions } from "../../Paths/ScriptFilePath";
@@ -8,6 +11,25 @@ import { PromptEvent } from "../../ui/React/PromptManager";
 import type { ContentFilePath } from "../../Paths/ContentFile";
 import { type Directory, invalidCharacters } from "../../Paths/Directory";
 import { pluralize } from "../../utils/I18nUtils";
+
+function getDarknetUploadError(server: BaseServer): string | null {
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return `upload failed: Darknet server '${server.hostname}' is frozen or offline.`;
+    }
+    if (!server.hasAdminRights) {
+      return `upload failed: Darknet server '${server.hostname}' requires authentication first.`;
+    }
+  }
+  return null;
+}
+
+function getLiveUploadServerError(server: BaseServer, expectedHostname: string): string | null {
+  if (server.hostname !== expectedHostname || GetServer(expectedHostname) !== server) {
+    return `upload failed: Target server '${expectedHostname}' is no longer active.`;
+  }
+  return getDarknetUploadError(server);
+}
 
 function pickDirectory(): Promise<FileList | null> {
   return new Promise((resolve) => {
@@ -39,9 +61,14 @@ function askConfirm(txt: string): Promise<boolean> {
   });
 }
 
-async function uploadAsync(destination: Directory, destForPrint: string, server: BaseServer) {
+async function uploadAsync(destination: Directory, destForPrint: string, server: BaseServer, targetHostname: string) {
   const files = await pickDirectory();
   if (files === null || files.length === 0) {
+    return;
+  }
+  const postPickError = getLiveUploadServerError(server, targetHostname);
+  if (postPickError !== null) {
+    Terminal.error(postPickError);
     return;
   }
   const withPath: (
@@ -119,6 +146,11 @@ async function uploadAsync(destination: Directory, destForPrint: string, server:
   if (!(await askConfirm(lines.join("\n")))) {
     return;
   }
+  const postConfirmError = getLiveUploadServerError(server, targetHostname);
+  if (postConfirmError !== null) {
+    Terminal.error(postConfirmError);
+    return;
+  }
   for (const item of [...overwrite, ...create]) {
     const destFilePath = "create" in item ? item.create : item.overwrite;
     let text: string | undefined = undefined;
@@ -128,6 +160,11 @@ async function uploadAsync(destination: Directory, destForPrint: string, server:
       console.error(error);
       Terminal.error(`Failed to upload ${destFilePath}. Error: ${error}`);
       continue;
+    }
+    const preWriteError = getLiveUploadServerError(server, targetHostname);
+    if (preWriteError !== null) {
+      Terminal.error(preWriteError);
+      return;
     }
     server.writeToContentFile(destFilePath, text);
   }
@@ -143,10 +180,19 @@ export function upload(args: (string | number | boolean)[], server: BaseServer):
   if (destination === null) {
     return Terminal.error(`Could not resolve ${destinationInput} as a Directory`);
   }
+  const targetHostname = server.hostname;
+  const initialDarknetError = getDarknetUploadError(server);
+  if (initialDarknetError !== null) {
+    return Terminal.error(initialDarknetError);
+  }
+  const initialLiveError = getLiveUploadServerError(server, targetHostname);
+  if (initialLiveError !== null) {
+    return Terminal.error(initialLiveError);
+  }
   const destForPrint = destination === "" ? "/" : destination;
   return {
     cancel: () => {}, // Upload ignores cancellation
-    finished: uploadAsync(destination, destForPrint, server),
+    finished: uploadAsync(destination, destForPrint, server, targetHostname),
     getProgressText: () => `Uploading files to ${destForPrint}`,
   };
 }

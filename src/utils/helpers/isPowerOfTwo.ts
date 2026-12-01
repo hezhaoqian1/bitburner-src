@@ -3,14 +3,10 @@
  * @param n The number to check.
  */
 export function isPowerOfTwo(n: number): boolean {
-  if (isNaN(n)) {
+  if (!Number.isInteger(n) || n <= 0) {
     return false;
   }
 
-  if (n === 0) {
-    return false;
-  }
-
-  // Disabling the bitwise rule because it's honestly the most efficient way to check for this.
-  return (n & (n - 1)) === 0;
+  const exp = Math.round(Math.log2(n));
+  return exp >= 0 && exp <= 1023 && 2 ** exp === n;
 }

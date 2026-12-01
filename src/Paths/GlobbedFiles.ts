@@ -2,6 +2,36 @@ import { BaseServer } from "../Server/BaseServer";
 import { root } from "./Directory";
 import { ContentFileMap, allContentFiles } from "./ContentFile";
 
+/** O(N * M) iterative glob matcher supporting '*' (0+ chars) and '?' (any single char) without RegExp backtracking. */
+function matchGlob(pattern: string, text: string): boolean {
+  let p = 0;
+  let t = 0;
+  let starIndex = -1;
+  let matchIndex = 0;
+
+  while (t < text.length) {
+    if (p < pattern.length && (pattern[p] === "?" || pattern[p] === text[t])) {
+      p++;
+      t++;
+    } else if (p < pattern.length && pattern[p] === "*") {
+      starIndex = p;
+      matchIndex = t;
+      p++;
+    } else if (starIndex !== -1) {
+      p = starIndex + 1;
+      matchIndex++;
+      t = matchIndex;
+    } else {
+      return false;
+    }
+  }
+
+  while (p < pattern.length && pattern[p] === "*") {
+    p++;
+  }
+  return p === pattern.length;
+}
+
 /** Search for files (Script and TextFile only) that match a given glob pattern
  * @param pattern The glob pattern. Supported glob characters are * and ?
  * @param server The server to search using the pattern
@@ -17,24 +47,8 @@ export function getGlobbedFileMap(pattern: string, server: BaseServer, currentDi
   // Only search within the current directory
   pattern = currentDir + pattern;
 
-  // This globbing supports * and ?.
-  // * will be turned into regex .*
-  // ? will be turned into regex .
-  // All other special regex characters in the pattern will need to be escaped out.
-  const charsToEscape = new Set(["/", "\\", "^", "$", ".", "|", "+", "(", ")", "[", "{"]);
-  pattern = pattern
-    .split("")
-    .map((char) => {
-      if (char === "*") return ".*";
-      if (char === "?") return ".";
-      if (charsToEscape.has(char)) return "\\" + char;
-      return char;
-    })
-    .join("");
-  const regex = new RegExp(`^${pattern}$`);
-
   for (const [path, file] of allContentFiles(server)) {
-    if (regex.test(path)) map.set(path, file);
+    if (matchGlob(pattern, path)) map.set(path, file);
   }
   return map;
 }
