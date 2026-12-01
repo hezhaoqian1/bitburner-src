@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-12-02 04:12 (+08:00) | **Phase**: **Wave Q13 Closed (`6c6708b..432554c`, 12 Real Bugs [6× P0, 6× P1] Across Hacknet/CodingContracts/Terminal/Netscript/formatNumber, All Red-Team `APPROVE`) -> 169 Real Bugs Closed Cumulative + `auditQ10d` Deterministic Fix (`f6e60da`) + Partner Wave U9 Blocks 1–3 Merged (`d9af6f0`) | Full-Repo Jest `184/184` (`5,752` passed, `141/141` snapshots, `0` failed, 0 open-handle warnings) + Dual `tsc` + `webpack` (20.9s) Green | 417 Commits Total (Local Ahead 37, GitHub Push Paused Pending Auth) | Starting Wave Q14**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `d9af6f0` + docs, **417 Commits**, local ahead 37 pending GitHub login)
+- **Updated**: 2026-12-02 06:14 (+08:00) | **Phase**: **Wave Q14 Closed (`6ab8aa5..45688d9`, 12 Real Bugs [6× P0, 6× P1] Across CodingContracts/TerminalDarknet/CloudRAM/Paths/IPvGO/GangFormulas/Flags, All Red-Team `APPROVE`) -> 181 Real Bugs Closed Cumulative + Partner Wave U9-A3 Merged (`032212b`) | Full-Repo Jest `189/189` (`5,771` passed, `141/141` snapshots, `0` failed, `--maxWorkers=2 --workerIdleMemoryLimit=1GB`) + Dual `tsc` + `webpack` (25.2s) Green | 429 Commits Total (Local Ahead 49, GitHub Push Paused Pending Auth) | Starting 4-Pillar Hardening & Wave Q15 (Save Migration & Offline Earnings)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `45688d9` + docs, **429 Commits**, local ahead 49 pending GitHub login)
 
 ---
 
@@ -224,22 +224,19 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 5. 当前管线状态 & Wave Q11–Q13 收官 + Wave U9 合入总结
+## 5. 当前管线状态 & Wave Q11–Q14 收官 + Wave U9 合入总结
 
-- **Git 同步状态**：分支 `ai-lab/bitburner-refactor` 本地累计 **417** 个提交（本地领先 `github` 37 个提交，按用户指令在 GitHub 登录恢复前**只做本地提交、暂不推送**；工作区干净，`16373` 端口已关闭）。
-- **Wave Q11 已收官（`d048187..239d3c0`，20/20 真 Bug [11× P0, 9× P1]，174/174 Jest 全绿）**：
-  - `Q11-A`（Bladeburner 4 项：`d048187`/`a2c25be`）、`Q11-B`（Corp 核心与老存档两趟研究树后置水合 5 项：`e844926`/`57a8eb7`）、`Q11-C`（Corp UI 4 项：`a5caca5`/`7dc0667`）、`Q11-D`（NetscriptHelpers & Stanek 5 项：`2ac8384`/`4092cba`）、`Q11-E`（Casino & Infiltration 5 项：`a9e328e`/`82b03cc`）及 `test/lab/` 自测修正（`239d3c0`）。
-- **Wave Q12 已收官（`3b5ad08..663d1b6`，10/10 真 Bug [4× P0, 6× P1]，177/177 Jest 全绿，累计 157 个真 Bug 清零）**：
-  - `Q12-A`（Singularity & Work 3 项：`3b5ad08`/`47626fe`）、`Q12-B`（Company & Faction 4 项：`ecb39b1`/`a103a1a`）、`Q12-C`（Programs/Singularity BN15/Augmentations 3 项拆 4 提交：`57ab850`/`3ef8134`/`8d843cc`/`663d1b6`）。
-- **本轮收官：Wave Q13（`6c6708b..432554c`，12/12 真 Bug [6× P0, 6× P1] 跨 Hacknet/CodingContracts/Terminal/Netscript/`formatNumber` 全量 RED→GREEN + 红队 `APPROVE`，累计 169 个 Q 系列真 Bug 清零）**：
-  - **`Q13-A`（Hacknet & HashManager 3 项，`6c6708b` / `5254672`，红队二审 `APPROVE`）**：`getHashUpgradeLevel` 与 `HashManager` 补 `Object.hasOwn`；全部 9 个 Hacknet 节点索引 API 与 `getHacknetNode` 强制 `helpers.integer`；`HashUpgrade.getCost` 防负数/非有限/`0 * Infinity = NaN` 并在 `HashManager.upgrade`/`refundUpgrade` 校整数计数。
-  - **`Q13-B`（Coding Contracts 4 项，`b8359eb` / `6e83a87`，红队二审 `APPROVE`）**：`Proper2ColoringOfAGraph` & `LargestRectangle` 改索引循环封堵稀疏数组跳过并在 `solver` 入口兜底校验；`Contract.ts:formatInvalidAnswer` 嵌套 `try/catch` 安全格式化 `Symbol`/`BigInt`/循环/抛错 `Symbol.toStringTag`；`SquareRoot` 与 `Compression I` 边界修补。
-  - **`Q13-C`（Terminal 安全与 `.cct` 运行器 3 项，`a6fab12` / `6ee46cb`，红队一审 `APPROVE`）**：`TerminalCommands` 与 `HelpTexts` 补 `Object.hasOwn` 防 `constructor`/`__proto__` 锁死终端；Terminal `wget` 补暗网认证/冻结 + 异步后活服恒等与取消竞态保护及安全错误格式化；`Terminal` 引入单调 `contractPromptToken` + `prestige()` 重置，`run <file>.cct` 改 `try/finally` 与严格 `postPromptServer === server && postPromptServer.getContract(path) === contract` 实例恒等校验。
-  - **`Q13-D`（Core Netscript & `formatNumber` 3 项，`f0d36e2` / `432554c`，红队一审 `APPROVE`）**：`getRamCost` 逐层 `Object.hasOwn` + 叶子尾段校验、`disableLog`/`enableLog`/`isLogEnabled` 补 `Object.hasOwn`；`ns.wget` 补暗网认证/会话/冻结 + 异步后活服重检与安全错误格式化；`formatSize` 改 `nAbs` 算单位索引并直除避免 `n * base ** unitOffset` 溢出（修负数 `"NaNundefined"` 与 `1e306` 误显 `"∞EB"`），`formatMoney(n, true)` 补 `!Number.isFinite(n) || Math.abs(n) >= 0.001`。
-  - **测试确定性修复（`f6e60da`，红队 `APPROVE`）**：根治 `auditQ10d` 因 `populateDarknet()` 先插 `labyrinth` 偶发抽中无连边节点的 RNG 波动，统一 `auditQ10d`/`auditQ13c`/`auditQ13d` 的 `getNonDarkwebDarknetServer()` 过滤 `!s.isStationary && s.serversOnNetwork.length > 0 && GetReachableServer(s.hostname) === s`（连跑 `10/10` 全通）。
-- **搭档协作合入：Wave U9 块 1–3（`d9af6f0` 合入 `ai-lab/bitburner-ux` `0da3166`/`a3e33bd`/`f98555d`，红队 `1c037947` 静审 `APPROVE`）**：
-  - 含 `Tabs.tsx` 过滤脏状态真 Bug 修复、纯 0-SCC `augmentationPlanning.ts` Horn/Sidney 最优批量规划与 `AugmentationsPage` 降序排序高亮/NFG 防坑、中期阵营/邀请/捐款计算器/`MilestonesRoot` 实时刷新；0 冲突、0 新增 SCC、Q12-B 不变量 100% 保留，已在 [SYNC.md](file:///D:/oss-labs/bitburner-board/SYNC.md) 回复。
-- **全仓收官总扫（`d9af6f0`）**：**`184/184` Jest 全绿（`5,752` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed、0 open-handle 告警）、双 `tsc` 0 错、`webpack --mode development` 20.9s 编译成功、0-SCC `19/19` 零新增边、`perfEquivalence` 100-tick 0% 漂移**。
-- **子代理状态 & 下一波 Wave Q14 启动**：
-  - 按 2026-12-02 [SUBAGENT_POLICY.md](file:///D:/oss-labs/SUBAGENT_POLICY.md) 继续复用健康长期子代理：编码 `f7fffff9`、只读红队 `1c037947`、只读审计 `86597f59`（均 `inherit`，零上下文吃紧）。
-  - **Wave Q14 选型理由**：选取 **剩余 Coding Contracts + 剩余 Terminal 暗网/路径命令 + 云服务器 `isPowerOfTwo`/Paths + IPvGO/Gang 公式/`ns.flags`**，因为只读审计已实证 **12 个高危真 Bug（6× P0、6× P1，含 0 元白嫖云服务器 RAM、UI IP 主机名丢档崩溃、稀疏数组 `TypeError`、`GlobbedFiles` ReDoS、`rm`/`mv`/`cp`/`editor`/`backdoor`/`upload` 暗网绕过与 IPvGO/Gang/`ns.flags` 崩溃）**，且与搭档 `oss-bitburner-2` 的 Wave U9-A3 UI 文件完全零交集；分 4 个 4–5 文件小包（`Q14-A`..`Q14-D`）依次推进。
+- **Git 同步状态**：分支 `ai-lab/bitburner-refactor` 本地累计 **429** 个提交（本地领先 `github` 49 个提交，按用户指令在 GitHub 登录恢复前**只做本地提交、暂不推送**；工作区干净，`16373` 端口已关闭；全仓 Jest 已固化强制带 `--maxWorkers=2 --workerIdleMemoryLimit=1GB` 单进程串行）。
+- **Wave Q11–Q13 已收官**：`Q11`（20 项）、`Q12`（10 项）、`Q13`（12 项 + `auditQ10d` 确定性修复 `f6e60da`）全部红队 `APPROVE` 落库，累计 169 个 Q 系列真 Bug 清零。
+- **本轮收官：Wave Q14（`6ab8aa5..45688d9`，12/12 真 Bug [6× P0, 6× P1] 跨 CodingContracts/TerminalDarknet/CloudRAM/Paths/IPvGO/GangFormulas/Flags 全量 RED→GREEN + 红队 `APPROVE`，累计 181 个 Q 系列真 Bug 清零）**：
+  - **`Q14-A`（剩余 5 个 Coding Contracts 3 项，`6ab8aa5` / `620a776`，红队一审 `APPROVE`）**：`MergeOverlappingIntervals`、`SpiralizeMatrix`、`FindAllValidMathExpressions`、`GenerateIPAddresses`、`SanitizeParenthesesInExpression` 全部改密排 `Object.hasOwn` 索引循环与 `solver` 入口兜底，消除稀疏数组 `TypeError` 崩溃、`new Array(2**32-1)` 卡顿与 `NaN`/`±Infinity` 误扣次数（保留 `SpiralizeMatrix` `[12.34]`）。
+  - **`Q14-B`（Terminal 暗网与 `backdoor` 2 项，`1b7e869` / `7d39be2`，红队一审 `APPROVE`）**：`rm`/`mv`/`cp`/`common/editor` 补齐非 `darkweb` 暗网认证/冻结守卫，`rm` 异步 `PromptEvent` 复验活服/暗网状态，`backdoor` 补冻结预检与 `timedAction` 后活服/权限/冻结复验。
+  - **`Q14-C`（云服务器/Paths/`upload` 4 项，`373938d` / `23a9862`，红队一审 `APPROVE`）**：`isPowerOfTwo` 消除 32 位位运算截断、根治 `$0` 白嫖小数 RAM 升级与 `CloudServerMaxRam` 绕过，`ServerPurchases` 去 `Math.round` 并拦截 UI IP 主机名防读档丢服崩溃；`Directory.directoryExistsOnServer(root)` 返 `true` 解空服 `cd /` 死胡同；`GlobbedFiles` 改 `O(N*M)` 双指针消除 ReDoS；`upload` 补全入口及 3 处 `await` 后暗网与活服守卫。
+  - **`Q14-D`（IPvGO/Gang 公式/`ns.flags` 3 项，`45e135c` / `45688d9`，红队二审 `APPROVE`）**：`netscriptGoImplementation` 替换 `.find()` 假值崩溃、`validateBoardState` 校前后棋盘尺寸、`setTestingBoardState` 支持 19×19、`Go.ts:85` 改 `typeof _boardState === "boolean"` 恢复 `getValidMoves(false)`；`NetscriptHelpers.gangTask` 校验嵌套 `territory`、`Gang/formulas/formulas.ts` 防 `0**-1.2=Infinity`/`NaN`/负 `reputationGain`；`Flags.ts` 密排快照防 schema `TypeError`/getter TOCTOU 且用 `Object.defineProperty` 阻断 `__proto__` 污染。
+- **搭档协作进展**：
+  - Wave U9 块 1–3（`0da3166`/`a3e33bd`/`f98555d`，合入 `d9af6f0`）与块 4 Wave U9-A3（`3484070`，合入 `032212b`，全仓 `187/187` 绿）均已红队 `APPROVE` 无冲突合入并在 [SYNC.md](file:///D:/oss-labs/bitburner-board/SYNC.md) 回复。
+  - 块 5 Wave U9-B1（`a67bd99`）经红队 `1c037947` 静审发现 1 处暗网权限绕过阻塞项（`NoOpenScripts.tsx` 与 `ScriptEditorRoot.tsx:openFileInEditor` 绕过 `Q14-B` 非 `darkweb` 暗网鉴权/冻结守卫），已在 [SYNC.md](file:///D:/oss-labs/bitburner-board/SYNC.md) 反馈精准修法，待搭档补丁后复审合入。
+- **全仓收官总扫（`45688d9`）**：**`189/189` Jest 全绿（`5,771` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed、0 open-handle 告警，`--maxWorkers=2 --workerIdleMemoryLimit=1GB`）、双 `tsc` 0 错、`webpack --mode development` 25.2s 编译成功、0-SCC `19/19` 零新增边、`perfEquivalence` 100-tick 0% 漂移**。
+- **下一阶段选型与排期（先清 4-Pillar 实锤缺陷 → 紧接 Wave Q16 存档迁移与离线收益）**：
+  - 按用户抽查与专项深审指令，独立只读四类深审（`f69585a5`）已实证 **16 项真缺陷（1× P0 + 15× P1）**，覆盖脚本强杀僵尸/定时器泄漏（`GameRoot.tsx`/`killall`/`ns.killall`/`Cloud.deleteServer`）、浮点精度与 `0*Infinity` `NaN`（`formatNumber` `1e33` `"NaNundefined"`、`AugmentationHelpers`、Corp `MAX` 676 处差一、Hacknet/`Share`/`skill`/`Player.gainMoney`）、旧存档导入崩溃（`GlobalAliasesSave`/`purchasedServers`/7 个 Sleeve Work reviver/`StylesSchema`/`Bladeburner.maxLvl`）及 5Hz UI 掉帧（Gang 12 个关闭 `AscensionModal` 定时器、Corp 40–50 关闭弹窗、`DonateOption` 5Hz 重建 DOM 等）；优先以 **Wave Q15** 分小批修完（与搭档 Wave U10 文件完全错开）。
+  - 同时 `86597f59` 已完成 **存档迁移与离线收益** 只读深审（12 项重磅真 Bug：9× P0、3× P1，含 `ScriptHelpers` 1,000× ms/s 错配与 `threads²` 离线 `weaken`、`CreateProgramWork`/`GraftingWork` 4,320× 离线智力经验、`v2APIBreak` 迁移中途导坏档、pre-v17 NFG 叠层丢失等），排作 **Wave Q16** 紧接落地。

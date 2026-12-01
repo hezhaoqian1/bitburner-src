@@ -1,5 +1,34 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Wave Q14 收官 + Wave U9-A3 合入 + 4-Pillar & Wave Q15 队列（2026-12-02 06:14）
+
+- **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `45688d9`，本交接提交后累计 `429` 提交，本地领先 `github` `49` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
+- **硬性资源红线（2026-12-02 用户新增）**：全仓 Jest 必须独占单进程且强制带 **`--maxWorkers=2 --workerIdleMemoryLimit=1GB`**（严禁并行跑多个 Jest，单套件调试仅用 `--runInBand`）。
+- **Wave Q14 已完成提交（12 个真 Bug [6× P0, 6× P1] 全量 RED→GREEN + 红队 `APPROVE`，累计 181 个 Q 系列真 Bug 清零）**：
+  - `Q14-A`（`6ab8aa5` / `620a776`，剩余 5 个 Coding Contracts，红队一审 `APPROVE`）：`MergeOverlappingIntervals`/`SpiralizeMatrix`/`FindAllValidMathExpressions`/`GenerateIPAddresses`/`SanitizeParenthesesInExpression` 改密排 `Object.hasOwn` 索引循环与 `solver` 入口校验，封堵稀疏数组 `TypeError` 崩溃、超大稀疏数组和 `NaN`/`±Infinity` 烧次数（保留 `SpiralizeMatrix` `[12.34]`）。
+  - `Q14-B`（`1b7e869` / `7d39be2`，Terminal 暗网与 `backdoor` 5 文件，红队一审 `APPROVE`）：`rm`/`mv`/`cp`/`common/editor` 补齐非 `darkweb` 暗网认证/冻结守卫，`rm` 异步 `PromptEvent` 复验活服/暗网状态，`backdoor` 补冻结预检与 `timedAction` 后活服/权限/冻结复验。
+  - `Q14-C`（`373938d` / `23a9862`，云服务器/Paths/`upload` 5 文件，红队一审 `APPROVE`）：`isPowerOfTwo` 消除 32 位位运算截断（根治 0 元白嫖小数 RAM 与 `CloudServerMaxRam` 绕过），`ServerPurchases` 去 `Math.round` 并拦截 UI IP 主机名防读档丢服崩溃；`Directory.directoryExistsOnServer(root)` 返 `true` 解空服 `cd /` 死胡同；`GlobbedFiles` 改 `O(N*M)` 双指针消除 ReDoS；`upload` 补全入口及 3 处 `await` 后暗网与活服守卫。
+  - `Q14-D`（`45e135c` / `45688d9`，IPvGO/Gang 公式/`ns.flags` 5 文件，红队二审 `APPROVE`）：`netscriptGoImplementation` 替换 `.find()` 假值崩溃、`validateBoardState` 校前后棋盘尺寸、`setTestingBoardState` 支持 19×19、`Go.ts:85` 改 `typeof _boardState === "boolean"` 恢复 `getValidMoves(false)`；`NetscriptHelpers.gangTask` 校验嵌套 `territory`、`Gang/formulas/formulas.ts` 防 `0**-1.2=Infinity`/`NaN`/负 `reputationGain`；`Flags.ts` 密排快照防 schema `TypeError`/getter TOCTOU 且用 `Object.defineProperty` 阻断 `__proto__` 污染。
+- **搭档协作状态**：
+  - Wave U9-A3 块 4（`3484070`）已过红队静审无冲突合入（`032212b`，全仓 `187/187` 绿）并已在 `SYNC.md` 回复。
+  - Wave U9-B1 块 5（`a67bd99`）红队 `1c037947` 静审抓出 1 处暗网绕过阻塞项（`NoOpenScripts.tsx:90-95` 与 `ScriptEditorRoot.tsx:462-505` `openFileInEditor` 绕过 `Q14-B` 非 `darkweb` 暗网鉴权/冻结守卫），已在 `SYNC.md` 发出精准返工说明，待搭档补丁后复审合入。
+- **全仓总验（`45688d9`）**：**`189/189` Jest 全绿（`5,771` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed、0 open-handle 告警）**、双 `tsc` 0 错、`webpack --mode development` 25.2s 成功、0-SCC `19/19` 零新增边、`perfEquivalence` 100-tick **0% 漂移**。
+- **已验证待修队列（按用户指令优先修完 4-Pillar 实锤缺陷再紧接 Wave Q15 存档迁移/离线收益；全部避开搭档 Wave U10 文件）**：
+  - **4-Pillar 实锤队列（由独立只读 `f69585a5` 扫出，1× P0 + 15× P1）**：
+    - `Q15-1` [P0+P1]（脚本强杀泄漏 `C3-1`/`C3-2`）：`GameRoot.tsx:172-183` 调 `killAllWorkerScripts()` 再清图；`Terminal/commands/killall.ts` 委托 `killServerScripts`；`NetscriptFunctions.ts:ns.killall` 与 `Cloud.ts:deleteServer` 补 `cancelPendingSpawnsForServer` + 有限轮清扫。
+    - `Q15-2` [P1]（浮点/精度 `NaN` `C2-1`/`C2-2a`/`C2-4`/`C2-6a`）：`formatNumber.ts` `1e33` 边界 `"NaNundefined"` & `fractionalDigits=0`；`AugmentationHelpers.ts` `$0 * Infinity = NaN`（`augmentationPlanning.ts` 待 `a67bd99` 合入后或搭档顺带补）；`Corporation/helpers.ts` `calculateMaxAffordableUpgrade` 676 处差一与 `Infinity`；`skill.ts` `calculateSkillProgress(NaN)` 与百倍早溢。
+    - `Q15-3` [P1]（旧存档导入崩溃 `C1-1`/`C1-2`/`C1-4`/`C1-5`）：`SaveObject.ts` `GlobalAliasesSave`/`AliasesSave` 降为可选 + `Player.purchasedServers` `.toWellFormed()` 与 `AllServers` 对账；`StylesSchema.ts` `exclusiveMinimum: 0`；`Bladeburner.jsonReviver` 按 `skill.maxLvl` 截断。
+    - `Q15-4` [P1]（Hacknet/Share/Money `NaN` `C2-5`/`C2-6b/c` + Sleeve 7 个 Work reviver `C1-3`）。
+    - `Q15-5` [P1]（UI 高频 5Hz 掉帧 `C4-4`/`C4-1`/`C4-2`/`C4-3a-c`/`C4-5`：Gang 12 个关闭 `AscensionModal` 定时器、Corp 40–50 关闭弹窗、`DonateOption` 5Hz 重建 DOM/`Info` 重复刷新/`AugmentationsPage`/`FactionsRoot`/`CharacterStats`/`GraftingRoot` — 避开搭档 Wave U10 的 `AugmentationsRoot`/`InstalledAugmentations`）。
+  - **Wave Q16 存档迁移 & 离线收益重磅队列（由 `86597f59` 扫出，9× P0 + 3× P1）**：
+    - `Q16-A`（`engine.tsx`/`Go.ts`/`goAI.ts`/`StaneksGift.ts`：`Engine.load` 非有限 `lastUpdate` 抹 `NaN`、负离线收入扣钱、`Infinity` 派系声望重载清零、Go `-1`、Stanek 0-cycle 扣时间）；
+    - `Q16-B`（`ScriptHelpers.ts`/`NetscriptWorker.ts`/`Sleeve.ts`/`Corporation.ts`/`Bladeburner.ts`：离线脚本 **1,000× ms/秒单位错配** + 离线 `weaken` **`threads²` 双倍相乘** + `dataMap` 抛错、autoexec 离线归因、Sleeve/Corp/BB 周期防 `NaN`/崩溃）；
+    - `Q16-C`（`CreateProgramWork`/`GraftingWork` 离线 **4,320× 智力经验漏洞** + `CompanyWork`/`FactionWork`/`ClassWork` `NaN` 与负周期倒找钱）；
+    - `Q16-D`（`v2APIBreak` 移中途误调 `exportGame()` 坏备份 + 消循环依赖、pre-v17 NFG 叠层保留、pre-v21 嫁接重入/漏重算、pre-v2.3 `BaseServer` 同名文件覆盖、`applyEntropy` `0/0` HP `NaN`）。
+- **活跃长期子代理**：`f7fffff9`（编码）、`1c037947`（红队）、`86597f59`（审计），均 `inherit` 健康复用；一次性重复审计代理 `f69585a5` 任务已完成并交接归档。
+
+---
+
 ## Wave Q13 收官 + Wave U9 块 1–3 合入（2026-12-02 04:12）
 
 - **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `d9af6f0`，本交接提交后累计 `417` 提交，本地领先 `github` `37` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
