@@ -75,12 +75,14 @@ export abstract class LevelableActionClass extends ActionClass {
 
   /** These are not loaded the same way as most game objects, to allow better typechecking on load + partially static loading */
   loadData(loadedObject: LevelableActionClass) {
-    this.maxLevel = clampInteger(loadedObject.maxLevel, 1);
-    this.level = clampInteger(loadedObject.level, 1, this.maxLevel);
-    this.count = clampInteger(loadedObject.count, 0);
+    const sanitizeInteger = (value: unknown, min: number, max?: number): number =>
+      typeof value === "number" && Number.isFinite(value) ? clampInteger(value, min, max) : min;
+    this.maxLevel = sanitizeInteger(loadedObject.maxLevel, 1);
+    this.level = sanitizeInteger(loadedObject.level, 1, this.maxLevel);
+    this.count = sanitizeInteger(loadedObject.count, 0);
     this.autoLevel = !!loadedObject.autoLevel;
-    this.successes = clampInteger(loadedObject.successes, 0);
-    this.failures = clampInteger(loadedObject.failures, 0);
+    this.successes = sanitizeInteger(loadedObject.successes, 0);
+    this.failures = sanitizeInteger(loadedObject.failures, 0);
   }
   /** Create a basic object just containing the relevant data for a levelable action */
   save<T extends LevelableActionClass>(

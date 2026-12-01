@@ -190,13 +190,13 @@ export class Bladeburner implements OperationTeam {
       this.resetAction();
       return { success: true, message: "Stopped current Bladeburner action" };
     }
-    if (!Player.hasAugmentation(AugmentationName.BladesSimulacrum, true)) {
-      Player.finishWork(true);
-    }
     const action = this.getActionObject(actionId);
     const availability = action.getAvailability(this);
     if (!availability.available) {
       return { message: `Could not start action ${action.name}: ${availability.error}` };
+    }
+    if (!Player.hasAugmentation(AugmentationName.BladesSimulacrum, true)) {
+      Player.finishWork(true);
     }
     this.action = actionId;
     this.actionTimeCurrent = 0;
@@ -431,7 +431,7 @@ export class Bladeburner implements OperationTeam {
       }
     } else {
       for (let i = 1; i < args.length; ++i) {
-        if (!(args[i] in ConsoleHelpText)) continue;
+        if (!Object.hasOwn(ConsoleHelpText, args[i])) continue;
         const helpText = ConsoleHelpText[args[i]];
         for (const line of helpText) {
           this.postToConsole(line);
@@ -492,13 +492,16 @@ export class Bladeburner implements OperationTeam {
 
       if (type === "stamina") {
         // For stamina, the "name" variable is actually the stamina threshold
-        if (isNaN(parseFloat(name))) {
-          this.postToConsole("Invalid value specified for stamina threshold (must be numeric): " + name);
+        const parsed = Number(name);
+        if (name.trim() === "" || !Number.isFinite(parsed) || parsed < 0) {
+          this.postToConsole(
+            "Invalid value specified for stamina threshold (must be a non-negative finite number): " + name,
+          );
         } else {
           if (highLow) {
-            this.automateThreshHigh = Number(name);
+            this.automateThreshHigh = parsed;
           } else {
-            this.automateThreshLow = Number(name);
+            this.automateThreshLow = parsed;
           }
           this.log("Automate (" + (highLow ? "HIGH" : "LOW") + ") stamina threshold set to " + name);
         }
@@ -1348,7 +1351,11 @@ export class Bladeburner implements OperationTeam {
       Player.gainMoney(retValue.money, "bladeburner");
       Player.gainStats(retValue);
       if (action.type != BladeburnerActionType.BlackOp) {
-        this.startAction(action.id); // Attempt to repeat action
+        const repeatAttempt = this.startAction(action.id); // Attempt to repeat action
+        if (!repeatAttempt.success) {
+          this.actionTimeCurrent = 0;
+          this.actionTimeOverflow = 0;
+        }
       }
     }
   }
@@ -1522,17 +1529,19 @@ export class Bladeburner implements OperationTeam {
   getActionFromTypeAndName(type: BladeburnerActionType, name: string): Action | undefined {
     /**
      * Typecasting "name" instead of checking it with getEnumHelper().isMember() is intentional. The callers will handle
-     * the undefined value if "name" is invalid.
+     * the undefined value if "name" is invalid. Guard with Object.hasOwn so Object.prototype keys return undefined.
      */
     switch (type) {
       case BladeburnerActionType.General:
-        return GeneralActions[name as BladeburnerGeneralActionName];
+        return Object.hasOwn(GeneralActions, name) ? GeneralActions[name as BladeburnerGeneralActionName] : undefined;
       case BladeburnerActionType.Contract:
-        return this.contracts[name as BladeburnerContractName];
+        return Object.hasOwn(this.contracts, name) ? this.contracts[name as BladeburnerContractName] : undefined;
       case BladeburnerActionType.Operation:
-        return this.operations[name as BladeburnerOperationName];
+        return Object.hasOwn(this.operations, name) ? this.operations[name as BladeburnerOperationName] : undefined;
       case BladeburnerActionType.BlackOp:
-        return this.blackOperations[name as BladeburnerBlackOpName];
+        return Object.hasOwn(this.blackOperations, name)
+          ? this.blackOperations[name as BladeburnerBlackOpName]
+          : undefined;
     }
   }
 

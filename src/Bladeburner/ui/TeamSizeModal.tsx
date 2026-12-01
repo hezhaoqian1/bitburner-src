@@ -2,7 +2,7 @@ import type { Bladeburner } from "../Bladeburner";
 import type { BlackOperation } from "../Actions/BlackOperation";
 import type { Operation } from "../Actions/Operation";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { Modal } from "../../ui/React/Modal";
 import { Button, TextField, Typography } from "@mui/material";
@@ -14,8 +14,20 @@ interface TeamSizeModalProps {
   onClose: () => void;
 }
 
+function getClampedTeamCount(action: Operation | BlackOperation, bladeburner: Bladeburner): number {
+  const current = Number.isFinite(action.teamCount) ? action.teamCount : 0;
+  const max = Number.isFinite(bladeburner.teamSize) ? bladeburner.teamSize : 0;
+  return Math.max(0, Math.min(current, max));
+}
+
 export function TeamSizeModal({ bladeburner, action, open, onClose }: TeamSizeModalProps): React.ReactElement {
-  const [teamSize, setTeamSize] = useState(0);
+  const [teamSize, setTeamSize] = useState(() => getClampedTeamCount(action, bladeburner));
+
+  useEffect(() => {
+    if (open) {
+      setTeamSize(getClampedTeamCount(action, bladeburner));
+    }
+  }, [open, action, bladeburner]);
 
   function confirmTeamSize(event: React.FormEvent): void {
     // Prevent reloading page when submitting form
@@ -24,7 +36,9 @@ export function TeamSizeModal({ bladeburner, action, open, onClose }: TeamSizeMo
       dialogBoxCreate("Invalid value entered for number of Team Members (must be a non-negative integer)");
       return;
     }
-    action.teamCount = teamSize;
+    const clampedTeamSize = Math.max(0, Math.min(teamSize, bladeburner.teamSize));
+    action.teamCount = clampedTeamSize;
+    setTeamSize(clampedTeamSize);
     onClose();
   }
 

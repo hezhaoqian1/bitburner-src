@@ -82,7 +82,9 @@ export class BlackOperation extends ActionClass implements TeamActionWithCasualt
   }
 
   loadData(loadedObject: BlackOperation): void {
-    this.teamCount = clampInteger(loadedObject.teamCount, 0);
+    const rawTeamCount: unknown = loadedObject.teamCount;
+    this.teamCount =
+      typeof rawTeamCount === "number" && Number.isFinite(rawTeamCount) ? clampInteger(rawTeamCount, 0) : 0;
   }
 
   static includedKeys = makeSerializable("BlackOperation", BlackOperation);
