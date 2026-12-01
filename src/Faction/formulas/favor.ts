@@ -10,15 +10,18 @@ export const MaxFavor = 35331;
 const log1point02 = 0.019802627296179712;
 
 export function favorToRep(f: number): number {
+  if (Number.isNaN(f) || f <= 0) return 0;
   // expm1 is e^x - 1, which is more accurate for small x than doing it the obvious way.
   return clampNumber(25000 * Math.expm1(log1point02 * f), 0);
 }
 
 export function repToFavor(r: number): number {
+  if (Number.isNaN(r) || r <= 0) return 0;
   // log1p is log(x + 1), which is more accurate for small x than doing it the obvious way.
   return clampNumber(Math.log1p(r / 25000) / log1point02, 0, MaxFavor);
 }
 
 export function addRepToFavor(favor: number, playerReputation: number) {
-  return repToFavor(favorToRep(favor) + playerReputation);
+  const safeRep = Number.isNaN(playerReputation) ? 0 : playerReputation;
+  return repToFavor(favorToRep(favor) + safeRep);
 }

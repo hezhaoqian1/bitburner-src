@@ -476,8 +476,18 @@ export function queueAugmentation(this: PlayerObject, name: AugmentationName): v
     return;
   }
 
-  if (!Player.factions.includes(FactionName.ChurchOfTheMachineGod) && name !== AugmentationName.NeuroFluxGovernor) {
-    Factions[FactionName.ChurchOfTheMachineGod].isBanned = true;
+  if (
+    !this.factions.includes(FactionName.ChurchOfTheMachineGod) &&
+    !this.hasAugmentation(AugmentationName.StaneksGift1, true) &&
+    name !== AugmentationName.NeuroFluxGovernor &&
+    name !== AugmentationName.StaneksGift1
+  ) {
+    const cotmg = Factions[FactionName.ChurchOfTheMachineGod];
+    cotmg.isBanned = true;
+    cotmg.alreadyInvited = false;
+    this.factionInvitations = this.factionInvitations.filter(
+      (facName) => facName !== FactionName.ChurchOfTheMachineGod,
+    );
   }
 
   const queuedAugmentation = new PlayerOwnedAugmentation(name);

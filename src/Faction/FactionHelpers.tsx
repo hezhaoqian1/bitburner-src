@@ -23,7 +23,7 @@ import { getRecordKeys } from "../Types/Record";
 import type { Result } from "@nsdefs";
 
 export function inviteToFaction(faction: Faction): void {
-  if (faction.alreadyInvited || faction.isMember) return;
+  if (faction.alreadyInvited || faction.isMember || faction.isBanned) return;
   Player.receiveInvite(faction.name);
   faction.alreadyInvited = true;
   faction.discovery = FactionDiscovery.known;
@@ -40,7 +40,7 @@ export function processFactionInvitations(): void {
 }
 
 export function joinFaction(faction: Faction): void {
-  if (faction.isMember) return;
+  if (faction.isMember || faction.isBanned) return;
   faction.isMember = true;
   faction.alreadyInvited = true;
   faction.discovery = FactionDiscovery.known;
@@ -50,7 +50,10 @@ export function joinFaction(faction: Faction): void {
 
   // Ban player from joining this faction's enemies
   for (const enemy of faction.getInfo().enemies) {
-    if (Factions[enemy]) Factions[enemy].isBanned = true;
+    if (Factions[enemy]) {
+      Factions[enemy].isBanned = true;
+      Factions[enemy].alreadyInvited = false;
+    }
   }
   // Remove invalid invites
   Player.factionInvitations = Player.factionInvitations.filter((factionName) => {

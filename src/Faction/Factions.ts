@@ -1,6 +1,6 @@
 import type { PlayerObject } from "../PersonObjects/Player/PlayerObject";
 
-import { FactionName, FactionDiscovery } from "@enums";
+import { AugmentationName, FactionName, FactionDiscovery } from "@enums";
 import { Faction } from "./Faction";
 
 import { Reviver } from "../utils/GenericReviver";
@@ -66,15 +66,34 @@ export function loadFactions(saveString: string, player: PlayerObject): void {
     faction.discovery = FactionDiscovery.known;
     for (const enemyFacName of faction.getInfo().enemies) Factions[enemyFacName].isBanned = true;
   }
-  // Load invited factions from player save
+  // Restore Church of the Machine God ban state if player owns/queued non-NFG augs without CotMG/Stanek's Gift
+  const cotmg = Factions[FactionName.ChurchOfTheMachineGod];
+  if (
+    !cotmg.isMember &&
+    !player.hasAugmentation(AugmentationName.StaneksGift1, true) &&
+    (player.augmentations.some((a) => a.name !== AugmentationName.NeuroFluxGovernor) ||
+      player.queuedAugmentations.some((a) => a.name !== AugmentationName.NeuroFluxGovernor))
+  ) {
+    cotmg.isBanned = true;
+  }
+  // Load invited factions from player save, discarding invalid, already-joined, or banned invitations
+  const validInvitations: FactionName[] = [];
   for (const invitedFaction of player.factionInvitations) {
     if (!getEnumHelper("FactionName").isMember(invitedFaction)) {
       console.error(`Invalid faction in player save factionInvitations array: ${invitedFaction}`);
       continue;
     }
-    Factions[invitedFaction].alreadyInvited = true;
-    Factions[invitedFaction].discovery = FactionDiscovery.known;
+    const faction = Factions[invitedFaction];
+    if (faction.isMember || faction.isBanned) {
+      continue;
+    }
+    if (!validInvitations.includes(invitedFaction)) {
+      validInvitations.push(invitedFaction);
+    }
+    faction.alreadyInvited = true;
+    faction.discovery = FactionDiscovery.known;
   }
+  player.factionInvitations = validInvitations;
 }
 
 export function getFactionsSave(): PartialRecord<FactionName, SavegameFaction> {

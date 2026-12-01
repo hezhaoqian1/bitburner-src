@@ -269,7 +269,12 @@ export function prestigeAugmentation(): void {
     joinFaction(Factions[FactionName.ChurchOfTheMachineGod]);
   } else if (Player.bitNodeN !== 13) {
     if (Player.augmentations.some((a) => a.name !== AugmentationName.NeuroFluxGovernor)) {
-      Factions[FactionName.ChurchOfTheMachineGod].isBanned = true;
+      const cotmg = Factions[FactionName.ChurchOfTheMachineGod];
+      cotmg.isBanned = true;
+      cotmg.alreadyInvited = false;
+      Player.factionInvitations = Player.factionInvitations.filter(
+        (facName) => facName !== FactionName.ChurchOfTheMachineGod,
+      );
     }
   }
 

@@ -828,11 +828,16 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         return false;
       }
 
+      const fac = Factions[facName];
+      if (fac.isBanned) {
+        helpers.log(ctx, () => `You are banned from faction '${facName}'`);
+        return false;
+      }
+
       if (!Player.factionInvitations.includes(facName)) {
         helpers.log(ctx, () => `You have not been invited by faction '${facName}'`);
         return false;
       }
-      const fac = Factions[facName];
       joinFaction(fac);
 
       Player.gainIntelligenceExp(CONSTANTS.IntelligenceSingFnBaseExpGain * 5);

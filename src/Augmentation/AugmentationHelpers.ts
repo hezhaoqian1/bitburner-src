@@ -83,8 +83,18 @@ export function applyAugmentation(aug: PlayerOwnedAugmentation, effectOnly = fal
   }
 
   // CotMG is unavailable after accepting any other aug
-  if (!Player.factions.includes(FactionName.ChurchOfTheMachineGod) && aug.name !== AugmentationName.NeuroFluxGovernor) {
-    Factions[FactionName.ChurchOfTheMachineGod].isBanned = true;
+  if (
+    !Player.factions.includes(FactionName.ChurchOfTheMachineGod) &&
+    !Player.hasAugmentation(AugmentationName.StaneksGift1, true) &&
+    aug.name !== AugmentationName.NeuroFluxGovernor &&
+    aug.name !== AugmentationName.StaneksGift1
+  ) {
+    const cotmg = Factions[FactionName.ChurchOfTheMachineGod];
+    cotmg.isBanned = true;
+    cotmg.alreadyInvited = false;
+    Player.factionInvitations = Player.factionInvitations.filter(
+      (facName) => facName !== FactionName.ChurchOfTheMachineGod,
+    );
   }
 
   // Recalculate skill levels after applying multipliers.

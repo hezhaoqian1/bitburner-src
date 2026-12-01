@@ -7,6 +7,7 @@ import {
   getAugCost,
   getBaseAugmentationPriceMultiplier,
   getGenericAugmentationPriceMultiplier,
+  soaAugmentationNames,
 } from "../../Augmentation/AugmentationHelpers";
 import { AugmentationName, FactionName } from "@enums";
 import { PurchasableAugmentations } from "../../Augmentation/ui/PurchasableAugmentations";
@@ -87,7 +88,7 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
       const repCost = augCosts.repCost;
       const hasReq = faction.playerReputation >= repCost;
       const hasRep = hasAugmentationPrereqs(aug);
-      const hasCost = augCosts.moneyCost !== 0 && Player.money >= augCosts.moneyCost;
+      const hasCost = augCosts.moneyCost === 0 || Player.money >= augCosts.moneyCost;
       return hasCost && hasReq && hasRep;
     }
     const buy = augs.filter(canBuy).sort((augName1, augName2) => {
@@ -179,23 +180,14 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
         multiplier is NOT reset when installing augmentations.
       </Typography>
     );
+    const ownedSoaAugCount = soaAugmentationNames.filter((augmentationName) =>
+      Player.hasAugmentation(augmentationName),
+    ).length;
     multiplierComponent = (
       <Typography>
-        <b>Price multiplier:</b> x{" "}
-        {formatBigNumber(
-          Math.pow(
-            CONSTANTS.SoACostMult,
-            augs.filter((augmentationName) => Player.hasAugmentation(augmentationName)).length,
-          ),
-        )}
+        <b>Price multiplier:</b> x {formatBigNumber(Math.pow(CONSTANTS.SoACostMult, ownedSoaAugCount))}
         <br />
-        <b>Reputation multiplier:</b> x{" "}
-        {formatBigNumber(
-          Math.pow(
-            CONSTANTS.SoARepMult,
-            augs.filter((augmentationName) => Player.hasAugmentation(augmentationName)).length,
-          ),
-        )}
+        <b>Reputation multiplier:</b> x {formatBigNumber(Math.pow(CONSTANTS.SoARepMult, ownedSoaAugCount))}
       </Typography>
     );
   }
