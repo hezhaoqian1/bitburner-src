@@ -376,6 +376,85 @@ describe("Wave Q9-B (Q9-3) — StockMarket loadStockMarket() lastUpdate healing 
         { shares: 30, price: 4_500 },
       ]);
     });
+
+    test("enforces maxShares caps against canonical InitStockMetadata stocks even with duplicate-symbol trailing keys or empty-name plain stocks", () => {
+      const ecp = getStockOrThrow("ECP");
+      const canonicalMax = ecp.maxShares;
+
+      // Case A1: trailing duplicate-symbol key with smaller maxShares must NOT delete valid canonical ECP order
+      const rawSmallDup = parseJsonRecord(JSON.stringify(StockMarket, Replacer));
+      const ecpEnvelope = rawSmallDup[LocationName.AevumECorp] as { ctor: string; data: Record<string, unknown> };
+      rawSmallDup.ZOldECorp = {
+        ctor: "Stock",
+        data: { ...ecpEnvelope.data, name: "ZOldECorp", symbol: "ECP", maxShares: 100 },
+      };
+      (rawSmallDup.Orders as Record<string, unknown[]>).ECP = [
+        {
+          ctor: "Order",
+          data: { stockSymbol: "ECP", shares: 500, price: 5_000, type: OrderType.LimitBuy, pos: PositionType.Long },
+        },
+        {
+          ctor: "Order",
+          data: {
+            stockSymbol: "ECP",
+            shares: canonicalMax + 500,
+            price: 5_000,
+            type: OrderType.LimitBuy,
+            pos: PositionType.Long,
+          },
+        },
+      ];
+
+      loadStockMarket(JSON.stringify(rawSmallDup));
+      expect(StockMarket.Orders.ECP.map((o) => o.shares)).toStrictEqual([500]);
+
+      // Case A2: trailing duplicate-symbol key with huge maxShares must NOT allow zombie order past canonical maxShares
+      initStockMarket();
+      const rawHugeDup = parseJsonRecord(JSON.stringify(StockMarket, Replacer));
+      const ecpEnv2 = rawHugeDup[LocationName.AevumECorp] as { ctor: string; data: Record<string, unknown> };
+      const canonicalMax2 = (ecpEnv2.data.maxShares as number) || canonicalMax;
+      rawHugeDup.ZOldECorp = {
+        ctor: "Stock",
+        data: { ...ecpEnv2.data, name: "ZOldECorp", symbol: "ECP", maxShares: 1e15 },
+      };
+      (rawHugeDup.Orders as Record<string, unknown[]>).ECP = [
+        {
+          ctor: "Order",
+          data: { stockSymbol: "ECP", shares: 250, price: 5_000, type: OrderType.LimitBuy, pos: PositionType.Long },
+        },
+        {
+          ctor: "Order",
+          data: {
+            stockSymbol: "ECP",
+            shares: canonicalMax2 + 10_000,
+            price: 5_000,
+            type: OrderType.LimitBuy,
+            pos: PositionType.Long,
+          },
+        },
+      ];
+
+      loadStockMarket(JSON.stringify(rawHugeDup));
+      expect(StockMarket.Orders.ECP.map((o) => o.shares)).toStrictEqual([250]);
+
+      // Case B: unwrapped plain-object ECorp with empty name ("") revived post-validation must still purge zombie orders
+      initStockMarket();
+      const rawEmptyName = parseJsonRecord(JSON.stringify(StockMarket, Replacer));
+      const ecpEnv3 = rawEmptyName[LocationName.AevumECorp] as { ctor: string; data: Record<string, unknown> };
+      rawEmptyName[LocationName.AevumECorp] = {
+        ...ecpEnv3.data,
+        name: "",
+        symbol: "ECP",
+        maxShares: 1_000,
+      };
+      (rawEmptyName.Orders as Record<string, unknown[]>).ECP = [
+        { stockSymbol: "ECP", shares: 500, price: 5_000, type: OrderType.LimitBuy, pos: PositionType.Long },
+        { stockSymbol: "ECP", shares: 1e12, price: 5_000, type: OrderType.LimitBuy, pos: PositionType.Long },
+      ];
+
+      loadStockMarket(JSON.stringify(rawEmptyName));
+      expect(StockMarket.Orders.ECP.map((o) => o.shares)).toStrictEqual([500]);
+    });
   });
 
   describe("4. Truly corrupt top-level/structural StockMarket payloads still safely reset", () => {

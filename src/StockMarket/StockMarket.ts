@@ -313,7 +313,9 @@ export function loadStockMarket(saveString: string): void {
         if (!Array.isArray(orderBook)) {
           continue;
         }
-        const validOrders = filterValidOrderBook(orderBook, symbol, stocksBySymbol.get(symbol));
+        // Defer maxShares enforcement until post-validation InitStockMetadata canonicalization so non-canonical or
+        // duplicate-symbol entries cannot prematurely drop valid orders or let zombie orders escape.
+        const validOrders = filterValidOrderBook(orderBook, symbol, undefined);
         Object.defineProperty(ordersRecord, symbol, {
           value: validOrders,
           writable: true,
@@ -371,7 +373,6 @@ export function loadStockMarket(saveString: string): void {
         loadedStockMarket.ticksUntilCycle = 0;
       }
 
-      const backfilledSymbols: string[] = [];
       for (const metadata of InitStockMetadata) {
         const existing: unknown = Object.hasOwn(loadedStockMarket, metadata.name)
           ? loadedStockMarket[metadata.name]
@@ -387,7 +388,6 @@ export function loadStockMarket(saveString: string): void {
           if (!stocksBySymbol.has(metadata.symbol)) {
             stocksBySymbol.set(metadata.symbol, backfilledStock);
           }
-          backfilledSymbols.push(metadata.symbol);
         } else {
           stocksBySymbol.set(metadata.symbol, existing);
         }
@@ -404,14 +404,16 @@ export function loadStockMarket(saveString: string): void {
         }
       }
 
-      for (const symbol of backfilledSymbols) {
-        const orderBook: unknown = Object.hasOwn(loadedStockMarket.Orders, symbol)
-          ? loadedStockMarket.Orders[symbol]
-          : undefined;
+      for (const symbol of Object.keys(loadedStockMarket.Orders)) {
+        const stockForSymbol = stocksBySymbol.get(symbol);
+        if (stockForSymbol === undefined) {
+          continue;
+        }
+        const orderBook: unknown = loadedStockMarket.Orders[symbol];
         if (!Array.isArray(orderBook) || orderBook.length === 0) {
           continue;
         }
-        const validOrders = filterValidOrderBook(orderBook, symbol, stocksBySymbol.get(symbol));
+        const validOrders = filterValidOrderBook(orderBook, symbol, stockForSymbol);
         Object.defineProperty(loadedStockMarket.Orders, symbol, {
           value: validOrders,
           writable: true,
