@@ -127,6 +127,7 @@ export function Roulette(): React.ReactElement {
   useEffect(() => {
     if (lock) return;
     const i = window.setInterval(() => {
+      if (spinTimeoutRef.current === null) return;
       setN(Math.floor(Math.random() * 37));
     }, 50);
     return () => window.clearInterval(i);
@@ -159,9 +160,20 @@ export function Roulette(): React.ReactElement {
       let playerWin = strategy.match(n);
       // oh yeah, the house straight up cheats. Try finding the seed now!
       if (playerWin && Math.random() > 0.9) {
-        while (playerWin) {
+        let attempts = 0;
+        while (playerWin && attempts < 100) {
           n = Math.floor(rng.random() * 37);
           playerWin = strategy.match(n);
+          attempts++;
+        }
+        if (playerWin) {
+          for (let candidate = 0; candidate <= 36; candidate++) {
+            if (!strategy.match(candidate)) {
+              n = candidate;
+              playerWin = false;
+              break;
+            }
+          }
         }
       }
       if (playerWin) {

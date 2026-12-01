@@ -69,6 +69,8 @@ export class Infiltration {
   /** Cancels our subscription to hospitalization events. */
   clearSubscription: null | (() => void) = null;
 
+  private cleanedUp = false;
+
   constructor(location: Location) {
     if (!location.infiltrationData) {
       throw new Error(`You tried to infiltrate an invalid location: ${location.name}`);
@@ -79,7 +81,7 @@ export class Infiltration {
     this.startingDifficulty = calculateDifficulty(this.startingSecurityLevel);
     this.stage = new IntroModel();
     this.clearSubscription = PlayerEvents.subscribe((eventType) => {
-      if (eventType !== PlayerEventType.Hospitalized) {
+      if (this.cleanedUp || eventType !== PlayerEventType.Hospitalized) {
         return;
       }
       this.cancel();
@@ -164,7 +166,7 @@ export class Infiltration {
     this.timeoutIds.push(
       setTimeout(() => {
         this.timeoutIds = [];
-        if (currentStage !== this.stage) return;
+        if (this.cleanedUp || currentStage !== this.stage) return;
         this.onFailure();
       }, durationMs),
     );
@@ -178,12 +180,11 @@ export class Infiltration {
       this.timeoutIds.push(
         setTimeout(() => {
           this.timeoutIds[i] = undefined;
-          if (i >= durations.length) {
+          if (i >= durations.length - 1) {
             this.timeoutIds = [];
           }
-          if (currentStage === this.stage) {
-            callback(i);
-          }
+          if (this.cleanedUp || currentStage !== this.stage) return;
+          callback(i);
         }, total),
       );
     }
@@ -209,6 +210,8 @@ export class Infiltration {
   }
 
   cleanup(): void {
+    if (this.cleanedUp) return;
+    this.cleanedUp = true;
     this.clearTimeouts();
     this.clearSubscription?.();
     this.clearSubscription = null;

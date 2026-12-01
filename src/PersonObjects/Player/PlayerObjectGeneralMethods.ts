@@ -135,6 +135,8 @@ export function prestigeAugmentation(this: PlayerObject): void {
   this.hp.current = this.hp.max;
 
   this.finishWork(true, true);
+  this.infiltration?.cleanup();
+  this.infiltration = null;
   // We need to call overrideIntelligence here instead of prestigeSourceFile to reset intelligence data when installing
   // augmentations.
   this.overrideIntelligence();
@@ -614,5 +616,6 @@ export function focusPenalty(this: PlayerObject): number {
 export function initInfiltration(this: PlayerObject, location: Location): void {
   if (!location.infiltrationData)
     throw new Error(`trying to start infiltration at ${location.name} but the infiltrationData is null`);
+  this.infiltration?.cleanup();
   this.infiltration = new Infiltration(location);
 }

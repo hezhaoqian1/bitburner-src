@@ -38,6 +38,14 @@ export class CheatCodeModel implements InfiltrationStage {
 
   onKey(event: KeyboardLikeEvent): void {
     event.preventDefault?.();
+    if (
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      ["Shift", "CapsLock", "Control", "Alt", "Meta"].includes(event.key)
+    ) {
+      return;
+    }
     if (this.code[this.index] !== getArrow(event)) {
       return this.state.onFailure();
     }

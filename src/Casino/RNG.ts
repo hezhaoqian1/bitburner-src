@@ -44,7 +44,12 @@ export class WHRNG implements RNG {
 
   constructor(seed: number) {
     // Trying to cheat? This one is seeded by the players total play time. Allegedly.
-    const v: number = (seed / 1000) % 30000;
+    let v: number = (seed / 1000) % 30000;
+    if (!Number.isFinite(v) || v === 0) {
+      v = 1;
+    } else if (v < 0) {
+      v = Math.abs(v);
+    }
     this.s1 = v;
     this.s2 = v;
     this.s3 = v;

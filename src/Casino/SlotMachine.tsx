@@ -145,10 +145,13 @@ export function SlotMachine(): React.ReactElement {
   const [canPlay, setCanPlay] = useState(true);
   const [status, setStatus] = useState<string | JSX.Element>("waiting");
   const lockTimeoutRef = useRef<number | null>(null);
+  const playingRef = useRef(false);
+  const activeBetRef = useRef(0);
   const stepRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     return () => {
+      playingRef.current = false;
       if (lockTimeoutRef.current !== null) {
         window.clearTimeout(lockTimeoutRef.current);
         lockTimeoutRef.current = null;
@@ -165,7 +168,12 @@ export function SlotMachine(): React.ReactElement {
       stoppedOne = true;
     }
 
-    if (!stoppedOne) return;
+    if (!stoppedOne) {
+      if (playingRef.current && locks.every((l) => l >= 0) && copy.every((e, i) => e === locks[i])) {
+        checkWinnings(getTable(copy, symbols));
+      }
+      return;
+    }
     setIndex(copy);
 
     if (copy.every((e, i) => e === locks[i])) {
@@ -202,9 +210,18 @@ export function SlotMachine(): React.ReactElement {
   }
 
   function play(): void {
-    if (!canPlay || investment <= 0 || reachedLimit() || !hasEnoughMoney(investment)) {
+    if (
+      playingRef.current ||
+      !canPlay ||
+      !Number.isFinite(investment) ||
+      investment <= 0 ||
+      reachedLimit() ||
+      !hasEnoughMoney(investment)
+    ) {
       return;
     }
+    playingRef.current = true;
+    activeBetRef.current = investment;
     setStatus("playing");
     win(-investment);
     unlock();
@@ -228,6 +245,9 @@ export function SlotMachine(): React.ReactElement {
   }
 
   function checkWinnings(t: string[][]): void {
+    if (!playingRef.current) return;
+    playingRef.current = false;
+
     const getPaylineData = function (payline: number[][]): string[] {
       const data = [];
       for (const point of payline) {
@@ -246,16 +266,21 @@ export function SlotMachine(): React.ReactElement {
       return count;
     };
 
-    let gains = -investment;
+    const bet = activeBetRef.current;
+    let totalPayout = 0;
     for (const payline of payLines) {
       const data = getPaylineData(payline);
       const count = countSequence(data);
       if (count < 3) continue;
       const payout = getPayout(data[0], count - 3);
-      gains += investment * payout;
-      win(investment * payout);
+      totalPayout += bet * payout;
     }
 
+    if (totalPayout > 0) {
+      win(totalPayout);
+    }
+
+    const gains = totalPayout - bet;
     setStatus(
       <>
         {gains > 0 ? "gained" : "lost"} <Money money={Math.abs(gains)} />

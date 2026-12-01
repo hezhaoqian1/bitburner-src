@@ -40,7 +40,7 @@ export class BribeModel implements InfiltrationStage {
   onKey(event: KeyboardLikeEvent): void {
     event.preventDefault?.();
 
-    const k = event.key;
+    const k = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (k === KEY.SPACE) {
       if (positive.includes(this.choices[this.index])) {
         this.state.onSuccess();

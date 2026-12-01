@@ -39,6 +39,8 @@ interface State {
 
 export class Blackjack extends React.Component<Record<string, never>, State> {
   deck: Deck;
+  private roundActive = false;
+  private activeBet = 0;
 
   constructor(props: Record<string, never>) {
     super(props);
@@ -58,12 +60,24 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
     };
   }
 
+  componentWillUnmount(): void {
+    this.roundActive = false;
+  }
+
   startGame = (): void => {
-    if (reachedLimit() || !hasEnoughMoney(this.state.bet)) {
+    if (
+      this.roundActive ||
+      !Number.isFinite(this.state.bet) ||
+      this.state.bet <= 0 ||
+      reachedLimit() ||
+      !hasEnoughMoney(this.state.bet)
+    ) {
       return;
     }
 
-    win(-this.state.bet);
+    this.roundActive = true;
+    this.activeBet = this.state.bet;
+    win(-this.activeBet);
 
     const playerHand = new Hand([this.deck.safeDrawCard(), this.deck.safeDrawCard()]);
     const dealerHand = new Hand([this.deck.safeDrawCard(), this.deck.safeDrawCard()]);
@@ -140,7 +154,7 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
   };
 
   playerHit = (event: React.MouseEvent): void => {
-    if (!event.isTrusted) {
+    if (!event.isTrusted || !this.roundActive) {
       return;
     }
 
@@ -157,7 +171,7 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
   };
 
   playerStay = (event: React.MouseEvent): void => {
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || !this.roundActive) return;
 
     // Determine if Dealer needs to hit. A dealer must hit if they have 16 or lower.
     // If the dealer has a Soft 17 (Ace + 6), then they stay.
@@ -196,6 +210,11 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
   };
 
   finishGame = (result: Result): void => {
+    if (!this.roundActive) {
+      return;
+    }
+    this.roundActive = false;
+    const bet = this.activeBet;
     /**
      * Explicitly declare the type of "gains". If we forget a case here, TypeScript will notify us: "Variable 'gains' is
      * used before being assigned.".
@@ -208,15 +227,15 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
         break;
       case Result.Tie:
         // We took away the bet at the start, give it back
-        gains = this.state.bet;
+        gains = bet;
         break;
       case Result.PlayerWon:
         // Give back their bet plus their winnings
-        gains = 2 * this.state.bet;
+        gains = 2 * bet;
         break;
       case Result.PlayerWonByBlackjack:
         // Blackjack pays out 1.5x bet!
-        gains = 2.5 * this.state.bet;
+        gains = 2.5 * bet;
         break;
       case Result.Pending:
         /**
@@ -228,11 +247,11 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
         break;
     }
     win(gains);
-    this.setState({
+    this.setState((prev) => ({
       gameInProgress: false,
       result,
-      gains: this.state.gains + gains - this.state.bet, // Not updated upfront - only tracks the final outcome
-    });
+      gains: prev.gains + gains - bet, // Not updated upfront - only tracks the final outcome
+    }));
   };
 
   // Start game button

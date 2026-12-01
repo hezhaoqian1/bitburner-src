@@ -1,6 +1,5 @@
 import type { InfiltrationStage, KeyboardLikeEvent } from "../InfiltrationStage";
 import type { Infiltration } from "../Infiltration";
-import { KEY } from "../../utils/KeyboardEventKey";
 import { interpolate } from "./Difficulty";
 import { randomInRange } from "../../utils/helpers/randomInRange";
 
@@ -18,7 +17,7 @@ const difficultySettings = {
 };
 
 function ignorableKeyboardEvent(event: KeyboardLikeEvent): boolean {
-  return event.key === KEY.BACKSPACE || (event.shiftKey && event.key === "Shift") || event.ctrlKey || event.altKey;
+  return event.ctrlKey || event.altKey || event.metaKey || event.key.length !== 1;
 }
 
 function makeAnswer(settings: Settings): string {

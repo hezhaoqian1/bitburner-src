@@ -497,6 +497,7 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   const validatedServers = parseAllServersSave(saveObj.AllServersSave, true);
   const loadedPlayer = loadPlayer(saveObj.PlayerSave);
   resetIndustryResearchTrees();
+  Player.infiltration?.cleanup();
   setPlayer(loadedPlayer);
   initBitNodeMultipliers();
   Player.updateSkillLevels();

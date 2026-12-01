@@ -11,7 +11,8 @@ export const rightArrowSymbol = "→";
 export type Arrow = typeof leftArrowSymbol | typeof rightArrowSymbol | typeof upArrowSymbol | typeof downArrowSymbol;
 
 export function getArrow(event: KeyboardLikeEvent): Arrow | undefined {
-  switch (event.key) {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  switch (key) {
     case KEY.UP_ARROW:
     case KEY.W:
     case KEY.K:
