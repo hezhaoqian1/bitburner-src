@@ -238,6 +238,6 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
     - `8d843cc`（Augmentations）：`PlayerObject.jsonReviver` 拆分已装去重与队列交叉校验；`applyAugmentation` 合并清除重复 NFG/TheThread 并精确算 `previousLevel`、`getAugLevel` 取最大合法正整数、`installAugmentations`/`reapplyAllAugmentations`/`Prestige`/`PlayerMultipliers`/`PurchasedAugmentations` 全部防护缺失增体与 `NaN`/小数等级，彻底消除 UI 渲染崩溃与安装半途软锁。
     - `663d1b6`（Tests）：新增 `auditQ12c` 回归套件并对齐 `playerSleeveReviver`/`auditQ9a` 两个旧实验测试预期（保留全部原拼写归一化与小数修复断言）。
   - **全仓收官总扫**：**`177/177` Jest 全绿（`5,712` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed、0 open-handle 告警）、双 `tsc` 0 错、`webpack --mode development` 18.7s 编译成功、0-SCC 零新增边、`v3.0.1.gz` 100-tick 0% 漂移**。
-- **子代理状态 & 下一波 Wave Q13 预扫中**：
-  - 红队子代理 `c577c7f2`（已连审 Q11–Q12 10 轮并触发自动压缩）按 [SUBAGENT_POLICY.md](file:///D:/oss-labs/SUBAGENT_POLICY.md) 写交接退休，Wave Q13 首包审校时将起全新 `inherit` 只读红队接班；新编码子代理 `f7fffff9`（~405k tokens 未压缩）继续复用。
-  - 长期审计子代理 `86597f59` 正在深扫 **Wave Q13（Hacknet / HashManager / Coding Contracts / Core Netscript & Terminal）**，回报后立即按单主题小提交节奏推进。
+- **子代理状态 & 下一波 Wave Q13 已启动**：
+  - 红队子代理 `c577c7f2`（已连审 Q11–Q12 10 轮并触发自动压缩）按 [SUBAGENT_POLICY.md](file:///D:/oss-labs/SUBAGENT_POLICY.md) 写交接退休，已启用全新 `inherit` 只读红队（`1c037947`）接班；编码子代理 `f7fffff9` 继续复用。
+  - **Wave Q13 选型理由**：选取 **Hacknet & HashManager / Coding Contracts / Core Netscript & Terminal**，因为它们是玩家与自动化脚本最高频的底层入口、自早期 PR #2 / Q7-B 后未做过全覆盖深扫，且只读审计已实证出 **12 个高危真 Bug（6× P0、6× P1）**，按 4 个 3–5 文件单主题小包推进（`Q13-A` Hacknet 已过红队二审本地落库，`Q13-B` Coding Contracts → `Q13-C` Terminal → `Q13-D` Core Netscript & `formatNumber` 依次推进）。
