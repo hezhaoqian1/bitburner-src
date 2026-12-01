@@ -34,8 +34,8 @@ export class HashManager {
 
   /** Generic helper function for getting a multiplier from a HashUpgrade */
   getMult(upgName: HacknetServerHashUpgrade): number {
-    const upg = HashUpgrades[upgName];
-    const currLevel = this.upgrades[upgName];
+    const upg = Object.hasOwn(HashUpgrades, upgName) ? HashUpgrades[upgName] : undefined;
+    const currLevel = Object.hasOwn(this.upgrades, upgName) ? this.upgrades[upgName] : undefined;
     if (upg == null || currLevel == null) {
       console.error(`Could not find Hash Study upgrade`);
       return 1;
@@ -59,7 +59,7 @@ export class HashManager {
   }
 
   getUpgrade(upgName: HacknetServerHashUpgrade): HashUpgrade | null {
-    const upg = HashUpgrades[upgName];
+    const upg = Object.hasOwn(HashUpgrades, upgName) ? HashUpgrades[upgName] : undefined;
     if (!upg) {
       console.error(`Invalid Upgrade Name given to HashManager.getUpgrade(): ${upgName}`);
       return null;
@@ -70,7 +70,7 @@ export class HashManager {
   /** Get the cost (in hashes) of an upgrade */
   getUpgradeCost(upgName: HacknetServerHashUpgrade, count = 1): number {
     const upg = this.getUpgrade(upgName);
-    const currLevel = this.upgrades[upgName];
+    const currLevel = Object.hasOwn(this.upgrades, upgName) ? this.upgrades[upgName] : undefined;
     if (upg == null || currLevel == null) {
       console.error(`Invalid Upgrade Name given to HashManager.getUpgradeCost(): ${upgName}`);
       return Infinity;
@@ -91,13 +91,13 @@ export class HashManager {
 
   /** Reverts an upgrade and refunds the hashes used to buy it */
   refundUpgrade(upgName: HacknetServerHashUpgrade, count = 1): void {
-    const upg = HashUpgrades[upgName];
-    const prevLevel = this.upgrades[upgName];
+    const upg = Object.hasOwn(HashUpgrades, upgName) ? HashUpgrades[upgName] : undefined;
+    const prevLevel = Object.hasOwn(this.upgrades, upgName) ? this.upgrades[upgName] : undefined;
     if (
       upg == null ||
       prevLevel == null ||
       !Number.isFinite(prevLevel) ||
-      !Number.isFinite(count) ||
+      !Number.isInteger(count) ||
       count <= 0 ||
       prevLevel < count
     ) {
@@ -148,11 +148,11 @@ export class HashManager {
    * Note that this function does NOT actually implement the effect.
    */
   upgrade(upgName: HacknetServerHashUpgrade, count = 1): Result {
-    const upg = HashUpgrades[upgName];
-    if (upg == null) {
+    const upg = Object.hasOwn(HashUpgrades, upgName) ? HashUpgrades[upgName] : undefined;
+    if (upg == null || !Object.hasOwn(this.upgrades, upgName)) {
       return { success: false, message: `Invalid Upgrade Name given to HashManager.upgrade(): ${upgName}` };
     }
-    if (!Number.isFinite(count) || count <= 0) {
+    if (!Number.isInteger(count) || count <= 0) {
       return { success: false, message: `Invalid upgrade count: ${count}` };
     }
 

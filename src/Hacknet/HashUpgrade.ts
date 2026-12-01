@@ -70,14 +70,32 @@ export class HashUpgrade {
   effectText: (level: number) => JSX.Element | null = () => null;
 
   getCost(currentLevel: number, count = 1): number {
+    if (!Number.isFinite(currentLevel) || currentLevel < 0) {
+      return Infinity;
+    }
+    if (Number.isNaN(count) || count <= 0) {
+      return 0;
+    }
+    if (!Number.isFinite(count)) {
+      return Infinity;
+    }
     if (typeof this.cost === "number") {
-      return this.cost * count;
+      if (!Number.isFinite(this.cost) || this.cost < 0) {
+        return Infinity;
+      }
+      return this.cost === 0 ? 0 : this.cost * count;
+    }
+    if (!Number.isFinite(this.costPerLevel) || this.costPerLevel < 0) {
+      return Infinity;
+    }
+    if (this.costPerLevel === 0) {
+      return 0;
     }
 
-    //This formula is equivalent to
-    //(currentLevel + 1) * this.costPerLevel
-    //being performed repeatedly
-    const collapsedSum = 0.5 * count * (count + 2 * currentLevel + 1);
+    // This formula is equivalent to
+    // (currentLevel + 1) * this.costPerLevel
+    // being performed repeatedly
+    const collapsedSum = count * (currentLevel + (0.5 * count + 0.5));
     return this.costPerLevel * collapsedSum;
   }
 }

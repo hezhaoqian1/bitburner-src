@@ -26,7 +26,7 @@ import { getEnumHelper } from "../utils/EnumHelper";
 export function NetscriptHacknet(): InternalAPI<IHacknet> {
   // Utility function to get Hacknet Node object
   const getHacknetNode = function (ctx: NetscriptContext, i: number): HacknetNode | HacknetServer {
-    if (i < 0 || i >= Player.hacknetNodes.length) {
+    if (!Number.isInteger(i) || i < 0 || i >= Player.hacknetNodes.length) {
       throw helpers.errorMessage(ctx, "Index specified for Hacknet Node is out-of-bounds: " + i);
     }
 
@@ -71,7 +71,7 @@ export function NetscriptHacknet(): InternalAPI<IHacknet> {
       }
     },
     getNodeStats: (ctx, _i) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const node = getHacknetNode(ctx, i);
       const hasUpgraded = hasHacknetServers();
       const res: NodeStats = {
@@ -93,25 +93,25 @@ export function NetscriptHacknet(): InternalAPI<IHacknet> {
       return res;
     },
     upgradeLevel: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       const node = getHacknetNode(ctx, i);
       return purchaseLevelUpgrade(node, n);
     },
     upgradeRam: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       const node = getHacknetNode(ctx, i);
       return purchaseRamUpgrade(node, n);
     },
     upgradeCore: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       const node = getHacknetNode(ctx, i);
       return purchaseCoreUpgrade(node, n);
     },
     upgradeCache: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       if (!hasHacknetServers()) {
         return false;
@@ -128,25 +128,25 @@ export function NetscriptHacknet(): InternalAPI<IHacknet> {
       return res;
     },
     getLevelUpgradeCost: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       const node = getHacknetNode(ctx, i);
       return node.calculateLevelUpgradeCost(n, Player.mults.hacknet_node_level_cost);
     },
     getRamUpgradeCost: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       const node = getHacknetNode(ctx, i);
       return node.calculateRamUpgradeCost(n, Player.mults.hacknet_node_ram_cost);
     },
     getCoreUpgradeCost: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       const node = getHacknetNode(ctx, i);
       return node.calculateCoreUpgradeCost(n, Player.mults.hacknet_node_core_cost);
     },
     getCacheUpgradeCost: (ctx, _i, _n = 1) => {
-      const i = helpers.number(ctx, "i", _i);
+      const i = helpers.integer(ctx, "i", _i);
       const n = helpers.number(ctx, "n", _n);
       if (!hasHacknetServers()) {
         return Infinity;
@@ -203,11 +203,10 @@ export function NetscriptHacknet(): InternalAPI<IHacknet> {
     },
     getHashUpgradeLevel: (ctx, _upgName) => {
       const upgName = helpers.string(ctx, "upgName", _upgName);
-      const level = Player.hashManager.upgrades[upgName];
-      if (level === undefined) {
+      if (!Object.hasOwn(Player.hashManager.upgrades, upgName)) {
         throw helpers.errorMessage(ctx, `Invalid Hash Upgrade: ${upgName}`);
       }
-      return level;
+      return Player.hashManager.upgrades[upgName];
     },
     getStudyMult: () => {
       if (!hasHacknetServers()) {
