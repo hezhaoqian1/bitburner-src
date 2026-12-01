@@ -36,6 +36,7 @@ export function PurchasedAugmentations(): React.ReactElement {
 
   // Only render the last NeuroFlux
   const nfgIndex = validQueued.findLastIndex((a) => a.name === AugmentationName.NeuroFluxGovernor);
+  const queuedNfgCount = validQueued.filter((a) => a.name === AugmentationName.NeuroFluxGovernor).length;
   const threadIndex = validQueued.findLastIndex((a) => a.name === AugmentationName.TheThread);
   for (let i = 0; i < validQueued.length; i++) {
     const ownedAug = validQueued[i];
@@ -49,7 +50,7 @@ export function PurchasedAugmentations(): React.ReactElement {
     let level = null;
     if (ownedAug.name === AugmentationName.NeuroFluxGovernor) {
       level = ownedAug.level;
-      displayName += ` - Level ${level}`;
+      displayName += ` - Level ${level}${queuedNfgCount > 1 ? ` (+${queuedNfgCount} queued)` : ""}`;
     } else if (ownedAug.name === AugmentationName.TheThread) {
       displayName += ` ${romanNumeralEncoder(ownedAug.level)}`;
     }
@@ -81,10 +82,8 @@ export function PurchasedAugmentations(): React.ReactElement {
   }
 
   return (
-    <Paper sx={{ py: 1, maxHeight: 400, overflowY: "scroll" }}>
-      <List sx={{ height: 400, overflowY: "scroll" }} disablePadding>
-        {augs}
-      </List>
+    <Paper sx={{ py: 1, maxHeight: 400, overflowY: "auto" }}>
+      <List disablePadding>{augs}</List>
     </Paper>
   );
 }

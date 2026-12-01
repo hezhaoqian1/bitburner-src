@@ -1,7 +1,7 @@
 import type { Multipliers } from "@nsdefs";
 import { AugmentationName } from "@enums";
 import { DoubleArrow } from "@mui/icons-material";
-import { List, ListItem, ListItemText, Paper, Typography } from "@mui/material";
+import { Box, Button, List, ListItem, ListItemText, Paper, Typography } from "@mui/material";
 import * as React from "react";
 import { defaultMultipliers } from "../../PersonObjects/Multipliers";
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
@@ -11,6 +11,7 @@ import { formatPercent } from "../../ui/formatNumber";
 import { Augmentations } from "../Augmentations";
 import { updateMultipliers } from "../AugmentationHelpers";
 import { canAccessBitNodeFeature } from "../../BitNode/BitNodeUtils";
+import { hasDarknetAccess } from "../../DarkNet/api/DarknetEngineApi";
 
 function calculateAugmentedStats(): Multipliers {
   const augP: Multipliers = defaultMultipliers();
@@ -114,6 +115,7 @@ function MultiplierList(props: IMultiplierListProps): React.ReactElement {
 
 /** React component for displaying the player's multipliers on the Augmentation UI page */
 export function PlayerMultipliers(): React.ReactElement {
+  const [changedOnly, setChangedOnly] = React.useState(false);
   const mults = calculateAugmentedStats();
 
   const leftColData: MultiplierListItemData[] = [
@@ -139,6 +141,7 @@ export function PlayerMultipliers(): React.ReactElement {
         mult: "Grow Power",
         current: Player.mults.hacking_grow,
         augmented: Player.mults.hacking_grow * mults.hacking_grow,
+        bnMult: currentNodeMults.ServerGrowthRate,
       },
       {
         mult: "Hacking Level",
@@ -253,14 +256,14 @@ export function PlayerMultipliers(): React.ReactElement {
       current: Player.mults.company_rep,
       augmented: Player.mults.company_rep * mults.company_rep,
       bnMult: currentNodeMults.CompanyWorkRepGain,
-      color: Settings.theme.combat,
+      color: Settings.theme.rep,
     },
     {
       mult: "Faction Reputation Gain",
       current: Player.mults.faction_rep,
       augmented: Player.mults.faction_rep * mults.faction_rep,
       bnMult: currentNodeMults.FactionWorkRepGain,
-      color: Settings.theme.combat,
+      color: Settings.theme.rep,
     },
     {
       mult: "Salary",
@@ -283,14 +286,17 @@ export function PlayerMultipliers(): React.ReactElement {
       bnMult: currentNodeMults.CrimeMoney,
       color: Settings.theme.money,
     },
-    {
+  ];
+
+  if (hasDarknetAccess()) {
+    rightColData.push({
       mult: "Darknet Money",
       current: Player.mults.dnet_money,
       augmented: Player.mults.dnet_money * mults.dnet_money,
       bnMult: currentNodeMults.DarknetMoneyMultiplier,
       color: Settings.theme.money,
-    },
-  ];
+    });
+  }
 
   if (Player.canAccessBladeburner() && currentNodeMults.BladeburnerRank > 0) {
     rightColData.push(
@@ -317,20 +323,52 @@ export function PlayerMultipliers(): React.ReactElement {
     );
   }
 
+  const isRowChanged = (data: MultiplierListItemData): boolean =>
+    !isNaN(data.augmented) && data.current !== data.augmented;
+  const changedLeft = leftColData.filter(isRowChanged);
+  const changedRight = rightColData.filter(isRowChanged);
+  const changedCount = changedLeft.length + changedRight.length;
+  const showFiltered = changedOnly && changedCount > 0;
+  const visibleLeft = showFiltered ? changedLeft : leftColData;
+  const visibleRight = showFiltered ? changedRight : rightColData;
+  const hasTwoColumns = visibleLeft.length > 0 && visibleRight.length > 0;
+
   return (
-    <Paper
-      sx={{
-        p: 1,
-        maxHeight: 400,
-        overflowY: "scroll",
-        display: "flex",
-        flexDirection: "column",
-        flexWrap: "wrap",
-        gap: 1,
-      }}
-    >
-      <MultiplierList rows={leftColData} />
-      <MultiplierList rows={rightColData} />
+    <Paper sx={{ p: 1, maxHeight: 400, overflowY: "auto" }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, mb: 0.75 }}>
+        <Typography variant="body2" color="secondary">
+          Multipliers after install ({changedCount} changed)
+        </Typography>
+        <Button
+          size="small"
+          disabled={changedCount === 0}
+          aria-pressed={showFiltered}
+          sx={
+            showFiltered
+              ? {
+                  borderColor: Settings.theme.primary,
+                  backgroundColor: Settings.theme.backgroundprimary,
+                  color: Settings.theme.primarylight,
+                  fontWeight: "bold",
+                }
+              : undefined
+          }
+          onClick={() => setChangedOnly((prev) => !prev)}
+        >
+          {showFiltered ? "Show all" : `Changed only (${changedCount})`}
+        </Button>
+      </Box>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: hasTwoColumns ? "1fr 1fr" : "1fr" },
+          gap: 1,
+          alignItems: "start",
+        }}
+      >
+        {visibleLeft.length > 0 && <MultiplierList rows={visibleLeft} />}
+        {visibleRight.length > 0 && <MultiplierList rows={visibleRight} />}
+      </Box>
     </Paper>
   );
 }

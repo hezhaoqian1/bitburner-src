@@ -18,6 +18,7 @@ import { StatsTable } from "./React/StatsTable";
 import { useCycleRerender } from "./React/hooks";
 import { getMaxRep } from "../Go/effects/effect";
 import { canAccessBitNodeFeature, getBitNodeLevel, knowAboutBitverse } from "../BitNode/BitNodeUtils";
+import { hasDarknetAccess } from "../DarkNet/api/DarknetEngineApi";
 
 interface EmployersModalProps {
   open: boolean;
@@ -249,9 +250,17 @@ export function CharacterStats(): React.ReactElement {
   timeRows.push(["Total", convertTimeMsToTimeElapsedString(Player.totalPlaytime)]);
 
   return (
-    <Container maxWidth="lg" disableGutters sx={{ mx: 0 }}>
+    <Container maxWidth="lg" disableGutters sx={{ mx: 0, pr: { md: "180px" } }}>
       <Typography variant="h4">Stats</Typography>
-      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", minWidth: "fit-content", mb: 1, gap: 1 }}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+          minWidth: 0,
+          mb: 1,
+          gap: 1,
+        }}
+      >
         <Paper sx={{ p: 1 }}>
           <Typography variant="h5">General</Typography>
           <Table>
@@ -370,7 +379,7 @@ export function CharacterStats(): React.ReactElement {
             </Tooltip>
           )}
         </Typography>
-        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1 }}>
           <Box>
             <MultiplierTable
               rows={[
@@ -551,16 +560,18 @@ export function CharacterStats(): React.ReactElement {
               ]}
               color={Settings.theme.combat}
             />
-            <MultiplierTable
-              rows={[
-                {
-                  mult: "Darknet Money",
-                  value: Player.mults.dnet_money,
-                  effValue: Player.mults.dnet_money * currentNodeMults.DarknetMoneyMultiplier,
-                },
-              ]}
-              color={Settings.theme.money}
-            />
+            {hasDarknetAccess() && (
+              <MultiplierTable
+                rows={[
+                  {
+                    mult: "Darknet Money",
+                    value: Player.mults.dnet_money,
+                    effValue: Player.mults.dnet_money * currentNodeMults.DarknetMoneyMultiplier,
+                  },
+                ]}
+                color={Settings.theme.money}
+              />
+            )}
             {Player.canAccessBladeburner() && currentNodeMults.BladeburnerRank > 0 && (
               <MultiplierTable
                 rows={[
