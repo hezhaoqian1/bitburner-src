@@ -86,14 +86,29 @@ export function createDivision(corporation: Corporation, industry: IndustryType,
     throw new Error("New division must have a name!");
   } else {
     corporation.loseFunds(cost, "division");
-    corporation.divisions.set(
-      name,
-      new Division({
-        corp: corporation,
-        name: name,
-        industry: industry,
-      }),
-    );
+    const sameIndustryDivisions: Division[] = [];
+    for (const existing of corporation.divisions.values()) {
+      if (existing.industry === industry) {
+        existing.updateResearchTree();
+        sameIndustryDivisions.push(existing);
+      }
+    }
+    const division = new Division({
+      corp: corporation,
+      name: name,
+      industry: industry,
+    });
+    division.updateResearchTree();
+    sameIndustryDivisions.push(division);
+    const researchTree = IndustryResearchTrees[industry];
+    if (researchTree) {
+      for (const sameIndDiv of sameIndustryDivisions) {
+        for (const researchName of researchTree.researched) {
+          sameIndDiv.researched.add(researchName);
+        }
+      }
+    }
+    corporation.divisions.set(name, division);
     corporation.numberOfOfficesAndWarehouses += 2;
   }
 }

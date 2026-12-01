@@ -206,14 +206,18 @@ export class OfficeSpace {
     if (job === CorpEmployeeJob.Unassigned) {
       throw new Error("internal autoAssignJob function called with EmployeePositions.Unassigned");
     }
-    const diff = target - this.employeeNextJobs[job];
+    if (!Number.isInteger(target) || target < 0) {
+      return false;
+    }
+    const normalizedTarget = target === 0 ? 0 : target;
+    const diff = normalizedTarget - this.employeeNextJobs[job];
 
     if (diff === 0) return true;
     // We are already at the desired number
     else if (diff <= this.employeeNextJobs[CorpEmployeeJob.Unassigned]) {
       // This covers both a negative diff (reducing the amount of employees in position) and a positive (increasing and using up unassigned employees)
       this.employeeNextJobs[CorpEmployeeJob.Unassigned] -= diff;
-      this.employeeNextJobs[job] = target;
+      this.employeeNextJobs[job] = normalizedTarget;
       return true;
     }
     return false;

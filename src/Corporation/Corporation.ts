@@ -418,11 +418,24 @@ export class Corporation {
       }
       // Math.pow(1.1, 1 / 12) = 1.0079741404289038
       val *= Math.pow(1.0079741404289038, this.numberOfOfficesAndWarehouses);
-      val -= val % 1e6; //Round down to nearest million
+      if (Number.isFinite(val)) {
+        val -= val % 1e6; //Round down to nearest million
+      }
     }
-    if (!Number.isFinite(val) || val < 10e9) val = 10e9; // Base valuation
+    if (val === Infinity) {
+      val = Number.MAX_VALUE;
+    } else if (!Number.isFinite(val) || val < 10e9) {
+      val = 10e9; // Base valuation
+    }
     const result = val * currentNodeMults.CorporationValuation;
-    return Number.isFinite(result) ? result : 10e9 * currentNodeMults.CorporationValuation;
+    if (Number.isFinite(result)) {
+      return result;
+    }
+    if (result === Infinity) {
+      return Number.MAX_VALUE;
+    }
+    const fallback = 10e9 * currentNodeMults.CorporationValuation;
+    return Number.isFinite(fallback) ? fallback : 10e9;
   }
 
   determineValuation(): void {

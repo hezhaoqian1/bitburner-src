@@ -635,7 +635,7 @@ export class Division {
         this.getScientificResearchMultiplier();
 
       // Employee pay is an expense even with no warehouse.
-      expenses += office.totalSalary;
+      expenses = addFiniteCap(expenses, office.totalSalary);
 
       const warehouse = this.warehouses[city];
       if (!warehouse) continue;
@@ -665,25 +665,27 @@ export class Division {
 
               buyAmt = Math.min(buyAmt, maxAmt);
               if (buyAmt > 0) {
-                mat.quality = Math.max(0.1, (mat.quality * mat.stored + 1 * buyAmt) / (mat.stored + buyAmt));
-                mat.averagePrice = (mat.stored * mat.averagePrice + buyAmt * mat.marketPrice) / (mat.stored + buyAmt);
+                mat.quality = Math.max(0.1, weightedAverageFinite(mat.quality, mat.stored, 1, buyAmt));
+                mat.averagePrice = weightedAverageFinite(mat.averagePrice, mat.stored, mat.marketPrice, buyAmt);
                 mat.stored += buyAmt;
-                expenses += buyAmt * mat.marketPrice;
+                expenses = addFiniteCap(expenses, buyAmt * mat.marketPrice);
               }
               this.updateWarehouseSizeUsed(warehouse);
             }
           } //End process purchase of materials
 
           // Find which material were trying to create the least amount of product with.
-          let worseAmt = 1e99;
+          let worseAmt = Infinity;
           for (const [buyAmt, reqMat] of Object.values(smartBuy)) {
             const amt = buyAmt / reqMat;
             if (amt < worseAmt) worseAmt = amt;
           }
 
           // Align all the materials to the smallest amount.
-          for (const buyArray of Object.values(smartBuy)) {
-            buyArray[0] = worseAmt * buyArray[1];
+          if (Number.isFinite(worseAmt)) {
+            for (const buyArray of Object.values(smartBuy)) {
+              buyArray[0] = worseAmt * buyArray[1];
+            }
           }
 
           // Calculate the total size of all things were trying to buy
@@ -694,12 +696,12 @@ export class Division {
           }
 
           // Shrink to the size of available space.
-          const freeSpace = warehouse.size - warehouse.sizeUsed;
+          const freeSpace = Math.max(0, warehouse.size - warehouse.sizeUsed);
           if (totalSize > freeSpace) {
             // Multiplier applied to buy amounts to not overfill warehouse
             const buyMult = freeSpace / totalSize;
             for (const buyArray of Object.values(smartBuy)) {
-              buyArray[0] = Math.floor(buyArray[0] * buyMult);
+              buyArray[0] = Math.max(0, Math.floor(buyArray[0] * buyMult));
             }
           }
 
@@ -720,16 +722,15 @@ export class Division {
           // buy them
           for (const [matName, [buyAmt]] of getRecordEntries(smartBuy)) {
             const mat = warehouse.materials[matName];
-            if (mat.stored + buyAmt !== 0) {
-              mat.quality = (mat.quality * mat.stored + 1 * buyAmt) / (mat.stored + buyAmt);
-              mat.averagePrice = (mat.averagePrice * mat.stored + mat.marketPrice * buyAmt) / (mat.stored + buyAmt);
-            } else {
-              mat.quality = 1;
-              mat.averagePrice = mat.marketPrice;
+            if (!Number.isFinite(buyAmt) || buyAmt <= 0) {
+              mat.buyAmount = 0;
+              continue;
             }
+            mat.quality = weightedAverageFinite(mat.quality, mat.stored, 1, buyAmt);
+            mat.averagePrice = weightedAverageFinite(mat.averagePrice, mat.stored, mat.marketPrice, buyAmt);
             mat.stored += buyAmt;
             mat.buyAmount = buyAmt / (corpConstants.secondsPerMarketCycle * marketCycles);
-            expenses += buyAmt * mat.marketPrice;
+            expenses = addFiniteCap(expenses, buyAmt * mat.marketPrice);
           }
           break;
         }
@@ -819,14 +820,16 @@ export class Division {
               }
               avgQlt = Math.max(avgQlt, 1);
               for (let j = 0; j < this.producedMaterials.length; ++j) {
+                const producedMat = warehouse.materials[this.producedMaterials[j]];
                 let outputAmount = prod * producibleFrac;
-                const productionLimit = warehouse.materials[this.producedMaterials[j]].productionLimit;
+                const productionLimit = producedMat.productionLimit;
                 if (productionLimit !== null) {
                   // productionLimit is per second, so we need to convert it to per market cycle.
                   const effectiveLimitValue = productionLimit * corpConstants.secondsPerMarketCycle * marketCycles;
                   outputAmount = Math.min(outputAmount, effectiveLimitValue);
                 }
-                if (outputAmount === 0) {
+                if (!Number.isFinite(outputAmount) || outputAmount <= 0) {
+                  producedMat.productionAmount = 0;
                   continue;
                 }
 
@@ -836,26 +839,26 @@ export class Division {
                   Math.pow(Math.max(0, warehouse.materials["AI Cores"].stored), this.aiCoreFactor) / 10e3;
                 const logQlt = Math.max(Math.pow(tempQlt, 0.5), 1);
                 tempQlt = Math.min(tempQlt, avgQlt * logQlt);
-                warehouse.materials[this.producedMaterials[j]].quality = Math.max(
+                producedMat.quality = Math.max(
                   1,
-                  (warehouse.materials[this.producedMaterials[j]].quality *
-                    warehouse.materials[this.producedMaterials[j]].stored +
-                    tempQlt * outputAmount) /
-                    (warehouse.materials[this.producedMaterials[j]].stored + outputAmount),
+                  weightedAverageFinite(producedMat.quality, producedMat.stored, tempQlt, outputAmount),
                 );
-                warehouse.materials[this.producedMaterials[j]].averagePrice =
-                  (warehouse.materials[this.producedMaterials[j]].averagePrice *
-                    warehouse.materials[this.producedMaterials[j]].stored +
-                    warehouse.materials[this.producedMaterials[j]].marketPrice * outputAmount) /
-                  (warehouse.materials[this.producedMaterials[j]].stored + outputAmount);
+                producedMat.averagePrice = weightedAverageFinite(
+                  producedMat.averagePrice,
+                  producedMat.stored,
+                  producedMat.marketPrice,
+                  outputAmount,
+                );
 
-                warehouse.materials[this.producedMaterials[j]].stored += outputAmount;
-                warehouse.materials[this.producedMaterials[j]].productionAmount =
-                  outputAmount / (corpConstants.secondsPerMarketCycle * marketCycles);
+                producedMat.stored += outputAmount;
+                producedMat.productionAmount = outputAmount / (corpConstants.secondsPerMarketCycle * marketCycles);
               }
             } else {
               for (const reqMatName of getRecordKeys(this.requiredMaterials)) {
                 warehouse.materials[reqMatName].productionAmount = 0;
+              }
+              for (const prodMatName of this.producedMaterials) {
+                warehouse.materials[prodMatName].productionAmount = 0;
               }
             }
           } else {
@@ -1108,9 +1111,12 @@ export class Division {
             const totalStored = product.cityData[city].stored + produced;
             //Effective Rating
             if (totalStored > 0) {
-              product.cityData[city].effectiveRating =
-                (product.cityData[city].effectiveRating * product.cityData[city].stored + tempEffRat * produced) /
-                totalStored;
+              product.cityData[city].effectiveRating = weightedAverageFinite(
+                product.cityData[city].effectiveRating,
+                product.cityData[city].stored,
+                tempEffRat,
+                produced,
+              );
             }
             //Quantity
             product.cityData[city].stored += produced;

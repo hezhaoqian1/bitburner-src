@@ -5,7 +5,7 @@ import { resetBladeburnerPromise } from "./Bladeburner/Bladeburner";
 import { getCompaniesSave, loadCompanies } from "./Company/Companies";
 import { CONSTANTS } from "./Constants";
 import { resetCorporationPromise } from "./Corporation/Corporation";
-import { resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
+import { IndustryResearchTrees, resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
 import { getFactionsSave, loadFactions } from "./Faction/Factions";
 import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { resetGangPromise } from "./Gang/Gang";
@@ -622,6 +622,19 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   }
 
   reconcilePlayerHacknetNodes();
+
+  if (Player.corporation && Player.corporation.divisions instanceof Map) {
+    for (const division of Player.corporation.divisions.values()) {
+      division.updateResearchTree();
+    }
+    for (const division of Player.corporation.divisions.values()) {
+      const researchTree = IndustryResearchTrees[division.industry];
+      if (!researchTree) continue;
+      for (const researchName of researchTree.researched) {
+        division.researched.add(researchName);
+      }
+    }
+  }
 
   if (hasDarknetAccess()) {
     populateDarknet();
