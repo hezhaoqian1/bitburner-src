@@ -83,11 +83,19 @@ export function CodingContractModal(): React.ReactElement {
         {pluralize(eventData.codingContract.getMaxNumTries() - eventData.codingContract.tries, "try", "tries")}{" "}
         remaining, after which the contract will self-destruct.
       </Typography>
+      <Typography variant="body2" color="secondary" sx={{ mt: 0.75 }}>
+        Solving awards Cash, Faction Reputation, or Company Reputation. Running out of tries only removes this contract
+        file (no money or HP penalty), and invalid formatting does not consume a try.
+      </Typography>
       <br />
       <Typography>{description}</Typography>
       <br />
       <Typography>
-        If your solution is an empty string, you must leave the text box empty. Do not use "", '', or ``.
+        If your solution is an empty string, leave the text box empty and click Solve. Do not use "", '', or ``.
+      </Typography>
+      <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+        Tip: For array answers use JSON syntax (e.g. [1, 2, 3] or ["a", "b"]). You can also solve contracts via scripts
+        with ns.codingcontract.attempt().
       </Typography>
       <br />
       <TextField

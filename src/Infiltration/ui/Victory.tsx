@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Box, Button, MenuItem, Paper, Select, SelectChangeEvent, Typography } from "@mui/material";
+import { Box, Button, MenuItem, Paper, Select, SelectChangeEvent, Tooltip, Typography } from "@mui/material";
 
 import { Player } from "@player";
 import { FactionName } from "@enums";
@@ -117,6 +117,15 @@ export function Victory({ state }: IProps): React.ReactElement {
     }
   }
 
+  const workFactions = Player.factions.filter((f) => Factions[f].getInfo().offersWork());
+  const hasWorkFactions = workFactions.length > 0;
+  let tradeDisabledTooltip = "";
+  if (!hasWorkFactions) {
+    tradeDisabledTooltip = "Join a faction that offers work first to trade intel for reputation.";
+  } else if (factionName === "none") {
+    tradeDisabledTooltip = "Select a faction from the dropdown to trade intel for reputation.";
+  }
+
   return (
     <Paper sx={{ p: 1, textAlign: "center", display: "flex", alignItems: "center", flexDirection: "column" }}>
       <Typography variant="h4">Infiltration successful!</Typography>
@@ -139,20 +148,27 @@ export function Victory({ state }: IProps): React.ReactElement {
                 {"none"}
               </MenuItem>
             )}
-            {Player.factions
-              .filter((f) => Factions[f].getInfo().offersWork())
-              .map((f) => (
-                <MenuItem key={f} value={f}>
-                  {f}
-                </MenuItem>
-              ))}
+            {workFactions.map((f) => (
+              <MenuItem key={f} value={f}>
+                {f}
+              </MenuItem>
+            ))}
           </Select>
-          <Button disabled={claimed || factionName === "none"} onClick={trade}>
-            Trade for&nbsp;
-            <Reputation reputation={repGain} />
-            &nbsp;reputation
-          </Button>
+          <Tooltip title={tradeDisabledTooltip ? <Typography>{tradeDisabledTooltip}</Typography> : ""}>
+            <span>
+              <Button disabled={claimed || factionName === "none"} onClick={trade}>
+                Trade for&nbsp;
+                <Reputation reputation={repGain} />
+                &nbsp;reputation
+              </Button>
+            </span>
+          </Tooltip>
         </Box>
+        {!hasWorkFactions && (
+          <Typography variant="body2" color="secondary" sx={{ mt: 0.75, mb: 0.5 }}>
+            Join a faction first to trade intel for reputation, or sell for cash below.
+          </Typography>
+        )}
         <Button disabled={claimed} onClick={sell} sx={{ width: "100%" }}>
           Sell for&nbsp;
           <Money money={moneyGain} />

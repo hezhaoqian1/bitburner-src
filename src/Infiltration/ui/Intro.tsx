@@ -102,7 +102,7 @@ export function Intro({ state }: IProps): React.ReactElement {
   }
 
   return (
-    <Container sx={{ alignItems: "center" }}>
+    <Container sx={{ alignItems: "center", pr: { md: "180px" } }}>
       <Paper sx={{ p: 1, mb: 1, display: "grid", justifyItems: "center" }}>
         <Typography variant="h4">
           Infiltrating <b>{state.location.name}</b>
@@ -116,6 +116,10 @@ export function Intro({ state }: IProps): React.ReactElement {
             Lose {formatHp(calculateDamageAfterFailingInfiltration(state.startingSecurityLevel))} HP for each failure
           </b>
         </Typography>
+        <Typography variant="body2" color="secondary" textAlign="center" sx={{ maxWidth: "68ch", mb: 0.5 }}>
+          Reaching 0 HP sends you to the Hospital (costs up to 10% of current cash, max $100k per HP lost). Cancelling
+          voluntarily deals no extra damage or cash penalty.
+        </Typography>
 
         <Typography variant="h6">
           <b>Maximum clearance level: </b>
@@ -128,7 +132,7 @@ export function Intro({ state }: IProps): React.ReactElement {
         </Typography>
         <Typography component="div">
           <ul style={{ marginTop: 0 }}>
-            <li>Reputation: {formatReputation(repGain)}</li>
+            <li>Reputation (choose any joined faction on victory): {formatReputation(repGain)}</li>
             <li>Money: {formatMoney(moneyGain)}</li>
             {Player.factions.includes(FactionName.ShadowsOfAnarchy) && (
               <li>SoA reputation: {formatReputation(soaRepGain)}</li>
@@ -137,7 +141,8 @@ export function Intro({ state }: IProps): React.ReactElement {
               Market demand:{" "}
               {marketRateMultiplier >= 0
                 ? formatPercent(marketRateMultiplier, marketRateMultiplier !== 100 ? 3 : 0)
-                : `0% (${formatPercent(marketRateMultiplier)})`}
+                : `0% (${formatPercent(marketRateMultiplier)})`}{" "}
+              (temporarily drops after each infiltration and recovers over time)
             </li>
           </ul>
         </Typography>
@@ -167,6 +172,10 @@ export function Intro({ state }: IProps): React.ReactElement {
         <Typography
           sx={{ lineHeight: "1em", whiteSpace: "pre" }}
         >{`  Trivial       Normal        Hard        Brutal    Impossible`}</Typography>
+        <Typography variant="body2" color="secondary" textAlign="center" sx={{ mt: 1, maxWidth: "68ch" }}>
+          Difficulty and damage are lowered by Combat stats (Str/Def/Dex/Agi) and Charisma (train at a Gym or
+          University), not Hacking.
+        </Typography>
 
         {warningMessage && (
           <>

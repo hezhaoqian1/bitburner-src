@@ -118,6 +118,12 @@ export function CompanyLocation(props: IProps): React.ReactElement {
       ? getJobRequirements(company, immediateNextPosition).filter((req) => !req.isSatisfied(Player))
       : [];
 
+  const infiltrationFloors = location.infiltrationData?.maxClearanceLevel;
+  const infiltrationTooltip =
+    "Real-time keyboard minigame gauntlet" +
+    (infiltrationFloors ? ` (${infiltrationFloors} floors)` : "") +
+    ". Opens a safe briefing screen first — win Cash or Faction Reputation for any joined faction.";
+
   return (
     <>
       <Box sx={{ display: "grid", width: "fit-content", minWidth: "25em", pr: { md: "180px" } }}>
@@ -200,7 +206,11 @@ export function CompanyLocation(props: IProps): React.ReactElement {
 
         {company.companyPositions.size > 0 && <JobListings company={company} currentPosition={currentPosition} />}
 
-        {location.infiltrationData != null && <Button onClick={startInfiltration}>Infiltrate Company</Button>}
+        {location.infiltrationData != null && (
+          <Tooltip title={<Typography variant="body2">{infiltrationTooltip}</Typography>}>
+            <Button onClick={startInfiltration}>Infiltrate Company</Button>
+          </Tooltip>
+        )}
       </Box>
     </>
   );

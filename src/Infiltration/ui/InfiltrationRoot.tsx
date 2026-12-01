@@ -105,11 +105,11 @@ export function InfiltrationRoot(): React.ReactElement {
     throw new Error("Internal error: Unknown stage " + state.stage.constructor.name);
   }
   return (
-    <div style={{ display: "flex", alignItems: "center", height: "calc(100vh - 16px)" }}>
+    <div style={{ display: "flex", alignItems: "center", minHeight: "calc(100vh - 16px)" }}>
       {state.stage instanceof IntroModel ? (
         <Intro state={state} />
       ) : (
-        <Container>
+        <Container sx={{ pr: { md: "180px" } }}>
           <Paper sx={{ p: 1, mb: 1, display: "grid", justifyItems: "center", gap: 1 }}>
             {!(state.stage instanceof VictoryModel) && (
               <Button sx={{ width: "100%" }} onClick={cancel}>
