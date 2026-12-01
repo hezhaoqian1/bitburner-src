@@ -1,5 +1,20 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Wave Q12 收官 & Red-Team Reviewer 轮换交接（2026-12-02 01:19）
+
+- **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `663d1b6`，本交接提交后累计 `401` 提交，本地领先 `github` `21` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
+- **Wave Q12 已完成提交（10 个真 Bug [4× P0, 6× P1] 全量 RED→GREEN + 红队 `APPROVE`，累计 157 个真 Bug 清零）**：
+  - `Q12-A`（`3b5ad08` / `47626fe`）：`setFocus(false)`、全部 7 个工作启动器 `!focus` 与 `GameRoot.determineStartPage()` 补调 `Player.stopFocusing()`；`Work/Formulas.ts` `calculateCompanyWorkStats` 补乘 SF15 L2 `sf15Mult`；新增环安全 `getNextOfferedCompanyPosition` 接通 `applyToCompany`/`getCompanyPositionInfo`/`applyForJob`/`getNextCompanyPosition`/`JobListings`/`CompanyLocation`。
+  - `Q12-B`（`ecb39b1` / `a103a1a`）：`inviteToFaction`/`joinFaction`/`ns.singularity.joinFaction` 全面校验 `isBanned`，敌对派系与 CotMG 禁令同步清理 `alreadyInvited`/`factionInvitations`，`loadFactions()` 恢复 CotMG 禁令并过滤失效/被禁邀请；`favorToRep`/`repToFavor`/`addRepToFavor` 防 `NaN`/负值抛 `clampNumber`；`AugmentationsPage` 修免费增体排序反逻辑与 SoA 过滤倍率。
+  - `Q12-C`（按主题拆 4 小提交：`57ab850` Programs、`3ef8134` Singularity BN15、`8d843cc` Augmentations、`663d1b6` Tests）：`CreateProgramWork` 逆向遍历 `*-INC`、`BaseServer.pushProgram` 清扫完整程序对应的 `${program}-*-INC`、`ProgramsRoot` 隐藏已拥有程序进度；BN15 `getAugmentationFactions("The Red Pill")` 排除 `Daedalus`；`PlayerObject.jsonReviver`/`applyAugmentation`/`getAugLevel`/`installAugmentations`/`reapplyAllAugmentations`/`Prestige`/`PlayerMultipliers`/`PurchasedAugmentations` 全面去重、交叉校验与防 `NaN`/缺失增体。
+  - **全仓总验**：**`177/177` Jest 全绿（`5,712` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed、0 open-handle 告警）**、双 `tsc` 0 错、`webpack --mode development` 18.7s 成功、0-SCC `19/19` 零新增边、`v3.0.1.gz` 100-tick **0% 漂移**。
+- **Red-Team Diff Reviewer 接班必读标准（原 `c577c7f2` 已触发自动压缩，连审 Q11–Q12 共 10 轮后退休交接）**：
+  - 严格只读逐行审校 `git diff` + 周边所有调用方与不变量，严查：① 遗漏的同级调用方（如 `getCompanyPositionInfo` / `getAugLevel`）；② 内存态重复/乱序/`NaN`/小数条目污染（如 `[NFG(5), NFG(2)]`、`Math.max(0, NaN)`）；③ 老存档迁移顺序与多对象交叉校验（`SaveObject.ts` 后置水合、`loadFactions`）；④ React 渲染期 `setState`、stale 闭包引用与 `Map` 实例恒等校验；⑤ 0 新增 SCC 边、0 存档 Schema/own-property 变动、0 禁用写法（`any`/`@ts-ignore`/`@ts-expect-error`/新增 `eslint-disable`/`.skip`/`@jest-environment jsdom`）、0 测试定时器泄漏（`Settings.SuppressLoadPopups`）。
+  - 每次提交粒度保持单主题小拆（用户明确要求别攒大工作区）。
+- **活跃子代理与下一步**：编码子代理 `f7fffff9`（~405k tokens 未压缩）继续复用；审计子代理 `86597f59` 正在深扫 **Wave Q13（Hacknet / HashManager / Coding Contracts / Core Netscript & Terminal）**；Q13 首个批次交审时新起长期只读 `Red-Team Diff Reviewer`（`inherit`）接班。
+
+---
+
 ## Wave Q11 收官 & Core Engine 子代理交接（2026-12-01 23:48）
 
 - **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `239d3c0`，本交接提交后累计 `392` 提交，本地领先 `github` `12` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
