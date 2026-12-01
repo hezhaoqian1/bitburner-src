@@ -260,10 +260,20 @@ describe("Audit Wave R2 (Findings 3.1, 3.2, 2.3) — Force-Kill Promise Cancella
     test("killing a worker awaiting IPvGO makeMove, passTurn, opponentNextTurn, or cheat rejects immediately with ScriptDeath and never logs post-kill", async () => {
       const { ws: wsSetup, ns: nsSetup } = createRegisteredWorker(SpecialServers.Home);
 
+      const findFirstEmptyNode = (board: string[]): [number, number] => {
+        for (let x = 0; x < board.length; x++) {
+          for (let y = 0; y < board[x].length; y++) {
+            if (board[x][y] === ".") return [x, y];
+          }
+        }
+        throw new Error("Expected at least one online empty node on freshly reset Go board");
+      };
+
       // 1. makeMove (2-player No AI mode waits indefinitely for white)
       nsSetup.go.resetBoardState(GoOpponent.none, 5);
+      const [moveX, moveY] = findFirstEmptyNode(nsSetup.go.getBoardState());
       const { ws: wsMove, ns: nsMove } = createRegisteredWorker(SpecialServers.Home);
-      const movePromise = nsMove.go.makeMove(0, 0);
+      const movePromise = nsMove.go.makeMove(moveX, moveY);
       killWorkerScript(wsMove);
       const moveOutcome = await observeSettlement(movePromise);
       expect(moveOutcome.settled).toStrictEqual(true);
@@ -309,8 +319,9 @@ describe("Audit Wave R2 (Findings 3.1, 3.2, 2.3) — Force-Kill Promise Cancella
 
       // 4. cheat.destroyNode (uses determineCheatSuccess -> handleNextTurn)
       nsSetup.go.resetBoardState(GoOpponent.none, 5);
+      const [cheatX, cheatY] = findFirstEmptyNode(nsSetup.go.getBoardState());
       const { ws: wsCheat, ns: nsCheat } = createRegisteredWorker(SpecialServers.Home);
-      const cheatPromise = nsCheat.go.cheat.destroyNode(0, 0);
+      const cheatPromise = nsCheat.go.cheat.destroyNode(cheatX, cheatY);
       killWorkerScript(wsCheat);
       const cheatOutcome = await observeSettlement(cheatPromise);
       expect(cheatOutcome.settled).toStrictEqual(true);

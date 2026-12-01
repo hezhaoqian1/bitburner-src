@@ -459,15 +459,15 @@ describe("Headless Accelerated Multi-Hour Economic Balance Simulator", () => {
     ns.gang.recruitMember("sim-m0");
     ns.gang.recruitMember("sim-m1");
     ns.gang.recruitMember("sim-m2");
+    ns.gang.setMemberTask("sim-m0", "Mug People");
+    ns.gang.setMemberTask("sim-m1", "Territory Warfare");
+    ns.gang.setMemberTask("sim-m2", "Territory Warfare");
     for (const member of gang.members) {
       member.gainExperience(25000);
       ns.gang.purchaseEquipment(member.name, "Baseball Bat");
       ns.gang.purchaseEquipment(member.name, "Bulletproof Vest");
       ns.gang.purchaseEquipment(member.name, "Bionic Arms");
     }
-    ns.gang.setMemberTask("sim-m0", "Mug People");
-    ns.gang.setMemberTask("sim-m1", "Territory Warfare");
-    ns.gang.setMemberTask("sim-m2", "Territory Warfare");
     // Build initial gang power for the first 2 simulated hours before engaging clashes
     gang.territoryWarfareEngaged = false;
 
@@ -513,6 +513,7 @@ describe("Headless Accelerated Multi-Hour Economic Balance Simulator", () => {
 
     const startPlaytime = Player.totalPlaytime;
     const checkpoints: ProfileBCheckpoint[] = [];
+    let nextMemberIdx = gang.members.length;
 
     for (let step = 1; step <= totalSteps; step++) {
       simTimeMs += STEP_MS;
@@ -522,14 +523,15 @@ describe("Headless Accelerated Multi-Hour Economic Balance Simulator", () => {
       // Every 5 simulated minutes: manage Bladeburner stamina cycle & Gang recruitment/warfare
       if (step % 60 === 0) {
         if (gang.members.length < 6 && ns.gang.canRecruitMember()) {
-          const newName = `sim-m${gang.members.length}`;
+          const newName = `sim-m${nextMemberIdx}`;
           if (ns.gang.recruitMember(newName)) {
+            nextMemberIdx++;
+            ns.gang.setMemberTask(newName, "Territory Warfare");
             const added = gang.members.find((m) => m.name === newName);
             added?.gainExperience(25000);
             ns.gang.purchaseEquipment(newName, "Baseball Bat");
             ns.gang.purchaseEquipment(newName, "Bulletproof Vest");
             ns.gang.purchaseEquipment(newName, "Bionic Arms");
-            ns.gang.setMemberTask(newName, "Territory Warfare");
           }
         }
         if (step >= 2 * STEPS_PER_HOUR && !gang.territoryWarfareEngaged) {
