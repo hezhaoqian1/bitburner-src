@@ -1327,7 +1327,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       expect(hasDarknetBonusTime()).toStrictEqual(true);
     });
 
-    test("applyRamBlocksToDarknetServers applies blockedRam only to movable non-stasis darknet servers", () => {
+    test("applyRamBlocksToDarknetServers applies blockedRam to non-stationary darknet servers including stasis-linked servers", () => {
       const darkweb = getDarknetServerOrThrow(SpecialServers.DarkWeb);
       const movableServers = getAllMovableDarknetServers();
       expect(movableServers.length).toBeGreaterThanOrEqual(2);
@@ -1345,11 +1345,13 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       applyRamBlocksToDarknetServers([darkweb, movable, stasis]);
       expect(darkweb.ramUsed).toStrictEqual(0);
       expect(movable.ramUsed).toStrictEqual(8);
-      expect(stasis.ramUsed).toStrictEqual(0);
+      expect(stasis.ramUsed).toStrictEqual(8);
 
       movable.updateRamUsed(0);
+      stasis.updateRamUsed(0);
       applyRamBlocks();
       expect(movable.ramUsed).toStrictEqual(8);
+      expect(stasis.ramUsed).toStrictEqual(8);
     });
 
     test("downward re-exports and Layer-4 public facades preserve exact symbol identity", () => {
@@ -1578,7 +1580,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
         unsub();
       }
 
-      // 2. AllServers.loadAllServers applies blockedRam via darknetRamBlockUtils only to movable non-stasis darknet servers
+      // 2. AllServers.loadAllServers applies blockedRam via darknetRamBlockUtils to non-stationary darknet servers (including stasis-linked)
       const darkweb = getDarknetServerOrThrow(SpecialServers.DarkWeb);
       const movableServers = getAllMovableDarknetServers();
       expect(movableServers.length).toBeGreaterThanOrEqual(2);
@@ -1596,7 +1598,7 @@ describe("Darknet Convergence PR-D2 — Dangling-Neighbor Fixes (Sites #1-#5), A
       loadAllServers(serialized);
       expect(getDarknetServerOrThrow(SpecialServers.DarkWeb).ramUsed).toStrictEqual(0);
       expect(getDarknetServerOrThrow(movableHost).ramUsed).toStrictEqual(8);
-      expect(getDarknetServerOrThrow(stasisHost).ramUsed).toStrictEqual(0);
+      expect(getDarknetServerOrThrow(stasisHost).ramUsed).toStrictEqual(8);
 
       // 3. NetscriptHelpers.getServer reports offline darknet servers cleanly via DarknetStateApi.isDarknetServerOffline
       DarknetState.offlineServers.add("offline-dnet-node");
