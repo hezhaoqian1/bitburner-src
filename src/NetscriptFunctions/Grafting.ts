@@ -8,7 +8,7 @@ import { hasAugmentationPrereqs } from "../Faction/FactionHelpers";
 import { GraftableAugmentation } from "../PersonObjects/Grafting/GraftableAugmentation";
 import { getGraftingAvailableAugs, calculateGraftingTimeWithBonus } from "../PersonObjects/Grafting/GraftingHelpers";
 import { Page, Router } from "../ui/Router";
-import { GraftingWork } from "../Work/GraftingWork";
+import { GraftingWork, isGraftingWork } from "../Work/GraftingWork";
 import { helpers } from "../Netscript/NetscriptHelpers";
 import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { getEnumHelper } from "../utils/EnumHelper";
@@ -60,6 +60,10 @@ export function NetscriptGrafting(): InternalAPI<IGrafting> {
       }
       if (!isValidGraftingAugName(augName)) {
         helpers.log(ctx, () => `Invalid aug: ${augName}`);
+        return false;
+      }
+      if (isGraftingWork(Player.currentWork) && Player.currentWork.augmentation === augName) {
+        helpers.log(ctx, () => `You are already grafting ${augName}.`);
         return false;
       }
 

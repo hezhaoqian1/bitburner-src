@@ -51,7 +51,10 @@ export class GraftingWork extends PlayerBaseWork {
   finish(cancelled: boolean): void {
     const augName = this.augmentation;
     if (!cancelled) {
-      applyAugmentation({ name: augName, level: 1 });
+      const alreadyInstalled = Player.hasAugmentation(augName, true);
+      if (!alreadyInstalled) {
+        applyAugmentation({ name: augName, level: 1 });
+      }
 
       // Remove this augmentation from the list of queued augmentations.
       for (let i = 0; i < Player.queuedAugmentations.length; ++i) {
@@ -61,12 +64,12 @@ export class GraftingWork extends PlayerBaseWork {
         }
       }
 
-      if (!Player.hasAugmentation(AugmentationName.CongruityImplant, true)) {
+      if (!alreadyInstalled && !Player.hasAugmentation(AugmentationName.CongruityImplant, true)) {
         Player.entropy += 1;
         Player.applyEntropy(Player.entropy);
       }
 
-      if (!this.singularity) {
+      if (!alreadyInstalled && !this.singularity) {
         dialogBoxCreate(
           <>
             You've finished grafting {augName}.<br />

@@ -300,7 +300,8 @@ export class Sleeve extends Person implements SleevePerson {
         const aug = Augmentations[augName];
         if (!isAvailableForSleeve(aug)) continue;
 
-        if (fac.playerReputation > getAugCost(aug).repCost) {
+        const repCost = getAugCost(aug).repCost;
+        if (Number.isFinite(fac.playerReputation) && Number.isFinite(repCost) && fac.playerReputation >= repCost) {
           availableAugs.push(aug);
         }
       }
@@ -316,7 +317,8 @@ export class Sleeve extends Person implements SleevePerson {
         const aug = Augmentations[augName];
         if (!isAvailableForSleeve(aug)) continue;
 
-        if (fac.playerReputation > getAugCost(aug).repCost) {
+        const repCost = getAugCost(aug).repCost;
+        if (Number.isFinite(fac.playerReputation) && Number.isFinite(repCost) && fac.playerReputation >= repCost) {
           availableAugs.push(aug);
         }
       }

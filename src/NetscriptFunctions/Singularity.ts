@@ -960,7 +960,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         helpers.log(ctx, () => `You can't donate to '${facName}' because this faction does not offer any type of work`);
         return false;
       }
-      if (typeof amt !== "number" || amt <= 0 || isNaN(amt)) {
+      if (typeof amt !== "number" || !Number.isFinite(amt) || amt <= 0) {
         helpers.log(ctx, () => `Invalid donation amount: '${amt}'.`);
         return false;
       }
@@ -980,6 +980,10 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         return false;
       }
       const repGain = donate(amt, faction);
+      if (repGain <= 0) {
+        helpers.log(ctx, () => `Donation of ${formatMoney(amt)} to '${facName}' would not grant any reputation.`);
+        return false;
+      }
       helpers.log(ctx, () => `${formatMoney(amt)} donated to '${facName}' for ${formatReputation(repGain)} reputation`);
       return true;
     },

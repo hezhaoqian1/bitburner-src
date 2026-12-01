@@ -8,7 +8,7 @@ import { CheckBox, CheckBoxOutlineBlank, Construction, Search } from "@mui/icons
 import { Box, Button, Container, List, ListItemButton, Paper, TextField, Typography } from "@mui/material";
 import Tooltip from "@mui/material/Tooltip";
 
-import { GraftingWork } from "../../../Work/GraftingWork";
+import { GraftingWork, isGraftingWork } from "../../../Work/GraftingWork";
 import { Augmentations } from "../../../Augmentation/Augmentations";
 import { CONSTANTS } from "../../../Constants";
 import { hasAugmentationPrereqs } from "../../../Faction/FactionHelpers";
@@ -41,6 +41,9 @@ const canGraft = (aug: GraftableAugmentation | undefined): Result => {
   }
   if (Player.hasAugmentation(aug.augmentation.name)) {
     return { success: false, message: "You already own or have queued this augmentation." };
+  }
+  if (isGraftingWork(Player.currentWork) && Player.currentWork.augmentation === aug.augmentation.name) {
+    return { success: false, message: "You are already grafting this augmentation." };
   }
   if (Player.city !== CityName.NewTokyo) {
     return { success: false, message: "You must be in New Tokyo to begin grafting an augmentation." };
@@ -212,7 +215,7 @@ export const GraftingRoot = (): React.ReactElement => {
                   <Typography component="div" paddingBottom="1rem">
                     Cancelling grafting will <b>not</b> save grafting progress, and the money you spend will <b>not</b>{" "}
                     be returned.
-                    {!Player.hasAugmentation(AugmentationName.CongruityImplant) &&
+                    {!Player.hasAugmentation(AugmentationName.CongruityImplant, true) &&
                       effectiveSelectedAug !== AugmentationName.CongruityImplant && (
                         <>
                           <br />
