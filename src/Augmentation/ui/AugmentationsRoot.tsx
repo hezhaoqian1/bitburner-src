@@ -109,50 +109,52 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
 
   const queuedCount = Player.queuedAugmentations.length;
 
-  // Summarize valid queued augmentations cleanly for the install confirmation modal
-  const runningLevels = new Map<AugmentationName, number>();
-  for (const installed of Player.augmentations) {
-    if (!Augmentations[installed.name] || !Number.isInteger(installed.level) || installed.level < 1) continue;
-    runningLevels.set(installed.name, Math.max(runningLevels.get(installed.name) ?? 0, installed.level));
-  }
+  // Summarize valid queued augmentations cleanly only while the install confirmation modal is open
   const queuedSummaryItems: string[] = [];
-  let queuedNfgLevels = 0;
   let queuedValidCount = 0;
-  for (const queuedAug of Player.queuedAugmentations) {
-    if (!Augmentations[queuedAug.name]) continue;
-    const isRepeatable =
-      queuedAug.name === AugmentationName.NeuroFluxGovernor || queuedAug.name === AugmentationName.TheThread;
-    const currentLevel = runningLevels.get(queuedAug.name) ?? 0;
-    if (
-      !Number.isInteger(queuedAug.level) ||
-      queuedAug.level <= currentLevel ||
-      (!isRepeatable && (currentLevel !== 0 || queuedAug.level !== 1))
-    ) {
-      continue;
+  if (installOpen) {
+    const runningLevels = new Map<AugmentationName, number>();
+    for (const installed of Player.augmentations) {
+      if (!Augmentations[installed.name] || !Number.isInteger(installed.level) || installed.level < 1) continue;
+      runningLevels.set(installed.name, Math.max(runningLevels.get(installed.name) ?? 0, installed.level));
     }
-    runningLevels.set(queuedAug.name, queuedAug.level);
-    queuedValidCount++;
-    if (queuedAug.name === AugmentationName.NeuroFluxGovernor) {
-      queuedNfgLevels++;
-    } else if (queuedAug.name === AugmentationName.TheThread) {
-      const existingIdx = queuedSummaryItems.findIndex((item) => item.startsWith(AugmentationName.TheThread));
-      const label = `${AugmentationName.TheThread} (Level ${queuedAug.level})`;
-      if (existingIdx >= 0) {
-        queuedSummaryItems[existingIdx] = label;
-      } else {
-        queuedSummaryItems.push(label);
+    let queuedNfgLevels = 0;
+    for (const queuedAug of Player.queuedAugmentations) {
+      if (!Augmentations[queuedAug.name]) continue;
+      const isRepeatable =
+        queuedAug.name === AugmentationName.NeuroFluxGovernor || queuedAug.name === AugmentationName.TheThread;
+      const currentLevel = runningLevels.get(queuedAug.name) ?? 0;
+      if (
+        !Number.isInteger(queuedAug.level) ||
+        queuedAug.level <= currentLevel ||
+        (!isRepeatable && (currentLevel !== 0 || queuedAug.level !== 1))
+      ) {
+        continue;
       }
-    } else {
-      queuedSummaryItems.push(queuedAug.name);
+      runningLevels.set(queuedAug.name, queuedAug.level);
+      queuedValidCount++;
+      if (queuedAug.name === AugmentationName.NeuroFluxGovernor) {
+        queuedNfgLevels++;
+      } else if (queuedAug.name === AugmentationName.TheThread) {
+        const existingIdx = queuedSummaryItems.findIndex((item) => item.startsWith(AugmentationName.TheThread));
+        const label = `${AugmentationName.TheThread} (Level ${queuedAug.level})`;
+        if (existingIdx >= 0) {
+          queuedSummaryItems[existingIdx] = label;
+        } else {
+          queuedSummaryItems.push(label);
+        }
+      } else {
+        queuedSummaryItems.push(queuedAug.name);
+      }
     }
-  }
-  if (queuedNfgLevels > 0) {
-    const finalNfgLevel = runningLevels.get(AugmentationName.NeuroFluxGovernor) ?? queuedNfgLevels;
-    queuedSummaryItems.push(
-      queuedNfgLevels > 1
-        ? `${AugmentationName.NeuroFluxGovernor} (+${queuedNfgLevels} levels)`
-        : `${AugmentationName.NeuroFluxGovernor} - Level ${finalNfgLevel}`,
-    );
+    if (queuedNfgLevels > 0) {
+      const finalNfgLevel = runningLevels.get(AugmentationName.NeuroFluxGovernor) ?? queuedNfgLevels;
+      queuedSummaryItems.push(
+        queuedNfgLevels > 1
+          ? `${AugmentationName.NeuroFluxGovernor} (+${queuedNfgLevels} levels)`
+          : `${AugmentationName.NeuroFluxGovernor} - Level ${finalNfgLevel}`,
+      );
+    }
   }
   const visibleQueuedItems = queuedSummaryItems.slice(0, 5);
   const extraQueuedItemsCount = Math.max(0, queuedSummaryItems.length - visibleQueuedItems.length);

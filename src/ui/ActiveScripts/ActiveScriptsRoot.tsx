@@ -3,7 +3,7 @@
  * and provides information about all of the player's scripts that are currently running
  */
 import React, { useEffect, useRef, useState } from "react";
-import { Button, Tab, Tabs } from "@mui/material";
+import { Box, Button, Tab, Tabs } from "@mui/material";
 
 import { ActiveScriptsPage } from "./ActiveScriptsPage";
 import { RecentScriptsPage } from "./RecentScriptsPage";
@@ -98,7 +98,7 @@ export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.R
 
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center" }}>
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, pr: { md: "200px" } }}>
         <Tabs
           value={tab}
           onChange={handleChange}
@@ -138,7 +138,7 @@ export function ActiveScriptsRoot({ page, serverName }: ComponentProps): React.R
         <Button color="error" onClick={killAllScripts} sx={{ margin: 0 }}>
           Kill All Scripts
         </Button>
-      </div>
+      </Box>
 
       {tab === ComplexPage.ActiveScripts && <ActiveScriptsPage serverName={serverName} />}
       {tab === SimplePage.RecentlyKilledScripts && <RecentScriptsPage />}

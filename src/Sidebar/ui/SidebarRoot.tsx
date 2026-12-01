@@ -54,6 +54,7 @@ import { AugmentationName } from "@enums";
 
 import { ProgramsSeen } from "../../Programs/ui/ProgramsRoot";
 import { InvitationsSeen } from "../../Faction/ui/FactionsRoot";
+import { hasSavedFavorFactions } from "../../Milestones/postResetRecovery";
 import { commitHash } from "../../utils/helpers/commitHash";
 import { useRerender } from "../../ui/React/hooks";
 import { GameCycleEvents } from "../../GameCycleEvents";
@@ -184,6 +185,7 @@ function computeSidebarState(): SidebarState {
     Player.factionRumors.size > 0 ||
     Player.augmentations.length > 0 ||
     Player.queuedAugmentations.length > 0 ||
+    hasSavedFavorFactions() ||
     knowAboutBitverse();
 
   const canOpenAugmentations =
