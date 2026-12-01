@@ -34,7 +34,7 @@ interface LocationMarkerMeta {
 const LOCATION_TYPE_MARKERS: Record<LocationType, LocationMarkerMeta> = {
   [LocationType.TechVendor]: { symbol: "V", legend: "Tech Vendor (Servers / RAM / TOR)" },
   [LocationType.TravelAgency]: { symbol: "T", legend: "Travel Agency" },
-  [LocationType.Company]: { symbol: "C", legend: "Company" },
+  [LocationType.Company]: { symbol: "C", legend: "Company (Jobs / Infiltration)" },
   [LocationType.Gym]: { symbol: "G", legend: "Gym" },
   [LocationType.University]: { symbol: "U", legend: "University" },
   [LocationType.Hospital]: { symbol: "H", legend: "Hospital" },
@@ -142,7 +142,7 @@ function getLocationTooltip(location: Location): string {
       : `${location.name} — Special`;
   }
   if (location.types.includes(LocationType.Company)) {
-    return `${location.name} — Company`;
+    return `${location.name} — Company (Jobs)`;
   }
   return location.name;
 }

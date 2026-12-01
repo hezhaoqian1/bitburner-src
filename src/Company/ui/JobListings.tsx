@@ -29,10 +29,23 @@ export function JobListings({ company, currentPosition }: JobListingsProps): Rea
     jobsToShow.push(job);
   }
 
+  const promotionJobs = new Set<string>();
+  let promoCursor = currentPosition?.nextPosition ?? null;
+  while (promoCursor && !promotionJobs.has(promoCursor) && company.hasPosition(promoCursor)) {
+    promotionJobs.add(promoCursor);
+    promoCursor = CompanyPositions[promoCursor].nextPosition;
+  }
+
   return (
     <>
       {jobsToShow.map((job) => (
-        <ApplyToJobButton key={job.name} company={company} position={job} qualified={qualifiedJobs.has(job.name)} />
+        <ApplyToJobButton
+          key={job.name}
+          company={company}
+          position={job}
+          qualified={qualifiedJobs.has(job.name)}
+          isPromotion={promotionJobs.has(job.name)}
+        />
       ))}
     </>
   );

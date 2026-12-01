@@ -15,6 +15,14 @@ import { asProgramFilePath } from "../Paths/ProgramFilePath";
 export const isCreateProgramWork = (w: PlayerBaseWork | null): w is CreateProgramWork =>
   w !== null && w.type === WorkType.CREATE_PROGRAM;
 
+const PORT_OPENER_NS_METHOD: Partial<Record<CompletedProgramName, string>> = {
+  [CompletedProgramName.bruteSsh]: "brutessh",
+  [CompletedProgramName.ftpCrack]: "ftpcrack",
+  [CompletedProgramName.relaySmtp]: "relaysmtp",
+  [CompletedProgramName.httpWorm]: "httpworm",
+  [CompletedProgramName.sqlInject]: "sqlinject",
+};
+
 interface CreateProgramWorkParams {
   programName: CompletedProgramName;
   singularity: boolean;
@@ -94,6 +102,12 @@ export class CreateProgramWork extends PlayerBaseWork {
           `You've finished creating ${programName}!`,
           "The new program can be found on your home computer.",
         ];
+        const portOpenerMethod = PORT_OPENER_NS_METHOD[this.programName];
+        if (portOpenerMethod) {
+          lines.push(
+            `To use it: 'connect <target>', run '${programName}', then 'NUKE.exe' (or call ns.${portOpenerMethod}(target) in scripts — keep it on 'home', no scp needed).`,
+          );
+        }
         dialogBoxCreate(lines.join("\n"));
       }
 

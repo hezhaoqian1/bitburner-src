@@ -10,6 +10,14 @@ import { isCreateProgramWork } from "../Work/CreateProgramWork";
 import { CompletedProgramName } from "@enums";
 import { getDarkscapeNavigator } from "../DarkNet/api/DarknetEngineApi";
 
+const PORT_OPENER_NS_METHOD: Partial<Record<CompletedProgramName, string>> = {
+  [CompletedProgramName.bruteSsh]: "brutessh",
+  [CompletedProgramName.ftpCrack]: "ftpcrack",
+  [CompletedProgramName.relaySmtp]: "relaysmtp",
+  [CompletedProgramName.httpWorm]: "httpworm",
+  [CompletedProgramName.sqlInject]: "sqlinject",
+};
+
 //Posts a "help" message if connected to DarkWeb
 export function checkIfConnectedToDarkweb(): void {
   const server = Player.getCurrentServer();
@@ -85,8 +93,15 @@ export function buyDarkwebItem(itemName: string): void {
     Player.finishWork(true);
   }
 
+  const portOpenerMethod = PORT_OPENER_NS_METHOD[item.program];
+  const usageHint = portOpenerMethod
+    ? ` To use it: 'connect <target>', run '${item.program}', then 'NUKE.exe' (or call ns.${portOpenerMethod}(target) in scripts — keep it on 'home', no scp needed).`
+    : "";
   Terminal.print(
-    "You have purchased the " + item.program + " program. The new program can be found on your home computer.",
+    "You have purchased the " +
+      item.program +
+      " program. The new program can be found on your home computer." +
+      usageHint,
   );
 
   if (item.program === CompletedProgramName.darkscape) {

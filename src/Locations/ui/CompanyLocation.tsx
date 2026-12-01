@@ -10,6 +10,7 @@ import { Locations } from "../Locations";
 import { CompanyName } from "@enums";
 
 import { Companies } from "../../Company/Companies";
+import type { CompanyPosition } from "../../Company/CompanyPosition";
 import { CompanyPositions } from "../../Company/CompanyPositions";
 
 import { Reputation } from "../../ui/React/Reputation";
@@ -24,6 +25,8 @@ import { JobSummary } from "../../Company/ui/JobSummary";
 import { StatsTable } from "../../ui/React/StatsTable";
 import { JobListings } from "../../Company/ui/JobListings";
 import { addRepToFavor } from "../../Faction/formulas/favor";
+import { getJobRequirements } from "../../Company/GetJobRequirements";
+import { Settings } from "../../Settings/Settings";
 
 interface IProps {
   companyName: CompanyName;
@@ -84,10 +87,37 @@ export function CompanyLocation(props: IProps): React.ReactElement {
   }
 
   const isEmployedHere = currentPosition != null;
+  const qualifiesForAnyPosition =
+    !isEmployedHere && company.companyPositions.size > 0
+      ? [...company.companyPositions].some((posName) => Player.isQualified(company, CompanyPositions[posName]))
+      : true;
+
+  const immediateNextPosition: CompanyPosition | null =
+    currentPosition?.nextPosition && company.hasPosition(currentPosition.nextPosition)
+      ? CompanyPositions[currentPosition.nextPosition]
+      : null;
+  const isQualifiedForNextPosition =
+    immediateNextPosition !== null && Player.isQualified(company, immediateNextPosition);
+  let targetPromotionPosition: CompanyPosition | null = immediateNextPosition;
+  if (isQualifiedForNextPosition && immediateNextPosition !== null) {
+    let promoted: CompanyPosition = immediateNextPosition;
+    const visited = new Set([promoted.name]);
+    while (promoted.nextPosition && !visited.has(promoted.nextPosition) && company.hasPosition(promoted.nextPosition)) {
+      const candidate: CompanyPosition = CompanyPositions[promoted.nextPosition];
+      if (!Player.isQualified(company, candidate)) break;
+      visited.add(candidate.name);
+      promoted = candidate;
+    }
+    targetPromotionPosition = promoted;
+  }
+  const unmetPromotionReqs =
+    immediateNextPosition !== null && !isQualifiedForNextPosition
+      ? getJobRequirements(company, immediateNextPosition).filter((req) => !req.isSatisfied(Player))
+      : [];
 
   return (
     <>
-      <Box sx={{ display: "grid", width: "fit-content", minWidth: "25em" }}>
+      <Box sx={{ display: "grid", width: "fit-content", minWidth: "25em", pr: { md: "180px" } }}>
         {isEmployedHere && (
           <Paper sx={{ p: "0.5em 1em", mt: 2, mb: 2 }}>
             <JobSummary company={company} position={currentPosition} />
@@ -125,6 +155,22 @@ export function CompanyLocation(props: IProps): React.ReactElement {
                 ],
               ]}
             />
+            <Typography variant="body2" color="secondary" sx={{ mt: 1, maxWidth: "48ch" }}>
+              Reputation unlocks promotions (apply again once qualified) and becomes permanent Company Favor after
+              resets.{company.relatedFaction ? " High reputation here can also earn a faction invitation." : ""}
+            </Typography>
+            {targetPromotionPosition !== null &&
+              (isQualifiedForNextPosition ? (
+                <Typography variant="body2" sx={{ color: Settings.theme.success, mt: 1 }}>
+                  Promotion ready: <b>{targetPromotionPosition.name}</b> — click Promote below (promotions are not
+                  automatic).
+                </Typography>
+              ) : (
+                <Typography variant="body2" color="secondary" sx={{ mt: 1, maxWidth: "48ch" }}>
+                  Next promotion (<b>{targetPromotionPosition.name}</b>) needs:{" "}
+                  {unmetPromotionReqs.map((r) => r.toString()).join(", ")}.
+                </Typography>
+              ))}
           </Paper>
         )}
 
@@ -140,6 +186,13 @@ export function CompanyLocation(props: IProps): React.ReactElement {
               onClose={() => setQuitOpen(false)}
             />
           </Box>
+        )}
+
+        {!isEmployedHere && company.companyPositions.size > 0 && !qualifiesForAnyPosition && (
+          <Typography variant="body2" sx={{ color: "warning.main", mt: 1, mb: 1, maxWidth: "56ch" }}>
+            You don&apos;t meet the stat requirements for any role at {company.name} yet. Hover a job below to see its
+            requirements, or start at Joe&apos;s Guns / FoodNStuff (no skill requirements).
+          </Typography>
         )}
 
         {company.companyPositions.size > 0 && <JobListings company={company} currentPosition={currentPosition} />}

@@ -15,10 +15,11 @@ interface ApplyToJobProps {
   company: Company;
   position: CompanyPosition;
   qualified: boolean;
+  isPromotion?: boolean;
 }
 
 /** React Component for a button that's used to apply for a job */
-export function ApplyToJobButton({ company, position, qualified }: ApplyToJobProps): React.ReactElement {
+export function ApplyToJobButton({ company, position, qualified, isPromotion }: ApplyToJobProps): React.ReactElement {
   const reqs = getJobRequirements(company, position);
   const positionRequirements =
     reqs.length == 0 ? (
@@ -61,7 +62,11 @@ export function ApplyToJobButton({ company, position, qualified }: ApplyToJobPro
       onClick={applyForJob}
       tooltipProps={{ style: { display: "grid" } }}
     >
-      {position.applyText}
+      {isPromotion
+        ? qualified
+          ? `Promote to ${position.name}`
+          : `Next promotion: ${position.name}`
+        : position.applyText}
     </ButtonWithTooltip>
   );
 }

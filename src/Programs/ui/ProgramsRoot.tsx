@@ -11,6 +11,8 @@ import { Settings } from "../../Settings/Settings";
 import { Programs } from "../Programs";
 import { CreateProgramWork, isCreateProgramWork } from "../../Work/CreateProgramWork";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { calculateIntelligenceBonus } from "../../PersonObjects/formulas/intelligence";
+import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
 
 export const ProgramsSeen = new Set<string>();
 
@@ -58,12 +60,17 @@ export function ProgramsRoot(): React.ReactElement {
   };
 
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0, mb: 10 }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, mb: 10, pr: { md: "180px" } }}>
       <Typography variant="h4">Create program</Typography>
       <Typography>
         This page displays any programs that you are able to create. Writing the code for a program takes time, which
         can vary based on how complex the program is. If you are working on creating a program you can cancel at any
         time. Your progress will be saved and you can continue later.
+      </Typography>
+      <Typography color="secondary" sx={{ mt: 1 }}>
+        {Player.hasTorRouter()
+          ? "Tip: Higher Hacking speeds up coding, and paused progress is saved on 'home' (*-INC). Since you own a TOR router, you can also buy programs instantly in Terminal with 'buy -l'."
+          : "Tip: Higher Hacking speeds up coding, and paused progress is saved on 'home' (*-INC). Or buy a TOR router ($200k at a Tech Vendor 'V' in City) to buy programs instantly in Terminal with 'buy -l'."}
       </Typography>
 
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", my: 1 }}>
@@ -72,6 +79,25 @@ export function ProgramsRoot(): React.ReactElement {
           if (create === null) return <></>;
           const curCompletion = getProgCompletion(program.name);
           const hackingLevelRemaining = getHackingLevelRemaining(create.level);
+          const isWorkingOnThis =
+            isCreateProgramWork(Player.currentWork) && Player.currentWork.programName === program.name;
+          const isUnlockedUnowned = !Player.hasProgram(program.name) && create.req();
+          let estMs = 0;
+          if (isUnlockedUnowned) {
+            const reqLvl = Math.max(1, Number.isFinite(create.level) ? create.level : 1);
+            const rawMult =
+              (Player.skills.hacking / reqLvl) * calculateIntelligenceBonus(Player.skills.intelligence, 3);
+            const skillMult = Math.max(1, Number.isFinite(rawMult) ? 1 + (rawMult - 1) / 5 : 1);
+            let remainingUnits: number;
+            if (isWorkingOnThis && isCreateProgramWork(Player.currentWork)) {
+              remainingUnits = Math.max(0, Player.currentWork.unitNeeded() - Player.currentWork.unitCompleted);
+            } else if (curCompletion !== -1) {
+              remainingUnits = create.time * (1 - curCompletion / 100);
+            } else {
+              remainingUnits = create.time;
+            }
+            estMs = remainingUnits / skillMult;
+          }
 
           return (
             <Box
@@ -85,9 +111,8 @@ export function ProgramsRoot(): React.ReactElement {
                     (create.req() && <Create sx={{ mr: 1 }} />) || <Lock sx={{ mr: 1 }} />}
                   {program.name}
                 </Typography>
-                {!Player.hasProgram(program.name) &&
-                  create.req() &&
-                  (isCreateProgramWork(Player.currentWork) && Player.currentWork.programName === program.name ? (
+                {isUnlockedUnowned &&
+                  (isWorkingOnThis ? (
                     //Button if the program is currently being worked on
                     <Button
                       sx={{ my: 1, width: "100%" }}
@@ -113,7 +138,7 @@ export function ProgramsRoot(): React.ReactElement {
                         Router.toPage(Page.Work);
                       }}
                     >
-                      Create program
+                      {curCompletion !== -1 ? "Resume program" : "Create program"}
                     </Button>
                   ))}
                 {Player.hasProgram(program.name) || hackingLevelRemaining === 0 || (
@@ -129,10 +154,15 @@ export function ProgramsRoot(): React.ReactElement {
                   </Typography>
                 )}
                 {/*Displays the current completion of the program currently being created*/}
-                {isCreateProgramWork(Player.currentWork) && Player.currentWork.programName === program.name && (
+                {isWorkingOnThis && isCreateProgramWork(Player.currentWork) && (
                   <Typography color={Settings.theme.infolight}>
                     <b>Current completion:</b>{" "}
                     {((100 * Player.currentWork.unitCompleted) / Player.currentWork.unitNeeded()).toFixed(2)}%
+                  </Typography>
+                )}
+                {isUnlockedUnowned && Number.isFinite(estMs) && estMs > 0 && (
+                  <Typography color="secondary">
+                    <b>Est. time (focused):</b> ~{convertTimeMsToTimeElapsedString(estMs)}
                   </Typography>
                 )}
                 <Typography>{create.tooltip}</Typography>
