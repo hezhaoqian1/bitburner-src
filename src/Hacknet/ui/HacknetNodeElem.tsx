@@ -31,6 +31,20 @@ import TableRow from "@mui/material/TableRow";
 import Tooltip from "@mui/material/Tooltip";
 import { formatRam } from "../../ui/formatNumber";
 import { calculateMoneyGainRate } from "../formulas/HacknetNodes";
+import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
+
+const MAX_DISPLAY_PAYBACK_MS = 1e15;
+
+export function formatHacknetPayback(cost: number, rateIncrease: number): string | null {
+  if (!Number.isFinite(cost) || !Number.isFinite(rateIncrease) || cost <= 0 || rateIncrease <= 0) {
+    return null;
+  }
+  const paybackMs = (cost / rateIncrease) * 1000;
+  if (!Number.isFinite(paybackMs) || paybackMs <= 0 || paybackMs > MAX_DISPLAY_PAYBACK_MS) {
+    return null;
+  }
+  return convertTimeMsToTimeElapsedString(paybackMs);
+}
 
 interface IProps {
   node: HacknetNode;
@@ -60,11 +74,13 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
       calculateMoneyGainRate(node.level + multiplier, node.ram, node.cores, Player.mults.hacknet_node_money) -
       node.moneyGainRatePerSecond;
     const upgradeLevelCost = node.calculateLevelUpgradeCost(multiplier, Player.mults.hacknet_node_level_cost);
+    const levelPayback = formatHacknetPayback(upgradeLevelCost, increase);
     upgradeLevelButton = (
       <Tooltip
         title={
           <Typography>
             +<MoneyRate money={increase} />
+            {levelPayback ? ` (Payback: ~${levelPayback})` : ""}
           </Typography>
         }
       >
@@ -102,11 +118,13 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
         Player.mults.hacknet_node_money,
       ) - node.moneyGainRatePerSecond;
     const upgradeRamCost = node.calculateRamUpgradeCost(multiplier, Player.mults.hacknet_node_ram_cost);
+    const ramPayback = formatHacknetPayback(upgradeRamCost, increase);
     upgradeRAMButton = (
       <Tooltip
         title={
           <Typography>
             +<MoneyRate money={increase} />
+            {ramPayback ? ` (Payback: ~${ramPayback})` : ""}
           </Typography>
         }
       >
@@ -146,11 +164,13 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
       calculateMoneyGainRate(node.level, node.ram, node.cores + multiplier, Player.mults.hacknet_node_money) -
       node.moneyGainRatePerSecond;
     const upgradeCoreCost = node.calculateCoreUpgradeCost(multiplier, Player.mults.hacknet_node_core_cost);
+    const corePayback = formatHacknetPayback(upgradeCoreCost, increase);
     upgradeCoresButton = (
       <Tooltip
         title={
           <Typography>
             +<MoneyRate money={increase} />
+            {corePayback ? ` (Payback: ~${corePayback})` : ""}
           </Typography>
         }
       >

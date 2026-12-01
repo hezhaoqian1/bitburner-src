@@ -106,7 +106,7 @@ export function HacknetRoot(): React.ReactElement {
   });
 
   return (
-    <>
+    <Box sx={{ pr: { md: "180px" } }}>
       <Typography variant="h4">Hacknet {hasHacknetServers() ? "Servers" : "Nodes"}</Typography>
       <GeneralInfo hasHacknetServers={hasHacknetServers()} />
 
@@ -142,6 +142,6 @@ export function HacknetRoot(): React.ReactElement {
 
       <Box sx={{ display: "grid", width: "100%", gridTemplateColumns: "repeat(auto-fit, 30em)" }}>{nodes}</Box>
       {hasServers && open && <HashUpgradeModal open={open} onClose={handleCloseModal} />}
-    </>
+    </Box>
   );
 }

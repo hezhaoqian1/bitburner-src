@@ -5,6 +5,8 @@ import { Player } from "@player";
 import { Money } from "../../ui/React/Money";
 
 import Button from "@mui/material/Button";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 
 interface IProps {
   multiplier: number | string;
@@ -15,9 +17,13 @@ interface IProps {
 /** React Component for the button that is used to purchase new Hacknet Nodes */
 export function PurchaseButton(props: IProps): React.ReactElement {
   const cost = props.cost;
+  const isAtServerLimit = hasHacknetServers() && hasMaxNumberHacknetServers();
+  const canAfford = Player.canAfford(cost);
+  const disabled = isAtServerLimit || !canAfford;
+
   let text;
   if (hasHacknetServers()) {
-    if (hasMaxNumberHacknetServers()) {
+    if (isAtServerLimit) {
       text = <>Hacknet Server limit reached</>;
     } else {
       text = (
@@ -36,9 +42,20 @@ export function PurchaseButton(props: IProps): React.ReactElement {
     );
   }
 
+  let disabledReason = "";
+  if (isAtServerLimit) {
+    disabledReason = "Maximum Hacknet Servers reached.";
+  } else if (!canAfford) {
+    disabledReason = "Not enough money.";
+  }
+
   return (
-    <Button disabled={!Player.canAfford(cost)} onClick={props.onClick}>
-      {text}
-    </Button>
+    <Tooltip title={disabledReason ? <Typography>{disabledReason}</Typography> : ""}>
+      <span>
+        <Button disabled={disabled} onClick={props.onClick}>
+          {text}
+        </Button>
+      </span>
+    </Tooltip>
   );
 }

@@ -15,6 +15,9 @@ import { Hashes } from "../../ui/React/Hashes";
 import { Paper, Typography } from "@mui/material";
 import { StatsTable } from "../../ui/React/StatsTable";
 import { Tooltip } from "@mui/material";
+import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
+
+const MAX_DISPLAY_PAYBACK_MS = 1e15;
 
 interface IProps {
   totalProduction: number;
@@ -22,10 +25,12 @@ interface IProps {
 
 export function PlayerInfo(props: IProps): React.ReactElement {
   const hasServers = hasHacknetServers();
+  const moneySpent = -Player.moneySourceA.hacknet_expenses || 0;
+  const moneyProduced = Player.moneySourceA.hacknet;
 
   const rows: React.ReactNode[][] = [];
-  rows.push(["Money Spent:", <Money key="money" money={-Player.moneySourceA.hacknet_expenses || 0} />]);
-  rows.push(["Money Produced:", <Money key="money" money={Player.moneySourceA.hacknet} />]);
+  rows.push(["Money Spent:", <Money key="money" money={moneySpent} />]);
+  rows.push(["Money Produced:", <Money key="money" money={moneyProduced} />]);
   if (hasServers) {
     rows.push([
       "Hashes:",
@@ -50,6 +55,21 @@ export function PlayerInfo(props: IProps): React.ReactElement {
     ]);
   } else {
     rows.push(["Production Rate:", <MoneyRate key="moneyRate" money={props.totalProduction} />]);
+    if (Number.isFinite(moneySpent) && moneySpent > 0 && Number.isFinite(moneyProduced)) {
+      if (moneyProduced >= moneySpent) {
+        rows.push([
+          "Break-even:",
+          <Typography key="breakeven" component="span" sx={{ color: "success.main" }}>
+            Broken even!
+          </Typography>,
+        ]);
+      } else if (Number.isFinite(props.totalProduction) && props.totalProduction > 0) {
+        const remainingMs = ((moneySpent - moneyProduced) / props.totalProduction) * 1000;
+        if (Number.isFinite(remainingMs) && remainingMs > 0 && remainingMs <= MAX_DISPLAY_PAYBACK_MS) {
+          rows.push(["Break-even:", <span key="breakeven">~{convertTimeMsToTimeElapsedString(remainingMs)}</span>]);
+        }
+      }
+    }
   }
 
   return (
