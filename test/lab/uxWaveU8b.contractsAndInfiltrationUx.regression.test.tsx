@@ -187,10 +187,10 @@ describe("Wave U8-B — Coding Contracts & Infiltration Onboarding Clarity", () 
       "Reaching 0 HP sends you to the Hospital (costs up to 10% of current cash, max $100k per HP lost).",
     );
     expect(text).toContain("Cancelling voluntarily deals no extra damage or cash penalty.");
-    expect(text).toContain("Reputation (choose any joined faction on victory):");
-    expect(text).toContain("(temporarily drops after each infiltration and recovers over time)");
+    expect(text).toContain("Reputation (choose any joined faction that offers work on victory):");
+    expect(text).toContain("(temporarily drops after each successful infiltration and recovers over time)");
     expect(text).toContain(
-      "Difficulty and damage are lowered by Combat stats (Str/Def/Dex/Agi) and Charisma (train at a Gym or University), not Hacking.",
+      "Difficulty is lowered by Combat stats (Str/Def/Dex/Agi) and Charisma (train at a Gym or University), not Hacking; higher Defense also increases your max HP.",
     );
     expect(text).not.toContain("SoA reputation:");
     expect(text).not.toContain("WKSharmonizer");

@@ -122,7 +122,7 @@ export function CompanyLocation(props: IProps): React.ReactElement {
   const infiltrationTooltip =
     "Real-time keyboard minigame gauntlet" +
     (infiltrationFloors ? ` (${infiltrationFloors} floors)` : "") +
-    ". Opens a safe briefing screen first — win Cash or Faction Reputation for any joined faction.";
+    ". Opens a safe briefing screen first — win Cash or Faction Reputation for any joined faction that offers work.";
 
   return (
     <>

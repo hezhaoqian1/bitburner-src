@@ -50,7 +50,7 @@ export function GeneralInfo(props: IProps): React.ReactElement {
             Server reduces its hash rate by the percentage of its RAM you use.
           </Typography>
           <Typography variant="body2" sx={{ mt: 1, maxWidth: "75ch", color: "warning.main" }}>
-            Note: Hacknet Servers and unspent Hashes are reset when you install Augmentations.
+            Note: Hacknet Servers, unspent Hashes, and Hash upgrades are reset when you install Augmentations.
           </Typography>
         </>
       )}

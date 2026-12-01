@@ -98,7 +98,9 @@ describe("Wave U8-A: Hacknet Nodes ROI/Reset Clarity & Travel City Faction Exclu
     Player.bitNodeN = 9;
     Player.hacknetNodes = [];
     render(<HacknetRoot />);
-    expect(host.textContent).toContain("Hacknet Servers and unspent Hashes are reset when you install Augmentations.");
+    expect(host.textContent).toContain(
+      "Hacknet Servers, unspent Hashes, and Hash upgrades are reset when you install Augmentations.",
+    );
   });
 
   test("U8A-3: TravelAgencyRoot shows city exclusivity groups, legend, unaffordable disables & banned faction warnings", () => {

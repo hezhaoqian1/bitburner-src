@@ -132,7 +132,7 @@ export function Intro({ state }: IProps): React.ReactElement {
         </Typography>
         <Typography component="div">
           <ul style={{ marginTop: 0 }}>
-            <li>Reputation (choose any joined faction on victory): {formatReputation(repGain)}</li>
+            <li>Reputation (choose any joined faction that offers work on victory): {formatReputation(repGain)}</li>
             <li>Money: {formatMoney(moneyGain)}</li>
             {Player.factions.includes(FactionName.ShadowsOfAnarchy) && (
               <li>SoA reputation: {formatReputation(soaRepGain)}</li>
@@ -142,7 +142,7 @@ export function Intro({ state }: IProps): React.ReactElement {
               {marketRateMultiplier >= 0
                 ? formatPercent(marketRateMultiplier, marketRateMultiplier !== 100 ? 3 : 0)
                 : `0% (${formatPercent(marketRateMultiplier)})`}{" "}
-              (temporarily drops after each infiltration and recovers over time)
+              (temporarily drops after each successful infiltration and recovers over time)
             </li>
           </ul>
         </Typography>
@@ -173,8 +173,8 @@ export function Intro({ state }: IProps): React.ReactElement {
           sx={{ lineHeight: "1em", whiteSpace: "pre" }}
         >{`  Trivial       Normal        Hard        Brutal    Impossible`}</Typography>
         <Typography variant="body2" color="secondary" textAlign="center" sx={{ mt: 1, maxWidth: "68ch" }}>
-          Difficulty and damage are lowered by Combat stats (Str/Def/Dex/Agi) and Charisma (train at a Gym or
-          University), not Hacking.
+          Difficulty is lowered by Combat stats (Str/Def/Dex/Agi) and Charisma (train at a Gym or University), not
+          Hacking; higher Defense also increases your max HP.
         </Typography>
 
         {warningMessage && (
