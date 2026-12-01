@@ -2,6 +2,7 @@ import { Terminal } from "../../Terminal";
 import type { TerminalAction } from "../TerminalAction";
 import { Player } from "@player";
 import { BaseServer } from "../../Server/BaseServer";
+import { GetServer } from "../../Server/AllServers";
 import { HacknetServer } from "../../Hacknet/HacknetServer";
 import { Server } from "../../Server/Server";
 import { DarknetServer } from "../../Server/DarknetServer";
@@ -49,6 +50,10 @@ export function backdoor(args: (string | number | boolean)[], server: BaseServer
     );
     return;
   }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+    Terminal.error(`Cannot install a backdoor on frozen or offline Darknet server '${server.hostname}'.`);
+    return;
+  }
   if (server.requiredHackingSkill && server.requiredHackingSkill > Player.skills.hacking) {
     Terminal.error(
       `Your hacking skill (${Player.skills.hacking}) is too low to install a backdoor on '${server.hostname}' (requires Hacking ${server.requiredHackingSkill}).`,
@@ -70,7 +75,21 @@ export function backdoor(args: (string | number | boolean)[], server: BaseServer
   if (!(server instanceof Server || server instanceof DarknetServer)) {
     throw new Error("server should be normal server");
   }
+  const targetHostname = server.hostname;
   return Terminal.timedAction(calculateHackingTime(server, Player) / 4, "backdoor", () => {
+    if (server.hostname !== targetHostname || GetServer(targetHostname) !== server) {
+      Terminal.error(`Backdoor failed: Target server '${targetHostname}' is no longer active.`);
+      return;
+    }
+    if (!server.hasAdminRights) {
+      Terminal.error(`Backdoor failed: Root/admin access on '${targetHostname}' was lost.`);
+      return;
+    }
+    if (server instanceof DarknetServer && targetHostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+      Terminal.error(`Backdoor failed: Darknet server '${targetHostname}' is frozen or offline.`);
+      return;
+    }
+
     const wasBackdoored = server.backdoorInstalled;
     server.backdoorInstalled = true;
     if (!wasBackdoored && server instanceof DarknetServer) {

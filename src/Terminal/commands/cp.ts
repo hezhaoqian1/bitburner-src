@@ -1,5 +1,7 @@
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { combinePath, getFilenameOnly } from "../../Paths/FilePath";
 import { hasTextExtension } from "../../Paths/TextFilePath";
 import { hasScriptExtension } from "../../Paths/ScriptFilePath";
@@ -7,6 +9,14 @@ import { hasScriptExtension } from "../../Paths/ScriptFilePath";
 export function cp(args: (string | number | boolean)[], server: BaseServer): undefined {
   if (args.length !== 2) {
     return Terminal.error("Incorrect usage of cp command. Usage: cp [source filename] [destination]");
+  }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return Terminal.error(`cp failed: Darknet server '${server.hostname}' is frozen or offline.`);
+    }
+    if (!server.hasAdminRights) {
+      return Terminal.error(`cp failed: Darknet server '${server.hostname}' requires authentication first.`);
+    }
   }
   // Find the source file
   const sourceFilePath = Terminal.getFilepath(String(args[0]));

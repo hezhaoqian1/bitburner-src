@@ -20,20 +20,14 @@ import { isIPAddress } from "../Types/strings";
  * @returns Cost of purchasing the given server. Returns infinity for invalid arguments
  */
 export function getCloudServerCost(ram: number): number {
-  // TODO shift checks into
-  const sanitizedRam = Math.round(ram);
-  if (isNaN(sanitizedRam) || !isPowerOfTwo(sanitizedRam) || !(Math.sign(sanitizedRam) === 1)) {
+  if (!isPowerOfTwo(ram) || ram > getCloudServerMaxRam()) {
     return Infinity;
   }
 
-  if (sanitizedRam > getCloudServerMaxRam()) {
-    return Infinity;
-  }
-
-  const upg = Math.max(0, Math.log(sanitizedRam) / Math.log(2) - 6);
+  const upg = Math.max(0, Math.log(ram) / Math.log(2) - 6);
 
   return (
-    sanitizedRam *
+    ram *
     ServerConstants.BaseCostFor1GBOfRamServer *
     currentNodeMults.CloudServerCost *
     Math.pow(currentNodeMults.CloudServerSoftcap, upg)
@@ -121,7 +115,7 @@ export function getCloudServerMaxRam(): number {
 // Manually purchase a server (NOT through Netscript)
 export function purchaseServer(hostname: string, ram: number): void {
   const cost = getCloudServerCost(ram);
-  if (cost === Infinity) {
+  if (!Number.isFinite(cost)) {
     return;
   }
 
@@ -145,6 +139,11 @@ export function purchaseServer(hostname: string, ram: number): void {
 
   if (hostname == "") {
     dialogBoxCreate("You must enter a hostname for your new server!");
+    return;
+  }
+
+  if (isIPAddress(hostname)) {
+    dialogBoxCreate(`'${hostname}' is an IP address, not a valid hostname.`);
     return;
   }
 

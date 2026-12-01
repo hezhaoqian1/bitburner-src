@@ -87,6 +87,7 @@ export function resolveValidatedDirectory(relative: BasicDirectory, absolute: Di
 
 /** Check if a given directory exists on a server, e.g. for checking if the player can CD into that directory */
 export function directoryExistsOnServer(directory: Directory, server: BaseServer): boolean {
+  if (directory === root) return true;
   for (const scriptFilePath of server.scripts.keys()) if (scriptFilePath.startsWith(directory)) return true;
   for (const textFilePath of server.textFiles.keys()) if (textFilePath.startsWith(directory)) return true;
   return false;
