@@ -11,6 +11,7 @@ import {
   createUniqueRandomIp,
   DeleteServer,
   GetAllServers,
+  GetReachableServer,
   GetServer,
 } from "../../src/Server/AllServers";
 import { DarknetServer } from "../../src/Server/DarknetServer";
@@ -29,11 +30,18 @@ fixDoImportIssue();
 
 function getNonDarkwebDarknetServer(): DarknetServer {
   for (const s of GetAllServers(true)) {
-    if (s instanceof DarknetServer && s.hostname !== SpecialServers.DarkWeb && s.maxRam > 0) {
+    if (
+      s instanceof DarknetServer &&
+      s.hostname !== SpecialServers.DarkWeb &&
+      !s.isStationary &&
+      s.maxRam > 0 &&
+      s.serversOnNetwork.length > 0 &&
+      GetReachableServer(s.hostname) === s
+    ) {
       return s;
     }
   }
-  throw new Error("Expected at least one non-darkweb online DarknetServer");
+  throw new Error("Expected at least one reachable non-darkweb online DarknetServer");
 }
 
 function getTerminalOutputs(): Output[] {
