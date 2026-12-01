@@ -782,8 +782,9 @@ export function getRamCost(tree: string[], throwOnUndefined = false): number {
 
   let obj: RamTreeGeneric = RamCosts;
 
-  for (const branch of tree) {
-    const next = obj[branch];
+  for (let i = 0; i < tree.length; i++) {
+    const branch = tree[i];
+    const next = typeof branch === "string" && Object.hasOwn(obj, branch) ? obj[branch] : undefined;
     if (next === undefined) {
       // If no ram cost is defined (e.g. for removed functions), the cost is 0.
       const errorText = `No ram cost is defined for (ns.${tree.join(".")})`;
@@ -793,6 +794,11 @@ export function getRamCost(tree: string[], throwOnUndefined = false): number {
     if (next && typeof next === "object") {
       obj = next;
       continue;
+    }
+    if (i !== tree.length - 1) {
+      const errorText = `No ram cost is defined for (ns.${tree.join(".")})`;
+      if (throwOnUndefined) throw errorText;
+      return 0;
     }
 
     return typeof next === "function" ? next() : next;
