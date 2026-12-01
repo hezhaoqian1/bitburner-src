@@ -35,6 +35,8 @@ import { type AST, getFileType, getModuleScript, parseAST } from "../../utils/Sc
 import { RamCalculationErrorCode } from "../../Script/RamCalculationErrorCodes";
 import { hasScriptExtension, isLegacyScript, type ScriptFilePath } from "../../Paths/ScriptFilePath";
 import type { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import {
   convertKeyboardEventToKeyCombination,
   CurrentKeyBindings,
@@ -60,6 +62,39 @@ interface IProps {
 }
 
 let currentScript: OpenScript | null = null;
+
+/**
+ * Validates that a target server exists and, for non-darkweb Darknet servers,
+ * is online (`maxRam > 0`) and authenticated (`hasAdminRights`) before opening files in the Script Editor.
+ */
+export function getEditorServerAccessError(server: BaseServer | null, hostname: string): string | null {
+  if (server === null) {
+    return `Server ${hostname} does not exist.`;
+  }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return `Darknet server '${server.hostname}' is frozen or offline.`;
+    }
+    if (!server.hasAdminRights) {
+      return `Darknet server '${server.hostname}' requires authentication first.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the target server for opening a file in Script Editor, showing a dialog and
+ * returning null if the server does not exist or is a frozen/unauthenticated non-darkweb Darknet node.
+ */
+export function resolveEditorTargetServer(hostname: string): BaseServer | null {
+  const server = GetServer(hostname);
+  const accessError = getEditorServerAccessError(server, hostname);
+  if (accessError !== null || server === null) {
+    dialogBoxCreate(accessError ?? `Server ${hostname} does not exist.`);
+    return null;
+  }
+  return server;
+}
 
 function Root(props: IProps): React.ReactElement {
   const rerender = useRerender();
@@ -236,14 +271,14 @@ function Root(props: IProps): React.ReactElement {
         return;
       }
       // Check if "currentScript" is a script. It may be a text file.
+      const targetHostname = currentScript.hostname;
       const targetPath = currentScript.path;
       if (!hasScriptExtension(targetPath)) {
         dialogBoxCreate(`Cannot run ${targetPath}. It is not a script.`);
         return;
       }
       // Check if the current script's server is valid.
-      const server = GetServer(currentScript.hostname);
-      if (server === null) {
+      if (GetServer(targetHostname) === null) {
         return;
       }
 
@@ -256,7 +291,12 @@ function Root(props: IProps): React.ReactElement {
       // Always save before doing anything else.
       await save();
 
-      launchScriptFromEditor(server, targetPath, threads, args);
+      const liveServer = GetServer(targetHostname);
+      if (!liveServer) {
+        return;
+      }
+
+      launchScriptFromEditor(liveServer, targetPath, threads, args);
     },
     [save],
   );
@@ -634,6 +674,11 @@ function Root(props: IProps): React.ReactElement {
   }, []);
 
   function openFileInEditor(hostname: string, filename: ContentFilePath, initialCode?: string): void {
+    const server = resolveEditorTargetServer(hostname);
+    if (server === null) {
+      return;
+    }
+
     const existingIdx = openScripts.findIndex((script) => script.hostname === hostname && script.path === filename);
     if (existingIdx >= 0) {
       onTabClick(existingIdx);
@@ -641,8 +686,7 @@ function Root(props: IProps): React.ReactElement {
       return;
     }
 
-    const server = GetServer(hostname);
-    const code = server?.getContentFile(filename)?.content ?? initialCode ?? "";
+    const code = server.getContentFile(filename)?.content ?? initialCode ?? "";
     const newScript = new OpenScript(
       filename,
       code,

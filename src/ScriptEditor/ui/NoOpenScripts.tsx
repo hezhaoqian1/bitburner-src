@@ -15,6 +15,7 @@ import { isLegacyScript, resolveScriptFilePath } from "../../Paths/ScriptFilePat
 import { resolveTextFilePath } from "../../Paths/TextFilePath";
 import { GetServer } from "../../Server/AllServers";
 import type { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { Settings } from "../../Settings/Settings";
 import { formatRam } from "../../ui/formatNumber";
@@ -46,8 +47,12 @@ export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactEl
   const home = Player.getHomeComputer();
   const currentServer = GetServer(Player.currentServer);
   const homeScripts = getSortedServerScripts(home);
+  const isBlockedDarknetServer =
+    currentServer instanceof DarknetServer &&
+    currentServer.hostname !== SpecialServers.DarkWeb &&
+    (!(currentServer.maxRam > 0) || !currentServer.hasAdminRights);
   const remoteScripts =
-    currentServer !== null && currentServer.hostname !== SpecialServers.Home
+    currentServer !== null && currentServer.hostname !== SpecialServers.Home && !isBlockedDarknetServer
       ? getSortedServerScripts(currentServer)
       : [];
 

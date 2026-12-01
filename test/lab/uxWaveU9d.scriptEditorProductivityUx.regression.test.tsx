@@ -13,9 +13,11 @@ import { prestigeWorkerScripts } from "../../src/NetscriptWorker";
 import { resolveScriptFilePath } from "../../src/Paths/ScriptFilePath";
 import { resolveTextFilePath } from "../../src/Paths/TextFilePath";
 import { RamCalculationErrorCode } from "../../src/Script/RamCalculationErrorCodes";
+import { openScripts } from "../../src/ScriptEditor/EditorData";
 import { NoOpenScripts } from "../../src/ScriptEditor/ui/NoOpenScripts";
 import { OpenScript } from "../../src/ScriptEditor/ui/OpenScript";
 import { ScriptEditorContextProvider, useScriptEditorContext } from "../../src/ScriptEditor/ui/ScriptEditorContext";
+import { getEditorServerAccessError, resolveEditorTargetServer } from "../../src/ScriptEditor/ui/ScriptEditorRoot";
 import {
   DEFAULT_NEW_SCRIPT_TEMPLATE,
   DEFAULT_NEW_TS_SCRIPT_TEMPLATE,
@@ -25,7 +27,8 @@ import {
 } from "../../src/ScriptEditor/ui/scriptEditorHelpers";
 import { StatusBar } from "../../src/ScriptEditor/ui/StatusBar";
 import { Toolbar } from "../../src/ScriptEditor/ui/Toolbar";
-import { GetServer } from "../../src/Server/AllServers";
+import { AddToAllServers, DeleteServer, GetServer } from "../../src/Server/AllServers";
+import { DarknetServer } from "../../src/Server/DarknetServer";
 import { SpecialServers } from "../../src/Server/data/SpecialServers";
 import { Settings } from "../../src/Settings/Settings";
 import { TTheme } from "../../src/Themes/ui/Theme";
@@ -658,5 +661,120 @@ describe("Wave U9-B1 — Script Editor Productivity, Empty Hub, RAM Breakdown, R
     expect(nodeRef.current).toBeNull();
     jest.advanceTimersByTime(10000);
     expect(rerenderSpy).toHaveBeenCalledTimes(2);
+  });
+
+  test("Darknet auth/freeze guard: NoOpenScripts & editor server guard block unauthenticated/frozen non-darkweb Darknet servers and missing servers while allowing authenticated Darknet & darkweb", () => {
+    const dialogSpy = jest.spyOn(DialogBox, "dialogBoxCreate").mockImplementation(() => {});
+    const openSpy = jest.fn();
+
+    const dnet = new DarknetServer();
+    dnet.hostname = "dnet-u9b1-guard";
+    dnet.maxRam = 16;
+    dnet.hasAdminRights = false;
+    const secretPath = resolveScriptFilePath("dnet-secret.js");
+    const darkwebPath = resolveScriptFilePath("darkweb-note.js");
+    if (!secretPath || !darkwebPath) {
+      throw new Error("Expected script paths to resolve");
+    }
+    dnet.writeToScriptFile(secretPath, "export async function main(ns) { ns.tprint('secret'); }");
+
+    const hadDarkweb = GetServer(SpecialServers.DarkWeb);
+    const darkweb = hadDarkweb instanceof DarknetServer ? hadDarkweb : new DarknetServer();
+    if (!(hadDarkweb instanceof DarknetServer)) {
+      darkweb.hostname = SpecialServers.DarkWeb;
+      darkweb.maxRam = 0;
+      darkweb.hasAdminRights = false;
+      AddToAllServers(darkweb);
+    }
+    darkweb.writeToScriptFile(darkwebPath, "export async function main(ns) { ns.tprint('darkweb'); }");
+
+    AddToAllServers(dnet);
+    const savedOpenCount = openScripts.length;
+
+    try {
+      // 1. Unauthenticated non-darkweb DarknetServer: NoOpenScripts hides scripts, server guard blocks opening
+      Player.currentServer = dnet.hostname;
+      act(() => {
+        ReactDOM.render(withTheme(React.createElement(NoOpenScripts, { onOpenFile: openSpy })), host);
+      });
+      expect(host.textContent).not.toContain(`Scripts on ${dnet.hostname}`);
+      expect(host.textContent).not.toContain("dnet-secret.js");
+
+      dialogSpy.mockClear();
+      expect(getEditorServerAccessError(dnet, dnet.hostname)).toBe(
+        `Darknet server '${dnet.hostname}' requires authentication first.`,
+      );
+      expect(resolveEditorTargetServer(dnet.hostname)).toBeNull();
+      expect(dialogSpy).toHaveBeenCalledWith(`Darknet server '${dnet.hostname}' requires authentication first.`);
+      expect(openScripts).toHaveLength(savedOpenCount);
+
+      // 2. Frozen non-darkweb DarknetServer (hasAdminRights=true, maxRam=0): NoOpenScripts hides scripts, guard blocks opening
+      dnet.hasAdminRights = true;
+      dnet.maxRam = 0;
+      act(() => {
+        ReactDOM.render(withTheme(React.createElement(NoOpenScripts, { onOpenFile: openSpy })), host);
+      });
+      expect(host.textContent).not.toContain(`Scripts on ${dnet.hostname}`);
+      expect(host.textContent).not.toContain("dnet-secret.js");
+
+      dialogSpy.mockClear();
+      expect(getEditorServerAccessError(dnet, dnet.hostname)).toBe(
+        `Darknet server '${dnet.hostname}' is frozen or offline.`,
+      );
+      expect(resolveEditorTargetServer(dnet.hostname)).toBeNull();
+      expect(dialogSpy).toHaveBeenCalledWith(`Darknet server '${dnet.hostname}' is frozen or offline.`);
+      expect(openScripts).toHaveLength(savedOpenCount);
+
+      // 3. Authenticated online DarknetServer (hasAdminRights=true, maxRam=16): listed and openable normally
+      dnet.maxRam = 16;
+      act(() => {
+        ReactDOM.render(withTheme(React.createElement(NoOpenScripts, { onOpenFile: openSpy })), host);
+      });
+      expect(host.textContent).toContain(`Scripts on ${dnet.hostname}`);
+      expect(host.textContent).toContain("dnet-secret.js");
+
+      dialogSpy.mockClear();
+      expect(getEditorServerAccessError(dnet, dnet.hostname)).toBeNull();
+      expect(resolveEditorTargetServer(dnet.hostname)).toBe(dnet);
+      expect(dialogSpy).not.toHaveBeenCalled();
+
+      const dnetRow = Array.from(host.querySelectorAll('[role="button"]')).find((el) =>
+        el.textContent?.includes("dnet-secret.js"),
+      );
+      expect(dnetRow).toBeDefined();
+      act(() => {
+        (dnetRow as HTMLElement | undefined)?.click();
+      });
+      expect(openSpy).toHaveBeenCalledWith(dnet.hostname, secretPath);
+
+      // 4. SpecialServers.DarkWeb (darkweb): exempted from non-darkweb Darknet auth/freeze block
+      openSpy.mockClear();
+      Player.currentServer = SpecialServers.DarkWeb;
+      act(() => {
+        ReactDOM.render(withTheme(React.createElement(NoOpenScripts, { onOpenFile: openSpy })), host);
+      });
+      expect(host.textContent).toContain(`Scripts on ${SpecialServers.DarkWeb}`);
+      expect(host.textContent).toContain("darkweb-note.js");
+
+      dialogSpy.mockClear();
+      expect(getEditorServerAccessError(darkweb, SpecialServers.DarkWeb)).toBeNull();
+      expect(resolveEditorTargetServer(SpecialServers.DarkWeb)).toBe(darkweb);
+      expect(dialogSpy).not.toHaveBeenCalled();
+
+      // 5. Missing server (server === null): rejected cleanly without opening a tab
+      dialogSpy.mockClear();
+      expect(getEditorServerAccessError(null, "ghost-server")).toBe("Server ghost-server does not exist.");
+      expect(resolveEditorTargetServer("ghost-server")).toBeNull();
+      expect(dialogSpy).toHaveBeenCalledWith("Server ghost-server does not exist.");
+      expect(openScripts).toHaveLength(savedOpenCount);
+    } finally {
+      Player.currentServer = SpecialServers.Home;
+      DeleteServer(dnet.hostname);
+      if (!(hadDarkweb instanceof DarknetServer)) {
+        DeleteServer(SpecialServers.DarkWeb);
+      } else {
+        darkweb.scripts.delete(darkwebPath);
+      }
+    }
   });
 });

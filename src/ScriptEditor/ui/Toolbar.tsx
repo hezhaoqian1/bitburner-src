@@ -100,14 +100,23 @@ export function Toolbar({ editor, currentScript = null, onSave, onRun, onBeautif
       : fallbackSavedRam !== null && Number.isFinite(fallbackSavedRam) && fallbackSavedRam > 0
       ? fallbackSavedRam
       : null;
-  const effectiveRam = rawEffectiveRam !== null ? roundToTwo(rawEffectiveRam) : null;
+  const roundedEffectiveRam = rawEffectiveRam !== null ? roundToTwo(rawEffectiveRam) : null;
+  const effectiveRam =
+    roundedEffectiveRam !== null && Number.isFinite(roundedEffectiveRam) && roundedEffectiveRam > 0
+      ? roundedEffectiveRam
+      : null;
 
   const serverMaxRam = scriptServer && Number.isFinite(scriptServer.maxRam) ? scriptServer.maxRam : 0;
   const serverRamUsed = scriptServer && Number.isFinite(scriptServer.ramUsed) ? scriptServer.ramUsed : 0;
   const serverFreeRam = Math.max(0, serverMaxRam - serverRamUsed);
   const freeThreads =
-    effectiveRam !== null && serverFreeRam > 0 ? Math.floor((serverFreeRam + 1e-9) / effectiveRam) : 0;
-  const maxThreads = effectiveRam !== null && serverMaxRam > 0 ? Math.floor((serverMaxRam + 1e-9) / effectiveRam) : 0;
+    effectiveRam !== null && Number.isFinite(effectiveRam) && effectiveRam > 0 && serverFreeRam > 0
+      ? Math.floor((serverFreeRam + 1e-9) / effectiveRam)
+      : 0;
+  const maxThreads =
+    effectiveRam !== null && Number.isFinite(effectiveRam) && effectiveRam > 0 && serverMaxRam > 0
+      ? Math.floor((serverMaxRam + 1e-9) / effectiveRam)
+      : 0;
 
   const showsDomWarning = hasDomRamEntry || ramEntries.some(([label]) => label.includes("(dom)"));
 
