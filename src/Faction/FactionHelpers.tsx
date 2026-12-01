@@ -237,6 +237,10 @@ export type FactionAugmentationProgress =
     };
 
 export function getFactionAugmentationProgress(faction: Faction): FactionAugmentationProgress {
+  const currentRep =
+    Number.isFinite(faction.playerReputation) || faction.playerReputation === Number.POSITIVE_INFINITY
+      ? faction.playerReputation
+      : 0;
   const ownedOrQueued = new Set<AugmentationName>([
     ...Player.augmentations.map((aug) => aug.name),
     ...Player.queuedAugmentations.map((aug) => aug.name),
@@ -255,11 +259,7 @@ export function getFactionAugmentationProgress(faction: Faction): FactionAugment
     }
     unownedUniqueCount++;
     const repReq = getAugCost(aug).repCost;
-    if (
-      Number.isFinite(repReq) &&
-      repReq > faction.playerReputation &&
-      (nextLocked === null || repReq < nextLocked.repReq)
-    ) {
+    if (Number.isFinite(repReq) && repReq > currentRep && (nextLocked === null || repReq < nextLocked.repReq)) {
       nextLocked = { name: augName, repReq };
     }
   }
@@ -269,7 +269,7 @@ export function getFactionAugmentationProgress(faction: Faction): FactionAugment
       status: "locked",
       name: nextLocked.name,
       repReq: nextLocked.repReq,
-      repRemaining: Math.max(0, nextLocked.repReq - faction.playerReputation),
+      repRemaining: Math.max(0, nextLocked.repReq - currentRep),
       unownedUniqueCount,
     };
   }

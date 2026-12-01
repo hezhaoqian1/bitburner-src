@@ -87,7 +87,8 @@ export function ProgramsRoot(): React.ReactElement {
             const reqLvl = Math.max(1, Number.isFinite(create.level) ? create.level : 1);
             const rawMult =
               (Player.skills.hacking / reqLvl) * calculateIntelligenceBonus(Player.skills.intelligence, 3);
-            const skillMult = Math.max(1, Number.isFinite(rawMult) ? 1 + (rawMult - 1) / 5 : 1);
+            const rawSkillMult = 1 + (rawMult - 1) / 5;
+            const skillMult = Number.isFinite(rawSkillMult) && rawSkillMult > 0 ? rawSkillMult : 1;
             let remainingUnits: number;
             if (isWorkingOnThis && isCreateProgramWork(Player.currentWork)) {
               remainingUnits = Math.max(0, Player.currentWork.unitNeeded() - Player.currentWork.unitCompleted);

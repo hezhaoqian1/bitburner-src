@@ -210,6 +210,19 @@ describe("Wave U6-B — Programs Clarity & First Company Job UX", () => {
     const bruteCardActive = findProgramCard(host, CompletedProgramName.bruteSsh);
     expect(bruteCardActive.textContent).toContain("Resume focus");
     expect(bruteCardActive.textContent).toContain("~2 minutes 30 seconds");
+
+    // 8. Unlocked via Intelligence/2 with hacking < create.level -> skillMult < 1 (matches CreateProgramWork.ts 1:1!)
+    Player.currentWork = null;
+    home.programs = [asProgramFilePath(CompletedProgramName.nuke)];
+    Player.skills.hacking = 1;
+    Player.skills.intelligence = 100;
+    act(() => {
+      ReactDOM.render(withTheme(React.createElement(ProgramsRoot)), host);
+    });
+    const bruteCardLowHackInt = findProgramCard(host, CompletedProgramName.bruteSsh);
+    expect(bruteCardLowHackInt.textContent).toContain("Est. time (focused):");
+    expect(bruteCardLowHackInt.textContent).toContain("~12 minutes");
+    expect(bruteCardLowHackInt.textContent).not.toContain("~10 minutes 0 seconds");
   });
 
   test("U6B-2: CreateProgramWork.finish(false) and buyDarkwebItem append usage hints only for port openers", () => {

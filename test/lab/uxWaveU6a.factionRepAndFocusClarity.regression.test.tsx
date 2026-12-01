@@ -124,7 +124,7 @@ describe("Wave U6-A: First Faction Rep Grinding, Multitasking Focus Penalty, and
 
     // Unfocused overview shows 80% speed indicator
     Player.stopFocusing();
-    renderComponent(<CharacterOverview saveGame={() => Promise.resolve()} killScripts={() => {}} />);
+    renderComponent(<CharacterOverview parentOpen={true} save={() => {}} killScripts={() => {}} />);
     expect(host.textContent).toContain("80% speed (unfocused)");
 
     // 2. Part-time company work -> no multitasking penalty
@@ -135,7 +135,7 @@ describe("Wave U6-A: First Faction Rep Grinding, Multitasking Focus Penalty, and
     expect(host.textContent).toContain("100% speed (no multitasking penalty)");
 
     Player.stopFocusing();
-    renderComponent(<CharacterOverview saveGame={() => Promise.resolve()} killScripts={() => {}} />);
+    renderComponent(<CharacterOverview parentOpen={true} save={() => {}} killScripts={() => {}} />);
     expect(host.textContent).not.toContain("80% speed (unfocused)");
 
     // 3. University class -> no multitasking penalty
@@ -207,6 +207,17 @@ describe("Wave U6-A: First Faction Rep Grinding, Multitasking Focus Penalty, and
     expect(progressUnlocked.status).toBe("all_unlocked");
     renderComponent(<WorkInProgressRoot />);
     expect(host.textContent).toContain("unlocked — ready to purchase!");
+
+    // NaN reputation must NOT falsely report all_unlocked; +Infinity still reports all_unlocked
+    sector12.playerReputation = Number.NaN;
+    const progressNaN = getFactionAugmentationProgress(sector12);
+    expect(progressNaN.status).toBe("locked");
+    if (progressNaN.status === "locked") {
+      expect(progressNaN.repRemaining).toBe(progressNaN.repReq);
+    }
+
+    sector12.playerReputation = Number.POSITIVE_INFINITY;
+    expect(getFactionAugmentationProgress(sector12).status).toBe("all_unlocked");
   });
 
   test("ShareOption formats readable bonus percentages, disables Share below 4 GB, and supports Max button", () => {

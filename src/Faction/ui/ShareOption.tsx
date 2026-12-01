@@ -32,7 +32,8 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
   }, []);
 
   const home = Player.getHomeComputer();
-  const freeRAM = Math.max(0, home.maxRam - home.ramUsed);
+  const rawFreeRam = home.maxRam - home.ramUsed;
+  const freeRAM = Number.isFinite(rawFreeRam) && rawFreeRam > 0 ? rawFreeRam : 0;
   const maxShareableRam = Math.floor(freeRAM / 4) * 4;
   const threads = Math.floor(ram / 4);
   const ramUsage = roundToTwo(4 * threads);
@@ -40,7 +41,9 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
   const previewBonus = calculateShareBonusWithAdditionalThreads(threads, home.cpuCores);
   const canShare = threads > 0 && ramUsage <= freeRAM + 0.001;
   const shareDisabledReason =
-    threads <= 0
+    maxShareableRam < 4
+      ? "Not enough free RAM on your home computer (need at least 4 GB free)."
+      : threads <= 0
       ? "Enter at least 4 GB of free RAM to share (rounded down to multiples of 4 GB)."
       : "Not enough free RAM on your home computer.";
 

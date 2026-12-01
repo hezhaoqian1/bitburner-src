@@ -33,7 +33,7 @@ export function JobListings({ company, currentPosition }: JobListingsProps): Rea
   let promoCursor = currentPosition?.nextPosition ?? null;
   while (promoCursor && !promotionJobs.has(promoCursor) && company.hasPosition(promoCursor)) {
     promotionJobs.add(promoCursor);
-    promoCursor = CompanyPositions[promoCursor].nextPosition;
+    promoCursor = CompanyPositions[promoCursor]?.nextPosition ?? null;
   }
 
   return (

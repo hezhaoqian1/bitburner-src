@@ -157,7 +157,7 @@ function MainPage({ faction, rerender, onAugmentations }: IMainProps): React.Rea
     ) : null;
 
   return (
-    <Box sx={{ pr: { md: "180px" } }}>
+    <Box sx={{ pr: { md: "200px" } }}>
       <Button onClick={() => Router.toPage(Page.Factions)}>Back</Button>
       <Typography variant="h4" color="primary">
         {faction.name}

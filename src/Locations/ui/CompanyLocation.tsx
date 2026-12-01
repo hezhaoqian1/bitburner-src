@@ -89,12 +89,15 @@ export function CompanyLocation(props: IProps): React.ReactElement {
   const isEmployedHere = currentPosition != null;
   const qualifiesForAnyPosition =
     !isEmployedHere && company.companyPositions.size > 0
-      ? [...company.companyPositions].some((posName) => Player.isQualified(company, CompanyPositions[posName]))
+      ? [...company.companyPositions].some((posName) => {
+          const pos = CompanyPositions[posName];
+          return pos !== undefined && Player.isQualified(company, pos);
+        })
       : true;
 
   const immediateNextPosition: CompanyPosition | null =
     currentPosition?.nextPosition && company.hasPosition(currentPosition.nextPosition)
-      ? CompanyPositions[currentPosition.nextPosition]
+      ? CompanyPositions[currentPosition.nextPosition] ?? null
       : null;
   const isQualifiedForNextPosition =
     immediateNextPosition !== null && Player.isQualified(company, immediateNextPosition);
@@ -103,8 +106,8 @@ export function CompanyLocation(props: IProps): React.ReactElement {
     let promoted: CompanyPosition = immediateNextPosition;
     const visited = new Set([promoted.name]);
     while (promoted.nextPosition && !visited.has(promoted.nextPosition) && company.hasPosition(promoted.nextPosition)) {
-      const candidate: CompanyPosition = CompanyPositions[promoted.nextPosition];
-      if (!Player.isQualified(company, candidate)) break;
+      const candidate: CompanyPosition | undefined = CompanyPositions[promoted.nextPosition];
+      if (!candidate || !Player.isQualified(company, candidate)) break;
       visited.add(candidate.name);
       promoted = candidate;
     }
