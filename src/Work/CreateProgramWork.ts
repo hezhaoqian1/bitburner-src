@@ -40,20 +40,28 @@ export class CreateProgramWork extends PlayerBaseWork {
     this.programName = params?.programName ?? CompletedProgramName.bruteSsh;
 
     if (params) {
-      for (let i = 0; i < Player.getHomeComputer().programs.length; ++i) {
-        const programFile = Player.getHomeComputer().programs[i];
-        if (programFile.startsWith(this.programName) && programFile.endsWith("%-INC")) {
+      const programs = Player.getHomeComputer().programs;
+      const prefix = `${this.programName}-`;
+      let maxPercComplete = -1;
+      for (let i = programs.length - 1; i >= 0; --i) {
+        const programFile = programs[i];
+        if (programFile.startsWith(prefix) && programFile.endsWith("%-INC")) {
           const res = programFile.split("-");
-          if (res.length != 3) {
-            break;
+          if (res.length !== 3) {
+            continue;
           }
           const percComplete = Number(res[1].slice(0, -1));
-          if (isNaN(percComplete) || percComplete < 0 || percComplete >= 100) {
-            break;
+          if (!Number.isFinite(percComplete) || percComplete < 0 || percComplete >= 100) {
+            continue;
           }
-          this.unitCompleted = (percComplete / 100) * this.unitNeeded();
-          Player.getHomeComputer().programs.splice(i, 1);
+          if (percComplete > maxPercComplete) {
+            maxPercComplete = percComplete;
+          }
+          programs.splice(i, 1);
         }
+      }
+      if (maxPercComplete >= 0) {
+        this.unitCompleted = (maxPercComplete / 100) * this.unitNeeded();
       }
     }
   }

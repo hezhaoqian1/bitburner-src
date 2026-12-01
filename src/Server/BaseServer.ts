@@ -438,12 +438,17 @@ export abstract class BaseServer implements IServer {
   }
 
   pushProgram(program: ProgramFilePath | CompletedProgramName): void {
+    // Remove all partially created program files when acquiring a completed program
+    if (!program.endsWith("%-INC")) {
+      const partialPrefix = `${program}-`;
+      for (let i = this.programs.length - 1; i >= 0; --i) {
+        const existing = this.programs[i];
+        if (existing.startsWith(partialPrefix) && existing.endsWith("%-INC")) {
+          this.programs.splice(i, 1);
+        }
+      }
+    }
     if (this.programs.includes(program)) return;
-
-    // Remove partially created program if there is one
-    const existingPartialExeIndex = this.programs.findIndex((p) => p.startsWith(program));
-    // findIndex returns -1 if there is no match, we only want to splice on a match
-    if (existingPartialExeIndex > -1) this.programs.splice(existingPartialExeIndex, 1);
 
     this.programs.push(program);
   }

@@ -1,5 +1,4 @@
 import React, { useEffect } from "react";
-import { find } from "lodash";
 import { Box, Typography, Button, Container, Paper, Tooltip } from "@mui/material";
 import { Check, Lock, Create } from "@mui/icons-material";
 
@@ -45,18 +44,25 @@ export function ProgramsRoot(): React.ReactElement {
   };
 
   const getProgCompletion = (name: string): number => {
-    const programFile = find(Player.getHomeComputer().programs, (p) => {
-      return p.startsWith(name) && p.endsWith("%-INC");
-    });
-    if (!programFile) return -1;
-
-    const res = programFile.split("-");
-    if (res.length != 3) return -1;
-    const percComplete = Number(res[1].slice(0, -1));
-    if (isNaN(percComplete) || percComplete < 0 || percComplete >= 100) {
-      return -1;
+    const prefix = `${name}-`;
+    let maxCompletion = -1;
+    for (const programFile of Player.getHomeComputer().programs) {
+      if (!programFile.startsWith(prefix) || !programFile.endsWith("%-INC")) {
+        continue;
+      }
+      const res = programFile.split("-");
+      if (res.length !== 3) {
+        continue;
+      }
+      const percComplete = Number(res[1].slice(0, -1));
+      if (!Number.isFinite(percComplete) || percComplete < 0 || percComplete >= 100) {
+        continue;
+      }
+      if (percComplete > maxCompletion) {
+        maxCompletion = percComplete;
+      }
     }
-    return percComplete;
+    return maxCompletion;
   };
 
   return (
@@ -149,7 +155,7 @@ export function ProgramsRoot(): React.ReactElement {
                     </Typography>
                   </Tooltip>
                 )}
-                {curCompletion !== -1 && (
+                {!Player.hasProgram(program.name) && !isWorkingOnThis && curCompletion !== -1 && (
                   <Typography color={Settings.theme.infolight}>
                     <b>Current completion:</b> {curCompletion}%
                   </Typography>
