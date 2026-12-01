@@ -284,16 +284,20 @@ function runOptions(ctx: NetscriptContext, threadOrOption: unknown): CompleteRun
   result.temporary = !!options.temporary;
   result.preventDuplicates = !!options.preventDuplicates;
   if (options.ramOverride !== undefined && options.ramOverride !== null) {
-    result.ramOverride = number(ctx, "RunOptions.ramOverride", options.ramOverride);
-    if (result.ramOverride < RamCostConstants.Base) {
+    const rawRamOverride = number(ctx, "RunOptions.ramOverride", options.ramOverride);
+    if (!Number.isFinite(rawRamOverride) || rawRamOverride < RamCostConstants.Base) {
       throw errorMessage(
         ctx,
-        `RunOptions.ramOverride must be >= baseCost (${RamCostConstants.Base}), was ${result.ramOverride}`,
+        `RunOptions.ramOverride must be a finite number >= baseCost (${RamCostConstants.Base}), was ${rawRamOverride}`,
       );
     }
     // It is important that all RAM calculations operate in hundredths-of-a-GB,
     // otherwise we can get inconsistent rounding results.
-    result.ramOverride = roundToTwo(result.ramOverride);
+    const roundedRamOverride = roundToTwo(rawRamOverride);
+    if (!Number.isFinite(roundedRamOverride)) {
+      throw errorMessage(ctx, `RunOptions.ramOverride is too large, was ${rawRamOverride}`);
+    }
+    result.ramOverride = roundedRamOverride;
   }
   return result;
 }
@@ -431,7 +435,7 @@ function validateHGWOptions(ctx: NetscriptContext, opts: unknown): CompleteHGWOp
   }
   const requestedThreads = options.threads;
   const threads = ctx.workerScript.scriptRef.threads;
-  if (!requestedThreads) {
+  if (requestedThreads === undefined || requestedThreads === null) {
     result.threads = (isNaN(threads) || threads < 1 ? 1 : threads) as PositiveInteger;
   } else {
     const positiveThreads = positiveNumber(ctx, "opts.threads", requestedThreads);
@@ -976,7 +980,12 @@ function validateBitNodeOptions(ctx: NetscriptContext, bitNodeOptions: unknown):
     );
   }
 
-  result.sourceFileOverrides = new JSONMap(options.sourceFileOverrides);
+  result.sourceFileOverrides = new JSONMap(
+    Array.from((options.sourceFileOverrides as Map<number, number>).entries(), ([sfNumber, sfLevel]) => [
+      sfNumber,
+      sfLevel === 0 ? 0 : sfLevel,
+    ]),
+  );
   if (options.intelligenceOverride !== undefined) {
     result.intelligenceOverride = positiveInteger(ctx, "intelligenceOverride", options.intelligenceOverride);
   } else {

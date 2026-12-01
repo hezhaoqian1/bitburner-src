@@ -95,9 +95,16 @@ export class StaneksGift extends BaseGift {
     return true;
   }
 
+  private hasChargedFragment(): boolean {
+    return this.fragments.some((f) => f.highestCharge > 0 || f.numCharge > 0);
+  }
+
   place(rootX: number, rootY: number, rotation: number, fragment: Fragment): boolean {
     if (!this.canPlace(rootX, rootY, rotation, fragment)) return false;
     this.fragments.push(new ActiveFragment({ x: rootX, y: rootY, rotation: rotation, fragment: fragment }));
+    if (fragment.type === FragmentTypeEnum.Booster && this.hasChargedFragment()) {
+      this.justCharged = true;
+    }
     return true;
   }
 
@@ -116,7 +123,14 @@ export class StaneksGift extends BaseGift {
   delete(rootX: number, rootY: number): boolean {
     for (let i = 0; i < this.fragments.length; i++) {
       if (this.fragments[i].x === rootX && this.fragments[i].y === rootY) {
-        this.fragments.splice(i, 1);
+        const [removed] = this.fragments.splice(i, 1);
+        if (
+          removed.highestCharge > 0 ||
+          removed.numCharge > 0 ||
+          (removed.fragment().type === FragmentTypeEnum.Booster && this.hasChargedFragment())
+        ) {
+          this.justCharged = true;
+        }
         return true;
       }
     }
@@ -125,10 +139,16 @@ export class StaneksGift extends BaseGift {
   }
 
   clear(): void {
+    if (this.hasChargedFragment()) {
+      this.justCharged = true;
+    }
     this.fragments = [];
   }
 
   clearCharge(): void {
+    if (this.hasChargedFragment()) {
+      this.justCharged = true;
+    }
     this.fragments.forEach((f) => {
       f.highestCharge = 0;
       f.numCharge = 0;

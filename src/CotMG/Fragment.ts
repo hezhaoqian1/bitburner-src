@@ -82,7 +82,7 @@ export class Fragment {
   }
 
   copy(): Fragment {
-    return Object.assign({}, this);
+    return Object.assign({}, this, { shape: this.shape.map((row) => row.slice()) });
   }
 }
 

@@ -55,7 +55,7 @@ export function validateSourceFileOverrides(
     if (!validBitNodes.includes(sfNumber)) {
       return { valid: false, message: `Invalid BitNode: ${sfNumber}.` };
     }
-    if (!Number.isFinite(sfLevel)) {
+    if (!Number.isInteger(sfLevel) || sfLevel < 0) {
       return { valid: false, message: `Invalid SF level: ${sfLevel}.` };
     }
     const maxSfLevel = Player.sourceFileLvl(sfNumber);
