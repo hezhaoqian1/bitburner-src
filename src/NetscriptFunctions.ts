@@ -363,7 +363,7 @@ export const ns: InternalAPI<NSFull> = {
   growthAnalyzeSecurity: (ctx, _threads, _host?, _cores = 1) => {
     let threads = helpers.number(ctx, "threads", _threads);
     if (_host) {
-      const cores = helpers.number(ctx, "cores", _cores);
+      const cores = helpers.positiveInteger(ctx, "cores", _cores);
       const server = helpers.getNormalServer(ctx, _host);
 
       const maxThreadsNeeded = Math.ceil(
@@ -806,10 +806,15 @@ export const ns: InternalAPI<NSFull> = {
       return false;
     }
     const destServer = destinationCheck.server;
-    const [sourceServer] = helpers.getServer(ctx, source);
-    if (!sourceServer) {
+    const sourceCheck = checkDarknetServer(ctx, source, {
+      allowNonDarknet: true,
+      requireAdminRights: true,
+      requireSession: true,
+    });
+    if (!sourceCheck.success) {
       return false;
     }
+    const sourceServer = sourceCheck.server;
     const files = Array.isArray(_files) ? _files : [_files];
     const litFiles: FilePath[] = [];
     const contentFiles: ContentFilePath[] = [];
@@ -1213,8 +1218,14 @@ export const ns: InternalAPI<NSFull> = {
   },
   rm: (ctx, _fn, _host?) => {
     const filepath = helpers.filePath(ctx, "fn", _fn);
-    const [s] = helpers.getServer(ctx, _host);
-    if (!s) return false;
+    const host = helpers.string(ctx, "host", _host ?? ctx.workerScript.hostname);
+    const serverCheck = checkDarknetServer(ctx, host, {
+      allowNonDarknet: true,
+      requireAdminRights: true,
+      requireSession: true,
+    });
+    if (!serverCheck.success) return false;
+    const s = serverCheck.server;
     if (!filepath) {
       helpers.log(ctx, () => `Error while parsing filepath ${filepath}`);
       return false;
@@ -1568,10 +1579,16 @@ export const ns: InternalAPI<NSFull> = {
     (ctx.workerScript.atExit ??= new Map()).set(id, callback);
   },
   mv: (ctx, _host, _source, _destination) => {
-    const [server, host] = helpers.getServer(ctx, _host);
-    if (!server) {
+    const host = helpers.string(ctx, "host", _host ?? ctx.workerScript.hostname);
+    const serverCheck = checkDarknetServer(ctx, host, {
+      allowNonDarknet: true,
+      requireAdminRights: true,
+      requireSession: true,
+    });
+    if (!serverCheck.success) {
       return;
     }
+    const server = serverCheck.server;
     const sourcePath = helpers.filePath(ctx, "source", _source);
     const destinationPath = helpers.filePath(ctx, "destination", _destination);
 

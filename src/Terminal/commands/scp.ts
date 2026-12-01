@@ -1,6 +1,7 @@
 import { Terminal } from "../../Terminal";
 import { Player } from "@player";
 import { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
 import { GetReachableServer } from "../../Server/AllServers";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { hasScriptExtension } from "../../Paths/ScriptFilePath";
@@ -21,6 +22,22 @@ export function scp(args: (string | number | boolean)[], server: BaseServer): un
     return Terminal.error(
       `Invalid destination server: ${destHostname}. Run 'scan' or 'scan-analyze 3' to verify the exact hostname.`,
     );
+  }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (server.maxRam <= 0) {
+      return Terminal.error(`scp failed: Darknet server '${server.hostname}' is frozen or offline.`);
+    }
+    if (!server.hasAdminRights) {
+      return Terminal.error(`scp failed: Darknet server '${server.hostname}' requires authentication first.`);
+    }
+  }
+  if (destServer instanceof DarknetServer && destServer.hostname !== SpecialServers.DarkWeb) {
+    if (destServer.maxRam <= 0) {
+      return Terminal.error(`scp failed: Darknet server '${destServer.hostname}' is frozen or offline.`);
+    }
+    if (!destServer.hasAdminRights) {
+      return Terminal.error(`scp failed: Darknet server '${destServer.hostname}' requires authentication first.`);
+    }
   }
 
   // Validate filepaths

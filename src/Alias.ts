@@ -75,16 +75,35 @@ export function substituteAliases(origCommand: string): string {
   return applyAliases(origCommand);
 }
 
+const MAX_ALIAS_DEPTH = 20;
+const MAX_ALIAS_EXPANSIONS = 256;
+const MAX_ALIAS_RESULT_LENGTH = 8192;
+
+interface AliasExpansionBudget {
+  expansions: number;
+}
+
 /**
  * Recursively evaluates aliases and applies them to the command string,
  * unless there are any reference loops or the reference chain is too deep
  * @param origCommand the original command string
  * @param depth the current recursion depth
  * @param currentlyProcessingAliases any aliases that have been applied in the recursive evaluation leading to this point
+ * @param budget shared expansion budget preventing exponential alias DAG blowup
  * @return { string } the provided command with all of its referenced aliases evaluated
  */
-function applyAliases(origCommand: string, depth = 0, currentlyProcessingAliases: string[] = []) {
-  if (!origCommand) {
+function applyAliases(
+  origCommand: string,
+  depth = 0,
+  currentlyProcessingAliases: string[] = [],
+  budget: AliasExpansionBudget = { expansions: 0 },
+): string {
+  if (
+    !origCommand ||
+    depth >= MAX_ALIAS_DEPTH ||
+    budget.expansions >= MAX_ALIAS_EXPANSIONS ||
+    origCommand.length > MAX_ALIAS_RESULT_LENGTH
+  ) {
     return origCommand;
   }
   const commandArray = origCommand.split(" ");
@@ -97,23 +116,33 @@ function applyAliases(origCommand: string, depth = 0, currentlyProcessingAliases
   // First get non-global aliases, and recursively apply them
   // (unless there are any reference loops or the reference chain is too deep)
   const localAlias = Aliases.get(commandArray[0]);
-  if (localAlias && !currentlyProcessingAliases.includes(commandArray[0])) {
-    const appliedAlias = applyAliases(localAlias, depth + 1, [commandArray[0], ...currentlyProcessingAliases]);
+  if (localAlias && !currentlyProcessingAliases.includes(commandArray[0]) && budget.expansions < MAX_ALIAS_EXPANSIONS) {
+    budget.expansions++;
+    const appliedAlias = applyAliases(localAlias, depth + 1, [commandArray[0], ...currentlyProcessingAliases], budget);
     commandArray.splice(0, 1, ...appliedAlias.split(" "));
   }
 
   // Once local aliasing is complete (or if none are present) handle any global aliases
-  const processedCommands = commandArray.reduce((resolvedCommandArray: string[], command) => {
+  let currentLength = 0;
+  const processedCommands: string[] = [];
+  for (const command of commandArray) {
     const globalAlias = GlobalAliases.get(command);
-    if (globalAlias && !currentlyProcessingAliases.includes(command)) {
-      const appliedAlias = applyAliases(globalAlias, depth + 1, [command, ...currentlyProcessingAliases]);
-      resolvedCommandArray.push(appliedAlias);
+    if (
+      globalAlias &&
+      !currentlyProcessingAliases.includes(command) &&
+      budget.expansions < MAX_ALIAS_EXPANSIONS &&
+      currentLength < MAX_ALIAS_RESULT_LENGTH
+    ) {
+      budget.expansions++;
+      const appliedAlias = applyAliases(globalAlias, depth + 1, [command, ...currentlyProcessingAliases], budget);
+      processedCommands.push(appliedAlias);
+      currentLength += appliedAlias.length + 1;
     } else {
-      // If there is no alias, or if the alias has a circular reference, leave the command as-is
-      resolvedCommandArray.push(command);
+      // If there is no alias, or if the alias has a circular reference or hit expansion bounds, leave the command as-is
+      processedCommands.push(command);
+      currentLength += command.length + 1;
     }
-    return resolvedCommandArray;
-  }, []);
+  }
 
   return processedCommands.join(" ");
 }

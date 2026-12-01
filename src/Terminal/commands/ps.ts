@@ -25,7 +25,13 @@ export function ps(args: (string | number | boolean)[], server: BaseServer): und
   if (!pattern) {
     pattern = ".*"; // Match anything
   }
-  const re = matchScriptPathUnanchored(pattern);
+  let re: RegExp;
+  try {
+    re = matchScriptPathUnanchored(pattern);
+  } catch (e) {
+    Terminal.error(`Invalid regular expression '${pattern}': ${e instanceof Error ? e.message : String(e)}`);
+    return;
+  }
   for (const [k, byPid] of server.runningScriptMap) {
     if (!re.test(k)) continue;
     for (const rsObj of byPid.values()) {

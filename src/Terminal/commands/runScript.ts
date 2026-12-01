@@ -48,7 +48,7 @@ export function runScript(
   if (!isPositiveInteger(numThreads)) {
     return Terminal.error("Invalid number of threads specified. Number of threads must be an integer greater than 0");
   }
-  if (ramOverride != null && (isNaN(ramOverride) || ramOverride < RamCostConstants.Base)) {
+  if (ramOverride != null && (!Number.isFinite(ramOverride) || ramOverride < RamCostConstants.Base)) {
     Terminal.error(
       `Invalid ram override specified. Ram override must be a number greater than ${RamCostConstants.Base}`,
     );
