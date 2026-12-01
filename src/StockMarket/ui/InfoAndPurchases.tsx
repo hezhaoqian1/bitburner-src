@@ -279,9 +279,8 @@ export function InfoAndPurchases(props: IProps): React.ReactElement {
         <Money money={StockMarketConstants.StockMarketCommission} forPurchase={true} /> commission fee.
       </Typography>
       <Typography variant="body2" sx={{ mt: 0.75, maxWidth: "75ch", color: "warning.main" }}>
-        Tip: Commission is {formatMoney(commission)} on every buy AND every sell (
-        {formatMoney(roundTripCommission)} round-trip) plus the Bid-Ask spread. Avoid tiny trades — keep spare trading
-        capital well above commission costs.
+        Tip: Commission is {formatMoney(commission)} on every buy AND every sell ({formatMoney(roundTripCommission)}{" "}
+        round-trip) plus the Bid-Ask spread. Avoid tiny trades — keep spare trading capital well above commission costs.
       </Typography>
       {!Player.has4SData && !Player.bitNodeOptions.disable4SData && (
         <Typography variant="body2" color="secondary" sx={{ mt: 0.5, maxWidth: "75ch" }}>

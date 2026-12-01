@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 import React from "react";
 import ReactDOM from "react-dom";
 import { act } from "react-dom/test-utils";
@@ -158,6 +155,8 @@ describe("Wave U7-B — Home RAM/Cores Upgrades, Stock Market Basics & City Map 
     expect(hasResponsivePaddingRight(host.firstElementChild, "180px")).toBe(true);
 
     // 2. InfoAndPurchases without 4S Data and without Source Files (BN1 spoiler-free)
+    Player.sourceFiles.clear();
+    Player.bitNodeOptions.sourceFileOverrides.clear();
     act(() => {
       ReactDOM.render(withTheme(<InfoAndPurchases rerender={rerender} />), host);
     });
@@ -191,7 +190,7 @@ describe("Wave U7-B — Home RAM/Cores Upgrades, Stock Market Basics & City Map 
     expect(host.textContent).not.toContain("Without 4S Market Data, the WSE Account only shows prices");
 
     // 4. When Player has an active Source File, BitNode reset note appears
-    Player.activeSourceFiles.set(1, 1);
+    Player.sourceFiles.set(1, 1);
     act(() => {
       ReactDOM.render(withTheme(<InfoAndPurchases rerender={rerender} />), host);
     });
