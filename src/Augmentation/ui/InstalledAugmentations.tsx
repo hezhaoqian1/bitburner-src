@@ -22,7 +22,10 @@ import type { PlayerOwnedAugmentation } from "../PlayerOwnedAugmentation";
 
 export function InstalledAugmentations(): React.ReactElement {
   const rerender = useRerender();
-  const sourceAugs = Player.augmentations.slice().filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor);
+  const totalInstalledCount = Player.augmentations.length;
+  const sourceAugs = Player.augmentations
+    .slice()
+    .filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor && Boolean(Augmentations[aug.name]));
 
   const [selectedAug, setSelectedAug] = useState<PlayerOwnedAugmentation | undefined>(sourceAugs[0]);
 
@@ -39,7 +42,11 @@ export function InstalledAugmentations(): React.ReactElement {
     );
   });
 
-  if (Settings.OwnedAugmentationsOrder === OwnedAugmentationsOrderSetting.Alphabetically) {
+  const activeOrder = Settings.OwnedAugmentationsOrder;
+  const isAlphabetical = activeOrder === OwnedAugmentationsOrderSetting.Alphabetically;
+  const isAcquisitionTime = activeOrder === OwnedAugmentationsOrderSetting.AcquisitionTime;
+
+  if (isAlphabetical) {
     filteredSourceAugs.sort((aug1, aug2) => {
       return aug1.name.localeCompare(aug2.name);
     });
@@ -55,15 +62,23 @@ export function InstalledAugmentations(): React.ReactElement {
     rerender();
   }
 
+  const activeSortButtonSx = {
+    borderColor: Settings.theme.primary,
+    backgroundColor: Settings.theme.backgroundprimary,
+    color: Settings.theme.primarylight,
+    fontWeight: "bold",
+  };
+
+  const activeSelectedAug = selectedAug && sourceAugs.includes(selectedAug) ? selectedAug : sourceAugs[0];
   let selectedAugDetail;
-  if (selectedAug) {
-    const aug = Augmentations[selectedAug.name];
+  if (activeSelectedAug && Augmentations[activeSelectedAug.name]) {
+    const aug = Augmentations[activeSelectedAug.name];
     selectedAugDetail = (
       <Box sx={{ m: 1 }}>
         <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          {selectedAug.name}
+          {activeSelectedAug.name}
         </Typography>
-        <Typography sx={{ maxHeight: 350, overflowY: "scroll", whiteSpace: "pre-wrap" }}>
+        <Typography sx={{ maxHeight: 350, overflowY: "auto", whiteSpace: "pre-wrap" }}>
           {typeof aug.info === "string" ? <span>{aug.info}</span> : aug.info}
           <br />
           <br />
@@ -76,15 +91,23 @@ export function InstalledAugmentations(): React.ReactElement {
   return (
     <Box sx={{ width: "100%" }}>
       <Paper sx={{ p: 1 }}>
-        <Typography variant="h5">Installed Augmentations</Typography>
-        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+        <Typography variant="h5">Installed Augmentations ({totalInstalledCount})</Typography>
+        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.5 }}>
           <Tooltip title={"Sorts the Augmentations alphabetically"}>
-            <Button sx={{ width: "100%" }} onClick={sortInOrder}>
+            <Button
+              aria-pressed={isAlphabetical}
+              sx={{ width: "100%", ...(isAlphabetical ? activeSortButtonSx : {}) }}
+              onClick={sortInOrder}
+            >
               Sort Alphabetically
             </Button>
           </Tooltip>
           <Tooltip title={"Sorts the Augmentations based on when you acquired them (same as default)"}>
-            <Button sx={{ width: "100%" }} onClick={sortByAcquisitionTime}>
+            <Button
+              aria-pressed={isAcquisitionTime}
+              sx={{ width: "100%", ...(isAcquisitionTime ? activeSortButtonSx : {}) }}
+              onClick={sortByAcquisitionTime}
+            >
               Sort by Time of Acquisition
             </Button>
           </Tooltip>
@@ -95,15 +118,16 @@ export function InstalledAugmentations(): React.ReactElement {
           <Box>
             <TextField
               style={{ width: "100%" }}
+              placeholder="Filter installed augmentations"
               value={filterText}
               onChange={(e) => {
                 setFilterText(e.target.value);
               }}
               InputProps={{ startAdornment: <Search /> }}
             />
-            <List sx={{ height: 400, overflowY: "scroll", borderRight: `1px solid ${Settings.theme.welllight}` }}>
+            <List sx={{ height: 400, overflowY: "auto", borderRight: `1px solid ${Settings.theme.welllight}` }}>
               {filteredSourceAugs.map((k, i) => (
-                <ListItemButton key={i + 1} onClick={() => setSelectedAug(k)} selected={selectedAug === k}>
+                <ListItemButton key={i + 1} onClick={() => setSelectedAug(k)} selected={activeSelectedAug === k}>
                   <Typography>{k.name}</Typography>
                 </ListItemButton>
               ))}
@@ -113,7 +137,11 @@ export function InstalledAugmentations(): React.ReactElement {
         </Paper>
       ) : (
         <Paper sx={{ p: 1 }}>
-          <Typography>No Augmentations have been installed yet</Typography>
+          {totalInstalledCount === 0 ? (
+            <Typography>No Augmentations have been installed yet</Typography>
+          ) : (
+            <Typography color="secondary">Only NeuroFlux Governor is currently installed.</Typography>
+          )}
         </Paper>
       )}
     </Box>

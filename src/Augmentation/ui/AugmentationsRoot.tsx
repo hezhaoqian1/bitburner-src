@@ -21,8 +21,10 @@ import { ConfirmationModal } from "../../ui/React/ConfirmationModal";
 import { Player } from "@player";
 import { AugmentationName } from "@enums";
 import { Augmentations } from "../Augmentations";
+import { getAffordableNfgBeforeReset, getInstallFavorPreview } from "../augmentationPlanning";
 import { CONSTANTS } from "../../Constants";
-import { formatNumberNoSuffix } from "../../ui/formatNumber";
+import { formatFavor, formatNumberNoSuffix } from "../../ui/formatNumber";
+import { Money } from "../../ui/React/Money";
 import { Info } from "@mui/icons-material";
 import { Link } from "@mui/material";
 import { AlertEvents } from "../../ui/React/AlertManager";
@@ -105,8 +107,63 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
     }
   }
 
+  const queuedCount = Player.queuedAugmentations.length;
+
+  // Summarize valid queued augmentations cleanly for the install confirmation modal
+  const runningLevels = new Map<AugmentationName, number>();
+  for (const installed of Player.augmentations) {
+    if (!Augmentations[installed.name] || !Number.isInteger(installed.level) || installed.level < 1) continue;
+    runningLevels.set(installed.name, Math.max(runningLevels.get(installed.name) ?? 0, installed.level));
+  }
+  const queuedSummaryItems: string[] = [];
+  let queuedNfgLevels = 0;
+  let queuedValidCount = 0;
+  for (const queuedAug of Player.queuedAugmentations) {
+    if (!Augmentations[queuedAug.name]) continue;
+    const isRepeatable =
+      queuedAug.name === AugmentationName.NeuroFluxGovernor || queuedAug.name === AugmentationName.TheThread;
+    const currentLevel = runningLevels.get(queuedAug.name) ?? 0;
+    if (
+      !Number.isInteger(queuedAug.level) ||
+      queuedAug.level <= currentLevel ||
+      (!isRepeatable && (currentLevel !== 0 || queuedAug.level !== 1))
+    ) {
+      continue;
+    }
+    runningLevels.set(queuedAug.name, queuedAug.level);
+    queuedValidCount++;
+    if (queuedAug.name === AugmentationName.NeuroFluxGovernor) {
+      queuedNfgLevels++;
+    } else if (queuedAug.name === AugmentationName.TheThread) {
+      const existingIdx = queuedSummaryItems.findIndex((item) => item.startsWith(AugmentationName.TheThread));
+      const label = `${AugmentationName.TheThread} (Level ${queuedAug.level})`;
+      if (existingIdx >= 0) {
+        queuedSummaryItems[existingIdx] = label;
+      } else {
+        queuedSummaryItems.push(label);
+      }
+    } else {
+      queuedSummaryItems.push(queuedAug.name);
+    }
+  }
+  if (queuedNfgLevels > 0) {
+    const finalNfgLevel = runningLevels.get(AugmentationName.NeuroFluxGovernor) ?? queuedNfgLevels;
+    queuedSummaryItems.push(
+      queuedNfgLevels > 1
+        ? `${AugmentationName.NeuroFluxGovernor} (+${queuedNfgLevels} levels)`
+        : `${AugmentationName.NeuroFluxGovernor} - Level ${finalNfgLevel}`,
+    );
+  }
+  const visibleQueuedItems = queuedSummaryItems.slice(0, 5);
+  const extraQueuedItemsCount = Math.max(0, queuedSummaryItems.length - visibleQueuedItems.length);
+
+  const favorPreview = installOpen ? getInstallFavorPreview(Player) : [];
+  const visibleFavorPreview = favorPreview.slice(0, 5);
+  const extraFavorPreviewCount = Math.max(0, favorPreview.length - visibleFavorPreview.length);
+  const affordableNfg = installOpen ? getAffordableNfgBeforeReset(Player) : null;
+
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, pr: { md: "180px" } }}>
       <Typography variant="h4">Augmentations</Typography>
       <Box sx={{ mb: 1 }}>
         <Paper sx={{ p: 1 }}>
@@ -146,8 +203,63 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
             open={installOpen}
             onClose={() => setInstallOpen(false)}
             onConfirm={props.installAugmentationsFn}
+            additionalButton={
+              <Button sx={{ ml: 1 }} onClick={() => setInstallOpen(false)}>
+                Cancel
+              </Button>
+            }
             confirmationText={
-              <>
+              <Box sx={{ mb: 1.5 }}>
+                {queuedValidCount > 0 && (
+                  <Typography sx={{ mb: 1 }}>
+                    <b>
+                      Installing {queuedValidCount} Augmentation{queuedValidCount === 1 ? "" : "s"}:
+                    </b>{" "}
+                    {visibleQueuedItems.join(", ")}
+                    {extraQueuedItemsCount > 0 ? ` (+${extraQueuedItemsCount} more)` : ""}
+                  </Typography>
+                )}
+                {visibleFavorPreview.length > 0 && (
+                  <Box sx={{ mb: 1.25 }}>
+                    <Typography variant="body2" color="secondary" sx={{ fontWeight: "bold" }}>
+                      Faction Favor gained on install:
+                    </Typography>
+                    {visibleFavorPreview.map((entry) => (
+                      <Typography key={entry.factionName} variant="body2" color="secondary">
+                        - {entry.factionName}: {formatFavor(entry.currentFavor)} -&gt;{" "}
+                        {formatFavor(entry.projectedFavor)} (+{formatFavor(entry.favorGain)})
+                        {entry.unlocksDonations && (
+                          <>
+                            {" "}
+                            <Box component="span" sx={{ color: "success.main", fontWeight: "bold" }}>
+                              — Donations unlocked!
+                            </Box>
+                          </>
+                        )}
+                      </Typography>
+                    ))}
+                    {extraFavorPreviewCount > 0 && (
+                      <Typography variant="body2" color="secondary">
+                        (+{extraFavorPreviewCount} more)
+                      </Typography>
+                    )}
+                  </Box>
+                )}
+                {affordableNfg && (
+                  <Typography variant="body2" sx={{ color: "warning.main", mb: 1.25 }}>
+                    {Number.isFinite(Player.money) && Player.money > 0 ? (
+                      <>
+                        Tip: You still have <Money money={Player.money} /> unspent — you can buy NeuroFlux Governor -
+                        Level {affordableNfg.nextLevel} from {affordableNfg.factionName} before cash resets.
+                      </>
+                    ) : (
+                      <>
+                        Tip: You can buy NeuroFlux Governor - Level {affordableNfg.nextLevel} from{" "}
+                        {affordableNfg.factionName} before cash resets.
+                      </>
+                    )}
+                  </Typography>
+                )}
                 Installing will reset:
                 <br />
                 <br />- money
@@ -167,20 +279,30 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
                 <br />
                 Resetting to install Augmentations is the core progression loop — each cycle makes you permanently
                 stronger. It is recommended to install several Augmentations at once.
-              </>
+              </Box>
             }
           />
-          {Player.queuedAugmentations.length > 0 && (
-            <Typography variant="body2" color="secondary" sx={{ mb: 1, pr: { md: "180px" } }}>
+          {queuedCount > 0 && (
+            <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
               Installing activates your queued Augmentations permanently and converts earned faction reputation into
               permanent Favor for faster progress next run. Your scripts and RAM/core upgrades on &apos;home&apos; are
               kept.
             </Typography>
           )}
           <Box sx={{ display: "grid", width: "100%", gridTemplateColumns: "1fr 1fr" }}>
-            <Tooltip title={<Typography>'I never asked for this'</Typography>}>
+            <Tooltip
+              title={
+                <Typography>
+                  {queuedCount === 0
+                    ? "Purchase Augmentations from a Faction first to enable installing. To reset for Faction Favor without buying Augmentations, use Options -> Soft Reset."
+                    : `Install your ${queuedCount} queued Augmentation${
+                        queuedCount === 1 ? "" : "s"
+                      } and start a new run with permanent upgrades and Favor.`}
+                </Typography>
+              }
+            >
               <span>
-                <Button sx={{ width: "100%" }} disabled={Player.queuedAugmentations.length === 0} onClick={doInstall}>
+                <Button sx={{ width: "100%" }} disabled={queuedCount === 0} onClick={doInstall}>
                   Install Augmentations
                 </Button>
               </span>
@@ -192,7 +314,7 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
             </Tooltip>
           </Box>
         </Paper>
-        {Player.queuedAugmentations.length > 0 ? (
+        {queuedCount > 0 ? (
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 3fr" }}>
             <PurchasedAugmentations />
             <PlayerMultipliers />
