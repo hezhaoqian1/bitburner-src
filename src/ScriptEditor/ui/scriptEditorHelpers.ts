@@ -1,12 +1,30 @@
 import type * as acorn from "acorn";
+import type { ScriptArg } from "@nsdefs";
 import { ToastVariant } from "@enums";
 import type { ScriptFilePath } from "../../Paths/ScriptFilePath";
 import type { BaseServer } from "../../Server/BaseServer";
-import type { PositiveInteger } from "../../types";
+import { isPositiveInteger } from "../../types";
 import { createRunningScriptInstance, startWorkerScript } from "../../NetscriptWorker";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { SnackbarEvents } from "../../ui/React/Snackbar";
-import { FileType, parseAST } from "../../utils/ScriptTransformer";
+import { trimQuotes } from "../../utils/helpers/string";
+import { FileType, getFileType, getFileTypeFeature, parseAST } from "../../utils/ScriptTransformer";
+
+export const DEFAULT_NEW_SCRIPT_TEMPLATE = `/** @param {NS} ns */
+export async function main(ns) {
+  // Tip: use ns.tprint() to print to Terminal, or ns.print() for --tail logs.
+}
+`;
+
+export const DEFAULT_NEW_TS_SCRIPT_TEMPLATE = `export async function main(ns: NS) {
+  // Tip: use ns.tprint() to print to Terminal, or ns.print() for --tail logs.
+}
+`;
+
+export function getDefaultNewScriptTemplate(path: ScriptFilePath): string {
+  const fileTypeFeature = getFileTypeFeature(getFileType(path));
+  return fileTypeFeature.isTypeScript ? DEFAULT_NEW_TS_SCRIPT_TEMPLATE : DEFAULT_NEW_SCRIPT_TEMPLATE;
+}
 
 export type TutorialScriptValidationResult = { ok: true } | { ok: false; message: string };
 
@@ -193,29 +211,90 @@ export function validateTutorialN00dlesScript(code: string): TutorialScriptValid
 }
 
 /**
- * Starts a script directly from the Script Editor's Run button (1 thread) and emits
+ * Tokenizes a free-form arguments string from the Script Editor's `Run...` modal into
+ * Bitburner `ScriptArg[]` matching Terminal `parseArg` semantics (booleans, numbers, quoted strings).
+ */
+export function parseEditorRunArgs(raw: string): ScriptArg[] {
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return [];
+  }
+  const tokenPattern = /(?:[^\s"']*"[^"]*"|[^\s"']*'[^']*'|[^\s]+)/g;
+  const tokens = trimmed.match(tokenPattern);
+  if (!tokens) {
+    return [];
+  }
+  return tokens.map((token): ScriptArg => {
+    if (token === "true") return true;
+    if (token === "false") return false;
+    const asNumber = Number(token);
+    if (!Number.isNaN(asNumber)) return asNumber;
+    return trimQuotes(token);
+  });
+}
+
+function formatSinglePreviewArg(arg: ScriptArg): string {
+  if (typeof arg !== "string") {
+    return String(arg);
+  }
+  if (arg === "" || arg === "true" || arg === "false" || !Number.isNaN(Number(arg)) || /[\s;"']/.test(arg)) {
+    return JSON.stringify(arg);
+  }
+  return arg;
+}
+
+/**
+ * Formats a concise terminal command preview for the `Run...` modal.
+ */
+export function formatEditorRunCommand(scriptPath: string, threads: number, args: readonly ScriptArg[]): string {
+  const parts = ["run", scriptPath, "-t", String(threads), ...args.map(formatSinglePreviewArg)];
+  return parts.join(" ");
+}
+
+/**
+ * Starts a script directly from the Script Editor's Run / Run... button and emits
  * clear non-blocking confirmation feedback so players know the script actually launched.
  */
-export function launchScriptFromEditor(server: BaseServer, scriptPath: ScriptFilePath): number {
+export function launchScriptFromEditor(
+  server: BaseServer,
+  scriptPath: ScriptFilePath,
+  threads = 1,
+  args: ScriptArg[] = [],
+): number {
+  if (!isPositiveInteger(threads)) {
+    dialogBoxCreate("Invalid number of threads specified. Number of threads must be an integer greater than 0.");
+    return 0;
+  }
   const result = createRunningScriptInstance(
     server,
     scriptPath,
-    { threads: 1 as PositiveInteger, temporary: false, preventDuplicates: false },
-    [],
+    { threads, temporary: false, preventDuplicates: false },
+    [...args],
   );
   if (!result.success) {
     dialogBoxCreate(result.message);
     return 0;
   }
+  result.runningScript.threads = threads;
   const pid = startWorkerScript(result.runningScript, server);
   if (pid === 0) {
     dialogBoxCreate(`Failed to start ${scriptPath} on ${server.hostname}.`);
     return 0;
   }
-  SnackbarEvents.emit(
-    `Started ${scriptPath} on ${server.hostname} (PID ${pid}, 1 thread). Use Terminal 'run ${scriptPath} -t <N>' for multiple threads.`,
-    ToastVariant.SUCCESS,
-    4000,
-  );
+  if (threads === 1 && args.length === 0) {
+    SnackbarEvents.emit(
+      `Started ${scriptPath} on ${server.hostname} (PID ${pid}, 1 thread). Use Run... or Terminal 'run ${scriptPath} -t <N>' for multiple threads.`,
+      ToastVariant.SUCCESS,
+      4000,
+    );
+  } else {
+    const threadLabel = threads === 1 ? "1 thread" : `${threads} threads`;
+    const argsSuffix = args.length > 0 ? `, args: ${JSON.stringify(args)}` : "";
+    SnackbarEvents.emit(
+      `Started ${scriptPath} on ${server.hostname} (PID ${pid}, ${threadLabel}${argsSuffix}).`,
+      ToastVariant.SUCCESS,
+      4000,
+    );
+  }
   return pid;
 }

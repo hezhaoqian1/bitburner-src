@@ -201,19 +201,24 @@ export function getAvailableUniqueAugs(
   return available;
 }
 
-function getAllPrereqsInSet(augName: AugmentationName, inSet: ReadonlySet<AugmentationName>): Set<AugmentationName> {
+export function getAllPrereqsInSet(
+  augName: AugmentationName,
+  inSet: ReadonlySet<AugmentationName>,
+): Set<AugmentationName> {
   const result = new Set<AugmentationName>();
+  const visited = new Set<AugmentationName>([augName]);
   const stack: AugmentationName[] = [...(Augmentations[augName]?.prereqs ?? [])];
   while (stack.length > 0) {
     const next = stack.pop();
-    if (!next || result.has(next)) continue;
+    if (!next || visited.has(next)) continue;
+    visited.add(next);
     if (inSet.has(next)) {
       result.add(next);
     }
     const prereqAug = Augmentations[next];
     if (prereqAug) {
       for (const deeper of prereqAug.prereqs) {
-        if (!result.has(deeper)) {
+        if (!visited.has(deeper)) {
           stack.push(deeper);
         }
       }

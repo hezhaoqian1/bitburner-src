@@ -1,4 +1,5 @@
 import type { ContentFilePath } from "../../Paths/ContentFile";
+import type { ScriptArg } from "@nsdefs";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as monaco from "monaco-editor";
@@ -180,6 +181,10 @@ function Root(props: IProps): React.ReactElement {
     reloadModelOfCurrentScript();
   }
 
+  if (openScripts.length === 0 && currentScript !== null) {
+    currentScript = null;
+  }
+
   const { options, showRAMError, updateRAM, startUpdatingRAM, finishUpdatingRAM } = useScriptEditorContext();
 
   const beautify = useCallback(async (): Promise<void> => {
@@ -225,32 +230,36 @@ function Root(props: IProps): React.ReactElement {
     rerender();
   }, [rerender, options.beautifyOnSave, beautify]);
 
-  const run = useCallback(async () => {
-    if (currentScript === null) {
-      return;
-    }
-    // Check if "currentScript" is a script. It may be a text file.
-    if (!hasScriptExtension(currentScript.path)) {
-      dialogBoxCreate(`Cannot run ${currentScript.path}. It is not a script.`);
-      return;
-    }
-    // Check if the current script's server is valid.
-    const server = GetServer(currentScript.hostname);
-    if (server === null) {
-      return;
-    }
+  const run = useCallback(
+    async (threads: number = 1, args: ScriptArg[] = []) => {
+      if (currentScript === null) {
+        return;
+      }
+      // Check if "currentScript" is a script. It may be a text file.
+      const targetPath = currentScript.path;
+      if (!hasScriptExtension(targetPath)) {
+        dialogBoxCreate(`Cannot run ${targetPath}. It is not a script.`);
+        return;
+      }
+      // Check if the current script's server is valid.
+      const server = GetServer(currentScript.hostname);
+      if (server === null) {
+        return;
+      }
 
-    // During tutorial step 17, saving validates the script and advances to Terminal where `free` and `run` are taught.
-    if (ITutorial.isRunning && ITutorial.currStep === iTutorialSteps.ScriptEditorEditAndSave) {
+      // During tutorial step 17, saving validates the script and advances to Terminal where `free` and `run` are taught.
+      if (ITutorial.isRunning && ITutorial.currStep === iTutorialSteps.ScriptEditorEditAndSave) {
+        await save();
+        return;
+      }
+
+      // Always save before doing anything else.
       await save();
-      return;
-    }
 
-    // Always save before doing anything else.
-    await save();
-
-    launchScriptFromEditor(server, currentScript.path);
-  }, [save]);
+      launchScriptFromEditor(server, targetPath, threads, args);
+    },
+    [save],
+  );
 
   useEffect(() => {
     async function keydown(event: KeyboardEvent) {
@@ -324,6 +333,7 @@ function Root(props: IProps): React.ReactElement {
     let server;
     if (!currentScript || !hasScriptExtension(currentScript.path)) {
       showRAMError();
+      finishUpdatingRAM();
       return;
     }
     if (!(server = GetServer(currentScript.hostname))) {
@@ -331,6 +341,7 @@ function Root(props: IProps): React.ReactElement {
         errorCode: RamCalculationErrorCode.InvalidServer,
         errorMessage: `Server ${currentScript.hostname} does not exist`,
       });
+      finishUpdatingRAM();
       return;
     }
     let ast;
@@ -342,6 +353,7 @@ function Root(props: IProps): React.ReactElement {
         errorCode: RamCalculationErrorCode.SyntaxError,
         errorMessage: error instanceof Error ? error.message : String(error),
       });
+      finishUpdatingRAM();
       return;
     }
     infLoop(ast, newCode);
@@ -621,6 +633,51 @@ function Root(props: IProps): React.ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function openFileInEditor(hostname: string, filename: ContentFilePath, initialCode?: string): void {
+    const existingIdx = openScripts.findIndex((script) => script.hostname === hostname && script.path === filename);
+    if (existingIdx >= 0) {
+      onTabClick(existingIdx);
+      rerender();
+      return;
+    }
+
+    const server = GetServer(hostname);
+    const code = server?.getContentFile(filename)?.content ?? initialCode ?? "";
+    const newScript = new OpenScript(
+      filename,
+      code,
+      hostname,
+      new monaco.Position(1, 1),
+      makeModel(hostname, filename, code),
+      props.vim,
+    );
+    openScripts.push(newScript);
+    currentScript = newScript;
+
+    if (editorRef.current !== null) {
+      decorationsRef.current?.clear();
+      editorRef.current.setModel(newScript.model);
+      editorRef.current.setPosition(newScript.lastPosition);
+      editorRef.current.revealLineInCenter(newScript.lastPosition.lineNumber);
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          if (!isMountedRef.current || editorRef.current === null) {
+            return;
+          }
+          if (typeof editorRef.current.layout === "function") {
+            editorRef.current.layout();
+          }
+          editorRef.current.focus();
+        });
+      } else {
+        editorRef.current.focus();
+      }
+    }
+    parseCode(newScript.code);
+    rerender();
+    removeOutlineOfEditor();
+  }
+
   return (
     <>
       <div
@@ -643,9 +700,15 @@ function Root(props: IProps): React.ReactElement {
 
         {statusBarRef.current}
 
-        <Toolbar onSave={save} onRun={run} editor={editorRef.current} onBeautify={beautify} />
+        <Toolbar
+          onSave={save}
+          onRun={run}
+          editor={editorRef.current}
+          currentScript={currentScript}
+          onBeautify={beautify}
+        />
       </div>
-      {!currentScript && <NoOpenScripts />}
+      {!currentScript && <NoOpenScripts onOpenFile={openFileInEditor} />}
     </>
   );
 }
