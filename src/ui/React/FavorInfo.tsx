@@ -17,7 +17,7 @@ export function FavorInfo({ favor, boldLabel }: { favor: number; boldLabel?: boo
             favor is gained whenever you install an Augmentation. The amount of favor you gain depends on the total
             amount of reputation you earned with this faction across all resets.
           </Typography>
-          <Typography style={{ fontSize: "2rem" }}>r = Reputation gain</Typography>
+          <Typography sx={{ fontSize: "0.95rem", mt: 0.5 }}>r = Reputation gain</Typography>
           <MathNotationOutput notation={MathNotation.FavorBonus} />
         </>
       }

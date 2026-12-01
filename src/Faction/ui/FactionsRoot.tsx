@@ -3,7 +3,7 @@ import { Explore, Info, LastPage, LocalPolice, NewReleases, Report, SportsMma } 
 import { Box, Button, Container, Paper, Tooltip, Typography, useTheme } from "@mui/material";
 
 import { Player } from "@player";
-import { FactionName, FactionDiscovery } from "@enums";
+import { AugmentationName, FactionName, FactionDiscovery } from "@enums";
 
 import { Settings } from "../../Settings/Settings";
 import { formatFavor, formatReputation } from "../../ui/formatNumber";
@@ -11,6 +11,7 @@ import { Page, Router } from "../../ui/Router";
 import { useCycleRerender } from "../../ui/React/hooks";
 import { CorruptibleText } from "../../ui/React/CorruptibleText";
 import { Requirement } from "../../ui/Components/Requirement";
+import { isFactionWork } from "../../Work/FactionWork";
 
 import { Faction } from "../Faction";
 import { getFactionAugmentationsFiltered, joinFaction } from "../FactionHelpers";
@@ -75,16 +76,22 @@ interface FactionElementProps {
 }
 const FactionElement = (props: FactionElementProps): React.ReactElement => {
   const facInfo = props.faction.getInfo();
-  const augsLeft = getFactionAugmentationsFiltered(props.faction).filter((aug) => !Player.hasAugmentation(aug)).length;
+  const augsLeft = getFactionAugmentationsFiltered(props.faction).filter(
+    (aug) => aug !== AugmentationName.NeuroFluxGovernor && !Player.hasAugmentation(aug),
+  ).length;
+  const augsLeftLabel =
+    augsLeft === 0 ? "All unique Augmentations owned" : `${augsLeft} Augmentation${augsLeft === 1 ? "" : "s"} left`;
   const hasSavedFavorOnly = !props.faction.isMember && !props.faction.alreadyInvited && props.faction.favor > 0;
   const showRightMetrics = props.faction.isMember || hasSavedFavorOnly;
   const favorToDonate = favorNeededToDonate();
   const canDonate =
     !props.faction.isBanned &&
     facInfo.offersWork() &&
+    !Player.hasGangWith(props.faction.name) &&
     Number.isFinite(favorToDonate) &&
     favorToDonate >= 0 &&
     props.faction.favor >= favorToDonate;
+  const isWorkingHere = isFactionWork(Player.currentWork) && Player.currentWork.factionName === props.faction.name;
 
   function openFaction(faction: Faction): void {
     Router.toPage(Page.Faction, { faction });
@@ -204,9 +211,9 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
             {props.faction.isMember || props.faction.alreadyInvited || props.faction.favor > 0 ? (
               <>
                 {!Player.hasGangWith(props.faction.name) && <WorkTypesOffered faction={props.faction} />}
-                <Typography variant="body2" sx={{ display: "flex", whiteSpace: "nowrap" }}>{`${
-                  augsLeft || "No"
-                } Augmentations left`}</Typography>
+                <Typography variant="body2" sx={{ display: "flex", whiteSpace: "nowrap" }}>
+                  {augsLeftLabel}
+                </Typography>
               </>
             ) : (
               <Typography variant="body2" component="div">
@@ -223,6 +230,16 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           <Typography sx={{ color: Settings.theme.rep }}>
             {formatReputation(props.faction.playerReputation)} rep
           </Typography>
+          {canDonate && (
+            <Typography variant="body2" sx={{ color: "success.main" }}>
+              Donations unlocked
+            </Typography>
+          )}
+          {isWorkingHere && (
+            <Typography variant="body2" sx={{ color: "info.main" }}>
+              Working
+            </Typography>
+          )}
         </Box>
       )}
       {hasSavedFavorOnly && (
@@ -269,7 +286,7 @@ export function FactionsRoot(): React.ReactElement {
     .filter((faction) => !!faction && !faction.isMember && !faction.alreadyInvited && faction.favor <= 0);
 
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0, mb: 10 }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, mb: 10, pr: { md: "180px" } }}>
       <Typography variant="h4">
         Factions
         <Tooltip
@@ -289,13 +306,12 @@ export function FactionsRoot(): React.ReactElement {
         display="grid"
         sx={{
           gap: 1,
-          pr: { md: "180px" },
           gridTemplateColumns: (invitedFactions.length > 0 ? "1fr " : "") + "2fr",
           [theme.breakpoints.down("lg")]: { gridTemplateColumns: "1fr", "& > span:nth-of-type(1)": { order: 1 } },
           gridTemplateRows: "minmax(0, 1fr)",
           "& > span > .MuiBox-root": {
             display: "grid",
-            gridAutoRows: "70px",
+            gridAutoRows: "minmax(70px, auto)",
             gap: 1,
           },
         }}
@@ -342,7 +358,7 @@ export function FactionsRoot(): React.ReactElement {
         </span>
       </Box>
       {savedFavorFactions.length > 0 && (
-        <Box className="factions-saved-favor" sx={{ mt: 2, pr: { md: "180px" } }}>
+        <Box className="factions-saved-favor" sx={{ mt: 2 }}>
           <Typography variant="h5" color="primary">
             Saved Favor (Previously Joined)
           </Typography>
@@ -357,13 +373,13 @@ export function FactionsRoot(): React.ReactElement {
           </Box>
         </Box>
       )}
-      <Box sx={{ my: "15px", pr: { md: "180px" } }}>
+      <Box sx={{ my: "15px" }}>
         <Typography variant="h5" color="primary">
           Share RAM
         </Typography>
         <ShareOption rerender={rerender} />
       </Box>
-      <Box className="factions-rumors" sx={{ pr: { md: "180px" } }}>
+      <Box className="factions-rumors">
         {rumoredFactions.length > 0 && (
           <>
             <Typography variant="h5" color="primary">

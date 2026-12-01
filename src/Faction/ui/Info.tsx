@@ -6,8 +6,12 @@ import React from "react";
 
 import { Faction } from "../Faction";
 import { FactionInfo } from "../FactionInfo";
+import { addRepToFavor } from "../formulas/favor";
+import { Player } from "@player";
 
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
+import { formatFavor } from "../../ui/formatNumber";
 import { useCycleRerender } from "../../ui/React/hooks";
 import { ReputationInfo } from "../../ui/React/ReputationInfo";
 import { FavorInfo } from "../../ui/React/FavorInfo";
@@ -23,6 +27,17 @@ interface IProps {
 export function Info(props: IProps): React.ReactElement {
   useCycleRerender();
 
+  const safeFavor = Number.isFinite(props.faction.favor) && props.faction.favor > 0 ? props.faction.favor : 0;
+  const safeRep =
+    (Number.isFinite(props.faction.playerReputation) || props.faction.playerReputation === Number.POSITIVE_INFINITY) &&
+    props.faction.playerReputation > 0
+      ? props.faction.playerReputation
+      : 0;
+  const projectedFavor = addRepToFavor(safeFavor, safeRep);
+  const favorGain = Number.isFinite(projectedFavor) ? Math.max(0, projectedFavor - safeFavor) : 0;
+  const hasProjectedGain = Number.isFinite(projectedFavor) && favorGain > 1e-6;
+  const showRepGainBonus = safeFavor > 0 && props.factionInfo.offersWork() && !Player.hasGangWith(props.faction.name);
+
   return (
     <>
       <Typography sx={{ whiteSpace: "pre-wrap" }}>{props.factionInfo.infoText}</Typography>
@@ -35,7 +50,16 @@ export function Info(props: IProps): React.ReactElement {
       <Typography>-------------------------</Typography>
       <ReputationInfo favor={props.faction.favor} playerReputation={props.faction.playerReputation} />
       <Typography>-------------------------</Typography>
-      <FavorInfo favor={props.faction.favor} />
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.5 }}>
+        <FavorInfo favor={props.faction.favor} />
+        {(showRepGainBonus || hasProjectedGain) && (
+          <Typography variant="body2" color="secondary">
+            {showRepGainBonus && `+${formatFavor(safeFavor)}% rep gain`}
+            {showRepGainBonus && hasProjectedGain && " · "}
+            {hasProjectedGain && `-> ${formatFavor(projectedFavor)} after install (+${formatFavor(favorGain)})`}
+          </Typography>
+        )}
+      </Box>
       <Typography>-------------------------</Typography>
       <Typography variant="h5" style={{ display: "flex", alignItems: "center" }}>
         <Grade style={{ fontSize: "1.1em", marginRight: "10px" }} />

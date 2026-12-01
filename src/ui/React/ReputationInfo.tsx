@@ -27,7 +27,7 @@ export function ReputationInfo({
             You will have <Favor favor={addRepToFavor(favor, playerReputation)} /> faction favor after installing an
             Augmentation.
           </Typography>
-          <Typography style={{ fontSize: "2rem" }}>r = Total faction reputation</Typography>
+          <Typography sx={{ fontSize: "0.95rem", mt: 0.5 }}>r = Total faction reputation</Typography>
           <MathNotationOutput notation={MathNotation.RepToFavor} />
         </>
       }

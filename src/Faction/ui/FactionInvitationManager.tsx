@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from "react";
-import { joinFaction } from "../FactionHelpers";
+import { getFactionAugmentationsFiltered, joinFaction } from "../FactionHelpers";
 import { Modal } from "../../ui/React/Modal";
 import { EventEmitter } from "../../utils/EventEmitter";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import { Report } from "@mui/icons-material";
 import { Settings } from "../../Settings/Settings";
-import { FactionName } from "../Enums";
+import { AugmentationName, FactionDiscovery, FactionName } from "@enums";
+import { Player } from "@player";
 import { Factions } from "../Factions";
+import { Favor } from "../../ui/React/Favor";
+import { formatFavor } from "../../ui/formatNumber";
 
 type NewInvitation = {
   type: "New";
@@ -22,37 +26,87 @@ type FactionInvitationEvent = NewInvitation | ClearAllInvitations;
 
 export const FactionInvitationEvents = new EventEmitter<[FactionInvitationEvent]>();
 
+interface InvitationQueueState {
+  factions: FactionName[];
+  shownIndex: number;
+  batchTotal: number;
+}
+
+const EMPTY_QUEUE: InvitationQueueState = {
+  factions: [],
+  shownIndex: 1,
+  batchTotal: 0,
+};
+
 export function FactionInvitationManager({ hidden }: { hidden: boolean }): React.ReactElement {
-  const [factions, setFactions] = useState<FactionName[]>([]);
+  const [queue, setQueue] = useState<InvitationQueueState>(EMPTY_QUEUE);
 
   useEffect(
     () =>
       FactionInvitationEvents.subscribe((event) => {
         if (event.type === "ClearAll") {
-          setFactions([]);
+          setQueue(EMPTY_QUEUE);
           return;
         }
-        setFactions((currentFactions) => {
-          if (currentFactions.includes(event.factionName)) {
-            return currentFactions;
+        setQueue((current) => {
+          if (current.factions.includes(event.factionName)) {
+            return current;
           }
-          return [...currentFactions, event.factionName];
+          if (current.factions.length === 0) {
+            return {
+              factions: [event.factionName],
+              shownIndex: 1,
+              batchTotal: 1,
+            };
+          }
+          return {
+            factions: [...current.factions, event.factionName],
+            shownIndex: current.shownIndex,
+            batchTotal: current.batchTotal + 1,
+          };
         });
       }),
     [],
   );
 
   function close(): void {
-    setFactions((currentFactions) => {
-      return currentFactions.slice(1).filter((name) => !Factions[name].isBanned);
+    setQueue((current) => {
+      const remainingBeforeBanFilter = current.factions.slice(1);
+      const remaining = remainingBeforeBanFilter.filter((name) => !Factions[name].isBanned);
+      if (remaining.length === 0) {
+        return EMPTY_QUEUE;
+      }
+      const removedBannedCount = remainingBeforeBanFilter.length - remaining.length;
+      const nextShownIndex = current.shownIndex + 1;
+      const nextBatchTotal = Math.max(nextShownIndex + remaining.length - 1, current.batchTotal - removedBannedCount);
+      return {
+        factions: remaining,
+        shownIndex: nextShownIndex,
+        batchTotal: nextBatchTotal,
+      };
     });
   }
 
-  const faction = factions.length > 0 ? Factions[factions[0]] : null;
-  const enemies = faction?.getInfo().enemies ?? [];
+  const faction = queue.factions.length > 0 ? Factions[queue.factions[0]] : null;
+  const factionInfo = faction?.getInfo();
+  const enemies = factionInfo?.enemies ?? [];
 
-  function join(): void {
-    if (faction === null || !faction.alreadyInvited || faction.isBanned) {
+  const totalInvitations = queue.batchTotal;
+  const currentInvitationIdx = queue.shownIndex;
+
+  const unownedUniqueAugs = faction
+    ? getFactionAugmentationsFiltered(faction).filter(
+        (aug) => aug !== AugmentationName.NeuroFluxGovernor && !Player.hasAugmentation(aug),
+      ).length
+    : 0;
+
+  const workTypes: string[] = [];
+  if (factionInfo?.offerHackingWork) workTypes.push("Hacking");
+  if (factionInfo?.offerFieldWork) workTypes.push("Field");
+  if (factionInfo?.offerSecurityWork) workTypes.push("Security");
+
+  function join(event: React.MouseEvent<HTMLButtonElement>): void {
+    if (!event.isTrusted || faction === null || !faction.alreadyInvited || faction.isBanned) {
       return;
     }
     joinFaction(faction);
@@ -61,22 +115,69 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
 
   return (
     <Modal open={!hidden && faction !== null} onClose={close}>
+      {totalInvitations > 1 && (
+        <Typography variant="body2" color="secondary" sx={{ mb: 0.5 }}>
+          Invitation {currentInvitationIdx} of {totalInvitations}
+        </Typography>
+      )}
       <Typography variant="h4">You received a faction invitation.</Typography>
       <Typography>
         Would you like to join <b>{faction?.name}</b>?
       </Typography>
+      {faction && factionInfo && (
+        <Box sx={{ mt: 1 }}>
+          <Typography variant="body2" color="secondary">
+            {unownedUniqueAugs > 0
+              ? `Unowned Augmentations: ${unownedUniqueAugs}`
+              : "All unique Augmentations already owned"}
+          </Typography>
+          {Number.isFinite(faction.favor) && faction.favor > 0 && (
+            <Typography variant="body2" color="secondary">
+              Saved Favor: <Favor favor={faction.favor} />
+              {factionInfo.offersWork() ? ` (+${formatFavor(faction.favor)}% rep gain)` : ""}
+            </Typography>
+          )}
+          {workTypes.length > 0 && (
+            <Typography variant="body2" color="secondary">
+              Work types: {workTypes.join(", ")}
+            </Typography>
+          )}
+        </Box>
+      )}
       {enemies.length > 0 && (
         <Typography component="div">
           <br />
           Joining this faction will prevent you from joining its enemies until you next install augmentations.
           <br />
           {faction?.name} is enemies with:
-          {enemies.map((enemy) => (
-            <Typography key={enemy} sx={{ display: "flex", alignItems: "center" }}>
-              <Report sx={{ marginLeft: 2, marginRight: 1, color: Settings.theme.error }} />
-              {enemy}
-            </Typography>
-          ))}
+          {enemies.map((enemy) => {
+            const enemyFaction = Factions[enemy];
+            const isKnownEnemy =
+              enemyFaction &&
+              (enemyFaction.discovery === FactionDiscovery.known ||
+                enemyFaction.isMember ||
+                enemyFaction.alreadyInvited ||
+                enemyFaction.favor > 0);
+            const enemyUnownedCount = isKnownEnemy
+              ? getFactionAugmentationsFiltered(enemyFaction).filter(
+                  (aug) => aug !== AugmentationName.NeuroFluxGovernor && !Player.hasAugmentation(aug),
+                ).length
+              : 0;
+            return (
+              <Typography key={enemy} sx={{ display: "flex", alignItems: "center" }}>
+                <Report sx={{ marginLeft: 2, marginRight: 1, color: Settings.theme.error }} />
+                {enemy}
+                {isKnownEnemy && enemyUnownedCount > 0 && (
+                  <>
+                    {" "}
+                    <Box component="span" sx={{ color: "secondary.main", ml: 0.75, fontSize: "0.9em" }}>
+                      ({enemyUnownedCount} unowned {enemyUnownedCount === 1 ? "aug" : "augs"})
+                    </Box>
+                  </>
+                )}
+              </Typography>
+            );
+          })}
         </Typography>
       )}
       <br />
