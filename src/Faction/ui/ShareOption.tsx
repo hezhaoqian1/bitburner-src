@@ -32,8 +32,23 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
   }, []);
 
   const home = Player.getHomeComputer();
+  const freeRAM = Math.max(0, home.maxRam - home.ramUsed);
+  const maxShareableRam = Math.floor(freeRAM / 4) * 4;
   const threads = Math.floor(ram / 4);
   const ramUsage = roundToTwo(4 * threads);
+  const currentBonus = calculateCurrentShareBonus();
+  const previewBonus = calculateShareBonusWithAdditionalThreads(threads, home.cpuCores);
+  const canShare = threads > 0 && ramUsage <= freeRAM + 0.001;
+  const shareDisabledReason =
+    threads <= 0
+      ? "Enter at least 4 GB of free RAM to share (rounded down to multiples of 4 GB)."
+      : "Not enough free RAM on your home computer.";
+
+  const formatShareBonus = (bonus: number): string => {
+    const safeBonus = Number.isFinite(bonus) && bonus >= 1 ? bonus : 1;
+    const pct = Math.max(0, (safeBonus - 1) * 100);
+    return `x${formatNumber(safeBonus, 2)} (+${formatNumber(pct, 1)}%)`;
+  };
 
   function onShare(): void {
     if (threads === 0) {
@@ -43,8 +58,8 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
       dialogBoxCreate("Invalid RAM amount.");
       return;
     }
-    const freeRAM = home.maxRam - home.ramUsed;
-    if (ramUsage > freeRAM + 0.001) {
+    const currentFreeRAM = home.maxRam - home.ramUsed;
+    if (ramUsage > currentFreeRAM + 0.001) {
       dialogBoxCreate("Not enough RAM.");
       return;
     }
@@ -77,19 +92,19 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
 
   return (
     <Paper sx={{ my: 1, p: 1 }}>
-      <Typography sx={{ pr: { md: "180px" } }}>
-        You can share free RAM of your home computer with your factions to get a bonus multiplier for reputation gain.
+      <Typography>
+        You can share free RAM of your home computer with your factions to boost active faction work reputation gain.
         Each time you share your free RAM, you get a boost for {ShareBonusTime / 1000} seconds. After that, you lose the
         boost and get back your shared RAM. You can share free RAM of other servers that you have admin rights to by
         using the ns.share() API.
         <br />
-        Free RAM on home computer: {formatRam(home.maxRam - home.ramUsed)}.
+        Free RAM on home computer: {formatRam(freeRAM)}.
         <br />
-        Current bonus: {formatNumber(calculateCurrentShareBonus(), 6)}. Bonus with {formatRam(ramUsage)}:{" "}
-        {formatNumber(calculateShareBonusWithAdditionalThreads(threads, home.cpuCores), 6)}
+        Current bonus: {formatShareBonus(currentBonus)}. Bonus with {formatRam(ramUsage)}:{" "}
+        {formatShareBonus(previewBonus)}
       </Typography>
 
-      <Typography component="div" style={{ display: "flex" }}>
+      <Typography component="div" style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "6px" }}>
         <TextField
           value={ram}
           onChange={(event) => {
@@ -104,19 +119,30 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
             setRam(value);
           }}
         />
+        <Button onClick={() => setRam(maxShareableRam)} disabled={maxShareableRam < 4}>
+          Max ({formatRam(maxShareableRam)})
+        </Button>
         <Tooltip
           title={
             <Typography>
-              RAM shared via this tool is rounded down to the nearest multiple of 4.
-              <br />
-              For example, a value of 18 GB results in 16 GB.
+              {canShare ? (
+                <>
+                  RAM shared via this tool is rounded down to the nearest multiple of 4.
+                  <br />
+                  For example, a value of 18 GB results in 16 GB.
+                </>
+              ) : (
+                shareDisabledReason
+              )}
             </Typography>
           }
         >
-          <Typography component="div" style={{ display: "flex", alignItems: "center" }}>
-            <Button onClick={onShare}>Share</Button>
+          <span style={{ display: "inline-flex", alignItems: "center" }}>
+            <Button onClick={onShare} disabled={!canShare}>
+              Share
+            </Button>
             <InfoIcon sx={{ fontSize: "1.5em", marginLeft: "10px" }} />
-          </Typography>
+          </span>
         </Tooltip>
       </Typography>
     </Paper>

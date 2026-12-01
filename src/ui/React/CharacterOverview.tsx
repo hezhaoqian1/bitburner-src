@@ -8,7 +8,9 @@ import ClearAllIcon from "@mui/icons-material/ClearAll";
 import { Theme, useTheme } from "@mui/material/styles";
 import { makeStyles } from "tss-react/mui";
 
+import { AugmentationName } from "@enums";
 import { Player } from "@player";
+import { CompanyPositions } from "../../Company/CompanyPositions";
 import { formatHp, formatMoney, formatSkill } from "../formatNumber";
 import { Reputation } from "./Reputation";
 import { KillScriptsModal } from "./KillScriptsModal";
@@ -242,14 +244,25 @@ interface WorkInProgressOverviewProps {
   tooltip: React.ReactNode;
   header: React.ReactNode;
   children: React.ReactNode;
+  penalized: boolean;
 }
 
 const onClickFocusWork = (): void => {
   Player.startFocusing();
   Router.toPage(Page.Work);
 };
-function WorkInProgressOverview({ tooltip, children, header }: WorkInProgressOverviewProps): React.ReactElement {
+function WorkInProgressOverview({
+  tooltip,
+  children,
+  header,
+  penalized,
+}: WorkInProgressOverviewProps): React.ReactElement {
   const { classes } = useStyles();
+  const focusSpeedPct = Math.round(CONSTANTS.BaseFocusBonus * 100);
+  const focusPenaltyPct = 100 - focusSpeedPct;
+  const focusTooltip = penalized
+    ? `Running in background at ${focusSpeedPct}% speed (${focusPenaltyPct}% multitasking penalty). Click Focus to return to 100%.`
+    : "Running in background at 100% speed. Click Focus to view full progress.";
   return (
     <>
       <TableRow>
@@ -270,13 +283,20 @@ function WorkInProgressOverview({ tooltip, children, header }: WorkInProgressOve
         () => (
           <TableRow>
             <TableCell component="th" scope="row" align="center" colSpan={2} classes={{ root: classes.cellNone }}>
-              <Button sx={{ mt: 1 }} onClick={onClickFocusWork}>
-                Focus
-              </Button>
+              <Tooltip title={<Typography>{focusTooltip}</Typography>}>
+                <Button sx={{ mt: 1 }} onClick={onClickFocusWork}>
+                  Focus
+                </Button>
+              </Tooltip>
+              {penalized && (
+                <Typography variant="caption" sx={{ color: "warning.main", display: "block", mt: 0.25 }}>
+                  {focusSpeedPct}% speed (unfocused)
+                </Typography>
+              )}
             </TableCell>
           </TableRow>
         ),
-        [classes.cellNone],
+        [classes.cellNone, focusSpeedPct, focusTooltip, penalized],
       )}
     </>
   );
@@ -364,8 +384,14 @@ function Work(): React.ReactElement {
     );
   }
 
+  const companyJob = isCompanyWork(Player.currentWork) ? Player.jobs[Player.currentWork.companyName] : undefined;
+  const isUnfocusedWorkPenalized =
+    !Player.hasAugmentation(AugmentationName.NeuroreceptorManager, true) &&
+    !isClassWork(Player.currentWork) &&
+    !(companyJob !== undefined && CompanyPositions[companyJob]?.isPartTime);
+
   return (
-    <WorkInProgressOverview tooltip={details} header={header}>
+    <WorkInProgressOverview tooltip={details} header={header} penalized={isUnfocusedWorkPenalized}>
       {innerText}
     </WorkInProgressOverview>
   );

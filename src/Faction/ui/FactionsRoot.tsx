@@ -289,6 +289,7 @@ export function FactionsRoot(): React.ReactElement {
         display="grid"
         sx={{
           gap: 1,
+          pr: { md: "180px" },
           gridTemplateColumns: (invitedFactions.length > 0 ? "1fr " : "") + "2fr",
           [theme.breakpoints.down("lg")]: { gridTemplateColumns: "1fr", "& > span:nth-of-type(1)": { order: 1 } },
           gridTemplateRows: "minmax(0, 1fr)",
@@ -356,13 +357,13 @@ export function FactionsRoot(): React.ReactElement {
           </Box>
         </Box>
       )}
-      <div style={{ margin: "15px 0" }}>
+      <Box sx={{ my: "15px", pr: { md: "180px" } }}>
         <Typography variant="h5" color="primary">
           Share RAM
         </Typography>
         <ShareOption rerender={rerender} />
-      </div>
-      <span className="factions-rumors">
+      </Box>
+      <Box className="factions-rumors" sx={{ pr: { md: "180px" } }}>
         {rumoredFactions.length > 0 && (
           <>
             <Typography variant="h5" color="primary">
@@ -375,7 +376,7 @@ export function FactionsRoot(): React.ReactElement {
             </Box>
           </>
         )}
-      </span>
+      </Box>
     </Container>
   );
 }

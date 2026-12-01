@@ -13,13 +13,21 @@ import { Faction } from "../Faction";
 
 import { Page, Router } from "../../ui/Router";
 import { Player } from "@player";
-import { Typography, Button } from "@mui/material";
+import { Box, Typography, Button } from "@mui/material";
 
 import { FactionWorkType } from "@enums";
+import { CONSTANTS } from "../../Constants";
+import { Settings } from "../../Settings/Settings";
 import { FactionWork } from "../../Work/FactionWork";
+import { calculateFactionRep } from "../../Work/Formulas";
+import { getFactionAugmentationProgress } from "../FactionHelpers";
+import { Reputation } from "../../ui/React/Reputation";
+import { ReputationRate } from "../../ui/React/ReputationRate";
 import { useCycleRerender } from "../../ui/React/hooks";
 import { favorNeededToDonate } from "../formulas/donation";
 import { knowAboutBitverse } from "../../BitNode/BitNodeUtils";
+
+const CYCLES_PER_SEC = 1000 / CONSTANTS.MilliPerCycle;
 
 type FactionRootProps = {
   faction: Faction;
@@ -102,8 +110,54 @@ function MainPage({ faction, rerender, onAugmentations }: IMainProps): React.Rea
   const favorToDonate = favorNeededToDonate();
   const canDonate = faction.favor >= favorToDonate;
 
+  const hackingRepPerSec = factionInfo.offerHackingWork
+    ? calculateFactionRep(Player, FactionWorkType.hacking, faction.favor) * CYCLES_PER_SEC
+    : null;
+  const fieldRepPerSec = factionInfo.offerFieldWork
+    ? calculateFactionRep(Player, FactionWorkType.field, faction.favor) * CYCLES_PER_SEC
+    : null;
+  const securityRepPerSec = factionInfo.offerSecurityWork
+    ? calculateFactionRep(Player, FactionWorkType.security, faction.favor) * CYCLES_PER_SEC
+    : null;
+
+  const offeredRates = [hackingRepPerSec, fieldRepPerSec, securityRepPerSec].filter(
+    (rate): rate is number => rate !== null && Number.isFinite(rate),
+  );
+  const bestOfferedRate = offeredRates.length > 1 ? Math.max(...offeredRates) : -1;
+  const augProgress = getFactionAugmentationProgress(faction);
+
+  const renderWorkRateMeta = (ratePerSec: number | null): React.ReactNode => {
+    if (ratePerSec === null || !Number.isFinite(ratePerSec)) {
+      return null;
+    }
+    const isBest = bestOfferedRate > 0 && ratePerSec >= bestOfferedRate - 1e-9;
+    return (
+      <Typography variant="body2" sx={{ color: Settings.theme.rep }}>
+        Est. <ReputationRate reputation={ratePerSec} /> (focused)
+        {isBest && (
+          <Box component="span" sx={{ color: Settings.theme.success, ml: 1 }}>
+            (Best for your current stats)
+          </Box>
+        )}
+      </Typography>
+    );
+  };
+
+  const augProgressMeta =
+    augProgress.status === "locked" ? (
+      <Typography variant="body2" color="secondary">
+        Next locked Augmentation: <b>{augProgress.name}</b> at <Reputation reputation={augProgress.repReq} /> rep (
+        <Reputation reputation={augProgress.repRemaining} /> more needed)
+      </Typography>
+    ) : augProgress.status === "all_unlocked" ? (
+      <Typography variant="body2" sx={{ color: Settings.theme.success }}>
+        All {augProgress.unownedUniqueCount} remaining unique Augmentation
+        {augProgress.unownedUniqueCount === 1 ? "" : "s"} unlocked — ready to purchase!
+      </Typography>
+    ) : null;
+
   return (
-    <>
+    <Box sx={{ pr: { md: "180px" } }}>
       <Button onClick={() => Router.toPage(Page.Factions)}>Back</Button>
       <Typography variant="h4" color="primary">
         {faction.name}
@@ -125,16 +179,23 @@ function MainPage({ faction, rerender, onAugmentations }: IMainProps): React.Rea
             <Option
               buttonText={"Hacking Contracts"}
               infoText={hackingContractsInfo}
+              meta={renderWorkRateMeta(hackingRepPerSec)}
               onClick={() => startHackingContracts(faction)}
             />
           )}
           {factionInfo.offerFieldWork && (
-            <Option buttonText={"Field Work"} infoText={fieldWorkInfo} onClick={() => startFieldWork(faction)} />
+            <Option
+              buttonText={"Field Work"}
+              infoText={fieldWorkInfo}
+              meta={renderWorkRateMeta(fieldRepPerSec)}
+              onClick={() => startFieldWork(faction)}
+            />
           )}
           {factionInfo.offerSecurityWork && (
             <Option
               buttonText={"Security Work"}
               infoText={securityWorkInfo}
+              meta={renderWorkRateMeta(securityRepPerSec)}
               onClick={() => startSecurityWork(faction)}
             />
           )}
@@ -143,8 +204,13 @@ function MainPage({ faction, rerender, onAugmentations }: IMainProps): React.Rea
           )}
         </>
       )}
-      <Option buttonText={"Purchase Augmentations"} infoText={augmentationsInfo} onClick={onAugmentations} />
-    </>
+      <Option
+        buttonText={"Purchase Augmentations"}
+        infoText={augmentationsInfo}
+        meta={augProgressMeta}
+        onClick={onAugmentations}
+      />
+    </Box>
   );
 }
 

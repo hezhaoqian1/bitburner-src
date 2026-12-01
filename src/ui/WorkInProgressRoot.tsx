@@ -2,7 +2,7 @@ import React from "react";
 import { Box, Button, Container, Paper, Table, TableBody, Tooltip, Typography } from "@mui/material";
 
 import { Player } from "@player";
-import { FactionWorkType, LocationName } from "@enums";
+import { AugmentationName, FactionWorkType, LocationName } from "@enums";
 
 import { Money } from "./React/Money";
 import { MoneyRate } from "./React/MoneyRate";
@@ -13,12 +13,15 @@ import { StatsRow } from "./React/StatsRow";
 import { useCycleRerender } from "./React/hooks";
 
 import { Companies } from "../Company/Companies";
+import { CompanyPositions } from "../Company/CompanyPositions";
 import { CONSTANTS } from "../Constants";
+import { getFactionAugmentationProgress } from "../Faction/FactionHelpers";
 import { Locations } from "../Locations/Locations";
 import { Settings } from "../Settings/Settings";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
 import { filterTruthy } from "../utils/helpers/ArrayHelpers";
 
+import type { PlayerBaseWork } from "../Work/Work";
 import { isCrimeWork } from "../Work/CrimeWork";
 import { isClassWork } from "../Work/ClassWork";
 import { WorkStats } from "../Work/WorkStats";
@@ -30,6 +33,22 @@ import { Page, Router } from "./Router";
 import { formatExp, formatPercent } from "./formatNumber";
 
 const CYCLES_PER_SEC = 1000 / CONSTANTS.MilliPerCycle;
+
+function hasUnfocusedMultitaskingPenalty(work: PlayerBaseWork | null): boolean {
+  if (work === null || Player.hasAugmentation(AugmentationName.NeuroreceptorManager, true)) {
+    return false;
+  }
+  if (isClassWork(work)) {
+    return false;
+  }
+  if (isCompanyWork(work)) {
+    const job = Player.jobs[work.companyName];
+    if (job && CompanyPositions[job]?.isPartTime) {
+      return false;
+    }
+  }
+  return true;
+}
 
 interface IWorkInfo {
   buttons: {
@@ -384,6 +403,31 @@ export function WorkInProgressRoot(): React.ReactElement {
 
       const exp = Player.currentWork.getExpRates();
 
+      const repRatePerSec = Player.currentWork.getReputationRate() * CYCLES_PER_SEC;
+      const augProgress = getFactionAugmentationProgress(faction);
+      let augTargetNode: React.ReactNode = null;
+      if (augProgress.status === "locked") {
+        const etaMs =
+          Number.isFinite(repRatePerSec) && repRatePerSec > 0
+            ? (augProgress.repRemaining / repRatePerSec) * 1000
+            : Number.POSITIVE_INFINITY;
+        const etaSuffix =
+          Number.isFinite(etaMs) && etaMs > 0 && etaMs < 1e15 ? `, ~${convertTimeMsToTimeElapsedString(etaMs)}` : "";
+        augTargetNode = (
+          <Box component="span" sx={{ display: "block", mt: 0.5, color: Settings.theme.secondary }}>
+            Next Augmentation: <b>{augProgress.name}</b> at <Reputation reputation={augProgress.repReq} /> rep (
+            <Reputation reputation={augProgress.repRemaining} /> left{etaSuffix})
+          </Box>
+        );
+      } else if (augProgress.status === "all_unlocked") {
+        augTargetNode = (
+          <Box component="span" sx={{ display: "block", mt: 0.5, color: Settings.theme.success }}>
+            All {augProgress.unownedUniqueCount} remaining unique Augmentation
+            {augProgress.unownedUniqueCount === 1 ? "" : "s"} unlocked — ready to purchase!
+          </Box>
+        );
+      }
+
       workInfo = {
         buttons: {
           cancel: () => {
@@ -403,7 +447,7 @@ export function WorkInProgressRoot(): React.ReactElement {
         description: (
           <>
             Current Faction Reputation: <Reputation reputation={faction.playerReputation} /> (
-            <ReputationRate reputation={Player.currentWork.getReputationRate() * CYCLES_PER_SEC} />)
+            <ReputationRate reputation={repRatePerSec} />){augTargetNode}
           </>
         ),
         gains: ExpRows(exp),
@@ -489,6 +533,13 @@ export function WorkInProgressRoot(): React.ReactElement {
       workInfo.stopTooltip || <></>
     );
 
+  const multitaskingPenalized = hasUnfocusedMultitaskingPenalty(Player.currentWork);
+  const multitaskingSpeedPct = Math.round(CONSTANTS.BaseFocusBonus * 100);
+  const multitaskingPenaltyPct = 100 - multitaskingSpeedPct;
+  const unfocusNote = multitaskingPenalized
+    ? `Multitasking runs work in the background at ${multitaskingSpeedPct}% speed (${multitaskingPenaltyPct}% penalty). Click Focus in the top-right Overview panel anytime to return to 100%.`
+    : "Multitasking runs work in the background at 100% speed (no multitasking penalty).";
+
   return (
     <Container
       maxWidth="md"
@@ -540,9 +591,16 @@ export function WorkInProgressRoot(): React.ReactElement {
             <Button onClick={workInfo.buttons.cancel}>{workInfo.stopText}</Button>
           )}
           {workInfo.buttons.unfocus && (
-            <Button onClick={workInfo.buttons.unfocus}>Do something else simultaneously</Button>
+            <Tooltip title={<Typography>{unfocusNote}</Typography>}>
+              <Button onClick={workInfo.buttons.unfocus}>Do something else simultaneously</Button>
+            </Tooltip>
           )}
         </Box>
+        {workInfo.buttons.unfocus && (
+          <Typography variant="body2" color="secondary" sx={{ mt: 1, textAlign: "center" }}>
+            {unfocusNote}
+          </Typography>
+        )}
       </Paper>
     </Container>
   );

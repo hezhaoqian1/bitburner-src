@@ -218,3 +218,63 @@ export const getFactionAugmentationsFiltered = (faction: Faction): AugmentationN
 
   return faction.augmentations.slice();
 };
+
+export type FactionAugmentationProgress =
+  | {
+      status: "locked";
+      name: AugmentationName;
+      repReq: number;
+      repRemaining: number;
+      unownedUniqueCount: number;
+    }
+  | {
+      status: "all_unlocked";
+      unownedUniqueCount: number;
+    }
+  | {
+      status: "all_owned";
+      unownedUniqueCount: 0;
+    };
+
+export function getFactionAugmentationProgress(faction: Faction): FactionAugmentationProgress {
+  const ownedOrQueued = new Set<AugmentationName>([
+    ...Player.augmentations.map((aug) => aug.name),
+    ...Player.queuedAugmentations.map((aug) => aug.name),
+  ]);
+  const factionAugs = getFactionAugmentationsFiltered(faction);
+  let unownedUniqueCount = 0;
+  let nextLocked: { name: AugmentationName; repReq: number } | null = null;
+
+  for (const augName of factionAugs) {
+    if (augName === AugmentationName.NeuroFluxGovernor || ownedOrQueued.has(augName)) {
+      continue;
+    }
+    const aug = Augmentations[augName];
+    if (!aug) {
+      continue;
+    }
+    unownedUniqueCount++;
+    const repReq = getAugCost(aug).repCost;
+    if (
+      Number.isFinite(repReq) &&
+      repReq > faction.playerReputation &&
+      (nextLocked === null || repReq < nextLocked.repReq)
+    ) {
+      nextLocked = { name: augName, repReq };
+    }
+  }
+
+  if (nextLocked !== null) {
+    return {
+      status: "locked",
+      name: nextLocked.name,
+      repReq: nextLocked.repReq,
+      repRemaining: Math.max(0, nextLocked.repReq - faction.playerReputation),
+      unownedUniqueCount,
+    };
+  }
+  if (unownedUniqueCount > 0) {
+    return { status: "all_unlocked", unownedUniqueCount };
+  }
+  return { status: "all_owned", unownedUniqueCount: 0 };
+}
