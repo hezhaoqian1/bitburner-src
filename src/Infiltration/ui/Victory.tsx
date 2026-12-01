@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Box, Button, MenuItem, Paper, Select, SelectChangeEvent, Typography } from "@mui/material";
 
 import { Player } from "@player";
@@ -38,11 +38,29 @@ export function Victory({ state }: IProps): React.ReactElement {
     defaultFactionChoice = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : "none";
   }
   const [factionName, setFactionName] = useState<string>(defaultFactionChoice);
+  const claimedRef = useRef(false);
+  const [claimed, setClaimed] = useState(false);
 
-  function quitInfiltration(): void {
+  function claimOnce(): boolean {
+    if (claimedRef.current) {
+      return false;
+    }
+    claimedRef.current = true;
+    setClaimed(true);
+    return true;
+  }
+
+  function finishInfiltration(): void {
     handleInfiltrators();
     decreaseMarketDemandMultiplier(state.gameStartTimestamp, state.maxLevel);
     state.cancel();
+  }
+
+  function quitInfiltration(): void {
+    if (!claimOnce()) {
+      return;
+    }
+    finishInfiltration();
   }
 
   const soa = Factions[FactionName.ShadowsOfAnarchy];
@@ -69,17 +87,23 @@ export function Victory({ state }: IProps): React.ReactElement {
   const isMemberOfInfiltrators = Player.factions.includes(FactionName.ShadowsOfAnarchy);
 
   function sell(): void {
+    if (!claimOnce()) {
+      return;
+    }
     Player.gainMoney(moneyGain, "infiltration");
-    quitInfiltration();
+    finishInfiltration();
   }
 
   function trade(): void {
     if (!getEnumHelper("FactionName").isMember(factionName)) {
       return;
     }
+    if (!claimOnce()) {
+      return;
+    }
     Factions[factionName].playerReputation += repGain;
     defaultFactionChoice = factionName;
-    quitInfiltration();
+    finishInfiltration();
   }
 
   function changeDropdown(event: SelectChangeEvent): void {
@@ -123,18 +147,18 @@ export function Victory({ state }: IProps): React.ReactElement {
                 </MenuItem>
               ))}
           </Select>
-          <Button disabled={factionName === "none"} onClick={trade}>
+          <Button disabled={claimed || factionName === "none"} onClick={trade}>
             Trade for&nbsp;
             <Reputation reputation={repGain} />
             &nbsp;reputation
           </Button>
         </Box>
-        <Button onClick={sell} sx={{ width: "100%" }}>
+        <Button disabled={claimed} onClick={sell} sx={{ width: "100%" }}>
           Sell for&nbsp;
           <Money money={moneyGain} />
         </Button>
       </Box>
-      <Button onClick={quitInfiltration} sx={{ width: "100%", mt: 1 }}>
+      <Button disabled={claimed} onClick={quitInfiltration} sx={{ width: "100%", mt: 1 }}>
         Quit
       </Button>
     </Paper>

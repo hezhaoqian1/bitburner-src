@@ -49,7 +49,15 @@ export const getCloudServerUpgradeCost = (hostname: string, ram: number): number
     throw new Error(`${ram} is not a positive power of 2`);
   if (server.maxRam >= ram)
     throw new Error(`The new ram of '${hostname}' (${ram}) must be bigger than its current ram (${server.maxRam}).`);
-  return getCloudServerCost(ram) - getCloudServerCost(server.maxRam);
+  const targetCost = getCloudServerCost(ram);
+  if (!Number.isFinite(targetCost)) {
+    return Infinity;
+  }
+  const currentCost = getCloudServerCost(server.maxRam);
+  if (!Number.isFinite(currentCost)) {
+    return Infinity;
+  }
+  return Math.max(0, targetCost - currentCost);
 };
 
 export const upgradeCloudServer = (hostname: string, ram: number): void => {
@@ -95,9 +103,12 @@ export function getCloudServerLimit(): number {
 
 export function getCloudServerMaxRam(): number {
   const ram = Math.round(ServerConstants.CloudServerMaxRam * currentNodeMults.CloudServerMaxRam);
+  if (!Number.isFinite(ram) || ram < 1) {
+    return 0;
+  }
 
-  // Round this to the nearest power of 2
-  return 1 << (31 - Math.clz32(ram));
+  // Round down to the largest power of 2 <= ram without 32-bit signed shift overflow/underflow
+  return 2 ** Math.floor(Math.log2(ram));
 }
 
 // Manually purchase a server (NOT through Netscript)

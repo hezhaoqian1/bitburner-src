@@ -5,6 +5,6 @@ export function BlinkingCursor(): React.ReactElement {
   useEffect(() => {
     const i = setInterval(() => setOn((old) => !old), 1000);
     return () => clearInterval(i);
-  });
+  }, []);
   return <>{on ? "|" : <>&nbsp;</>}</>;
 }

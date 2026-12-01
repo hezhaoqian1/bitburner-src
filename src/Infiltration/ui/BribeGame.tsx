@@ -21,18 +21,13 @@ export function BribeGame({ stage }: IProps): React.ReactElement {
   let choiceColor = defaultColor;
   const hasAugment = Player.hasAugmentation(AugmentationName.BeautyOfAphrodite, true);
 
-  if (hasAugment) {
-    const upIndex = stage.index + 1 >= stage.choices.length ? 0 : stage.index + 1;
-    let upDistance = stage.correctIndex - upIndex;
-    if (upIndex > stage.correctIndex) {
-      upDistance = stage.choices.length - 1 - upIndex + stage.correctIndex;
-    }
+  if (hasAugment && stage.choices.length > 0) {
+    const n = stage.choices.length;
+    const upIndex = (stage.index + 1) % n;
+    const upDistance = (stage.correctIndex - upIndex + n) % n;
 
-    const downIndex = stage.index - 1 < 0 ? stage.choices.length - 1 : stage.index - 1;
-    let downDistance = downIndex - stage.correctIndex;
-    if (downIndex < stage.correctIndex) {
-      downDistance = downIndex + stage.choices.length - 1 - stage.correctIndex;
-    }
+    const downIndex = (stage.index - 1 + n) % n;
+    const downDistance = (downIndex - stage.correctIndex + n) % n;
 
     const onCorrectIndex = stage.correctIndex === stage.index;
 

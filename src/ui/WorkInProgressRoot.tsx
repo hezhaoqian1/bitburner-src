@@ -290,8 +290,13 @@ export function WorkInProgressRoot(): React.ReactElement {
 
   if (isCreateProgramWork(Player.currentWork)) {
     const create = Player.currentWork;
-    const completion = (create.unitCompleted / create.unitNeeded()) * 100;
-    const remainingTime = ((create.unitNeeded() - create.unitCompleted) / create.unitRate) * CONSTANTS.MilliPerCycle;
+    const needed = create.unitNeeded();
+    const completion = needed > 0 ? Math.min(100, Math.max(0, (create.unitCompleted / needed) * 100)) : 100;
+    const rawRemaining =
+      create.unitRate > 0
+        ? Math.max(0, ((needed - create.unitCompleted) / create.unitRate) * CONSTANTS.MilliPerCycle)
+        : undefined;
+    const remainingTime = rawRemaining !== undefined && Number.isFinite(rawRemaining) ? rawRemaining : undefined;
     workInfo = {
       buttons: {
         cancel: () => {
@@ -309,7 +314,7 @@ export function WorkInProgressRoot(): React.ReactElement {
       ),
 
       progress: {
-        remaining: remainingTime,
+        ...(remainingTime !== undefined ? { remaining: remainingTime } : {}),
         percentage: completion,
       },
 
@@ -320,8 +325,13 @@ export function WorkInProgressRoot(): React.ReactElement {
 
   if (isGraftingWork(Player.currentWork)) {
     const graftWork = Player.currentWork;
-    const remainingTime =
-      ((graftWork.unitNeeded() - graftWork.unitCompleted) / graftWork.unitRate) * CONSTANTS.MilliPerCycle;
+    const needed = graftWork.unitNeeded();
+    const completion = needed > 0 ? Math.min(100, Math.max(0, (graftWork.unitCompleted / needed) * 100)) : 100;
+    const rawRemaining =
+      graftWork.unitRate > 0
+        ? Math.max(0, ((needed - graftWork.unitCompleted) / graftWork.unitRate) * CONSTANTS.MilliPerCycle)
+        : undefined;
+    const remainingTime = rawRemaining !== undefined && Number.isFinite(rawRemaining) ? rawRemaining : undefined;
     workInfo = {
       buttons: {
         cancel: () => {
@@ -339,8 +349,8 @@ export function WorkInProgressRoot(): React.ReactElement {
       ),
 
       progress: {
-        remaining: remainingTime,
-        percentage: (graftWork.unitCompleted / graftWork.unitNeeded()) * 100,
+        ...(remainingTime !== undefined ? { remaining: remainingTime } : {}),
+        percentage: completion,
       },
 
       stopText: "Stop grafting",
@@ -365,50 +375,50 @@ export function WorkInProgressRoot(): React.ReactElement {
 
         stopText: "Back to Factions",
       };
+    } else {
+      const description = {
+        [FactionWorkType.hacking]: "carrying out hacking contracts",
+        [FactionWorkType.field]: "carrying out field missions",
+        [FactionWorkType.security]: "performing security detail",
+      };
+
+      const exp = Player.currentWork.getExpRates();
+
+      workInfo = {
+        buttons: {
+          cancel: () => {
+            Router.toPage(Page.Faction, { faction });
+            Player.finishWork(true);
+          },
+          unfocus: () => {
+            Router.toPage(Page.Faction, { faction });
+          },
+        },
+        title: (
+          <>
+            You are currently {description[Player.currentWork.factionWorkType]} for <b>{faction.name}</b>
+          </>
+        ),
+
+        description: (
+          <>
+            Current Faction Reputation: <Reputation reputation={faction.playerReputation} /> (
+            <ReputationRate reputation={Player.currentWork.getReputationRate() * CYCLES_PER_SEC} />)
+          </>
+        ),
+        gains: ExpRows(exp),
+        progress: {
+          elapsed: Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle,
+        },
+
+        stopText: "Stop Faction work",
+      };
     }
-
-    const description = {
-      [FactionWorkType.hacking]: "carrying out hacking contracts",
-      [FactionWorkType.field]: "carrying out field missions",
-      [FactionWorkType.security]: "performing security detail",
-    };
-
-    const exp = Player.currentWork.getExpRates();
-
-    workInfo = {
-      buttons: {
-        cancel: () => {
-          Router.toPage(Page.Faction, { faction });
-          Player.finishWork(true);
-        },
-        unfocus: () => {
-          Router.toPage(Page.Faction, { faction });
-        },
-      },
-      title: (
-        <>
-          You are currently {description[Player.currentWork.factionWorkType]} for <b>{faction.name}</b>
-        </>
-      ),
-
-      description: (
-        <>
-          Current Faction Reputation: <Reputation reputation={faction.playerReputation} /> (
-          <ReputationRate reputation={Player.currentWork.getReputationRate() * CYCLES_PER_SEC} />)
-        </>
-      ),
-      gains: ExpRows(exp),
-      progress: {
-        elapsed: Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle,
-      },
-
-      stopText: "Stop Faction work",
-    };
   }
 
   if (isCompanyWork(Player.currentWork)) {
     const comp = Companies[Player.currentWork.companyName];
-    if (comp) {
+    if (!comp) {
       workInfo = {
         buttons: {
           cancel: () => Router.toPage(Page.Terminal),
@@ -419,53 +429,53 @@ export function WorkInProgressRoot(): React.ReactElement {
 
         stopText: "Back to Terminal",
       };
+    } else {
+      const companyRep = comp.playerReputation;
+
+      const position = Player.jobs[Player.currentWork.companyName];
+      if (!position) return <></>;
+      const gains = Player.currentWork.getGainRates(position);
+      workInfo = {
+        buttons: {
+          cancel: () => {
+            Player.finishWork(true);
+            Router.toPage(Page.Job);
+          },
+          unfocus: () => {
+            Router.toPage(Page.Job);
+          },
+        },
+        title: (
+          <>
+            You are currently working as a <b>{position}</b> at <b>{Player.currentWork.companyName}</b>
+          </>
+        ),
+
+        description: (
+          <>
+            Current Company Reputation: <Reputation reputation={companyRep} />
+          </>
+        ),
+        gains: [
+          <StatsRow key="money" name="Money" color={Settings.theme.money}>
+            <Typography>
+              <MoneyRate money={gains.money * CYCLES_PER_SEC} />
+            </Typography>
+          </StatsRow>,
+          <StatsRow key="reputation" name="Company Reputation" color={Settings.theme.rep}>
+            <Typography>
+              <ReputationRate reputation={gains.reputation * CYCLES_PER_SEC} />
+            </Typography>
+          </StatsRow>,
+          ...ExpRows(gains),
+        ],
+        progress: {
+          elapsed: Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle,
+        },
+
+        stopText: "Stop working",
+      };
     }
-
-    const companyRep = comp.playerReputation;
-
-    const position = Player.jobs[Player.currentWork.companyName];
-    if (!position) return <></>;
-    const gains = Player.currentWork.getGainRates(position);
-    workInfo = {
-      buttons: {
-        cancel: () => {
-          Player.finishWork(true);
-          Router.toPage(Page.Job);
-        },
-        unfocus: () => {
-          Router.toPage(Page.Job);
-        },
-      },
-      title: (
-        <>
-          You are currently working as a <b>{position}</b> at <b>{Player.currentWork.companyName}</b>
-        </>
-      ),
-
-      description: (
-        <>
-          Current Company Reputation: <Reputation reputation={companyRep} />
-        </>
-      ),
-      gains: [
-        <StatsRow key="money" name="Money" color={Settings.theme.money}>
-          <Typography>
-            <MoneyRate money={gains.money * CYCLES_PER_SEC} />
-          </Typography>
-        </StatsRow>,
-        <StatsRow key="reputation" name="Company Reputation" color={Settings.theme.rep}>
-          <Typography>
-            <ReputationRate reputation={gains.reputation * CYCLES_PER_SEC} />
-          </Typography>
-        </StatsRow>,
-        ...ExpRows(gains),
-      ],
-      progress: {
-        elapsed: Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle,
-      },
-
-      stopText: "Stop working",
-    };
   }
 
   if (workInfo.title === "") {

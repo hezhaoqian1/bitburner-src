@@ -997,7 +997,7 @@ export class Bladeburner implements OperationTeam {
               damage = action.hpLoss * difficultyMultiplier;
               damage = Math.ceil(addOffset(damage, 10));
               const cost = calculateHospitalizationCost(damage);
-              if (person.takeDamage(damage)) {
+              if (person.takeDamage(damage) && person instanceof PlayerObject) {
                 ++this.numHosp;
                 this.moneyLost += cost;
               }
@@ -1075,7 +1075,7 @@ export class Bladeburner implements OperationTeam {
             damage = action.hpLoss * difficultyMultiplier;
             damage = Math.ceil(addOffset(damage, 10));
             const cost = calculateHospitalizationCost(damage);
-            if (person.takeDamage(damage)) {
+            if (person.takeDamage(damage) && person instanceof PlayerObject) {
               ++this.numHosp;
               this.moneyLost += cost;
             }
