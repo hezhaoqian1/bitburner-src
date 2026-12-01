@@ -165,6 +165,7 @@ export function prestigeAugmentation(): void {
   // Receive starting money and programs from installed augmentations
   for (const ownedAug of Player.augmentations) {
     const aug = Augmentations[ownedAug.name];
+    if (!aug) continue;
     Player.gainMoney(aug.startingMoney, "other");
     for (const program of aug.programs) {
       homeComp.pushProgram(program);

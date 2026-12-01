@@ -13,7 +13,7 @@ import {
 import type { PlayerObject } from "./PlayerObject";
 import type { ProgramFilePath } from "../../Paths/ProgramFilePath";
 
-import { applyAugmentation, getAugLevel } from "../../Augmentation/AugmentationHelpers";
+import { applyAugmentation, getAugLevel, updateMultipliers } from "../../Augmentation/AugmentationHelpers";
 import { PlayerOwnedAugmentation } from "../../Augmentation/PlayerOwnedAugmentation";
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { CodingContractRewardType, ICodingContractReward } from "../../CodingContract/Contract";
@@ -419,8 +419,28 @@ export function reapplyAllAugmentations(this: PlayerObject, resetMultipliers = t
     this.resetMultipliers();
   }
 
+  const appliedLevels = new Map<AugmentationName, number>();
   for (const playerAug of this.augmentations) {
-    applyAugmentation(playerAug, true);
+    if (!Augmentations[playerAug.name]) {
+      console.error(`Invalid augmentation: ${playerAug.name}`);
+      continue;
+    }
+    const isRepeatable =
+      playerAug.name === AugmentationName.NeuroFluxGovernor || playerAug.name === AugmentationName.TheThread;
+    const currentLevel = appliedLevels.get(playerAug.name) ?? 0;
+    if (
+      !Number.isInteger(playerAug.level) ||
+      playerAug.level <= currentLevel ||
+      (!isRepeatable && (currentLevel !== 0 || playerAug.level !== 1))
+    ) {
+      continue;
+    }
+    if (currentLevel > 0) {
+      updateMultipliers(this.mults, playerAug, currentLevel);
+    } else {
+      applyAugmentation(playerAug, true);
+    }
+    appliedLevels.set(playerAug.name, playerAug.level);
   }
 
   this.updateSkillLevels();

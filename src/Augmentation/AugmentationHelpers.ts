@@ -55,15 +55,37 @@ export function getGenericAugmentationPriceMultiplier(): number {
 export function applyAugmentation(aug: PlayerOwnedAugmentation, effectOnly = false): void {
   let previousLevel = 0;
   if (!effectOnly) {
-    // Update current level, or add a new Aug if it didn't exist
-    for (const pAug of Player.augmentations) {
-      if (pAug.name === aug.name) {
+    // Scan all matching entries to compute max valid installed level and collapse any duplicates.
+    let firstMatchIndex = -1;
+    for (let i = 0; i < Player.augmentations.length; ++i) {
+      const pAug = Player.augmentations[i];
+      if (pAug.name !== aug.name) continue;
+      if (firstMatchIndex === -1) {
+        firstMatchIndex = i;
+      }
+      if (Number.isInteger(pAug.level) && pAug.level >= 1 && pAug.level > previousLevel) {
         previousLevel = pAug.level;
-        pAug.level = aug.level;
-        break;
       }
     }
-    if (!previousLevel) {
+    if (aug.level <= previousLevel) {
+      if (firstMatchIndex !== -1) {
+        Player.augmentations[firstMatchIndex].level = previousLevel;
+        for (let i = Player.augmentations.length - 1; i > firstMatchIndex; --i) {
+          if (Player.augmentations[i].name === aug.name) {
+            Player.augmentations.splice(i, 1);
+          }
+        }
+      }
+      return;
+    }
+    if (firstMatchIndex !== -1) {
+      Player.augmentations[firstMatchIndex].level = aug.level;
+      for (let i = Player.augmentations.length - 1; i > firstMatchIndex; --i) {
+        if (Player.augmentations[i].name === aug.name) {
+          Player.augmentations.splice(i, 1);
+        }
+      }
+    } else {
       const ownedAug = new PlayerOwnedAugmentation(aug.name);
       ownedAug.level = aug.level;
       Player.augmentations.push(ownedAug);
@@ -131,17 +153,39 @@ export function installAugmentations(force?: boolean): boolean {
   // We must kill all scripts before installing augmentations.
   prestigeWorkerScripts();
 
-  let augmentationList = "";
-  const nfgIndex = Player.queuedAugmentations.findLastIndex((aug) => aug.name === AugmentationName.NeuroFluxGovernor);
-  for (let i = 0; i < Player.queuedAugmentations.length; ++i) {
-    const ownedAug = Player.queuedAugmentations[i];
+  const validQueuedAugs: PlayerOwnedAugmentation[] = [];
+  const levels = new Map<AugmentationName, number>();
+  for (const installed of Player.augmentations) {
+    if (!Augmentations[installed.name] || !Number.isInteger(installed.level) || installed.level < 1) continue;
+    levels.set(installed.name, Math.max(levels.get(installed.name) ?? 0, installed.level));
+  }
+  for (const ownedAug of Player.queuedAugmentations) {
     const aug = Augmentations[ownedAug.name];
     if (aug == null) {
       console.error(`Invalid augmentation: ${ownedAug.name}`);
       continue;
     }
+    const isRepeatable =
+      ownedAug.name === AugmentationName.NeuroFluxGovernor || ownedAug.name === AugmentationName.TheThread;
+    const currentLevel = levels.get(ownedAug.name) ?? 0;
+    if (
+      !Number.isInteger(ownedAug.level) ||
+      ownedAug.level <= currentLevel ||
+      (!isRepeatable && (currentLevel !== 0 || ownedAug.level !== 1))
+    ) {
+      continue;
+    }
+    levels.set(ownedAug.name, ownedAug.level);
+    validQueuedAugs.push(ownedAug);
+  }
 
-    applyAugmentation(Player.queuedAugmentations[i]);
+  let augmentationList = "";
+  const nfgIndex = validQueuedAugs.findLastIndex((aug) => aug.name === AugmentationName.NeuroFluxGovernor);
+  for (let i = 0; i < validQueuedAugs.length; ++i) {
+    const ownedAug = validQueuedAugs[i];
+    const aug = Augmentations[ownedAug.name];
+
+    applyAugmentation(ownedAug);
     if (ownedAug.name === AugmentationName.NeuroFluxGovernor && i !== nfgIndex) continue;
 
     let level = "";
@@ -180,15 +224,12 @@ export interface AugmentationCosts {
 export function getAugLevel(aug: Augmentation): number {
   let level = 0;
   for (const pAug of Player.augmentations) {
-    if (pAug.name === aug.name) {
-      // There shouldn't be duplicates here, but use the last if there are.
+    if (pAug.name === aug.name && Number.isInteger(pAug.level) && pAug.level > level) {
       level = pAug.level;
     }
   }
   for (const pAug of Player.queuedAugmentations) {
-    if (pAug.name === aug.name) {
-      // There *definitely* can be duplicates here, and we want the last (most powerful) one.
-      // Note that queued levels will always be higher than installed levels, if they exist.
+    if (pAug.name === aug.name && Number.isInteger(pAug.level) && pAug.level > level) {
       level = pAug.level;
     }
   }

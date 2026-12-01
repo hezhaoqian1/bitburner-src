@@ -1,5 +1,5 @@
 import type { Multipliers } from "@nsdefs";
-import type { AugmentationName } from "@enums";
+import { AugmentationName } from "@enums";
 import { DoubleArrow } from "@mui/icons-material";
 import { List, ListItem, ListItemText, Paper, Typography } from "@mui/material";
 import * as React from "react";
@@ -8,6 +8,7 @@ import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { Player } from "@player";
 import { Settings } from "../../Settings/Settings";
 import { formatPercent } from "../../ui/formatNumber";
+import { Augmentations } from "../Augmentations";
 import { updateMultipliers } from "../AugmentationHelpers";
 import { canAccessBitNodeFeature } from "../../BitNode/BitNodeUtils";
 
@@ -17,10 +18,21 @@ function calculateAugmentedStats(): Multipliers {
   // But using a map is straightforward and future-proof.
   const levels = new Map<AugmentationName, number>();
   for (const aug of Player.augmentations) {
-    levels.set(aug.name, aug.level);
+    if (!Augmentations[aug.name] || !Number.isInteger(aug.level) || aug.level < 1) continue;
+    levels.set(aug.name, Math.max(levels.get(aug.name) ?? 0, aug.level));
   }
   for (const aug of Player.queuedAugmentations) {
-    updateMultipliers(augP, aug, levels.get(aug.name) ?? 0);
+    if (!Augmentations[aug.name]) continue;
+    const isRepeatable = aug.name === AugmentationName.NeuroFluxGovernor || aug.name === AugmentationName.TheThread;
+    const currentLevel = levels.get(aug.name) ?? 0;
+    if (
+      !Number.isInteger(aug.level) ||
+      aug.level <= currentLevel ||
+      (!isRepeatable && (currentLevel !== 0 || aug.level !== 1))
+    ) {
+      continue;
+    }
+    updateMultipliers(augP, aug, currentLevel);
     levels.set(aug.name, aug.level);
   }
   return augP;

@@ -181,12 +181,12 @@ function normalizeAugmentationName(rawName: unknown): AugmentationName | null {
   return isMember("AugmentationName", rawName) ? rawName : null;
 }
 
-function sanitizeAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
+function sanitizeInstalledAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const result: PlayerOwnedAugmentation[] = [];
-  const seenNonRepeatable = new Set<AugmentationName>();
+  const indexByName = new Map<AugmentationName, number>();
   for (const entry of raw) {
     if (!isPlainObject(entry) || !Object.hasOwn(entry, "name")) {
       continue;
@@ -195,19 +195,59 @@ function sanitizeAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
     if (normalizedName === null) {
       continue;
     }
-    const isRepeatable =
-      normalizedName === AugmentationName.NeuroFluxGovernor || normalizedName === AugmentationName.TheThread;
-    if (!isRepeatable) {
-      if (seenNonRepeatable.has(normalizedName)) {
-        continue;
-      }
-      seenNonRepeatable.add(normalizedName);
-    }
     const rawLevel: unknown = Object.hasOwn(entry, "level") ? entry.level : undefined;
-    if (normalizedName === entry.name && isValidAugmentationLevel(normalizedName, rawLevel)) {
+    const validLevel = isValidAugmentationLevel(normalizedName, rawLevel);
+    const level = validLevel ? rawLevel : 1;
+    const existingIndex = indexByName.get(normalizedName);
+    if (existingIndex !== undefined) {
+      const isRepeatable =
+        normalizedName === AugmentationName.NeuroFluxGovernor || normalizedName === AugmentationName.TheThread;
+      if (isRepeatable && level > result[existingIndex].level) {
+        result[existingIndex] = { name: normalizedName, level };
+      }
+      continue;
+    }
+    indexByName.set(normalizedName, result.length);
+    if (normalizedName === entry.name && validLevel) {
       result.push(entry as unknown as PlayerOwnedAugmentation);
     } else {
-      const level = isValidAugmentationLevel(normalizedName, rawLevel) ? rawLevel : 1;
+      result.push({ name: normalizedName, level });
+    }
+  }
+  return result;
+}
+
+function sanitizeQueuedAugmentations(
+  raw: unknown,
+  installed: readonly PlayerOwnedAugmentation[],
+): PlayerOwnedAugmentation[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const levels = new Map<AugmentationName, number>();
+  for (const aug of installed) {
+    levels.set(aug.name, Math.max(levels.get(aug.name) ?? 0, aug.level));
+  }
+  const result: PlayerOwnedAugmentation[] = [];
+  for (const entry of raw) {
+    if (!isPlainObject(entry) || !Object.hasOwn(entry, "name")) {
+      continue;
+    }
+    const normalizedName = normalizeAugmentationName(entry.name);
+    if (normalizedName === null) {
+      continue;
+    }
+    const rawLevel: unknown = Object.hasOwn(entry, "level") ? entry.level : undefined;
+    const validLevel = isValidAugmentationLevel(normalizedName, rawLevel);
+    const level = validLevel ? rawLevel : 1;
+    const currentLevel = levels.get(normalizedName) ?? 0;
+    if (level <= currentLevel) {
+      continue;
+    }
+    levels.set(normalizedName, level);
+    if (normalizedName === entry.name && validLevel) {
+      result.push(entry as unknown as PlayerOwnedAugmentation);
+    } else {
       result.push({ name: normalizedName, level });
     }
   }
@@ -602,8 +642,8 @@ export class PlayerObject extends Person implements IPlayer {
     }
 
     // Just remove from the save file any augs that have invalid name or corrupt shape
-    player.augmentations = sanitizeAugmentations(player.augmentations);
-    player.queuedAugmentations = sanitizeAugmentations(player.queuedAugmentations);
+    player.augmentations = sanitizeInstalledAugmentations(player.augmentations);
+    player.queuedAugmentations = sanitizeQueuedAugmentations(player.queuedAugmentations, player.augmentations);
     player.updateSkillLevels();
     if (player.bladeburner && player.bladeburner.needsStaminaRecalc()) {
       player.bladeburner.calculateMaxStamina(player);

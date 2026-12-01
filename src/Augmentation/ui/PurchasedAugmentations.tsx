@@ -6,21 +6,45 @@ import { List, ListItemText, Paper, Tooltip, Typography } from "@mui/material";
 import * as React from "react";
 import { Player } from "@player";
 import { Augmentations } from "../Augmentations";
+import type { PlayerOwnedAugmentation } from "../PlayerOwnedAugmentation";
 import { AugmentationName } from "@enums";
 import { romanNumeralEncoder } from "../../DarkNet/utils/romanNumeral";
 
 export function PurchasedAugmentations(): React.ReactElement {
   const augs: React.ReactElement[] = [];
+  const runningLevels = new Map<AugmentationName, number>();
+  for (const installed of Player.augmentations) {
+    if (!Augmentations[installed.name] || !Number.isInteger(installed.level) || installed.level < 1) continue;
+    runningLevels.set(installed.name, Math.max(runningLevels.get(installed.name) ?? 0, installed.level));
+  }
+  const validQueued: PlayerOwnedAugmentation[] = [];
+  for (const ownedAug of Player.queuedAugmentations) {
+    if (!Augmentations[ownedAug.name]) continue;
+    const isRepeatable =
+      ownedAug.name === AugmentationName.NeuroFluxGovernor || ownedAug.name === AugmentationName.TheThread;
+    const currentLevel = runningLevels.get(ownedAug.name) ?? 0;
+    if (
+      !Number.isInteger(ownedAug.level) ||
+      ownedAug.level <= currentLevel ||
+      (!isRepeatable && (currentLevel !== 0 || ownedAug.level !== 1))
+    ) {
+      continue;
+    }
+    runningLevels.set(ownedAug.name, ownedAug.level);
+    validQueued.push(ownedAug);
+  }
+
   // Only render the last NeuroFlux
-  const nfgIndex = Player.queuedAugmentations.findLastIndex((a) => a.name == AugmentationName.NeuroFluxGovernor);
-  const threadIndex = Player.queuedAugmentations.findLastIndex((a) => a.name == AugmentationName.TheThread);
-  for (let i = 0; i < Player.queuedAugmentations.length; i++) {
-    const ownedAug = Player.queuedAugmentations[i];
+  const nfgIndex = validQueued.findLastIndex((a) => a.name === AugmentationName.NeuroFluxGovernor);
+  const threadIndex = validQueued.findLastIndex((a) => a.name === AugmentationName.TheThread);
+  for (let i = 0; i < validQueued.length; i++) {
+    const ownedAug = validQueued[i];
     let displayName: string = ownedAug.name;
 
     if (ownedAug.name === AugmentationName.NeuroFluxGovernor && i !== nfgIndex) continue;
     if (ownedAug.name === AugmentationName.TheThread && i !== threadIndex) continue;
     const aug = Augmentations[ownedAug.name];
+    if (!aug) continue;
 
     let level = null;
     if (ownedAug.name === AugmentationName.NeuroFluxGovernor) {
