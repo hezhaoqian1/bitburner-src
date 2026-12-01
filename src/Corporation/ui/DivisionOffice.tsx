@@ -58,14 +58,19 @@ function AutoAssignJob(props: IAutoAssignProps): React.ReactElement {
   const nextUna = props.office.employeeNextJobs[CorpEmployeeJob.Unassigned];
 
   function assignEmployee(): void {
-    if (nextUna <= 0) return console.warn("Cannot assign employee. No unassigned employees available");
+    const unassigned = props.office.employeeNextJobs[CorpEmployeeJob.Unassigned];
+    if (unassigned <= 0) return console.warn("Cannot assign employee. No unassigned employees available");
 
-    props.office.autoAssignJob(props.job, nextJob + 1);
+    const current = props.office.employeeNextJobs[props.job];
+    props.office.autoAssignJob(props.job, current + 1);
     props.rerender();
   }
 
   function unassignEmployee(): void {
-    props.office.autoAssignJob(props.job, nextJob - 1);
+    const current = props.office.employeeNextJobs[props.job];
+    if (current <= 0) return;
+
+    props.office.autoAssignJob(props.job, current - 1);
     props.rerender();
   }
 

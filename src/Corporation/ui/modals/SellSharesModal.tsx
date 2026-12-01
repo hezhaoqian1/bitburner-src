@@ -24,8 +24,8 @@ export function SellSharesModal(props: IProps): React.ReactElement {
   const corp = useCorporation();
   const [shares, setShares] = useState<number>(NaN);
 
-  const [profit, sharePrice] = corp.calculateShareSale((props.open && shares) || 0);
   const disabledText = sellSharesFailureReason(corp, shares);
+  const [profit, sharePrice] = props.open && !disabledText ? corp.calculateShareSale(shares) : [0, corp.sharePrice];
 
   function sell(): void {
     if (disabledText) return;

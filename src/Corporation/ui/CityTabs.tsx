@@ -1,7 +1,5 @@
 // React Components for the Corporation UI's City navigation tabs
 // These allow player to navigate between different cities for each industry
-import type { OfficeSpace } from "../OfficeSpace";
-
 import React, { useState } from "react";
 import { Tab, Tabs } from "@mui/material";
 import { CityName } from "@enums";
@@ -19,31 +17,48 @@ export function CityTabs(props: IProps): React.ReactElement {
   const division = useDivision();
   const [city, setCity] = useState(props.city);
 
+  const officeCities = getRecordKeys(division.offices).filter((c) => Boolean(division.offices[c]));
+  const canExpand = Object.values(CityName).length > officeCities.length;
+
+  let effectiveCity: CityName | "Expand" | null = city;
+  if (effectiveCity === "Expand" ? !canExpand : !division.offices[effectiveCity]) {
+    effectiveCity = division.offices[CityName.Sector12]
+      ? CityName.Sector12
+      : officeCities[0] ?? (canExpand ? "Expand" : null);
+  }
+
+  if (effectiveCity === null) {
+    return <></>;
+  }
+
   let mainContent: JSX.Element;
-  if (city === "Expand") {
+  if (effectiveCity === "Expand") {
     mainContent = <ExpandNewCity cityStateSetter={setCity} />;
   } else {
-    const office = division.offices[city];
+    const office = division.offices[effectiveCity];
     if (!office) {
-      setCity(CityName.Sector12);
       return <></>;
     }
     mainContent = (
-      <Division rerender={props.rerender} city={city} warehouse={division.warehouses[city]} office={office} />
+      <Division
+        rerender={props.rerender}
+        city={effectiveCity}
+        warehouse={division.warehouses[effectiveCity]}
+        office={office}
+      />
     );
   }
-  const canExpand = Object.values(CityName).length > getRecordKeys(division.offices).length;
+
   function handleChange(event: React.SyntheticEvent, tab: CityName | "Expand"): void {
     setCity(tab);
   }
 
   return (
     <>
-      <Tabs variant="fullWidth" value={city} onChange={handleChange} sx={{ maxWidth: "65vw" }}>
-        {Object.values(division.offices).map(
-          (office: OfficeSpace | 0) =>
-            office !== 0 && <Tab key={office.city} label={office.city} value={office.city} />,
-        )}
+      <Tabs variant="fullWidth" value={effectiveCity} onChange={handleChange} sx={{ maxWidth: "65vw" }}>
+        {officeCities.map((officeCity) => (
+          <Tab key={officeCity} label={officeCity} value={officeCity} />
+        ))}
         {canExpand && <Tab label={"Expand"} value={"Expand"} />}
       </Tabs>
       {mainContent}

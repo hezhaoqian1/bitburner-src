@@ -166,14 +166,14 @@ export function sellSharesFailureReason(corp: Corporation, numShares: number): s
 }
 
 /** Returns a string representing the reason a share buyback should fail, or empty string if there is no issue. */
-export function buybackSharesFailureReason(corp: Corporation, numShares: number): string {
+export function buybackSharesFailureReason(corp: Corporation, numShares: number, precomputedCost?: number): string {
   if (!isPositiveInteger(numShares)) return "Number of shares must be a positive integer.";
   if (numShares > corp.issuedShares) return "Not enough shares are available for buyback.";
   if (numShares > MAX_SHARES_PER_TRANSACTION)
     return `Cannot buy more than ${formatShares(MAX_SHARES_PER_TRANSACTION)} shares at a time.`;
   if (!corp.public) return "Cannot buy back shares before going public.";
 
-  const [cost] = corp.calculateShareBuyback(numShares);
+  const cost = precomputedCost ?? corp.calculateShareBuyback(numShares)[0];
   if (Player.money < cost) return "You cannot afford that many shares.";
 
   return "";

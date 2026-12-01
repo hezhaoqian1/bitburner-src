@@ -9,7 +9,8 @@ import { ButtonWithTooltip } from "../../../ui/Components/ButtonWithTooltip";
 import { NumberInput } from "../../../ui/React/NumberInput";
 import { buyBackShares } from "../../Actions";
 import { KEY } from "../../../utils/KeyboardEventKey";
-import { buybackSharesFailureReason } from "../../helpers";
+import { isPositiveInteger } from "../../../types";
+import { buybackSharesFailureReason, MAX_SHARES_PER_TRANSACTION } from "../../helpers";
 
 interface IProps {
   open: boolean;
@@ -23,11 +24,17 @@ export function BuybackSharesModal(props: IProps): React.ReactElement {
   const corp = useCorporation();
   const [shares, setShares] = useState<number>(NaN);
 
-  const [cost, sharePrice] = corp.calculateShareBuyback((props.open && shares) || 0);
-  const disabledText = buybackSharesFailureReason(corp, shares);
+  const canPreview =
+    props.open &&
+    corp.public &&
+    isPositiveInteger(shares) &&
+    shares <= corp.issuedShares &&
+    shares <= MAX_SHARES_PER_TRANSACTION;
+  const [cost, sharePrice] = canPreview ? corp.calculateShareBuyback(shares) : [0, corp.sharePrice];
+  const disabledText = props.open ? buybackSharesFailureReason(corp, shares, canPreview ? cost : undefined) : "";
 
   function buy(): void {
-    if (disabledText) return;
+    if (!props.open || disabledText) return;
     try {
       buyBackShares(corp, shares);
       dialogBoxCreate(

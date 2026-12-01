@@ -66,12 +66,15 @@ export function UpgradeOfficeSizeModal(props: IProps): React.ReactElement {
   const upgradeCost5x = calculateOfficeSizeUpgradeCost(props.office.size, upgradeSize5x);
 
   // optionally appears as largest affordable office size upgrade (up to +150)
-  let upgradeSizeMax = 150;
+  let upgradeSizeMax = 0;
   let upgradeCostMax = Infinity;
-  while (upgradeSizeMax > props.office.size) {
-    upgradeCostMax = calculateOfficeSizeUpgradeCost(props.office.size, upgradeSizeMax as PositiveInteger);
-    if (corp.funds > upgradeCostMax) break;
-    upgradeSizeMax -= corpConstants.officeInitialSize;
+  for (let candidateSize = 150; candidateSize > 0; candidateSize -= corpConstants.officeInitialSize) {
+    const candidateCost = calculateOfficeSizeUpgradeCost(props.office.size, candidateSize as PositiveInteger);
+    if (Number.isFinite(candidateCost) && corp.funds >= candidateCost) {
+      upgradeSizeMax = candidateSize;
+      upgradeCostMax = candidateCost;
+      break;
+    }
   }
 
   return (
