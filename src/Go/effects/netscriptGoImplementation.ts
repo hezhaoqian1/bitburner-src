@@ -296,8 +296,20 @@ export function setTestingBoardState(ctx: NetscriptContext, state: BoardState, k
       `Invalid komi passed to setTestingBoardState(): ${komi}. komi must be a finite non-negative number.`,
     );
   }
-  resetBoardState(ctx, GoOpponent.none, state.board.length);
+  const boardSize = state.board.length;
+  if (![5, 7, 9, 13, 19].includes(boardSize)) {
+    throw errorMessage(ctx, boardValidity.badSize);
+  }
+
+  const oldBoardState = Go.currentGame;
+  if (oldBoardState.previousPlayer !== null && oldBoardState.previousBoards.length) {
+    resetWinstreak(oldBoardState.ai, false);
+  }
+
   Go.currentGame = state;
+  resetGoPromises();
+  clearAllPointHighlights(Go.currentGame);
+  helpers.log(ctx, () => `New game started: ${GoOpponent.none}, ${boardSize}x${boardSize}`);
   if (komi !== undefined) {
     Go.currentGame.komiOverride = komi;
   }
@@ -457,6 +469,9 @@ export function validateBoardState(
   if (!_boardState || !simpleBoard) {
     return undefined;
   }
+  if (priorSimpleBoard && priorSimpleBoard.length !== simpleBoard.length) {
+    throw errorMessage(ctx, boardValidity.badShape);
+  }
 
   try {
     return getNewBoardStateFromSimpleBoard(
@@ -474,26 +489,33 @@ export function validateBoardState(
  * Check that the given boardState is a valid SimpleBoard, and return it if it is.
  */
 function getSimpleBoardFromUnknown(ctx: NetscriptContext, _boardState: unknown): SimpleBoard | undefined {
-  if (!_boardState) {
+  if (_boardState === undefined || _boardState === null) {
     return undefined;
   }
   if (!Array.isArray(_boardState)) {
     throw errorMessage(ctx, boardValidity.badType);
   }
-  if ((_boardState as unknown[]).find((row) => typeof row !== "string")) {
-    throw errorMessage(ctx, boardValidity.badType);
+  const size = _boardState.length;
+  for (let i = 0; i < size; i++) {
+    if (!Object.hasOwn(_boardState, i) || typeof _boardState[i] !== "string") {
+      throw errorMessage(ctx, boardValidity.badType);
+    }
   }
 
   const boardState = _boardState as string[];
 
-  if (boardState.find((row) => row.length !== boardState.length)) {
-    throw errorMessage(ctx, boardValidity.badShape);
+  for (let i = 0; i < size; i++) {
+    if (boardState[i].length !== size) {
+      throw errorMessage(ctx, boardValidity.badShape);
+    }
   }
-  if (![5, 7, 9, 13, 19].includes(boardState.length)) {
+  if (![5, 7, 9, 13, 19].includes(size)) {
     throw errorMessage(ctx, boardValidity.badSize);
   }
-  if (boardState.find((row) => row.match(/[^XO#.]/))) {
-    throw errorMessage(ctx, boardValidity.badCharacters);
+  for (let i = 0; i < size; i++) {
+    if (/[^XO#.]/.test(boardState[i])) {
+      throw errorMessage(ctx, boardValidity.badCharacters);
+    }
   }
   return boardState as SimpleBoard;
 }
