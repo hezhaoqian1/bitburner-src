@@ -223,7 +223,7 @@ describe("Save Migration Bug #1.1: v22PlayerBreak() exp wipe, 1/1 HP double-call
     expect(sleeve.persistentIntelligenceData.exp).toBe(175);
   });
 
-  test("(a-roundtrip) loadPlayer() strips legacy *_exp fields and evaluateVersionCompatibility(16) still migrates cleanly", async () => {
+  test("(a-roundtrip) loadPlayer() preserves legacy *_exp fields until evaluateVersionCompatibility(16) migrates and removes them", async () => {
     Player.sourceFiles.set(5, 1);
     Player.augmentations.push(new PlayerOwnedAugmentation(AugmentationName.NeuroFluxGovernor));
     Player.exp = {
@@ -237,7 +237,7 @@ describe("Save Migration Bug #1.1: v22PlayerBreak() exp wipe, 1/1 HP double-call
     };
     Player.updateSkillLevels();
 
-    // Inject legacy *_exp keys into serialized JSON to verify Generic_fromJSON stripping + safe v16 migration.
+    // Inject legacy *_exp keys into serialized JSON to verify Q9-1 preservation during loadPlayer() + v16 migration & cleanup.
     const serialized = JSON.parse(JSON.stringify(Player, Replacer)) as {
       ctor: string;
       data: Record<string, unknown>;
@@ -247,14 +247,16 @@ describe("Save Migration Bug #1.1: v22PlayerBreak() exp wipe, 1/1 HP double-call
     const loaded = loadPlayer(JSON.stringify(serialized));
     setPlayer(loaded);
 
-    expect(Object.hasOwn(Player, "hacking_exp")).toBe(false);
-    expect(Object.hasOwn(Player, "intelligence_exp")).toBe(false);
+    expect(Object.hasOwn(Player, "hacking_exp")).toBe(true);
+    expect(Object.hasOwn(Player, "intelligence_exp")).toBe(true);
 
     await expect(evaluateVersionCompatibility(16)).resolves.toBeUndefined();
 
-    expect(Player.exp.hacking).toBe(50_000);
+    expect(Object.hasOwn(Player, "hacking_exp")).toBe(false);
+    expect(Object.hasOwn(Player, "intelligence_exp")).toBe(false);
+    expect(Player.exp.hacking).toBe(999_999);
     expect(Player.exp.defense).toBe(40_000);
-    expect(Player.exp.intelligence).toBe(220);
+    expect(Player.exp.intelligence).toBe(888);
     expect(Player.hp.max).toBe(Math.floor(10 + Player.skills.defense / 10));
     expect(Player.hp.max).toBeGreaterThan(10);
     expect(Player.hp.current).toBeGreaterThan(1);
