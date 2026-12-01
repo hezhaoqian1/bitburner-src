@@ -657,7 +657,12 @@ export abstract class BaseServer implements IServer {
         let messageFilename: string | null = null;
         if (typeof entry === "string") {
           messageFilename = entry;
-        } else if (isPlainObject(entry) && typeof entry.filename === "string" && entry.filename.length > 0) {
+        } else if (
+          isPlainObject(entry) &&
+          Object.hasOwn(entry, "filename") &&
+          typeof entry.filename === "string" &&
+          entry.filename.length > 0
+        ) {
           messageFilename = entry.filename;
           hasLegacyMessageObject = true;
         }

@@ -186,18 +186,28 @@ function sanitizeAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
     return [];
   }
   const result: PlayerOwnedAugmentation[] = [];
+  const seenNonRepeatable = new Set<AugmentationName>();
   for (const entry of raw) {
-    if (!isPlainObject(entry)) {
+    if (!isPlainObject(entry) || !Object.hasOwn(entry, "name")) {
       continue;
     }
     const normalizedName = normalizeAugmentationName(entry.name);
     if (normalizedName === null) {
       continue;
     }
-    if (normalizedName === entry.name && isValidAugmentationLevel(normalizedName, entry.level)) {
+    const isRepeatable =
+      normalizedName === AugmentationName.NeuroFluxGovernor || normalizedName === AugmentationName.TheThread;
+    if (!isRepeatable) {
+      if (seenNonRepeatable.has(normalizedName)) {
+        continue;
+      }
+      seenNonRepeatable.add(normalizedName);
+    }
+    const rawLevel: unknown = Object.hasOwn(entry, "level") ? entry.level : undefined;
+    if (normalizedName === entry.name && isValidAugmentationLevel(normalizedName, rawLevel)) {
       result.push(entry as unknown as PlayerOwnedAugmentation);
     } else {
-      const level = isValidAugmentationLevel(normalizedName, entry.level) ? entry.level : 1;
+      const level = isValidAugmentationLevel(normalizedName, rawLevel) ? rawLevel : 1;
       result.push({ name: normalizedName, level });
     }
   }

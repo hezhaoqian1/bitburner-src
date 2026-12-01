@@ -382,5 +382,64 @@ describe("Wave Q9-A: Legacy Save Migration Data Loss & Pre-Migration Sanitizer R
       const directSleeve = JSON.parse(directSleeveJson, Reviver) as Sleeve;
       expect(directSleeve.augmentations).toStrictEqual([{ name: AugmentationName.GrapheneBrachiBlades, level: 1 }]);
     });
+
+    test("deduplicates coexisting typo + canonical GrapheneBrachiBlades and normalizes invalid levels on Player and Sleeve", () => {
+      const basePlayer = JSON.parse(JSON.stringify(new PlayerObject(), Replacer)) as SerializedEnvelope;
+      const baseSleeve = JSON.parse(JSON.stringify(new Sleeve(), Replacer)) as SerializedEnvelope;
+      baseSleeve.data.augmentations = [
+        { name: "Graphene BranchiBlades Upgrade", level: 0 },
+        { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+        { name: AugmentationName.NeuroFluxGovernor, level: 2 },
+        { name: AugmentationName.NeuroFluxGovernor, level: 3 },
+      ];
+      baseSleeve.data.queuedAugmentations = [
+        { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+        { name: "Graphene BranchiBlades Upgrade", level: 2 },
+      ];
+
+      const craftedPlayerJson = JSON.stringify({
+        ctor: "PlayerObject",
+        data: {
+          ...basePlayer.data,
+          augmentations: [
+            { name: "Graphene BranchiBlades Upgrade", level: null },
+            { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+            { name: AugmentationName.NeuroFluxGovernor, level: 4 },
+            { name: AugmentationName.NeuroFluxGovernor, level: 5 },
+          ],
+          queuedAugmentations: [
+            { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+            { name: "Graphene BranchiBlades Upgrade", level: 99 },
+          ],
+          sleeves: [baseSleeve],
+        },
+      });
+
+      const revived = loadPlayer(craftedPlayerJson);
+      expect(revived.augmentations).toStrictEqual([
+        { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+        { name: AugmentationName.NeuroFluxGovernor, level: 4 },
+        { name: AugmentationName.NeuroFluxGovernor, level: 5 },
+      ]);
+      expect(revived.queuedAugmentations).toStrictEqual([{ name: AugmentationName.GrapheneBrachiBlades, level: 1 }]);
+      expect(revived.sleeves[0].augmentations).toStrictEqual([
+        { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+        { name: AugmentationName.NeuroFluxGovernor, level: 2 },
+        { name: AugmentationName.NeuroFluxGovernor, level: 3 },
+      ]);
+      expect(revived.sleeves[0].queuedAugmentations).toStrictEqual([
+        { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+      ]);
+
+      // Invalid levels on solo typo entry normalize cleanly to level 1
+      for (const badLevel of [0, 2, null, "bad"]) {
+        const soloJson = JSON.stringify({
+          ctor: "Sleeve",
+          data: { augmentations: [{ name: "Graphene BranchiBlades Upgrade", level: badLevel }] },
+        });
+        const solo = JSON.parse(soloJson, Reviver) as Sleeve;
+        expect(solo.augmentations).toStrictEqual([{ name: AugmentationName.GrapheneBrachiBlades, level: 1 }]);
+      }
+    });
   });
 });
