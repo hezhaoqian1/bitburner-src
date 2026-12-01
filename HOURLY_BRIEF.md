@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-12-01 19:48 (+08:00) | **Phase**: **Wave Q10 Closed (`ef5c1a6..54e449e`, 12 Real Bugs [6× P0, 6× P1], All 4 Batches Round-1 Red-Team `APPROVE`) -> 127 Real Bugs Closed Cumulative + New-Player & Run-2 UX Waves U1–U8 Closed | Full-Repo Jest `169/169` (`5,666` passed, `141/141` snapshots, `0` failed) Green | 380 Commits Total (Synced to `github`, Session Handover Ready)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `54e449e` + handover docs, **380 Commits**)
+- **Updated**: 2026-12-01 23:48 (+08:00) | **Phase**: **Wave Q11 Closed (`d048187..239d3c0`, 20 Real Bugs [11× P0, 9× P1] Across 5 Batches Q11-A–Q11-E, All Red-Team `APPROVE`) -> 147 Real Bugs Closed Cumulative + New-Player & Run-2 UX Waves U1–U8 Closed | Full-Repo Jest `174/174` (`5,695` passed, `141/141` snapshots, `0` failed) + Dual `tsc` + `webpack` Green | 392 Commits Total (Local Ahead 12, GitHub Push Paused Pending Auth) | Opening Wave Q12**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `239d3c0` + docs, **392 Commits**, local ahead 12 pending GitHub login)
 
 ---
 
@@ -186,9 +186,9 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **Feature Flag 注册表门禁**（[darknet.featureFlagsAndValidation.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.featureFlagsAndValidation.regression.test.ts)）：校验全部 16 项 Flag（含十一大中继支柱与 3 阶画布叠加层）默认 `false`、作用域隔离、原型污染免疫与 `getDarkNetSave()` schema 零漂移。
 - **Step 1–11 专项回归与实机验屏**：
   - Step 1–11、3 阶画布叠加层（`PR-D26`）与只读加成明细弹窗（`PR-D29`）全部回归与实机验屏截图见上（含 [darknet.relayAuthBonus.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayAuthBonus.regression.test.ts) 与 [darknet.relayBonusBreakdown.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayBonusBreakdown.regression.test.ts)，以及 Chrome `16373` 实机截屏 [darknet_relay_breakdown_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_relay_breakdown_modal_16373.png)）。
-  - **最新整仓全量 Jest 总扫**：**`169/169` 套件、`5,666` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、全仓 0-SCC 零违规）。
+  - **最新整仓全量 Jest 总扫**：**`174/174` 套件、`5,695` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、全仓 0-SCC 零违规、双 `tsc` 0 错、`webpack --mode development` 29.7s 成功编译）。
   - **PR-D12 / PR-D13 / PR-D18 / PR-D19 / PR-D20 / PR-D22 / PR-D24 / PR-D25 / PR-D27 完整九件套只读 `ns.dnet` 战术 API**：全部 RED→GREEN + 红队随机图暴力对拍 `APPROVE` + Chrome `16373` 实机脚本验屏全通。
-- **质量审计与三大模块真 Bug 回归矩阵（Wave Q1–Q10 & Wave S1/S2/S3 全部关闭并红队 `APPROVE`）**：`auditQ1`–`auditQ10d` + [auditS1.saveMigrationAndImport.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS1.saveMigrationAndImport.regression.test.ts)（14/14）、[auditS2.stockMarketDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS2.stockMarketDeepFixes.regression.test.ts)（7/7）、[auditS3.darknetDeepBugs.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS3.darknetDeepBugs.regression.test.ts)（10/10）。
+- **质量审计与三大模块真 Bug 回归矩阵（Wave Q1–Q11 & Wave S1/S2/S3 全部关闭并红队 `APPROVE`）**：`auditQ1`–`auditQ11e` + [auditS1.saveMigrationAndImport.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS1.saveMigrationAndImport.regression.test.ts)（14/14）、[auditS2.stockMarketDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS2.stockMarketDeepFixes.regression.test.ts)（7/7）、[auditS3.darknetDeepBugs.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS3.darknetDeepBugs.regression.test.ts)（10/10）。
 
 ---
 
@@ -224,11 +224,19 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 5. 当前管线状态 & 会话交接
+## 5. 当前管线状态 & Wave Q11 收官总结
 
-- **GitHub 推送状态**：全量同步至 `github` `ai-lab/bitburner-refactor`（`#1–#380`，工作区干净，`16373` 端口已关闭）。
-- **本轮收官（Wave Q10 — 12/12 真 Bug [6× P0, 6× P1] 全部闭环）**：
-  - `Q10-A`（Gang：`535f2e4` / `b60c5b0`）、`Q10-B`（IPvGO：`a85bee5` / `7122094` / `833e62f`）、`Q10-C`（Grafting/Sleeve/Donation：`0cce23b` / `54e449e`）、`Q10-D`（Terminal/Netscript：`ef5c1a6` / `a306c95`）全 4 批一审红队 `APPROVE`，全仓 **`169/169`** Jest 全绿（`5,666` passed、`141/141` snapshots、`0` failed）。
-- **会话交接（2026-12-01）**：
-  - 完整交接摘要已写入 [MEMORY.md](file:///D:/oss-labs/bitburner/MEMORY.md) 顶部「`会话交接（2026-12-01）`」。
-  - 无未提交代码改动、无在跑子代理，本会话 15 分钟心跳已停用，等待新会话按需切入 **Wave Q11**（Bladeburner / Corporation UI & Netscript / Stanek's Gift / Casino & Infiltration + `NetscriptHelpers.tsx:287-296` `RunOptions.ramOverride` 非有限校验）或中后期系统体验线。
+- **Git 同步状态**：分支 `ai-lab/bitburner-refactor` 本地累计 **392** 个提交（本地领先 `github` 12 个提交，按用户指令在 GitHub 登录恢复前**只做本地提交、暂不推送**；工作区干净，`16373` 端口已关闭）。
+- **本轮收官：Wave Q11（20/20 真 Bug [11× P0, 9× P1] 跨 5 大系统全量 RED→GREEN + 红队 `APPROVE`，累计 147 个真 Bug 清零）**：
+  - **`Q11-A`（Bladeburner 4 项，`d048187` / `a2c25be`，红队一审 `APPROVE`）**：`getActionFromTypeAndName`/`executeHelpConsoleCommand` 加 `Object.hasOwn` 阻断 `Object.prototype` 绕过崩/静默停动作；`startAction` 先校 `getAvailability` 防失败取消 `Player.currentWork`，`processAction` 重复失败清 `actionTimeCurrent`/`actionTimeOverflow` 堵死 1 秒白嫖重做；`LevelableAction`/`Operation`/`BlackOperation` `loadData` 非有限值防 `clampInteger` 崩溃；`TeamSizeModal` 实时钳位防幽灵队员 & `executeAutomateConsoleCommand` 防 `"50%"` 毒化体力阈值为 `NaN`。
+  - **`Q11-B`（Corporation 核心与老存档水合 5 项，`e844926` / `57a8eb7`，红队二审 `APPROVE`）**：修复 1 级仓库 IEEE-754 超量致 Smart Supply 负 `freeSpace` 产生负买入/负支出刷钱漏洞并去 `1e99` 假上限；补齐 `Division.ts` 剩余 4 处 `weightedAverageFinite` 与 `addFiniteCap` 防利润归零；`determineCycleValuation` 正溢出饱和至 `Number.MAX_VALUE` 防 `$10b` 塌缩与私有 `Infinity % 1e6 = NaN`；`OfficeSpace.autoAssignJob` 拒负数/非整数与 `-0` 防刷幽灵员工、`PRODUCTION` 零产出清陈旧 `productionAmount`；`SaveObject.ts`（后置于 `evaluateVersionCompatibility` 迁移之后）与 `Actions.createDivision` 两趟同步 `IndustryResearchTrees`，彻底保全老存档同行业多分部研究树且不污染预览。
+  - **`Q11-C`（Corporation UI 4 项，`a5caca5` / `7dc0667`，红队二审 `APPROVE`）**：`SellSharesModal`/`BuybackSharesModal` 先校验后算且复用 `precomputedCost` 消除每次按键/200ms 千万次循环冻结；`SellDivisionModal` 按 `Map` 实例恒等校验防删后同名重建崩溃/错价、`CityTabs` 消除渲染期 `setState` 并直接按过滤后的 `officeCities` 渲染标签（`MainPanel` 加 `key={division.name}`）；`DivisionOffice` 实读 `employeeNextJobs` 防连点负分配；`UpgradeOfficeSizeModal` 修正 `150 -> >0` 循环上界与成对价格匹配。
+  - **`Q11-D`（NetscriptHelpers & Stanek's Gift 5 项，`2ac8384` / `4092cba`，红队一审 `APPROVE`）**：`validateSourceFileOverrides` 强制非负整数并规范 `-0` 堵死 BN12 负值逆转无敌倍率；`runOptions.ramOverride` 拦截非有限值及 `roundToTwo(1e307)` 溢出（同时保留 `spawnDelay: Infinity` 契约）；`validateHGWOptions` 改 `=== undefined || === null` 阻断 `{ threads: 0 / NaN / "" / false }` 静默满线程；`Fragment.copy()` 深拷贝 2D `shape` 阻断篡改全局形状；`StaneksGift` 在 `delete`/`clear`/`clearCharge`/放置 Booster 时按需置 `justCharged` 消除幽灵/漏生效加成。
+  - **`Q11-E`（Casino & Infiltration 5 项，`a9e328e` / `82b03cc`，红队一审 `APPROVE`）**：`WHRNG` 归零/非有限归一与负数取绝对值 + `Roulette` 有界作弊重掷与 `spinTimeoutRef` 防末帧覆写，彻底消除 8h20m 周期死循环卡死；`Blackjack` 加同步 `roundActive`/`activeBet` 防连点双扣/双派彩；`SlotMachine` 加 `playingRef`/`activeBetRef`、修 `locks === index` 软锁吞注与 9 线汇总单次 `win(totalPayout)`；`Infiltration` 加幂等 `cleanedUp` 并在 `initInfiltration`/`prestigeAugmentation`/`loadGame` 清场、修 `setTimeSequence` 差一；`BackwardModel`/`CheatCodeModel`/`BribeModel`/`getArrow` 忽略修饰键/锁定键并兼容 CapsLock 大写 WASD。
+  - **测试对齐与全仓总扫（`239d3c0`）**：修复全仓初扫暴露的 2 处 `test/lab/` 自测自身缺陷（`auditR2` 改取 Go 棋盘首个在线空位、`economicSimulator` 修 `setMemberTask` 早于 `gainExperience` 及单调递增补员编号）；**全仓 `174/174` Jest 全绿（`5,695` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed）、双 `tsc` 0 错、`webpack --mode development` 29.7s 编译成功、0-SCC 零新增边、`perfEquivalence` 100-tick 0% 漂移**。
+- **子代理轮换 & 下一波 Wave Q12 立即启动**：
+  - 按 [SUBAGENT_POLICY.md](file:///D:/oss-labs/SUBAGENT_POLICY.md) 已将原编码子代理交接写入 [MEMORY.md](file:///D:/oss-labs/bitburner/MEMORY.md) 并换上全新 `inherit` 编码子代理。
+  - **Wave Q12（Singularity / Work / Company / Faction / Augmentation / Programs，只读深扫已核实 10 个真 Bug：4× P0、6× P1）**：
+    1. `Q12-A`（Singularity & Work：`Q12-SW-1` `setFocus(false)`/`focus=false` 未调 `Player.stopFocusing()` 致脱离 `Page.Work` 永久 100% 专注、`Q12-SW-2` `calculateCompanyWorkStats` 漏乘 SF15 L2 魅力声望倍率、`Q12-SW-3` `applyToCompany`/`applyForJob` 无法在 6 家公司应聘/晋升 Business/CEO）；
+    2. `Q12-B`（Company & Faction：`Q12-CF-1` `joinFaction` 绕过 `isBanned` 与敌对派系/CotMG 邀请泄漏、`Q12-CF-2` `repToFavor`/`favorToRep` 负值/`NaN` 抛 `clampNumber` 内部异常、`Q12-CF-3`/`Q12-CF-4` `AugmentationsPage` 免费增体排序反逻辑与 SoA 倍率错用筛选子集）；
+    3. `Q12-C`（Augmentation & Programs：`Q12-AP-1` `sanitizeAugmentations` 缺失已装/队列交叉校验致 UI 崩与 `installAugmentations` 半途软锁、`Q12-AP-2` `CreateProgramWork` `splice` 跳项/早停与已购程序残留 `*-INC`、`Q12-AP-3` BN15 `getAugmentationFactions("The Red Pill")` 误返 `["Daedalus"]`）。

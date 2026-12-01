@@ -1,5 +1,25 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Wave Q11 收官 & Core Engine 子代理交接（2026-12-01 23:48）
+
+- **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `239d3c0`，本交接提交后累计 `392` 提交，本地领先 `github` `12` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
+- **Wave Q11 已完成提交（20 个真 Bug [11× P0, 9× P1] 全部 RED→GREEN + 红队 `APPROVE`，累计 147 个真 Bug 清零）**：
+  - `Q11-A`（`d048187` / `a2c25be`，Bladeburner `BB-1..BB-4`）：`Object.hasOwn` 护盾、`startAction` 先校 `getAvailability`、`processAction` 失败重跑清 `actionTimeCurrent`/`actionTimeOverflow`、`loadData` 有限值校验、`TeamSizeModal` 实时同步钳位、`executeAutomateConsoleCommand` 有限非负校验。
+  - `Q11-B`（`e844926` / `57a8eb7`，Corp Core `CORP-1..3, 6, 7a`）：Smart Supply 负 `freeSpace` 钳位与 `worseAmt = Infinity`、4 处 `weightedAverageFinite` + `addFiniteCap`、`determineCycleValuation` `+Infinity` 饱和与私有 `Infinity % 1e6` 防护、`OfficeSpace.autoAssignJob` 整数非负与 `-0` 规范、`PRODUCTION` 清陈旧 `productionAmount`、**`SaveObject.ts`（后置于 `evaluateVersionCompatibility` 后）与 `Actions.createDivision` 两趟同步 `IndustryResearchTrees`**（`jsonReviver` 保持零副作用）。
+  - `Q11-C`（`a5caca5` / `7dc0667`，Corp UI `CORP-4, 5, 6 UI, 7b`）：`SellSharesModal`/`BuybackSharesModal` 先校验后算 + `precomputedCost`、`SellDivisionModal` 按 `Map` 实例恒等校验 + `try/catch`、`CityTabs` 零渲染期 `setState` 并直接遍历过滤后的 `officeCities`（`MainPanel` 加 `key={division.name}`）、`DivisionOffice` 实读 `employeeNextJobs`、`UpgradeOfficeSizeModal` `150 -> >0` 成对价格。
+  - `Q11-D`（`2ac8384` / `4092cba`，NetscriptHelpers & Stanek `NH-1..3, SG-1..2`）：`validateSourceFileOverrides` 强制非负整数 + `-0` 规范、`runOptions.ramOverride` 非有限值与 `roundToTwo` 溢出防护（**保留 `spawnDelay: Infinity`**）、`validateHGWOptions` `=== undefined || === null`、`Fragment.copy()` 深拷贝 2D `shape`、`StaneksGift` `hasChargedFragment()` 按需置 `justCharged`。
+  - `Q11-E`（`a9e328e` / `82b03cc`，Casino & Infiltration `CA-1..3, IN-1..2`）：`WHRNG` 零/非有限归一与负数取绝对值、`Roulette` 100 次有界重掷 + `spinTimeoutRef` 防末帧覆写、`Blackjack` 同步 `roundActive`/`activeBet`、`SlotMachine` `playingRef`/`activeBetRef` + `locks === index` 软锁修补 + 9 线汇总单次 `win(totalPayout)`、`Infiltration` 幂等 `cleanedUp` + `initInfiltration`/`prestigeAugmentation`/`loadGame` 清场 + `i >= durations.length - 1`、`BackwardModel`/`CheatCodeModel`/`BribeModel`/`getArrow` 忽略修饰/锁定键并兼容大写 WASD/HJKL。
+  - `test/lab/` 对齐（`239d3c0`）：`auditR2` 动态查找 Go 棋盘首个在线空位；`economicSimulator` 修 `setMemberTask` 置于 `gainExperience(25000)` 之前及单调递增 `nextMemberIdx`。
+  - **全仓总验**：**`174/174` Jest 全绿（`5,695` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed）**、双 `tsc` 0 错、`webpack --mode development` 29.7s 成功、0-SCC 零新增边、`perfEquivalence` 100-tick **0% 漂移**。
+- **Core Engine & Test Engineer 接班必读坑点（原 `c8906e96` 退休交接）**：
+  - **Jest/React/MUI**：`test/lab/` 禁加 `/** @jest-environment jsdom */`；MUI 组件包 `<TTheme>`，`<Modal>` portal 从 `document.body` 查；依赖每 tick 刷新 `ref` 的 fake timer（如 `SlotMachine.stepRef`）须逐 tick 分开包在 `act()` 中推进；独立渲染有状态组件之间须 `unmountComponentAtNode(host)`。
+  - **读档测试定时器**：凡调用 `getSaveData`/`loadGame` 须在 `beforeEach` 保存并设 `Settings.SuppressLoadPopups = true`、`afterEach` 还原，防 `createBetaUpdateText()` 泄漏 1000ms `setTimeout`。
+  - **静态门禁与类型**：改动/新增文件必须零错误通过 `prettier --check`、`eslint --max-warnings 0`、以及 `npx.cmd tsc --noEmit -p test/tsconfig.json`（过滤到本次改动文件；旧测试 `auditQ8*`/`Q9*`/`Q10d`/`uxWaveU5` 有历史类型错勿碰）；禁止 `delete obj[dynamicKey]`（`@typescript-eslint/no-dynamic-delete`）；测共享全局对象（如 `Shapes.S`）突变时须在 `finally` 还原防 RED 污染后续用例；保留 `spawnDelay: Infinity`（`timersAndPorts.pr4b`）；原生公司单测路径为 `test/jest/Corporation.test.ts`。
+  - **顺带观察项（非阻塞）**：`Blackjack.tsx:351-353` 结果文本仍读 `this.state.bet`；`Roulette.tsx` `play()` 尚无同步 `playingRef`；`DivisionOffice` 同级 `ThrowPartyModal`/`HireEmployee` 可在后续 UI 扫雷顺带核查。
+- **下一步（Wave Q12 已审计完待落地）**：10 个已核实真 Bug（4× P0、6× P1），分 `Q12-A`（Singularity & Work：`Q12-SW-1..3`）、`Q12-B`（Company & Faction：`Q12-CF-1..4`）、`Q12-C`（Augmentation & Programs：`Q12-AP-1..3`）三批推进。
+
+---
+
 ## 会话交接（2026-12-01）
 
 - **仓库与分支现状**：`D:\oss-labs\bitburner`（`bitburner@3.0.2`，Node `v24.19.0`），唯一工作分支 `ai-lab/bitburner-refactor`（基于 `dev` @ `96b6854`）。**严禁改动 `dev`/`main`/`master`，唯一推送目标为 `github`（`https://github.com/hezhaoqian1/bitburner-src.git`，认证正常），严禁推送 `origin`、严禁 `--force`/`--no-verify`**。
