@@ -393,6 +393,9 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       leaf.backdoorInstalled = false;
       leaf.maxRam = 32;
       leaf.difficulty = 4;
+      // Isolate leaf from random populateDarknet() edges to r1 so freezing r2 deterministically severs its relay link
+      leaf.serversOnNetwork = [];
+      r1.serversOnNetwork = r1.serversOnNetwork.filter((h) => h !== leaf.hostname);
       connectServers(r1, r2);
       connectServers(r2, leaf);
 
