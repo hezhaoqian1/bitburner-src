@@ -35,9 +35,19 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
   const [searchExpanded, setSearchExpanded] = useState(false);
   const rerender = useRerender();
 
+  const normalizedFilter = filter.toLowerCase();
   const filteredScripts = Object.values(scripts)
     .map((script, originalIndex) => ({ script, originalIndex }))
-    .filter(({ script }) => script.hostname.includes(filter) || script.path.includes(filter));
+    .filter(({ script }) => {
+      if (normalizedFilter === "") {
+        return true;
+      }
+      return (
+        script.hostname.toLowerCase().includes(normalizedFilter) ||
+        script.path.toLowerCase().includes(normalizedFilter) ||
+        getTabId(script.hostname, script.path).toLowerCase().includes(normalizedFilter)
+      );
+    });
 
   function onDragEnd(result: DropResult): void {
     // Dropped outside of the list
@@ -65,7 +75,7 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
   }
 
   return (
-    <Box display="flex" flexGrow="0" flexDirection="row" alignItems="center">
+    <Box display="flex" flexGrow="0" flexDirection="row" alignItems="center" sx={{ pr: { md: "180px" } }}>
       <Tooltip
         title={"Search Open Scripts"}
         open={isSearchTooltipOpen}
@@ -143,7 +153,7 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
                         tabId={tabId}
                         isActive={isActive}
                         isExternal={hostname !== SpecialServers.Home}
-                        isUnsaved={() => isUnsavedFile(scripts, index)}
+                        isUnsaved={() => isUnsavedFile(scripts, originalIndex)}
                         onClick={() => onTabClick(originalIndex)}
                         onClose={() => onTabClose(originalIndex)}
                         onUpdate={() => onTabUpdate(originalIndex)}
