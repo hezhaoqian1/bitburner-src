@@ -12,6 +12,7 @@ import { resetGangPromise } from "./Gang/Gang";
 import { reconcilePlayerHacknetNodes } from "./Hacknet/HacknetHelpers";
 import { Player, setPlayer, loadPlayer } from "./Player";
 import { GetServer, saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
+import { Server } from "./Server/Server";
 import { SpecialServers } from "./Server/data/SpecialServers";
 import { cancelAllPendingSpawns } from "./Netscript/SafeTimeout";
 import { clearPendingUIShareJobs } from "./NetworkShare/Share";
@@ -136,14 +137,7 @@ type ParsedSaveData = {
 export function assertBitburnerSaveObjectType(saveObject: unknown): asserts saveObject is BitburnerSaveObjectType {
   assertObject(saveObject);
 
-  const mandatoryKeysOfSaveObj = [
-    "PlayerSave",
-    "AllServersSave",
-    "CompaniesSave",
-    "FactionsSave",
-    "AliasesSave",
-    "GlobalAliasesSave",
-  ];
+  const mandatoryKeysOfSaveObj = ["PlayerSave", "AllServersSave", "CompaniesSave", "FactionsSave"];
   for (const key of mandatoryKeysOfSaveObj) {
     const value = saveObject[key];
     if (typeof value !== "string") {
@@ -151,7 +145,7 @@ export function assertBitburnerSaveObjectType(saveObject: unknown): asserts save
     }
   }
 
-  const optional1KeysOfSaveObj = ["StaneksGiftSave", "StockMarketSave"];
+  const optional1KeysOfSaveObj = ["AliasesSave", "GlobalAliasesSave", "StaneksGiftSave", "StockMarketSave"];
   for (const key of optional1KeysOfSaveObj) {
     if (Object.hasOwn(saveObject, key)) {
       if (typeof saveObject[key] !== "string") {
@@ -623,6 +617,7 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   }
 
   reconcilePlayerHacknetNodes();
+  reconcilePlayerPurchasedServers();
 
   if (Player.corporation && Player.corporation.divisions instanceof Map) {
     for (const division of Player.corporation.divisions.values()) {
@@ -642,6 +637,26 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   }
 
   return true;
+}
+
+function reconcilePlayerPurchasedServers(): void {
+  const originalServers = Array.isArray(Player.purchasedServers) ? Player.purchasedServers : [];
+  const seenServers = new Set<Server>();
+  const validHostnames: string[] = [];
+  for (const entry of originalServers) {
+    if (typeof entry !== "string") continue;
+    const server = GetServer(entry.toWellFormed());
+    if (
+      server instanceof Server &&
+      server.purchasedByPlayer &&
+      server.hostname !== SpecialServers.Home &&
+      !seenServers.has(server)
+    ) {
+      seenServers.add(server);
+      validHostnames.push(server.hostname);
+    }
+  }
+  Player.purchasedServers = validHostnames;
 }
 
 function createScamUpdateText(): void {

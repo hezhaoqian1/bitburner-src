@@ -4,12 +4,15 @@ export const StylesSchema = {
   properties: {
     lineHeight: {
       type: "number",
+      exclusiveMinimum: 0,
     },
     fontSize: {
       type: "number",
+      exclusiveMinimum: 0,
     },
     tailFontSize: {
       type: "number",
+      exclusiveMinimum: 0,
     },
     fontFamily: {
       type: "string",

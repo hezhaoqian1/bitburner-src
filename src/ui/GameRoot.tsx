@@ -11,9 +11,12 @@ import { ITutorial, iTutorialStart } from "../InteractiveTutorial";
 import { InteractiveTutorialRoot } from "./InteractiveTutorial/InteractiveTutorialRoot";
 import { ITutorialEvents } from "./InteractiveTutorial/ITutorialEvents";
 
+import { killAllScripts as killAllWorkerScripts } from "../Netscript/killWorkerScript";
 import { prestigeWorkerScripts } from "../NetscriptWorker";
 import { dialogBoxCreate } from "./React/DialogBox";
 import { GetAllServers } from "../Server/AllServers";
+import { DarknetServer } from "../Server/DarknetServer";
+import { roundToTwo } from "../utils/helpers/roundToTwo";
 import { StockMarket } from "../StockMarket/StockMarket";
 
 import type { PageContext, PageWithContext } from "./Router";
@@ -170,8 +173,17 @@ export function GameRoot(): React.ReactElement {
   }, [rerender]);
 
   function killAllScripts(): void {
+    killAllWorkerScripts();
     for (const server of GetAllServers(true)) {
-      server.runningScriptMap.clear();
+      const safeMaxRam = Number.isFinite(server.maxRam) && server.maxRam > 0 ? server.maxRam : 0;
+      const baselineRamUsed =
+        server instanceof DarknetServer && Number.isFinite(server.blockedRam)
+          ? roundToTwo(Math.min(safeMaxRam, Math.max(0, server.blockedRam)))
+          : 0;
+      if (server.runningScriptMap.size > 0 || server.ramUsed !== baselineRamUsed) {
+        server.runningScriptMap.clear();
+        server.updateRamUsed(baselineRamUsed);
+      }
     }
     saveGame()
       .then(() => {

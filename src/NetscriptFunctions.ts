@@ -46,7 +46,7 @@ import {
 } from "./Server/ServerHelpers";
 import { influenceStockThroughServerGrow } from "./StockMarket/PlayerInfluencing";
 import { runScriptFromScript } from "./NetscriptWorker";
-import { killWorkerScript, killWorkerScriptByPid } from "./Netscript/killWorkerScript";
+import { killServerScripts, killWorkerScript, killWorkerScriptByPid } from "./Netscript/killWorkerScript";
 import {
   registerPendingSpawn,
   scheduleSafeTimeout,
@@ -783,15 +783,10 @@ export const ns: InternalAPI<NSFull> = {
     const safetyGuard = !!_safetyGuard;
     const [server, host] = helpers.getServer(ctx, _host);
     if (!server) return false;
-    let scriptsKilled = 0;
-
-    for (const byPid of server.runningScriptMap.values()) {
-      for (const pid of byPid.keys()) {
-        if (safetyGuard && pid == ctx.workerScript.pid) continue;
-        killWorkerScriptByPid(pid, ctx.workerScript);
-        ++scriptsKilled;
-      }
-    }
+    const message = `Script killed by script ${ctx.workerScript.name} with PID ${ctx.workerScript.pid}`;
+    const scriptsKilled = killServerScripts(server, message, {
+      excludePid: safetyGuard ? ctx.workerScript.pid : undefined,
+    });
     helpers.log(ctx, () => `Killing all scripts on '${host}'.`);
 
     return scriptsKilled > 0;

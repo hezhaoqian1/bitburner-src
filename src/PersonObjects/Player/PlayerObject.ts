@@ -512,9 +512,19 @@ export class PlayerObject extends Person implements IPlayer {
           (node): node is HacknetNode | string => typeof node === "string" || node instanceof HacknetNode,
         )
       : [];
-    player.purchasedServers = Array.isArray(player.purchasedServers)
-      ? (player.purchasedServers as unknown[]).filter((srv): srv is string => typeof srv === "string")
-      : [];
+    const sanitizedPurchasedServers: string[] = [];
+    const seenPurchasedServers = new Set<string>();
+    if (Array.isArray(player.purchasedServers)) {
+      for (const srv of player.purchasedServers as unknown[]) {
+        if (typeof srv !== "string") continue;
+        const normalized = srv.toWellFormed();
+        if (!seenPurchasedServers.has(normalized)) {
+          seenPurchasedServers.add(normalized);
+          sanitizedPurchasedServers.push(normalized);
+        }
+      }
+    }
+    player.purchasedServers = sanitizedPurchasedServers;
     player.achievements = Array.isArray(player.achievements)
       ? (player.achievements as unknown[]).filter(
           (ach): ach is PlayerAchievement => isPlainObject(ach) && typeof ach.ID === "string",
