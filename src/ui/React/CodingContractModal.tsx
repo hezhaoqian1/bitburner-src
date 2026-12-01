@@ -56,9 +56,8 @@ export function CodingContractModal(): React.ReactElement {
     if (eventData === null) {
       return;
     }
-    const value = event.currentTarget.value;
 
-    if (event.key === KEY.ENTER && value !== "") {
+    if (event.key === KEY.ENTER && answer !== "") {
       event.preventDefault();
       eventData.onAttempt(answer);
       setAnswer("");
