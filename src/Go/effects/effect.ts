@@ -15,11 +15,15 @@ import { getRecordEntries, getRecordValues } from "../../Types/Record";
  * nodes captured and player wins) and effect power (scalar for individual boosts)
  */
 export function CalculateEffect(nodes: number, faction: GoOpponent): number {
+  if (!Number.isFinite(nodes) || nodes <= 0) {
+    return 1;
+  }
   const power = getEffectPowerForFaction(faction);
   const sourceFileBonus = Player.activeSourceFileLvl(14) ? 2 : 1;
-  return (
-    1 + Math.log(nodes + 1) * Math.pow(nodes + 1, 0.3) * 0.002 * power * currentNodeMults.GoPower * sourceFileBonus
-  );
+  const goPower =
+    Number.isFinite(currentNodeMults.GoPower) && currentNodeMults.GoPower > 0 ? currentNodeMults.GoPower : 0;
+  const bonus = Math.log(nodes + 1) * Math.pow(nodes + 1, 0.3) * 0.002 * power * goPower * sourceFileBonus;
+  return Number.isFinite(bonus) && bonus > 0 ? 1 + bonus : 1;
 }
 
 /**
@@ -130,6 +134,10 @@ export function getWinstreakMultiplier(winStreak: number, previousWinStreak: num
 }
 
 export function getDifficultyMultiplier(komi: number, boardSize: number) {
+  if (!Number.isFinite(komi) || komi < 0) {
+    return 0;
+  }
   const isTinyBoardVsIlluminati = boardSize === 5 && komi === opponentDetails[GoOpponent.Illuminati].komi;
-  return isTinyBoardVsIlluminati ? 8 : (komi + 0.5) * 0.25;
+  const mult = isTinyBoardVsIlluminati ? 8 : (komi + 0.5) * 0.25;
+  return Number.isFinite(mult) && mult > 0 ? mult : 0;
 }

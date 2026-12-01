@@ -83,10 +83,18 @@ export function endGoGame(boardState: BoardState) {
     }
   }
 
-  statusToUpdate.nodePower +=
+  const currentNodePower =
+    Number.isFinite(statusToUpdate.nodePower) && statusToUpdate.nodePower >= 0 ? statusToUpdate.nodePower : 0;
+  const nodePowerDelta =
     score[GoColor.black].sum *
     getDifficultyMultiplier(score[GoColor.white].komi, boardState.board[0].length) *
     getWinstreakMultiplier(statusToUpdate.winStreak, statusToUpdate.oldWinStreak);
+  if (Number.isFinite(nodePowerDelta) && nodePowerDelta > 0) {
+    const nextNodePower = currentNodePower + nodePowerDelta;
+    statusToUpdate.nodePower = Number.isFinite(nextNodePower) ? nextNodePower : currentNodePower;
+  } else {
+    statusToUpdate.nodePower = currentNodePower;
+  }
 
   statusToUpdate.nodes += score[GoColor.black].sum;
   Go.currentGame = boardState;

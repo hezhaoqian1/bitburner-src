@@ -1,7 +1,7 @@
 import type { Board, BoardState, EyeMove, Move, MoveOptions, MoveType, Play, PointState } from "../Types";
 
 import { Player } from "@player";
-import { AugmentationName, GoColor, GoOpponent, GoPlayType } from "@enums";
+import { AugmentationName, GoColor, GoOpponent, GoPlayType, GoValidity } from "@enums";
 import { opponentDetails } from "../Constants";
 import { findNeighbors, isNotNullish, makeMove, passTurn } from "../boardState/boardState";
 import {
@@ -186,7 +186,10 @@ export async function getMove(
   const moves = getMoveOptions(boardState, player, rng.random(), smart);
 
   const priorityMove = await getFactionMove(moves, opponent, rng.random());
-  if (priorityMove) {
+  if (
+    priorityMove &&
+    evaluateIfMoveIsValid(boardState, priorityMove.x, priorityMove.y, player, false) === GoValidity.valid
+  ) {
     return {
       type: GoPlayType.move,
       x: priorityMove.x,
@@ -205,7 +208,7 @@ export async function getMove(
     moves.eyeBlock()?.point,
   ]
     .filter(isNotNullish)
-    .filter((point) => evaluateIfMoveIsValid(boardState, point.x, point.y, player, false));
+    .filter((point) => evaluateIfMoveIsValid(boardState, point.x, point.y, player, false) === GoValidity.valid);
 
   const chosenMove = moveOptions[Math.floor(rng.random() * moveOptions.length)];
   await waitCycle(useOfflineCycles);
@@ -864,7 +867,7 @@ function getMoveOptions(boardState: BoardState, player: GoColor, rng: number, sm
  * Gets the starting score for white.
  */
 export function getKomi(state: BoardState): number {
-  if (state.komiOverride !== null) {
+  if (state.komiOverride !== null && Number.isFinite(state.komiOverride) && state.komiOverride >= 0) {
     return state.komiOverride;
   }
   return opponentDetails[state.ai].komi;

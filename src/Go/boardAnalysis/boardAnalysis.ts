@@ -28,6 +28,9 @@ import {
  * @returns a validity explanation for if the move is legal or not
  */
 export function evaluateIfMoveIsValid(boardState: BoardState, x: number, y: number, player: GoColor, shortcut = true) {
+  if (!Number.isInteger(x) || !Number.isInteger(y)) {
+    return GoValidity.pointBroken;
+  }
   const point = boardState.board[x]?.[y];
 
   if (boardState.previousPlayer === null) {
@@ -731,12 +734,32 @@ export function getPreviousMoveDetails(): Play {
   };
 }
 
+function isValidHighlightCoordinate(board: BoardState, x: number, y: number): boolean {
+  const boardSize = board.board.length;
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    x >= 0 &&
+    y >= 0 &&
+    x < boardSize &&
+    y < boardSize &&
+    Array.isArray(board.highlightedPoints[x]) &&
+    y < board.highlightedPoints[x].length
+  );
+}
+
 export function addPointHighlight(board: BoardState, x: number, y: number, color: string, text: string) {
+  if (!isValidHighlightCoordinate(board, x, y)) {
+    return;
+  }
   board.highlightedPoints[x][y] = { color, text };
   GoEvents.emit();
 }
 
 export function clearPointHighlight(board: BoardState, x: number, y: number) {
+  if (!isValidHighlightCoordinate(board, x, y)) {
+    return;
+  }
   board.highlightedPoints[x][y] = null;
   GoEvents.emit();
 }

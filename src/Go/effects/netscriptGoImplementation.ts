@@ -30,6 +30,16 @@ import { errorMessage } from "../../Netscript/ErrorMessages";
 import { ScriptDeath } from "../../Netscript/ScriptDeath";
 import { cancellableWorkerPromise } from "../../Netscript/WorkerPromise";
 
+function assertValidBoardCoordinates(ctx: NetscriptContext, x: number, y: number): void {
+  const boardSize = Go.currentGame.board.length;
+  if (!Number.isInteger(x) || x < 0 || x >= boardSize) {
+    throw errorMessage(ctx, `Invalid column number (x = ${x}), column must be an integer 0 through ${boardSize - 1}`);
+  }
+  if (!Number.isInteger(y) || y < 0 || y >= boardSize) {
+    throw errorMessage(ctx, `Invalid row number (y = ${y}), row must be an integer 0 through ${boardSize - 1}`);
+  }
+}
+
 /**
  * Check the move based on the current settings
  */
@@ -59,13 +69,7 @@ export function validateMove(ctx: NetscriptContext, x: number, y: number, method
     return;
   }
 
-  const boardSize = Go.currentGame.board.length;
-  if (x < 0 || x >= boardSize) {
-    throw errorMessage(ctx, `Invalid column number (x = ${x}), column must be a number 0 through ${boardSize - 1}`);
-  }
-  if (y < 0 || y >= boardSize) {
-    throw errorMessage(ctx, `Invalid row number (y = ${y}), row must be a number 0 through ${boardSize - 1}`);
-  }
+  assertValidBoardCoordinates(ctx, x, y);
 
   const validity = evaluateIfMoveIsValid(Go.currentGame, x, y, moveColor);
   const point = Go.currentGame.board[x][y];
@@ -286,9 +290,15 @@ export function getControlledEmptyNodes(_board?: Board) {
  * Used for testing scenarios.
  */
 export function setTestingBoardState(ctx: NetscriptContext, state: BoardState, komi?: number) {
+  if (komi !== undefined && (!Number.isFinite(komi) || komi < 0)) {
+    throw errorMessage(
+      ctx,
+      `Invalid komi passed to setTestingBoardState(): ${komi}. komi must be a finite non-negative number.`,
+    );
+  }
   resetBoardState(ctx, GoOpponent.none, state.board.length);
   Go.currentGame = state;
-  if (komi != undefined) {
+  if (komi !== undefined) {
     Go.currentGame.komiOverride = komi;
   }
   updateCaptures(Go.currentGame.board, Go.currentGame.previousPlayer ?? GoColor.white, true);
@@ -590,6 +600,7 @@ export function cheatRemoveRouter(
   ejectRngOverride?: number,
   playAsWhite = false,
 ): Promise<Play> {
+  assertValidBoardCoordinates(ctx, x, y);
   const point = Go.currentGame.board[x][y];
   if (!point) {
     throw errorMessage(ctx, `Cheat failed. The point ${x},${y} is already offline.`);
@@ -619,6 +630,14 @@ export function cheatPlayTwoMoves(
   ejectRngOverride?: number,
   playAsWhite = false,
 ): Promise<Play> {
+  assertValidBoardCoordinates(ctx, x1, y1);
+  assertValidBoardCoordinates(ctx, x2, y2);
+  if (x1 === x2 && y1 === y2) {
+    throw errorMessage(
+      ctx,
+      `Invalid moves passed to playTwoMoves(): cannot play the same point (${x1},${y1}) twice in one turn.`,
+    );
+  }
   const point1 = Go.currentGame.board[x1][y1];
   const point2 = Go.currentGame.board[x2][y2];
 
@@ -649,6 +668,7 @@ export function cheatRepairOfflineNode(
   ejectRngOverride?: number,
   playAsWhite = false,
 ): Promise<Play> {
+  assertValidBoardCoordinates(ctx, x, y);
   return determineCheatSuccess(
     ctx,
     () => {
@@ -675,6 +695,7 @@ export function cheatDestroyNode(
   ejectRngOverride?: number,
   playAsWhite = false,
 ): Promise<Play> {
+  assertValidBoardCoordinates(ctx, x, y);
   return determineCheatSuccess(
     ctx,
     () => {

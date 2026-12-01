@@ -50,6 +50,7 @@ export class GoObject {
     this.previousGame = null;
     this.currentGame = getNewBoardState(7);
     this.stats = {};
+    this.storedCycles = 0;
     this.moveOrCheatViaApi = false;
     resetGoPromises();
   }

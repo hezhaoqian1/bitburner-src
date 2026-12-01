@@ -117,9 +117,13 @@ export function getHandicap(boardSize: number, opponent: GoOpponent) {
  * @returns a boolean representing whether the move was successful
  */
 export function makeMove(boardState: BoardState, x: number, y: number, player: GoColor) {
+  const boardSize = boardState.board.length;
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= boardSize || y >= boardSize) {
+    return false;
+  }
   // Do not update on invalid moves
   const validity = evaluateIfMoveIsValid(boardState, x, y, player, false);
-  if (validity !== GoValidity.valid || !boardState.board[x][y]?.color) {
+  if (validity !== GoValidity.valid || !boardState.board[x]?.[y]?.color) {
     //console.debug(`Invalid move attempted! ${x} ${y} ${player} : ${validity}`);
     return false;
   }

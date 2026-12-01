@@ -115,6 +115,12 @@ export function NetscriptGo(): InternalAPI<NSGo> {
           throw errorMessage(ctx, "Invalid board state passed to setTestingBoardState()");
         }
         const komi = helpers.number(ctx, "komi", _komi ?? 5.5);
+        if (!Number.isFinite(komi) || komi < 0) {
+          throw errorMessage(
+            ctx,
+            `Invalid komi passed to setTestingBoardState(): ${komi}. komi must be a finite non-negative number.`,
+          );
+        }
         return setTestingBoardState(ctx, State, komi);
       },
       highlightPoint: (ctx, _x, _y, _color, _text) => {
@@ -177,6 +183,12 @@ export function NetscriptGo(): InternalAPI<NSGo> {
           suicide: false,
           playAsWhite,
         });
+        if (x1 === x2 && y1 === y2) {
+          throw errorMessage(
+            ctx,
+            `Invalid moves passed to playTwoMoves(): cannot play the same point (${x1},${y1}) twice in one turn.`,
+          );
+        }
 
         return cheatPlayTwoMoves(ctx, x1, y1, x2, y2, undefined, undefined, playAsWhite);
       },
