@@ -156,7 +156,7 @@ class Args {
 
     if (isNaN(argIndex)) return "";
 
-    return this.args.splice(argIndex + 1, 1)[0];
+    return this.args.splice(argIndex + 1, 1)[0] ?? "<missing>";
   }
 
   private spliceOptionalParams(): Args {
@@ -246,21 +246,26 @@ class Results {
   }
 
   addContext(context: number): Results {
-    const nContext = isNaN(Number(context)) ? 0 : Number(context);
+    const rawContext = Number(context);
+    const nContext = Number.isFinite(rawContext) && rawContext > 0 ? Math.floor(rawContext) : 0;
+    const total = this.results.length;
+    if (total === 0) return this;
     for (const [editLineIndex, line] of this.results.entries()) {
       if (!line.isMatched) continue;
-      for (let contextLineIndex = 0; contextLineIndex <= nContext; contextLineIndex++) {
-        let contextLine;
-        if (this.params.preContext) {
-          contextLine = this.results[editLineIndex - contextLineIndex];
-        } else if (this.params.postContext) {
-          contextLine = this.results[editLineIndex + contextLineIndex];
-        } else if (this.params.context) {
-          contextLine = this.results[editLineIndex - Math.floor(nContext / 2) + contextLineIndex];
-        } else {
-          contextLine = line;
-        }
+      let startIdx = editLineIndex;
+      let endIdx = editLineIndex;
+      if (this.params.preContext) {
+        startIdx = Math.max(0, editLineIndex - nContext);
+      } else if (this.params.postContext) {
+        endIdx = Math.min(total - 1, editLineIndex + nContext);
+      } else if (this.params.context) {
+        const half = Math.floor(nContext / 2);
+        startIdx = Math.max(0, editLineIndex - half);
+        endIdx = Math.min(total - 1, editLineIndex - half + nContext);
+      }
 
+      for (let idx = startIdx; idx <= endIdx; idx++) {
+        const contextLine = this.results[idx];
         if (contextLine && !line.isFileSep && line.filename === contextLine.filename) contextLine.isPrint = true;
       }
     }
@@ -377,7 +382,7 @@ function writeToTerminal(
   const printResult = prettyResult.slice(0, Math.min(prettyResult.length, Settings.MaxTerminalCapacity)); // limit printing to terminal
   const verboseInfo = results.getVerboseInfo(files, pattern, options);
   const truncateInfo = prettyResult.length !== printResult.length ? ERR.truncated() : "";
-  if (results.areEdited) Terminal.print(printResult.join("\n") + truncateInfo);
+  if (prettyResult.length > 0) Terminal.print(printResult.join("\n") + truncateInfo);
   if (options.isVerbose) Terminal.print(verboseInfo);
 }
 
@@ -401,20 +406,44 @@ function grabTerminal(): string[] {
   return Terminal.outputHistory.map((line) => (line as Output).text ?? "");
 }
 
+function parsePositiveIntegerParam(raw: string): number | null {
+  if (raw.trim() === "") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) return null;
+  return n;
+}
+
 export function grep(args: (string | number | boolean)[], server: BaseServer): undefined {
   if (!args.length) return Terminal.error(ERR.noArgs);
 
   const [otherArgs, options, params] = new Args(args).splitOptsAndArgs();
   if (options.isHelp) return help(["grep"]);
-  options.hasContextFlag = !!params.context || !!params.preContext || !!params.postContext;
+  if (!otherArgs.length) return Terminal.error(ERR.noArgs);
 
-  const nContext = Math.max(Number(params.preContext), Number(params.context), Number(params.postContext));
-  const nLimit = Number(params.maxMatches);
+  const contextParams: Array<[string, string]> = [
+    ["before-context", params.preContext],
+    ["context", params.context],
+    ["after-context", params.postContext],
+  ];
+  let nContext = 0;
+  for (const [label, raw] of contextParams) {
+    if (raw === "") continue;
+    const parsed = parsePositiveIntegerParam(raw);
+    if (parsed === null) {
+      return Terminal.error(ERR.badParameter(label, raw));
+    }
+    options.hasContextFlag = true;
+    nContext = Math.max(nContext, parsed);
+  }
 
-  if (options.hasContextFlag && (!nContext || isNaN(Number(params.context))))
-    return Terminal.error(ERR.badParameter("context", params.context));
-  if (params.maxMatches && (!nLimit || isNaN(Number(params.maxMatches))))
-    return Terminal.error(ERR.badParameter("limit", params.maxMatches));
+  let nLimit = 0;
+  if (params.maxMatches !== "") {
+    const parsedLimit = parsePositiveIntegerParam(params.maxMatches);
+    if (parsedLimit === null) {
+      return Terminal.error(ERR.badParameter("limit", params.maxMatches));
+    }
+    nLimit = parsedLimit;
+  }
 
   const [files, notFiles] = options.isSearchAll ? getServerFiles(server) : getArgFiles(otherArgs.slice(1));
 

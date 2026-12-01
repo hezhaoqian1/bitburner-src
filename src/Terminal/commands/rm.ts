@@ -1,7 +1,7 @@
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
 import { PromptEvent } from "../../ui/React/PromptManager";
-import { getAllDirectories, type Directory } from "../../Paths/Directory";
+import { getAllDirectories, root, type Directory } from "../../Paths/Directory";
 import type { ProgramFilePath } from "../../Paths/ProgramFilePath";
 import type { IReturnStatus } from "../../types";
 import type { FilePath } from "../../Paths/FilePath";
@@ -63,6 +63,9 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
     const fileExists = file !== null && allFiles.has(file);
 
     if (fileDir === null) return Terminal.error(errors.invalidFile(target));
+    if (fileDir === root && !ignoreSpecialRoot) {
+      return Terminal.error(errors["rootDeletion"]());
+    }
     const dirExists = allDirs.has(fileDir);
     if (file === null || dirExists) {
       // If file === null, it means we specified a trailing-slash directory/,
@@ -101,20 +104,22 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
     files.push(file);
   }
 
+  const fileSet = new Set<FilePath>(files);
   for (const file of allFiles) {
     for (const dir of directories) {
       if (file.startsWith(dir)) {
-        files.push(file);
+        fileSet.add(file);
       }
     }
   }
+  const uniqueFiles = Array.from(fileSet);
 
-  const targetList = files.map((file) => "* " + file.toString()).join("\n");
+  const targetList = uniqueFiles.map((file) => "* " + file.toString()).join("\n");
 
   const reports: { target: string; result: IReturnStatus }[] = [];
 
   const deleteSelectedTargets = () => {
-    for (const file of files) {
+    for (const file of uniqueFiles) {
       reports.push({ target: file, result: server.removeFile(file) });
     }
 
@@ -129,13 +134,16 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
 
   if (
     force ||
-    (files.length === 1 && !files[0].endsWith(".exe") && !files[0].endsWith(".lit") && !files[0].endsWith(".cct"))
+    (uniqueFiles.length === 1 &&
+      !uniqueFiles[0].endsWith(".exe") &&
+      !uniqueFiles[0].endsWith(".lit") &&
+      !uniqueFiles[0].endsWith(".cct"))
   ) {
     deleteSelectedTargets();
   } else {
     const promptText = `Are you sure you want to delete ${
-      files.length === 1 ? files[0] : "these files"
-    }? This is irreversible.${files.length > 1 ? "\n\nDeleting:\n" + targetList : ""}`;
+      uniqueFiles.length === 1 ? uniqueFiles[0] : "these files"
+    }? This is irreversible.${uniqueFiles.length > 1 ? "\n\nDeleting:\n" + targetList : ""}`;
 
     PromptEvent.emit({
       txt: promptText,
