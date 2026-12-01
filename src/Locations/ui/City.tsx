@@ -38,8 +38,8 @@ const LOCATION_TYPE_MARKERS: Record<LocationType, LocationMarkerMeta> = {
   [LocationType.Gym]: { symbol: "G", legend: "Gym" },
   [LocationType.University]: { symbol: "U", legend: "University" },
   [LocationType.Hospital]: { symbol: "H", legend: "Hospital" },
-  [LocationType.Slums]: { symbol: "S", legend: "Slums" },
-  [LocationType.StockMarket]: { symbol: "$", legend: "Stock Market" },
+  [LocationType.Slums]: { symbol: "S", legend: "Slums (Crimes)" },
+  [LocationType.StockMarket]: { symbol: "$", legend: "Stock Market ($200m+)" },
   [LocationType.Casino]: { symbol: "¢", legend: "Casino" },
   [LocationType.Special]: { symbol: "?", legend: "Special" },
 };
@@ -128,10 +128,10 @@ function getLocationTooltip(location: Location): string {
     return `${location.name} — Hospital (Heal)`;
   }
   if (location.types.includes(LocationType.Slums)) {
-    return `${location.name} — The Slums (Crimes)`;
+    return `${location.name} — The Slums (Crimes: early cash & combat EXP)`;
   }
   if (location.types.includes(LocationType.StockMarket)) {
-    return `${location.name} — Stock Market`;
+    return `${location.name} — Stock Market ($200m WSE Account)`;
   }
   if (location.types.includes(LocationType.Casino)) {
     return `${location.name} — Casino`;
@@ -279,15 +279,46 @@ function ASCIICity(props: IProps): React.ReactElement {
   );
 }
 
+function getListCityAnnotation(loc: Location | undefined): string {
+  if (!loc) return "";
+  if (loc.types.includes(LocationType.TechVendor)) {
+    return " — Tech Vendor (Servers / RAM / TOR)";
+  }
+  if (loc.types.includes(LocationType.TravelAgency)) {
+    return " — Travel Agency";
+  }
+  if (loc.types.includes(LocationType.StockMarket)) {
+    return " — Stock Market ($200m+)";
+  }
+  if (loc.types.includes(LocationType.Slums)) {
+    return " — Slums (Crimes)";
+  }
+  if (loc.types.includes(LocationType.Gym)) {
+    return " — Gym (Train stats)";
+  }
+  if (loc.types.includes(LocationType.University)) {
+    return " — University (Study)";
+  }
+  if (loc.types.includes(LocationType.Hospital)) {
+    return " — Hospital";
+  }
+  if (loc.types.includes(LocationType.Casino)) {
+    return " — Casino";
+  }
+  if (loc.types.includes(LocationType.Company)) {
+    return " — Company (Jobs)";
+  }
+  return "";
+}
+
 function ListCity(props: IProps): React.ReactElement {
   const locationButtons = props.city.locations.map((locName) => {
     const loc: Location | undefined = Locations[locName];
-    const isTechVendor = loc ? loc.types.includes(LocationType.TechVendor) : false;
     return (
       <React.Fragment key={locName}>
         <Button onClick={() => loc && toLocation(loc)}>
           {locName}
-          {isTechVendor ? " — Tech Vendor (Servers / RAM / TOR)" : ""}
+          {getListCityAnnotation(loc)}
         </Button>
         <br />
       </React.Fragment>

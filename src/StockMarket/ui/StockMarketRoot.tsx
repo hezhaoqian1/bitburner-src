@@ -98,7 +98,7 @@ export function StockMarketRoot(props: IProps): React.ReactElement {
   }, [props.stockMarket, rerender]);
 
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, pr: { md: "180px" } }}>
       <InfoAndPurchases rerender={rerender} />
       {Player.hasWseAccount && <StockTickers stockMarket={props.stockMarket} />}
     </Container>

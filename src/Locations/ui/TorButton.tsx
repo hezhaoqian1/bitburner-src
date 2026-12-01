@@ -1,5 +1,7 @@
 import React from "react";
 import Button from "@mui/material/Button";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 
@@ -42,11 +44,23 @@ export function TorButton(props: IProps): React.ReactElement {
   }
 
   const hasTorRouter = Player.hasTorRouter();
+  let tooltipText =
+    "Unlocks Dark Web program purchases in Terminal ('buy -l' / 'buy BruteSSH.exe'). Resets on Augmentation install.";
+  if (hasTorRouter) {
+    tooltipText = "TOR router already purchased for this run. Use 'buy -l' in Terminal to buy Dark Web programs.";
+  } else if (!Player.canAfford(CONSTANTS.TorRouterCost)) {
+    tooltipText =
+      "Not enough money. Unlocks Dark Web program purchases in Terminal ('buy -l' / 'buy BruteSSH.exe'). Resets on Augmentation install.";
+  }
 
   return (
-    <Button disabled={!Player.canAfford(CONSTANTS.TorRouterCost) || hasTorRouter} onClick={buy}>
-      Purchase TOR router -&nbsp;
-      {hasTorRouter ? "Purchased" : <Money money={CONSTANTS.TorRouterCost} forPurchase={true} />}
-    </Button>
+    <Tooltip title={<Typography>{tooltipText}</Typography>}>
+      <span>
+        <Button disabled={!Player.canAfford(CONSTANTS.TorRouterCost) || hasTorRouter} onClick={buy}>
+          Purchase TOR router -&nbsp;
+          {hasTorRouter ? "Purchased" : <Money money={CONSTANTS.TorRouterCost} forPurchase={true} />}
+        </Button>
+      </span>
+    </Tooltip>
   );
 }

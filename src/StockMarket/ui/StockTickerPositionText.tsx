@@ -110,13 +110,34 @@ export function StockTickerPositionText(props: IProps): React.ReactElement {
   return (
     <>
       <Typography>Max Shares: {formatShares(stock.maxShares)}</Typography>
-      <Typography>
-        Ask Price: <Money money={stock.getAskPrice()} />
-      </Typography>
+      <Box display="flex">
+        <Tooltip
+          title={
+            <Typography>
+              Price paid to buy Long shares (or close a Short position). Higher than Bid Price due to the market spread.
+            </Typography>
+          }
+        >
+          <Typography>
+            Ask Price: <Money money={stock.getAskPrice()} />
+          </Typography>
+        </Tooltip>
+      </Box>
       <br />
-      <Typography>
-        Bid Price: <Money money={stock.getBidPrice()} />
-      </Typography>
+      <Box display="flex">
+        <Tooltip
+          title={
+            <Typography>
+              Price received when selling Long shares (or opening a Short position). Because Long Profit values shares
+              at Bid Price while you bought at Ask Price, a new position starts slightly negative.
+            </Typography>
+          }
+        >
+          <Typography>
+            Bid Price: <Money money={stock.getBidPrice()} />
+          </Typography>
+        </Tooltip>
+      </Box>
       <LongPosition {...props} />
       <ShortPosition {...props} />
     </>

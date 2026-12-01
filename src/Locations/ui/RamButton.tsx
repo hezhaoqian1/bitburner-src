@@ -31,33 +31,46 @@ export function RamButton(props: IProps): React.ReactElement {
     props.rerender();
   }
 
+  let tooltipLead = "Doubles 'home' RAM and persists across Augmentation installs.";
+  if (reachMaxRam) {
+    tooltipLead = "Maximum 'home' RAM reached.";
+  } else if (!Player.canAfford(cost)) {
+    tooltipLead = "Not enough money. Doubles 'home' RAM and persists across Augmentation installs.";
+  }
+
   return (
-    <Tooltip
-      title={
-        <>
-          <Typography>HomeRamCostMult = {currentNodeMults.HomeComputerRamCost}</Typography>
-          <MathNotationOutput notation={MathNotation.HomeRAMCost} />
-        </>
-      }
-    >
-      <span>
-        <br />
-        <Typography>
-          <i>"More RAM means more scripts on 'home'"</i>
-        </Typography>
-        <br />
-        <Button disabled={!Player.canAfford(cost) || reachMaxRam} onClick={buy}>
-          Upgrade 'home' RAM&nbsp;
-          {reachMaxRam ? (
-            "- Max"
-          ) : (
-            <>
-              ({formatRam(homeComputer.maxRam)} -&gt; {formatRam(homeComputer.maxRam * 2)}) -&nbsp;
-              <Money money={cost} forPurchase={true} />
-            </>
-          )}
-        </Button>
-      </span>
-    </Tooltip>
+    <>
+      <br />
+      <Typography>
+        <i>"More RAM means more scripts on 'home'"</i>
+      </Typography>
+      <Typography variant="body2" color="secondary" sx={{ mb: 0.75, maxWidth: "75ch" }}>
+        Kept across Augmentation installs. More 'home' RAM lets you run heavier scripts and more threads on one
+        permanent server.
+      </Typography>
+      <Tooltip
+        title={
+          <>
+            <Typography>{tooltipLead}</Typography>
+            <Typography>HomeRamCostMult = {currentNodeMults.HomeComputerRamCost}</Typography>
+            <MathNotationOutput notation={MathNotation.HomeRAMCost} />
+          </>
+        }
+      >
+        <span>
+          <Button disabled={!Player.canAfford(cost) || reachMaxRam} onClick={buy}>
+            Upgrade 'home' RAM&nbsp;
+            {reachMaxRam ? (
+              "- Max"
+            ) : (
+              <>
+                ({formatRam(homeComputer.maxRam)} -&gt; {formatRam(homeComputer.maxRam * 2)}) -&nbsp;
+                <Money money={cost} forPurchase={true} />
+              </>
+            )}
+          </Button>
+        </span>
+      </Tooltip>
+    </>
   );
 }

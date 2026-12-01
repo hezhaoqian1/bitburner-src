@@ -19,6 +19,7 @@ import { formatMoney } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import { initStockMarket, isStockMarketInitialized } from "../StockMarket";
 
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import Tooltip from "@mui/material/Tooltip";
@@ -238,6 +239,12 @@ function Purchase4SMarketDataButton(props: IProps): React.ReactElement {
 
 export function InfoAndPurchases(props: IProps): React.ReactElement {
   const [helpOpen, setHelpOpen] = useState(false);
+  const commission = StockMarketConstants.StockMarketCommission;
+  const roundTripCommission = commission * 2;
+  const fourSDataCost = getStockMarket4SDataCost();
+  const fourSCostSuffix =
+    Number.isFinite(fourSDataCost) && fourSDataCost >= 0 ? ` (${formatMoney(fourSDataCost)})` : "";
+  const knowsBitverse = Array.from(Player.activeSourceFiles.values()).some((lvl) => lvl > 0);
   return (
     <>
       <Typography variant="h4">Welcome to the World Stock Exchange (WSE)!</Typography>
@@ -262,18 +269,33 @@ export function InfoAndPurchases(props: IProps): React.ReactElement {
           <HelpIcon />
         </IconButton>
       </Typography>
-      <Purchase4SMarketDataTixApiAccessButton {...props} />
-      <Purchase4SMarketDataButton {...props} />
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, my: 0.5 }}>
+        <Purchase4SMarketDataButton {...props} />
+        <Purchase4SMarketDataTixApiAccessButton {...props} />
+      </Box>
 
       <Typography>
         Commission Fees: Every transaction you make has a{" "}
         <Money money={StockMarketConstants.StockMarketCommission} forPurchase={true} /> commission fee.
       </Typography>
+      <Typography variant="body2" sx={{ mt: 0.75, maxWidth: "75ch", color: "warning.main" }}>
+        Tip: Commission is {formatMoney(commission)} on every buy AND every sell (
+        {formatMoney(roundTripCommission)} round-trip) plus the Bid-Ask spread. Avoid tiny trades — keep spare trading
+        capital well above commission costs.
+      </Typography>
+      {!Player.has4SData && !Player.bitNodeOptions.disable4SData && (
+        <Typography variant="body2" color="secondary" sx={{ mt: 0.5, maxWidth: "75ch" }}>
+          Without 4S Market Data, the WSE Account only shows prices (no Forecast or Volatility). Consider waiting until
+          you have spare capital or 4S Market Data UI{fourSCostSuffix}; 4S TIX API is only needed for automated trading
+          scripts.
+        </Typography>
+      )}
       <br />
       <Typography>
         WARNING: When you reset after installing Augmentations, the Stock Market is reset. You will retain your WSE
         Account, access to the TIX API, and 4S Market Data access. However, all of your stock positions are lost, so
         make sure to sell your stocks before installing Augmentations!
+        {knowsBitverse ? " (Changing BitNodes resets WSE/TIX/4S access as well.)" : ""}
       </Typography>
       <StaticModal open={helpOpen} onClose={() => setHelpOpen(false)}>
         <Typography>
