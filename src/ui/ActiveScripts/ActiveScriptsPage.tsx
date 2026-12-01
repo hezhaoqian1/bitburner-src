@@ -18,6 +18,7 @@ import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage, Search } fr
 
 import { ScriptProduction } from "./ScriptProduction";
 import { ServerAccordion } from "./ServerAccordion";
+import { computeActiveFleetSummary, countServerRunningScripts, matchesScriptArgs } from "./activeScriptsHelpers";
 
 import { hasPostResetProgress } from "../../Milestones/postResetRecovery";
 import { workerScripts } from "../../Netscript/WorkerScripts";
@@ -123,13 +124,20 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
 
   // Build sorted list of servers with active scripts without scanning all workers when unfiltered
   // and without allocating per-server script arrays for collapsed or off-page servers.
+  const allServers = GetAllServers(true);
+  const fleetSummary = computeActiveFleetSummary(allServers, workerScripts.size);
   const serverData: BaseServer[] = (() => {
     const servers: BaseServer[] = [];
-    if (filter) {
+    if (filter !== "") {
+      const lowerFilter = filter.toLowerCase();
       const matchedHostnames = new Set<string>();
       for (const ws of workerScripts.values()) {
         if (matchedHostnames.has(ws.hostname)) continue;
-        if (ws.hostname.includes(filter) || ws.scriptRef.filename.includes(filter)) {
+        if (
+          ws.hostname.toLowerCase().includes(lowerFilter) ||
+          ws.scriptRef.filename.toLowerCase().includes(lowerFilter) ||
+          matchesScriptArgs(ws.scriptRef.args, lowerFilter)
+        ) {
           matchedHostnames.add(ws.hostname);
         }
       }
@@ -140,7 +148,7 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
         }
       }
     } else {
-      for (const server of GetAllServers(true)) {
+      for (const server of allServers) {
         if (server.runningScriptMap.size > 0) {
           servers.push(server);
         }
@@ -184,7 +192,7 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
           servers on which they are running.
         </Typography>
 
-        <ScriptProduction />
+        <ScriptProduction fleetSummary={fleetSummary} />
       </Box>
       <Box
         sx={{
@@ -220,7 +228,18 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
           <MenuItem value={100}>100</MenuItem>
         </Select>
         <TextField
-          sx={{ marginLeft: "2em" }}
+          sx={{
+            marginLeft: "2em",
+            minWidth: 260,
+            "& .MuiInputBase-input": {
+              color: Settings.theme.primary,
+              "&::placeholder": {
+                color: Settings.theme.secondary,
+                opacity: 0.85,
+              },
+            },
+          }}
+          placeholder="Filter by server, script, or args..."
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           autoFocus
@@ -263,13 +282,14 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
           )}
         </Paper>
       ) : (
-        <List dense={true}>
+        <List dense={true} sx={{ pr: { md: "200px" } }}>
           {dataToShow.map((server) => (
             <ServerAccordion
               key={server.hostname}
               server={server}
               ramUsed={server.ramUsed}
               maxRam={server.maxRam}
+              scriptCount={countServerRunningScripts(server)}
               filter={filter}
               scriptsPerPage={scriptsPerPage}
               startOpen={!!props.serverName}

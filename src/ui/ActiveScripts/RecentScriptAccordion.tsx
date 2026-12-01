@@ -145,17 +145,21 @@ function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
 }
 
 export function RecentScriptAccordion(props: IProps): React.ReactElement {
+  const { classes } = useStyles();
   const [open, setOpen] = React.useState(false);
   const recentScript = props.recentScript;
+  const runningScript = recentScript.runningScript;
+  const argsText = runningScript.args.length > 0 ? ` ${JSON.stringify(runningScript.args)}` : "";
+  const elapsedMs = Math.max(0, new Date().getTime() - recentScript.timeOfDeath.getTime());
 
   return (
     <>
       <ListItemButton onClick={() => setOpen((old) => !old)} component={Paper}>
         <ListItemText
           primary={
-            <Typography>
-              └ {recentScript.runningScript.filename} (died{" "}
-              {convertTimeMsToTimeElapsedString(new Date().getTime() - recentScript.timeOfDeath.getTime())} ago)
+            <Typography className={classes.anywhere}>
+              └ {runningScript.server}: {runningScript.filename} -t {formatThreads(runningScript.threads)}
+              {argsText} (died {convertTimeMsToTimeElapsedString(elapsedMs)} ago)
             </Typography>
           }
         />
