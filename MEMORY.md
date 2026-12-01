@@ -1,5 +1,70 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## 会话交接（2026-12-01）
+
+- **仓库与分支现状**：`D:\oss-labs\bitburner`（`bitburner@3.0.2`，Node `v24.19.0`），唯一工作分支 `ai-lab/bitburner-refactor`（基于 `dev` @ `96b6854`）。**严禁改动 `dev`/`main`/`master`，唯一推送目标为 `github`（`https://github.com/hezhaoqian1/bitburner-src.git`，认证正常），严禁推送 `origin`、严禁 `--force`/`--no-verify`**。
+
+### 1. 已完成工作（含提交号，截至 `54e449e` 共 379 个代码/文档提交，全量已推 `github`）
+
+- **后期性能 4 大支柱（Waves A–D）**：Terminal 10k 虚拟化 `9.7×`（`5b13af2`）、Active Scripts `60.0 FPS` 0 长任务（`ee5bac3`）、2k 脚本 Autosave `3.32×`（`42bbd7f`）、冷启动 LRU `parseCache` `17.2×`（`62fe9a7`）；`v3.0.1.gz` 与合成后期存档 100-tick SHA-256 **0% 漂移**。
+- **暗网架构收敛与 11 大默认关闭中继机制（`PR-D1`–`PR-D29`）**：全仓外部调用收敛至 Layer-4 门面 `src/DarkNet/api/*`（0 内部 SCC、0 核心 SCC 外部绕过）；落地 11 枚默认 `OFF` 中继支柱、3 阶画布叠加层（`PR-D26`）、只读加成明细弹窗（`PR-D29`）及 9 个只读 `ns.dnet` 战术 API，零存档 Schema 变动。
+- **新手与第二周目全链路体验（Waves U1–U8，`33f0437..b9ef190`）**：完整覆盖开机教程/编辑器/自动黑服（U1–U4）、首次安装增强与首轮重置衔接（U4–U5）、首次刷声望/公司打工/写端口程序（U6：`5883e65..04d219a`）、犯罪/股市/家用电脑 RAM & 核心升级（U7：`c2f83ab..3141aaf`）、第二周目 Hacknet/跨城互斥/编程合约/潜入（U8：`154cde8..b9ef190`，含真 Bug `#115` `c979f49` 修复 `CodingContractModal` 空框回车误扣次数）。全波次均经 Chrome `16373` 实机对照验屏（0 Console/Page Error）与红队 `APPROVE`。
+- **十轮深度真 Bug 排雷（Waves Q1–Q10，累计 127 个真 Bug RED→GREEN 清零）**：
+  - `Q1–Q9` + `CodingContractModal` 回车 Bug：累计修复 115 个真 Bug（存档迁移、Reviver、股市、暗网、Netscript、Gang/Corp/Bladeburner/IPvGO 等）。
+  - **本轮刚闭环的 Wave Q10（12 个真 Bug：6× P0、6× P1，全部一审红队 `APPROVE`，AST/Emit SCC `+0/+0`）**：
+    - `Q10-D`（`ef5c1a6`、`a306c95`）：`Alias.ts` 有界 DAG 防指数 DoS；Terminal `scp` 与 Netscript `scp`/`rm`/`mv` 补齐 Darknet 认证与冻结校验；`ps -g` 非法正则捕获、`run --ram-override Infinity` 与 `ns.growthAnalyzeSecurity` `cores` 校验。
+    - `Q10-B`（`a85bee5`、`7122094`、`833e62f`）：修 `goAI.ts` 字符串枚举恒真致 AI 下非法/自杀子；校验 `komi` 阻断读档抹平全 7 对手 `Go.stats`；坐标 `Number.isInteger` 校验、`playTwoMoves` 防重、`Go.prestigeSourceFile()` 清 `storedCycles`。
+    - `Q10-A`（`535f2e4`、`b60c5b0`）：`ns.gang.setMemberTask` 合法 `"Unassigned"` 返 `true` 且错类型任务返 `false`；`getRecruitsAvailable()` 改整数阈值循环消除负数与 `5^k` 差一；修 `Infinity - Infinity = NaN`、加固 `GangMember` reviver、移除 `getInstallResult` 误绑 `canAscend()`。
+    - `Q10-C`（`0cce23b`、`54e449e`）：Netscript 与 UI 阻断重复嫁接双扣款/清进度、对齐 `GraftingRoot` Congruity 队列提示与 `finish(false)` 重装防护；修 `Sleeve.findPurchasableAugs()` `>` 差一；修派系捐款 `Infinity`/`0/0` NaN 与零声望扣款。
+  - **最新全仓验证**：`169/169` Jest 套件全绿（`5,666` passed、4 pre-existing skipped、`141/141` snapshots、`0` failed）。
+
+### 2. 手上未完成项与子代理状态
+
+- **未提交代码 / 未完成文件**：**无**。工作区完全干净，本交接提交后与 `github` 100% 同步，`16373` 端口已关闭。
+- **子代理与后台任务**：无在跑子代理，原会话 15 分钟心跳已停用。新会话按 `D:\oss-labs\SUBAGENT_POLICY.md` 按角色重建长期子代理即可（常用角色：编码实现 `self` + 只读红队审校 `research` + 只读审计 `research`）。
+
+### 3. 踩过的坑（必读避坑）
+
+- **PowerShell 5.1 语法**：不支持 `&&`；统一用 `npx.cmd` / `npm.cmd`，命令间用 `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE };`。
+- **资源串行红线（`DEC-007`）**：同一时刻只跑 **1 个重进程**（全仓 Jest / `tsc` / `webpack` / Chrome）；全仓 Jest 固定 `--maxWorkers=2`，单套件用 `--runInBand`；Chrome 与 `16373` 验完立即关闭。
+- **Jest 环境陷阱**：`test/lab/*.test.ts(x)` **禁止**加 `/** @jest-environment jsdom */`（会覆盖仓库自定义环境里的 `structuredClone` polyfill 导致 `Settings.ts` 崩溃）。
+- **`Player.activeSourceFiles` 是 getter**：测 BN1 新存档必须清 `Player.sourceFiles.clear()` 与 `Player.bitNodeOptions.sourceFileOverrides.clear()`，清 `activeSourceFiles` 无效。
+- **MUI / 黑底主题 / 布局**：黑底禁用 `color="text.secondary"`（几乎不可见，用 `secondary`/`warning.main`/`success.main`）；页面容器须加 `pr: { md: "180px" }`（全宽 `<Box>` 用 `"200px"`）避让右侧浮动 `<Overview>`；MUI `<TextField onKeyDown>` 挂在外层 `<div>` 上，`event.currentTarget.value` 为 `undefined`，须读 React state；Playwright 悬停带 Tooltip 的按钮会改写 `aria-label`，按可见文本定位。
+- **引擎细节**：`loadGo(data)` 接收 JSON 字符串（须传 `JSON.stringify(getGoSave())`）；`addSessionToServer(server, pid)` 第一参是 `DarknetServer` 实例而非主机名；外部文件引用暗网只能走 `src/DarkNet/api/*`，否则触发 0-SCC 门禁失败。
+
+### 4. 下一步建议方向
+
+1. **Wave Q11（中后期系统深度排雷）**：继续扫此前覆盖较少的 Bladeburner、Corporation UI/Netscript、Stanek's Gift、Casino/Infiltration 细节，并顺手补齐 Q10-D 红队标注的非阻塞顺带项 `src/Netscript/NetscriptHelpers.tsx:287-296`（`RunOptions.ramOverride` 非有限值校验）。
+2. **中后期系统体验打磨（可选，视用户指定）**：BN1 主线（U1–U8）已全部闭环，如需继续 UX 线可切入 Gang / Corporation / Bladeburner / Sleeve 上手引导。
+
+### 5. 常用测试、类型检查与基准命令（PowerShell 5.1）
+
+```powershell
+# 单套件回归（推荐 RED->GREEN 阶段）
+npx.cmd jest --runInBand test/lab/<suite>.test.ts
+
+# 全仓回归（串行执行，提交前/收波必跑）
+npx.cmd jest --maxWorkers=2
+
+# 格式、Lint 与三套 TypeScript 检查
+npx.cmd prettier --check <files>
+npx.cmd eslint --max-warnings 0 <files>
+npx.cmd tsc --noEmit -p tsconfig.json
+npx.cmd tsc --noEmit -p tsconfig.declarationCheck.json
+
+# 100-tick 零漂移校验 & 性能基准 & 暗网 0-SCC 架构门禁
+npx.cmd jest --runInBand test/lab/perfEquivalence.test.ts test/lab/lateGameProfiler.test.ts test/lab/baselineBench.test.ts
+npx.cmd jest --runInBand test/lab/darknet.danglingNeighborAndFacade.regression.test.ts
+
+# 开发打包与推送（严禁推 origin / --force / --no-verify）
+npx.cmd webpack --mode development
+git push github ai-lab/bitburner-refactor
+```
+
+---
+
+_(以下为早期 `#1–#41` 归档记录；最新进度、分支同步与子代理状态一律以上方「会话交接（2026-12-01）」和 [HOURLY_BRIEF.md](file:///D:/oss-labs/bitburner/HOURLY_BRIEF.md) 为准。)_
+
 ## Session & Branch State
 
 - **Workspace**: `D:\oss-labs\bitburner`

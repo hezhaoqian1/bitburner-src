@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-12-01 18:59 (+08:00) | **Phase**: **New-Player & Run-2 Onboarding UX Waves U1–U8 Closed (`33f0437..b9ef190`, Wave U8 Red-Team `APPROVE` + Chrome `16373` `24/24` PASS) + 115 Real Bugs Closed (Wave Q1–Q9 + CodingContract Enter Fix) + Wave Q10 Launching (12 Verified P0/P1 Real Bugs Across Gang/Go/Grafting/Terminal) | Full-Repo Jest `165/165` (`5,647` passed, `141/141` snapshots) Green | 370 Commits Total (Synced to `github`)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `b9ef190` + docs, **370 Commits**)
+- **Updated**: 2026-12-01 19:48 (+08:00) | **Phase**: **Wave Q10 Closed (`ef5c1a6..54e449e`, 12 Real Bugs [6× P0, 6× P1], All 4 Batches Round-1 Red-Team `APPROVE`) -> 127 Real Bugs Closed Cumulative + New-Player & Run-2 UX Waves U1–U8 Closed | Full-Repo Jest `169/169` (`5,666` passed, `141/141` snapshots, `0` failed) Green | 380 Commits Total (Synced to `github`, Session Handover Ready)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `54e449e` + handover docs, **380 Commits**)
 
 ---
 
@@ -39,7 +39,7 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 2. 已合入 Commits（`dev..HEAD` = 370 Commits，全部推送至 `github`）
+## 2. 已合入 Commits（`dev..HEAD` = 380 Commits，全部推送至 `github`）
 
 - **`#1`–`#22`（核心引擎正确性 & Wave A–D 后期性能 4 大支柱）**：见上表与 `MEMORY.md`（全部已推送 `github`）。
 - **`#23`–`#27`（Wave D 回归 + PR #5A + PR #5B，已推 GitHub）**：编译 `parseCache`、存档迁移/Stock/Validator/ScriptHelpers、`BaseServer`/`PlayerObject`/`NetworkGenerator`/`Gang`/`Corp` 空值与 `0/0` NaN。
@@ -144,12 +144,18 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
   - **Wave U8-A（`154cde8`、`4f44b46` + `b9ef190`）**：[HacknetRoot.tsx](file:///D:/oss-labs/bitburner/src/Hacknet/ui/HacknetRoot.tsx) / [GeneralInfo.tsx](file:///D:/oss-labs/bitburner/src/Hacknet/ui/GeneralInfo.tsx) / [PlayerInfo.tsx](file:///D:/oss-labs/bitburner/src/Hacknet/ui/PlayerInfo.tsx) / [HacknetNodeElem.tsx](file:///D:/oss-labs/bitburner/src/Hacknet/ui/HacknetNodeElem.tsx) / [PurchaseButton.tsx](file:///D:/oss-labs/bitburner/src/Hacknet/ui/PurchaseButton.tsx) 补齐 `pr: { md: "180px" }` 消除压边（`1420 -> 1252px`）、修正 `"resoures"` 拼写、明示仅产被动金钱不可跑脚本且装增强重置清空（BN1 零 Hashes 剧透；BN9 写明 Hacknet Servers/Hashes/Hash upgrades 均重置）、总览增加 `Break-even` 回本时间、三级升级按钮悬停增加精确 `Payback: ~...` ROI 并补齐禁用悬停说明；[TravelAgencyRoot.tsx](file:///D:/oss-labs/bitburner/src/Locations/ui/TravelAgencyRoot.tsx) / [TravelConfirmationModal.tsx](file:///D:/oss-labs/bitburner/src/Locations/ui/TravelConfirmationModal.tsx) / [WorldMap.tsx](file:///D:/oss-labs/bitburner/src/ui/React/WorldMap.tsx) 补齐 `pr: { md: "180px" }`（`1420 -> 1236px`）、列出城市价值与三大互斥阵营组 `{Sector-12, Aevum} vs {Chongqing, New Tokyo, Ishima} vs {Volhaven}`、补齐 ASCII 城市图例与当前城/钱不够悬停、禁用买不起的列表按钮并在确认弹窗提示被敌对派系封禁的城市（[uxWaveU8a.hacknetAndTravelUx.regression.test.tsx](file:///D:/oss-labs/bitburner/test/lab/uxWaveU8a.hacknetAndTravelUx.regression.test.tsx) 4/4）。
   - **Wave U8-B（`4e91b1c`、`52adc9c`、`c979f49`、`b9ef190`）**：[CodingContractModal.tsx](file:///D:/oss-labs/bitburner/src/ui/React/CodingContractModal.tsx) 补齐奖励类型/用完机会无金钱与血量惩罚/格式错不耗次数/JSON 数组语法与 `ns.codingcontract.attempt()` 提示，并**顺手修复真 Bug #115**（原 `onKeyDown` 绑在 MUI `<TextField>` 外层 `div` 上致 `event.currentTarget.value === undefined`，空框按回车误提交消耗次数，改为判断 React 状态 `answer !== ""`）；[CompanyLocation.tsx](file:///D:/oss-labs/bitburner/src/Locations/ui/CompanyLocation.tsx) / [InfiltrationRoot.tsx](file:///D:/oss-labs/bitburner/src/Infiltration/ui/InfiltrationRoot.tsx) / [Intro.tsx](file:///D:/oss-labs/bitburner/src/Infiltration/ui/Intro.tsx) / [Victory.tsx](file:///D:/oss-labs/bitburner/src/Infiltration/ui/Victory.tsx) 补齐 `pr: { md: "180px" }`（`1140px` 留白）、入口按钮悬停提示安全简报与楼层、0-HP 住院扣款上限（10% 现金、最高 `$100k/HP`）与主动取消零罚、精确对齐战斗+魅力降难度而高防御提 max HP（红队 `U8-BLOCKING #1` 复审校准）、声望限支持 work 的任意已加入派系、仅成功时降 Market demand 与无可选派系时禁用按钮提示（严格保持 BN1 零 SoA/`WKSharmonizer` 剧透，[uxWaveU8b.contractsAndInfiltrationUx.regression.test.tsx](file:///D:/oss-labs/bitburner/test/lab/uxWaveU8b.contractsAndInfiltrationUx.regression.test.tsx) 4/4）。
   - **验收**：红队（`6ba51c89`）二审 **`WAVE_U8: APPROVE`**（AST/Emit SCC **`+0, +0`**）；Chrome `16373` 新存档基线对照与改后验收 **`24/24` PASS、`console_errors=0`、`page_errors=0`**（截图：[u8_after_01_hacknet_nodes.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/u8_after_01_hacknet_nodes.png) ~ [u8_after_05_coding_contract.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/u8_after_05_coding_contract.png)）；整仓串行全量 Jest 总扫 **`165/165` 套件、`5,647` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**）。
+- **`#371`–`#380`（深水区四模块真 Bug 排雷 `Wave Q10` — 共修 `12` 个真 Bug [`6× P0, 6× P1`]，累计清零 `127` 个真 Bug，全 4 批红队一审 `APPROVE` + 整仓 `169/169` 全绿 + 会话交接文档，已推 `github`）**：
+  - **Batch Q10-D（`ef5c1a6`、`a306c95` -> 红队一审 `WAVE_Q10D: APPROVE`）**：`Q10-10 [P0]` [Alias.ts](file:///D:/oss-labs/bitburner/src/Alias.ts) 全局别名 DAG 展开增设深度/展开次数/结果长度硬上限防指数 DoS；`Q10-11 [P0]` [scp.ts](file:///D:/oss-labs/bitburner/src/Terminal/commands/scp.ts) 与 [NetscriptFunctions.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions.ts) 补齐 Darknet 源/目标认证、会话与冻结校验（覆盖 Terminal `scp` 与 Netscript `scp`/`rm`/`mv`）；`Q10-12 [P1]` [ps.ts](file:///D:/oss-labs/bitburner/src/Terminal/commands/ps.ts) 捕获非法 `-g` 正则 `SyntaxError`、[runScript.ts](file:///D:/oss-labs/bitburner/src/Terminal/commands/runScript.ts) 拦截 `--ram-override Infinity`、[NetscriptFunctions.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions.ts) 校验 `ns.growthAnalyzeSecurity` `cores` 正整数（[auditQ10d.terminalAliasAndDarknetAuth.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditQ10d.terminalAliasAndDarknetAuth.regression.test.ts) 3/3）。
+  - **Batch Q10-B（`a85bee5`、`7122094`、`833e62f` -> 红队一审 `WAVE_Q10B: APPROVE`）**：`Q10-4 [P0]` [goAI.ts](file:///D:/oss-labs/bitburner/src/Go/boardAnalysis/goAI.ts) 修复字符串枚举 `GoValidity` 在布尔上下文恒真导致 AI 下非法/自杀子（覆盖 `priorityMove` 与 `moveOptions`）；`Q10-5 [P0]` [Go.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Go.ts) / [netscriptGoImplementation.ts](file:///D:/oss-labs/bitburner/src/Go/effects/netscriptGoImplementation.ts) / [scoring.ts](file:///D:/oss-labs/bitburner/src/Go/boardAnalysis/scoring.ts) / [effect.ts](file:///D:/oss-labs/bitburner/src/Go/effects/effect.ts) 原子拦截非有限/负 `komi` 与 `nodePower` 溢出，彻底消除读档抹平全 7 对手 `Go.stats`；`Q10-6 [P0]` 坐标 `Number.isInteger` + 越界防护、`playTwoMoves` 禁止重复落子、[Go.ts](file:///D:/oss-labs/bitburner/src/Go/Go.ts) `prestigeSourceFile()` 清零 `storedCycles`（[auditQ10b.ipvgoDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditQ10b.ipvgoDeepFixes.regression.test.ts) 8/8）。
+  - **Batch Q10-A（`535f2e4`、`b60c5b0` -> 红队一审 `WAVE_Q10A: APPROVE`）**：`Q10-1 [P0]` [Gang.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Gang.ts) `setMemberTask` 接受合法 `"Unassigned"` 无错返 `true`、对错帮派类型任务解派后返 `false`；`Q10-2 [P1]` [Gang.ts](file:///D:/oss-labs/bitburner/src/Gang/Gang.ts) `getRecruitsAvailable()` 改精确整数阈值循环，根除负数计数与 `5^k` 浮点对数差一；`Q10-3 [P1]` [Gang.ts](file:///D:/oss-labs/bitburner/src/Gang/Gang.ts) / [GangMember.ts](file:///D:/oss-labs/bitburner/src/Gang/GangMember.ts) / [NetscriptFunctions/Gang.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Gang.ts) 新增 `subtractRespect()` 消除 `Infinity - Infinity = NaN`、加固 `GangMember.jsonReviver`（合法存档 0% 漂移）、移除 `ns.gang.getInstallResult()` 误绑 `canAscend()`（[auditQ10a.gangDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditQ10a.gangDeepFixes.regression.test.ts) 3/3）。
+  - **Batch Q10-C（`0cce23b`、`54e449e` -> 红队一审 `WAVE_Q10C: APPROVE`）**：`Q10-7 [P0]` [Grafting.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Grafting.ts) / [GraftingRoot.tsx](file:///D:/oss-labs/bitburner/src/PersonObjects/Grafting/ui/GraftingRoot.tsx) / [GraftingWork.tsx](file:///D:/oss-labs/bitburner/src/Work/GraftingWork.tsx) Netscript 与 UI 双端阻断重复嫁接双扣款/清进度、对齐 Congruity Entropy 警告（`ignoreQueued = true`）并加固 `finish(false)` 防重装；`Q10-8 [P1]` [Sleeve.ts](file:///D:/oss-labs/bitburner/src/PersonObjects/Sleeve/Sleeve.ts) 修复 `findPurchasableAugs()` 严格 `>` 漏掉精确达标与 0 声望增强体；`Q10-9 [P1]` [donation.ts](file:///D:/oss-labs/bitburner/src/Faction/formulas/donation.ts) / [Singularity.ts](file:///D:/oss-labs/bitburner/src/NetscriptFunctions/Singularity.ts) 拦截 `Infinity`/非有限捐款与零声望扣钱、修复 `donationForRep()` `0/0 = NaN`（[auditQ10c.graftingSleeveAndDonation.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditQ10c.graftingSleeveAndDonation.regression.test.ts) 3/3）。
+  - **验收**：全 4 批均经红队（`6ba51c89`）**一审直接 `APPROVE`**（AST/Emit SCC **`+0, +0`**）；整仓串行全量 Jest 总扫 **`169/169` 套件、`5,666` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**）。
 
 ---
 
-## 3. 暗网新机制设计 & 落地状态（完整十一大中继支柱 + 3 阶画布叠加层 + 只读加成明细弹窗 `PR-D6`–`PR-D11`, `PR-D14`–`PR-D17`, `PR-D21`, `PR-D23`, `PR-D26`, `PR-D28`, `PR-D29` + 完整九件套只读 `ns.dnet` 战术 API `PR-D12`–`PR-D13`, `PR-D18`–`PR-D20`, `PR-D22`, `PR-D24`–`PR-D25`, `PR-D27` + 115 项真 Bug 清零 + 新手与第二周目体验 Wave U1–U8 全部落袋；整仓 `165/165` 全绿）
+## 3. 暗网新机制设计 & 落地状态（完整十一大中继支柱 + 3 阶画布叠加层 + 只读加成明细弹窗 `PR-D6`–`PR-D11`, `PR-D14`–`PR-D17`, `PR-D21`, `PR-D23`, `PR-D26`, `PR-D28`, `PR-D29` + 完整九件套只读 `ns.dnet` 战术 API `PR-D12`–`PR-D13`, `PR-D18`–`PR-D20`, `PR-D22`, `PR-D24`–`PR-D25`, `PR-D27` + 127 项真 Bug 清零 + 新手与第二周目体验 Wave U1–U8 全部落袋；整仓 `169/169` 全绿）
 
-> **当前状态**：完整十一大暗网中继支柱（含攻破协同与后门衰减 `PR-D28`）、3 阶战术画布叠加层（`PR-D26`）、只读中继加成明细弹窗（`PR-D29`）、完整九件套只读 `ns.dnet` 战术 API（含覆盖图谱 `PR-D24`、多步扩网规划 `PR-D25` 与单点桥冗余加固 `PR-D27`）、九轮独立深度审计与三赛道深度排雷（总计 **115 项真实缺陷清零**）及新手从开机→首个自动黑服→首装增强→首次重置重启→公司/端口程序/派系→犯罪/股市/家用升级→第二周目 Hacknet/跨城/合约/潜入全链路打磨（**Wave U1–U8**）已全部 RED→GREEN 关闭、红队 `APPROVE`、整仓 **`165/165`** Jest（`5,647` passed、`141/141` snapshots）全绿且实机 Chrome `16373` 逐项验屏落袋。**下一步选题（Wave Q10）**：BN1 新手与第二周目主线体验已全部收官，现转向此前深审较少的 **Gang / IPvGO / Grafting & Sleeves & 派系捐款 / Terminal & 核心 Netscript** 四大模块，清剿已定位的 **12 个真 Bug（6× P0、6× P1）**。
+> **当前状态**：完整十一大暗网中继支柱（含攻破协同与后门衰减 `PR-D28`）、3 阶战术画布叠加层（`PR-D26`）、只读中继加成明细弹窗（`PR-D29`）、完整九件套只读 `ns.dnet` 战术 API（含覆盖图谱 `PR-D24`、多步扩网规划 `PR-D25` 与单点桥冗余加固 `PR-D27`）、十轮独立深度审计与三赛道深度排雷（总计 **127 项真实缺陷清零**，含本轮 **Wave Q10 12 项 [6× P0, 6× P1]**）及新手与第二周目全链路打磨（**Wave U1–U8**）已全部 RED→GREEN 关闭、红队 `APPROVE`、整仓 **`169/169`** Jest（`5,666` passed、`141/141` snapshots）全绿并全量推送 `github`。当前已完成会话交接（见 [MEMORY.md](file:///D:/oss-labs/bitburner/MEMORY.md) 顶部「会话交接（2026-12-01）」），工作区干净，等待新会话启动。
 
 ### 3.1 架构与稳定性红线
 
@@ -180,9 +186,9 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 - **Feature Flag 注册表门禁**（[darknet.featureFlagsAndValidation.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.featureFlagsAndValidation.regression.test.ts)）：校验全部 16 项 Flag（含十一大中继支柱与 3 阶画布叠加层）默认 `false`、作用域隔离、原型污染免疫与 `getDarkNetSave()` schema 零漂移。
 - **Step 1–11 专项回归与实机验屏**：
   - Step 1–11、3 阶画布叠加层（`PR-D26`）与只读加成明细弹窗（`PR-D29`）全部回归与实机验屏截图见上（含 [darknet.relayAuthBonus.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayAuthBonus.regression.test.ts) 与 [darknet.relayBonusBreakdown.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/darknet.relayBonusBreakdown.regression.test.ts)，以及 Chrome `16373` 实机截屏 [darknet_relay_breakdown_modal_16373.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/3084ac1c-c7b7-42ab-80c0-6a583236f325/darknet_relay_breakdown_modal_16373.png)）。
-  - **最新整仓全量 Jest 总扫**：**`165/165` 套件、`5,647` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、全仓 0-SCC 零违规）。
+  - **最新整仓全量 Jest 总扫**：**`169/169` 套件、`5,666` passed（4 pre-existing skipped）、`141/141` snapshots、`0` failed**（`v3.0.1.gz` **0% drift**、全仓 0-SCC 零违规）。
   - **PR-D12 / PR-D13 / PR-D18 / PR-D19 / PR-D20 / PR-D22 / PR-D24 / PR-D25 / PR-D27 完整九件套只读 `ns.dnet` 战术 API**：全部 RED→GREEN + 红队随机图暴力对拍 `APPROVE` + Chrome `16373` 实机脚本验屏全通。
-- **质量审计与三大模块真 Bug 回归矩阵（Wave Q1–Q7 & Wave S1/S2/S3 全部关闭并红队 `APPROVE`）**：`auditQ1`–`auditQ7d` + [auditS1.saveMigrationAndImport.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS1.saveMigrationAndImport.regression.test.ts)（14/14）、[auditS2.stockMarketDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS2.stockMarketDeepFixes.regression.test.ts)（7/7）、[auditS3.darknetDeepBugs.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS3.darknetDeepBugs.regression.test.ts)（10/10）。
+- **质量审计与三大模块真 Bug 回归矩阵（Wave Q1–Q10 & Wave S1/S2/S3 全部关闭并红队 `APPROVE`）**：`auditQ1`–`auditQ10d` + [auditS1.saveMigrationAndImport.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS1.saveMigrationAndImport.regression.test.ts)（14/14）、[auditS2.stockMarketDeepFixes.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS2.stockMarketDeepFixes.regression.test.ts)（7/7）、[auditS3.darknetDeepBugs.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditS3.darknetDeepBugs.regression.test.ts)（10/10）。
 
 ---
 
@@ -218,15 +224,11 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
 
 ---
 
-## 5. 当前管线状态 & 下一波排期
+## 5. 当前管线状态 & 会话交接
 
-- **GitHub 推送状态**：已恢复认证并完成全量推送（`#1–#370` 同步至 `github` `ai-lab/bitburner-refactor`）。
-- **下一波启动（Wave Q10 — 12 个已定位 P0/P1 真 Bug，分 4 批 RED→GREEN）**：
-  - `Q10-A`（Gang：`setMemberTask` 错返 `true`、`getRecruitsAvailable` 负数与 `5^k` 差一、`Infinity-Infinity=NaN` / reviver / `getInstallResult`）
-  - `Q10-B`（IPvGO：`goAI` 字符串枚举恒真致 AI 下非法/自杀子、`setTestingBoardState(Infinity)` 读档抹平全 7 对手战绩、坐标 `NaN`/小数崩与 `storedCycles` 泄漏）
-  - `Q10-C`（Grafting/Sleeve/Donation：重复嫁接双扣款清进度、Congruity 队列态误隐熵值警告、Sleeve `>` 差一、捐款 `Infinity`/`0/0`）
-  - `Q10-D`（Terminal/Netscript：`Alias.ts` 指数爆炸冻死浏览器、Darknet `scp/rm/mv` 权限绕过、`ps -g "["` 崩溃、`run --ram-override Infinity`、`growthAnalyzeSecurity` `cores` 未校验）
-- **长期角色子代理（遵循 `D:\oss-labs\SUBAGENT_POLICY.md`，每角色单会话复用）**：
-  1. **`Darknet Convergence Engineer` (`5bbbea6f`, `share` worktree — 待命)**：已完成 `PR-D4`–`PR-D29`、Track C、Wave R5B、Wave S3、Wave Q6-C/D、Wave Q9-D 与 Wave U6–U8。
-  2. **`Lab Red-Team Reviewer` (`6ba51c89`, 只读 — 待命)**：已完成 `PR-D3`–`PR-D29`、Tracks A/B/C、`Wave Q1–Q9`/`S1–S3` 与 `Wave U1–U8` 全部审校。
-  3. **`Quality & Stability Auditor` (`f28d7393`, 只读 — 待命)**：已完成十轮深度审计与 `Wave U6–U8` 新手审计，已交付 **Wave Q10 12 个真 Bug（6× P0、6× P1）** 清单。
+- **GitHub 推送状态**：全量同步至 `github` `ai-lab/bitburner-refactor`（`#1–#380`，工作区干净，`16373` 端口已关闭）。
+- **本轮收官（Wave Q10 — 12/12 真 Bug [6× P0, 6× P1] 全部闭环）**：
+  - `Q10-A`（Gang：`535f2e4` / `b60c5b0`）、`Q10-B`（IPvGO：`a85bee5` / `7122094` / `833e62f`）、`Q10-C`（Grafting/Sleeve/Donation：`0cce23b` / `54e449e`）、`Q10-D`（Terminal/Netscript：`ef5c1a6` / `a306c95`）全 4 批一审红队 `APPROVE`，全仓 **`169/169`** Jest 全绿（`5,666` passed、`141/141` snapshots、`0` failed）。
+- **会话交接（2026-12-01）**：
+  - 完整交接摘要已写入 [MEMORY.md](file:///D:/oss-labs/bitburner/MEMORY.md) 顶部「`会话交接（2026-12-01）`」。
+  - 无未提交代码改动、无在跑子代理，本会话 15 分钟心跳已停用，等待新会话按需切入 **Wave Q11**（Bladeburner / Corporation UI & Netscript / Stanek's Gift / Casino & Infiltration + `NetscriptHelpers.tsx:287-296` `RunOptions.ramOverride` 非有限校验）或中后期系统体验线。
