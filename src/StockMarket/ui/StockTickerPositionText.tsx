@@ -106,6 +106,7 @@ function ShortPosition(props: IProps): React.ReactElement {
 
 export function StockTickerPositionText(props: IProps): React.ReactElement {
   const stock = props.stock;
+  const canShort = Player.bitNodeN === 8 || Player.activeSourceFileLvl(8) >= 2;
 
   return (
     <>
@@ -114,7 +115,8 @@ export function StockTickerPositionText(props: IProps): React.ReactElement {
         <Tooltip
           title={
             <Typography>
-              Price paid to buy Long shares (or close a Short position). Higher than Bid Price due to the market spread.
+              Price paid to buy Long shares{canShort ? " (or close a Short position)" : ""}. Higher than Bid Price due
+              to the market spread.
             </Typography>
           }
         >
@@ -128,8 +130,8 @@ export function StockTickerPositionText(props: IProps): React.ReactElement {
         <Tooltip
           title={
             <Typography>
-              Price received when selling Long shares (or opening a Short position). Because Long Profit values shares
-              at Bid Price while you bought at Ask Price, a new position starts slightly negative.
+              Price received when selling Long shares{canShort ? " (or opening a Short position)" : ""}. Because Long
+              Profit values shares at Bid Price while you bought at Ask Price, a new position starts slightly negative.
             </Typography>
           }
         >

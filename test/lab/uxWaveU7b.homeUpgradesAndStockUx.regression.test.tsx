@@ -82,7 +82,8 @@ describe("Wave U7-B — Home RAM/Cores Upgrades, Stock Market Basics & City Map 
     Player.has4SDataTixApi = false;
     Player.bitNodeOptions.disable4SData = false;
     Player.bitNodeOptions.restrictHomePCUpgrade = false;
-    Player.activeSourceFiles.clear();
+    Player.sourceFiles.clear();
+    Player.bitNodeOptions.sourceFileOverrides.clear();
     const home = Player.getHomeComputer();
     home.maxRam = 8;
     home.cpuCores = 1;
