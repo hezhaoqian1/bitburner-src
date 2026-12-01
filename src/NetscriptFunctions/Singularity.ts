@@ -20,6 +20,7 @@ import { CONSTANTS } from "../Constants";
 import { RunningScript } from "../Script/RunningScript";
 import { calculateAchievements } from "../Achievements/Achievements";
 import { CompanyPositions } from "../Company/CompanyPositions";
+import { getNextOfferedCompanyPosition } from "../Company/GetNextCompanyPosition";
 import { DarkWebItems } from "../DarkWeb/DarkWebItems";
 import { Page, Router } from "../ui/Router";
 import { SpecialServers } from "../Server/data/SpecialServers";
@@ -313,8 +314,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       if (focus) {
         Player.startFocusing();
         Router.toPage(Page.Work);
-      } else if (wasFocusing) {
-        Router.toPage(Page.Terminal);
+      } else {
+        Player.stopFocusing();
+        if (wasFocusing) {
+          Router.toPage(Page.Terminal);
+        }
       }
       helpers.log(ctx, () => `Started ${classType} at ${universityName}`);
       return true;
@@ -392,8 +396,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       if (focus) {
         Player.startFocusing();
         Router.toPage(Page.Work);
-      } else if (wasFocusing) {
-        Router.toPage(Page.Terminal);
+      } else {
+        Player.stopFocusing();
+        if (wasFocusing) {
+          Router.toPage(Page.Terminal);
+        }
       }
       helpers.log(ctx, () => `Started training ${classType} at ${gymName}`);
       return true;
@@ -599,6 +606,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         Router.toPage(Page.Work);
         return true;
       } else if (Player.focus && !focus) {
+        Player.stopFocusing();
         Router.toPage(Page.Terminal);
         return true;
       }
@@ -705,7 +713,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       const res = {
         name: job.name,
         field: job.field,
-        nextPosition: job.nextPosition,
+        nextPosition: getNextOfferedCompanyPosition(company, job)?.name ?? null,
         salary: calculateCompanyWorkStats(Player, company, job, company.favor).money,
         requiredReputation: calculateEffectiveRequiredReputation(companyName, job.requiredReputation),
         requiredSkills: job.requiredSkills(company.jobStatReqOffset),
@@ -734,8 +742,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       if (focus) {
         Player.startFocusing();
         Router.toPage(Page.Work);
-      } else if (wasFocused) {
-        Router.toPage(Page.Terminal);
+      } else {
+        Player.stopFocusing();
+        if (wasFocused) {
+          Router.toPage(Page.Terminal);
+        }
       }
       helpers.log(ctx, () => `Began working at '${companyName}' with position '${jobName}'`);
       return true;
@@ -745,7 +756,16 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       const companyName = getEnumHelper("CompanyName").nsGetMember(ctx, _companyName);
       const field = getEnumHelper("JobField").nsGetMember(ctx, _field, "field");
       const company = Companies[companyName];
-      const entryPos = CompanyPositions[JobTracks[field][0]];
+      const entryPosName = JobTracks[field].find((jobName) => company.hasPosition(jobName));
+      if (!entryPosName) {
+        helpers.log(
+          ctx,
+          () =>
+            `You failed to get a new job/promotion at '${companyName}' in the '${field}' field. Reason: Company ${companyName} does not have any positions in the '${field}' field.`,
+        );
+        return null;
+      }
+      const entryPos = CompanyPositions[entryPosName];
 
       const result = Player.applyForJob(company, entryPos);
       if (!result.success) {
@@ -855,8 +875,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
           if (focus) {
             Player.startFocusing();
             Router.toPage(Page.Work);
-          } else if (wasFocusing) {
-            Router.toPage(Page.Terminal);
+          } else {
+            Player.stopFocusing();
+            if (wasFocusing) {
+              Router.toPage(Page.Terminal);
+            }
           }
           helpers.log(ctx, () => `Started carrying out hacking contracts for '${faction.name}'`);
           return true;
@@ -875,8 +898,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
           if (focus) {
             Player.startFocusing();
             Router.toPage(Page.Work);
-          } else if (wasFocusing) {
-            Router.toPage(Page.Terminal);
+          } else {
+            Player.stopFocusing();
+            if (wasFocusing) {
+              Router.toPage(Page.Terminal);
+            }
           }
           helpers.log(ctx, () => `Started carrying out field missions for '${faction.name}'`);
           return true;
@@ -895,8 +921,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
           if (focus) {
             Player.startFocusing();
             Router.toPage(Page.Work);
-          } else if (wasFocusing) {
-            Router.toPage(Page.Terminal);
+          } else {
+            Player.stopFocusing();
+            if (wasFocusing) {
+              Router.toPage(Page.Terminal);
+            }
           }
           helpers.log(ctx, () => `Started carrying out security work for '${faction.name}'`);
           return true;
@@ -1029,8 +1058,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       if (focus) {
         Player.startFocusing();
         Router.toPage(Page.Work);
-      } else if (wasFocusing) {
-        Router.toPage(Page.Terminal);
+      } else {
+        Player.stopFocusing();
+        if (wasFocusing) {
+          Router.toPage(Page.Terminal);
+        }
       }
       helpers.log(ctx, () => `Began creating program: '${programName}'`);
       return true;
@@ -1078,8 +1110,11 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       if (focus) {
         Player.startFocusing();
         Router.toPage(Page.Work);
-      } else if (wasFocusing) {
-        Router.toPage(Page.Terminal);
+      } else {
+        Player.stopFocusing();
+        if (wasFocusing) {
+          Router.toPage(Page.Terminal);
+        }
       }
       return crimeTime;
     },

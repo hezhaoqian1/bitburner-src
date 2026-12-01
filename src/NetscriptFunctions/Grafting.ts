@@ -90,8 +90,11 @@ export function NetscriptGrafting(): InternalAPI<IGrafting> {
       if (focus) {
         Player.startFocusing();
         Router.toPage(Page.Work);
-      } else if (wasFocusing) {
-        Router.toPage(Page.Terminal);
+      } else {
+        Player.stopFocusing();
+        if (wasFocusing) {
+          Router.toPage(Page.Terminal);
+        }
       }
 
       helpers.log(ctx, () => `Began grafting Augmentation ${augName}.`);

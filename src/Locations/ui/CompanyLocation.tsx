@@ -12,6 +12,7 @@ import { CompanyName } from "@enums";
 import { Companies } from "../../Company/Companies";
 import type { CompanyPosition } from "../../Company/CompanyPosition";
 import { CompanyPositions } from "../../Company/CompanyPositions";
+import { getNextOfferedCompanyPosition } from "../../Company/GetNextCompanyPosition";
 
 import { Reputation } from "../../ui/React/Reputation";
 import { Favor } from "../../ui/React/Favor";
@@ -95,21 +96,19 @@ export function CompanyLocation(props: IProps): React.ReactElement {
         })
       : true;
 
-  const immediateNextPosition: CompanyPosition | null =
-    currentPosition?.nextPosition && company.hasPosition(currentPosition.nextPosition)
-      ? CompanyPositions[currentPosition.nextPosition] ?? null
-      : null;
+  const immediateNextPosition: CompanyPosition | null = getNextOfferedCompanyPosition(company, currentPosition);
   const isQualifiedForNextPosition =
     immediateNextPosition !== null && Player.isQualified(company, immediateNextPosition);
   let targetPromotionPosition: CompanyPosition | null = immediateNextPosition;
   if (isQualifiedForNextPosition && immediateNextPosition !== null) {
     let promoted: CompanyPosition = immediateNextPosition;
     const visited = new Set([promoted.name]);
-    while (promoted.nextPosition && !visited.has(promoted.nextPosition) && company.hasPosition(promoted.nextPosition)) {
-      const candidate: CompanyPosition | undefined = CompanyPositions[promoted.nextPosition];
-      if (!candidate || !Player.isQualified(company, candidate)) break;
+    let candidate = getNextOfferedCompanyPosition(company, promoted);
+    while (candidate !== null && !visited.has(candidate.name)) {
+      if (!Player.isQualified(company, candidate)) break;
       visited.add(candidate.name);
       promoted = candidate;
+      candidate = getNextOfferedCompanyPosition(company, promoted);
     }
     targetPromotionPosition = promoted;
   }

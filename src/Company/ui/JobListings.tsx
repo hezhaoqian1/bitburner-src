@@ -4,6 +4,7 @@ import type { CompanyPosition } from "../CompanyPosition";
 import React from "react";
 
 import { CompanyPositions } from "../CompanyPositions";
+import { getNextOfferedCompanyPosition } from "../GetNextCompanyPosition";
 import { ApplyToJobButton } from "./ApplyToJobButton";
 import { Player } from "@player";
 
@@ -15,25 +16,26 @@ interface JobListingsProps {
 export function JobListings({ company, currentPosition }: JobListingsProps): React.ReactElement {
   const jobNames = [...company.companyPositions];
   const qualifiedJobs = new Set(jobNames.filter((jobName) => Player.isQualified(company, CompanyPositions[jobName])));
+  const nextFromCurrent = getNextOfferedCompanyPosition(company, currentPosition);
   const jobsToShow = [];
   for (const jobName of jobNames) {
     if (jobName === currentPosition?.name) continue;
     const job = CompanyPositions[jobName];
-    const nextJobName = job.nextPosition;
+    const nextOfferedJob = getNextOfferedCompanyPosition(company, job);
     // Don't show a job if we already qualify for a later job offered by this company
-    if (nextJobName && qualifiedJobs.has(nextJobName)) continue;
+    if (nextOfferedJob && qualifiedJobs.has(nextOfferedJob.name)) continue;
     // Don't show a job if we don't qualify for it, unless it's a starting job or a promotion from current job
-    if (!qualifiedJobs.has(jobName) && !job.isStartingJob && jobName !== currentPosition?.nextPosition) {
+    if (!qualifiedJobs.has(jobName) && !job.isStartingJob && jobName !== nextFromCurrent?.name) {
       continue;
     }
     jobsToShow.push(job);
   }
 
   const promotionJobs = new Set<string>();
-  let promoCursor = currentPosition?.nextPosition ?? null;
-  while (promoCursor && !promotionJobs.has(promoCursor) && company.hasPosition(promoCursor)) {
-    promotionJobs.add(promoCursor);
-    promoCursor = CompanyPositions[promoCursor]?.nextPosition ?? null;
+  let promoCursor = nextFromCurrent;
+  while (promoCursor && !promotionJobs.has(promoCursor.name)) {
+    promotionJobs.add(promoCursor.name);
+    promoCursor = getNextOfferedCompanyPosition(company, promoCursor);
   }
 
   return (

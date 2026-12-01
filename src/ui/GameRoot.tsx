@@ -118,6 +118,9 @@ function determineStartPage(): PageWithContext {
   if (Player.currentWork !== null && !Settings.SuppressLoadPopups) {
     return { page: Page.Work };
   }
+  if (Player.currentWork !== null && Settings.SuppressLoadPopups && Player.focus) {
+    Player.stopFocusing();
+  }
   return { page: Page.Terminal };
 }
 

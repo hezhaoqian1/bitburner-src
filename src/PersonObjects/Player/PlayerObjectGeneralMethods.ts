@@ -19,7 +19,7 @@ import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { CodingContractRewardType, ICodingContractReward } from "../../CodingContract/Contract";
 import { Company } from "../../Company/Company";
 import { Companies } from "../../Company/Companies";
-import { getNextCompanyPositionHelper } from "../../Company/GetNextCompanyPosition";
+import { getNextCompanyPositionHelper, getNextOfferedCompanyPosition } from "../../Company/GetNextCompanyPosition";
 import { getJobRequirements, getJobRequirementText } from "../../Company/GetJobRequirements";
 import { CompanyPosition } from "../../Company/CompanyPosition";
 import { CONSTANTS } from "../../Constants";
@@ -324,19 +324,19 @@ export function applyForJob(
     };
   }
 
-  let nextPos = getNextCompanyPositionHelper(pos);
-  while (nextPos && company.hasPosition(nextPos) && this.isQualified(company, nextPos)) {
+  let nextPos = getNextOfferedCompanyPosition(company, pos);
+  while (nextPos && this.isQualified(company, nextPos)) {
     pos = nextPos;
-    nextPos = getNextCompanyPositionHelper(pos);
+    nextPos = getNextOfferedCompanyPosition(company, pos);
   }
 
   // Check if player already has the assigned job
   if (this.jobs[company.name] === pos.name) {
     let errorMessage;
-    const nextPos = getNextCompanyPositionHelper(pos);
-    if (nextPos === null) {
+    const rawNextPos = getNextCompanyPositionHelper(pos);
+    if (rawNextPos === null) {
       errorMessage = `You are already ${pos.name}! No promotion available.`;
-    } else if (!company.hasPosition(nextPos)) {
+    } else if (nextPos === null) {
       errorMessage = `You already have the highest ${pos.field} position available at ${company.name}! No promotion available.`;
     } else {
       errorMessage = `Unfortunately, you do not qualify for a promotion.\n${getJobRequirementText(company, nextPos)}`;
@@ -365,12 +365,15 @@ export function getNextCompanyPosition(
   company: Company,
   entryPosType: CompanyPosition,
 ): CompanyPosition | null {
-  let pos: CompanyPosition | null = entryPosType;
-  let nextPos = getNextCompanyPositionHelper(pos);
+  let pos: CompanyPosition | null = company.hasPosition(entryPosType)
+    ? entryPosType
+    : getNextOfferedCompanyPosition(company, entryPosType);
+  if (!pos) return null;
+  let nextPos = getNextOfferedCompanyPosition(company, pos);
   // Find the highest-level job in this category that the player is currently able to apply for.
-  while (nextPos && company.hasPosition(nextPos) && this.isQualified(company, nextPos)) {
+  while (nextPos && this.isQualified(company, nextPos)) {
     pos = nextPos;
-    nextPos = getNextCompanyPositionHelper(pos);
+    nextPos = getNextOfferedCompanyPosition(company, pos);
   }
   // If the player already has this position, return the one after that (if any).
   if (this.jobs[company.name] == pos.name) {
