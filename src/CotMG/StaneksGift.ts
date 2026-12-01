@@ -51,10 +51,15 @@ export class StaneksGift extends BaseGift {
 
   process(numCycles = 1): void {
     if (!Player.hasAugmentation(AugmentationName.StaneksGift1)) return;
-    this.storedCycles += numCycles;
-    const usedCycles = this.isBonusCharging ? 5 : 1;
-    this.isBonusCharging = false;
-    this.storedCycles = Math.max(0, this.storedCycles - usedCycles);
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
+    if (Number.isFinite(numCycles) && numCycles > 0) {
+      const usedCycles = this.isBonusCharging ? 5 : 1;
+      this.isBonusCharging = false;
+      const accumulated = Math.min(Number.MAX_SAFE_INTEGER, this.storedCycles + numCycles);
+      this.storedCycles = Math.max(0, accumulated - usedCycles);
+    }
     // Only update multipliers (slow) if there was charging done since last process tick.
     if (this.justCharged) {
       Player.applyEntropy(Player.entropy);

@@ -60,8 +60,14 @@ export class GoObject {
    * Only stores offline time if the player has actually been using the mechanic.
    */
   storeCycles(offlineCycles: number) {
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
+    if (!Number.isFinite(offlineCycles) || offlineCycles <= 0) {
+      return;
+    }
     if (this.previousGame) {
-      this.storedCycles += offlineCycles ?? 0;
+      this.storedCycles = Math.min(Number.MAX_SAFE_INTEGER, this.storedCycles + offlineCycles);
     }
   }
 }

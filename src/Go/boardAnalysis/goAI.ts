@@ -878,8 +878,11 @@ export function getKomi(state: BoardState): number {
  * If bonus time is available, significantly decrease the length of the wait
  */
 function waitCycle(useOfflineCycles = true): Promise<void> {
+  if (!Number.isFinite(Go.storedCycles) || Go.storedCycles < 0) {
+    Go.storedCycles = 0;
+  }
   if (useOfflineCycles && Go.storedCycles > 0) {
-    Go.storedCycles -= 2;
+    Go.storedCycles = Math.max(0, Go.storedCycles - 2);
     return sleep(40);
   }
   return sleep(200);

@@ -256,10 +256,11 @@ const Engine = {
       Engine._lastUpdate = new Date().getTime();
       const lastUpdate = Player.lastUpdate;
       let timeOffline = Engine._lastUpdate - lastUpdate;
-      if (timeOffline < 0) {
+      if (!Number.isFinite(timeOffline) || timeOffline < 0) {
         timeOffline = 0;
       }
-      const numCyclesOffline = Math.floor(timeOffline / CONSTANTS.MilliPerCycle);
+      const rawCyclesOffline = Math.floor(timeOffline / CONSTANTS.MilliPerCycle);
+      const numCyclesOffline = Number.isFinite(rawCyclesOffline) && rawCyclesOffline > 0 ? rawCyclesOffline : 0;
 
       // Generate bonus CCTs
       tryGeneratingRandomContract((timeOffline * 3) / CONSTANTS.MillisecondsPerTenMinutes);
@@ -267,7 +268,7 @@ const Engine = {
       let offlineReputation = 0;
       let offlineHackingIncome =
         (Player.moneySourceA.hacking / Player.playtimeSinceLastAug) * timeOffline * CONSTANTS.OfflineHackingIncome;
-      if (!Number.isFinite(offlineHackingIncome)) {
+      if (!Number.isFinite(offlineHackingIncome) || offlineHackingIncome <= 0) {
         offlineHackingIncome = 0;
       }
       Player.gainMoney(offlineHackingIncome, "hacking");
@@ -293,13 +294,17 @@ const Engine = {
           const hRep = getHackingWorkRepGain(Player, faction.favor);
           const sRep = getFactionSecurityWorkRepGain(Player, faction.favor);
           const fRep = getFactionFieldWorkRepGain(Player, faction.favor);
-          // can be infinite, doesn't matter.
+          // can be infinite, saturate at Number.MAX_VALUE so save/load never drops rep via JSON.stringify(Infinity) === "null".
           const reputationRate = Math.max(hRep, sRep, fRep) / Player.factions.length;
 
+          if (!Number.isFinite(faction.playerReputation)) {
+            faction.playerReputation = 0;
+          }
           const rep = reputationRate * numCyclesOffline;
-          if (!Number.isNaN(rep)) {
-            faction.playerReputation += rep;
-            offlineReputation += rep;
+          if (!Number.isNaN(rep) && rep > 0) {
+            const safeRep = Math.min(rep, Number.MAX_VALUE);
+            faction.playerReputation = Math.min(faction.playerReputation + safeRep, Number.MAX_VALUE);
+            offlineReputation = Math.min(offlineReputation + safeRep, Number.MAX_VALUE);
           }
         }
       }
@@ -418,7 +423,7 @@ const Engine = {
       // Get time difference
       const _thisUpdate = new Date().getTime();
       let diff = _thisUpdate - Engine._lastUpdate;
-      if (diff < 0) {
+      if (!Number.isFinite(diff) || diff < 0) {
         diff = 0;
         Engine._lastUpdate = _thisUpdate;
         Player.lastUpdate = _thisUpdate;
