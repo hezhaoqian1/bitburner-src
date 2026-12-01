@@ -558,7 +558,12 @@ export const getDarknetNetworkDiagnostics = (): DarknetNetworkDiagnosticsReport 
 };
 
 export const freezeServer = (server: DarknetServer): void => {
-  const changed = server.maxRam !== 0 || server.blockedRam !== 0 || server.ramUsed !== 0 || !server.isStationary;
+  const changed =
+    server.maxRam !== 0 ||
+    server.blockedRam !== 0 ||
+    server.ramUsed !== 0 ||
+    !server.isStationary ||
+    server.hasStasisLink;
   killServerScripts(server, "Server was frozen.");
   server.maxRam = 0;
   server.blockedRam = 0;
@@ -568,6 +573,7 @@ export const freezeServer = (server: DarknetServer): void => {
   // set ramUsed to 0.
   server.updateRamUsed(0);
   server.isStationary = true;
+  server.hasStasisLink = false;
   if (changed) {
     DarknetEvents.emit();
   }

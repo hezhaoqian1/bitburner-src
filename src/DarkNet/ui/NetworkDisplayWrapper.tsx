@@ -17,6 +17,7 @@ import {
   DarknetState,
   getDarknetTopologyRevision,
   setNetworkViewport,
+  setOpenServer,
   setZoomIndex,
 } from "../models/DarknetStateStore";
 import { SpecialServers } from "../../Server/data/SpecialServers";
@@ -74,6 +75,23 @@ export function NetworkDisplayWrapper(): React.ReactElement {
   const overlayEnabled = isDarknetFlagEnabled("darknetRelayTopologyOverlay");
   const showBreakdownButton = !isWebstormLocked && hasAnyDarknetRelayGameplayFlagEnabled();
   const handleCloseBreakdown = useCallback(() => setBreakdownOpen(false), []);
+  const handleCloseSearchModal = useCallback(() => {
+    if (serverOpened && DarknetState.openServer === serverOpened) {
+      setOpenServer(null);
+    }
+    setServerOpened(null);
+  }, [serverOpened]);
+
+  useEffect(() => {
+    if (!serverOpened) {
+      return;
+    }
+    return () => {
+      if (DarknetState.openServer === serverOpened) {
+        setOpenServer(null);
+      }
+    };
+  }, [serverOpened]);
 
   useEffect(() => {
     if (!showBreakdownButton && breakdownOpen) {
@@ -280,7 +298,17 @@ export function NetworkDisplayWrapper(): React.ReactElement {
       servers.find((s) => s.hostname.toLowerCase() === selection.toLowerCase()) ||
       servers.find((s) => s.hostname.toLowerCase() === options[0]?.toLowerCase());
 
-    if (!foundServer || foundServer.depth >= netDisplayDepth) {
+    const isVisibleSearchTarget = (server: DarknetServer): boolean => {
+      if (isLabyrinthServer(server.hostname)) {
+        return server === labyrinth && netDisplayDepth > labDepth;
+      }
+      if (server.hostname === SpecialServers.DarkWeb) {
+        return true;
+      }
+      return server.depth >= 0 && server.depth < netDisplayDepth;
+    };
+
+    if (!foundServer || !isVisibleSearchTarget(foundServer)) {
       setSearchLabel(`(No results)`);
       return;
     }
@@ -295,13 +323,18 @@ export function NetworkDisplayWrapper(): React.ReactElement {
     );
 
     if (allowAuth(foundServer)) {
+      setOpenServer(foundServer);
       setServerOpened(foundServer);
     }
   };
 
   const getAutocompleteSuggestionList = (): string[] => {
     const servers = getAllDarknetServers()
-      .filter((s) => s.depth < netDisplayDepth && !isLabyrinthServer(s.hostname))
+      .filter(
+        (s) =>
+          !isLabyrinthServer(s.hostname) &&
+          (s.hostname === SpecialServers.DarkWeb || (s.depth >= 0 && s.depth < netDisplayDepth)),
+      )
       .map((s) => s.hostname);
 
     if (labyrinth && netDisplayDepth > labDepth) {
@@ -316,7 +349,7 @@ export function NetworkDisplayWrapper(): React.ReactElement {
       {serverOpened ? (
         <ServerDetailsModal
           open={!!serverOpened}
-          onClose={() => setServerOpened(null)}
+          onClose={handleCloseSearchModal}
           server={serverOpened}
           classes={classes}
         />

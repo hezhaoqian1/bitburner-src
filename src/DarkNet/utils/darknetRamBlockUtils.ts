@@ -2,14 +2,18 @@ import type { DarknetServer } from "../../Server/DarknetServer";
 import { roundToTwo } from "../../utils/helpers/roundToTwo";
 
 /*
- * Sets the RAM used on movable Darknet servers to account for their blocked RAM.
+ * Sets the RAM used on non-stationary Darknet servers to account for their blocked RAM.
  */
 export const applyRamBlocksToDarknetServers = (servers: Iterable<DarknetServer>): void => {
   for (const server of servers) {
-    if (server.isStationary || server.hasStasisLink) {
+    if (server.isStationary) {
       continue;
     }
-    server.updateRamUsed(server.blockedRam);
+    const safeMaxRam = Number.isFinite(server.maxRam) && server.maxRam > 0 ? server.maxRam : 0;
+    const safeBlockedRam = Number.isFinite(server.blockedRam)
+      ? Math.min(safeMaxRam, Math.max(0, server.blockedRam))
+      : 0;
+    server.updateRamUsed(safeBlockedRam);
   }
 };
 

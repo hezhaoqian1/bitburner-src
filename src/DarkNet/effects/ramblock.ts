@@ -7,7 +7,11 @@ import type { NetscriptContext } from "../../Netscript/APIWrapper";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { addCacheToServer } from "../utils/darknetCacheUtils";
 import { DarknetState } from "../models/DarknetStateStore";
-import { computeDarknetRelayRamReallocBonus, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
+import {
+  computeDarknetRelayRamReallocBonus,
+  getAllDarknetServers,
+  getAllMovableDarknetServers,
+} from "../utils/darknetNetworkUtils";
 import { CompletedProgramName } from "@enums";
 import type { Person as IPerson, DarknetServerDetails } from "@nsdefs";
 import { clampNumber } from "../../utils/helpers/clampNumber";
@@ -136,5 +140,5 @@ export const getRamBlockRemoved = (
  * Sets the RAM used on all Darknet servers to account for any changes in their RAM blocks.
  */
 export const applyRamBlocks = () => {
-  applyRamBlocksToDarknetServers(getAllMovableDarknetServers());
+  applyRamBlocksToDarknetServers(getAllDarknetServers());
 };
