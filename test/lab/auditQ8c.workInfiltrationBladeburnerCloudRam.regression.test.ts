@@ -317,6 +317,19 @@ describe("Wave Q8-C — WorkInProgress NaN/Null, Infiltration Bribe/Victory/Curs
       currentNodeMults.CloudServerMaxRam = 2048;
       expect(getCloudServerMaxRam()).toBe(2 ** 31);
 
+      // 3b. IEEE-754 log2 rounding boundaries (2^49 - 1, 2^53 - 1) must NEVER exceed ram, and MAX_VALUE stays finite!
+      for (const k of [49, 50, 51, 52, 53]) {
+        const targetRam = 2 ** k - 1;
+        currentNodeMults.CloudServerMaxRam = targetRam / 1048576;
+        const result = getCloudServerMaxRam();
+        expect(result).toBeLessThanOrEqual(targetRam);
+        expect(result).toBe(2 ** (k - 1));
+      }
+      currentNodeMults.CloudServerMaxRam = Number.MAX_VALUE / 1048576;
+      const hugeResult = getCloudServerMaxRam();
+      expect(Number.isFinite(hugeResult)).toBe(true);
+      expect(hugeResult).toBe(2 ** 1023);
+
       // 4. getCloudServerUpgradeCost when both current & target exceed maxRam -> Infinity, NEVER NaN!
       currentNodeMults.CloudServerMaxRam = 1;
       purchaseServer("q8-cloud", 8);

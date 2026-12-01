@@ -107,8 +107,15 @@ export function getCloudServerMaxRam(): number {
     return 0;
   }
 
-  // Round down to the largest power of 2 <= ram without 32-bit signed shift overflow/underflow
-  return 2 ** Math.floor(Math.log2(ram));
+  // Round down to the largest power of 2 <= ram without 32-bit shift or IEEE-754 log2 rounding overflow
+  let maxRam = 2 ** Math.min(1023, Math.floor(Math.log2(ram)));
+  while (maxRam > ram) {
+    maxRam /= 2;
+  }
+  while (maxRam * 2 <= ram) {
+    maxRam *= 2;
+  }
+  return maxRam;
 }
 
 // Manually purchase a server (NOT through Netscript)

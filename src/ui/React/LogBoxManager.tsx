@@ -320,6 +320,9 @@ function LogWindow({ hidden, script, onClose }: LogWindowProps): React.ReactElem
       if (!ramUsage) {
         return dialogBoxCreate(`Could not calculate ram usage for ${script.filename} on ${server.hostname}.`);
       }
+      if (!Number.isInteger(script.threads) || script.threads < 1) {
+        return dialogBoxCreate(`Could not launch script ${script.filename} with invalid thread count.`);
+      }
       const totalRamNeeded = roundToTwo(ramUsage * script.threads);
       const ramAvailable = server.maxRam - server.ramUsed;
       if (!Number.isFinite(totalRamNeeded) || totalRamNeeded < 0 || totalRamNeeded > ramAvailable + 0.001) {

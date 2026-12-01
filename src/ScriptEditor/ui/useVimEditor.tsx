@@ -33,6 +33,11 @@ export function useVimEditor({ editor, vim, onOpenNextTab, onOpenPreviousTab, on
     closeCurrentTab: onCloseCurrentTab,
   };
 
+  // Synchronously drop any stale StatusBar element on the render that disables Vim or clears editor
+  if (!vim || !editor) {
+    statusBarRef.current = null;
+  }
+
   useEffect(() => {
     if (!vim || !editor) {
       statusBarRef.current = null;

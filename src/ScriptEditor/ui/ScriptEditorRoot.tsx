@@ -512,6 +512,7 @@ function Root(props: IProps): React.ReactElement {
         if (!currentScript.model || currentScript.model.isDisposed()) {
           currentScript.regenerateModel();
         }
+        decorationsRef.current?.clear();
         editorRef.current.setModel(currentScript.model);
         editorRef.current.setPosition(currentScript.lastPosition);
         editorRef.current.revealLineInCenter(currentScript.lastPosition.lineNumber);

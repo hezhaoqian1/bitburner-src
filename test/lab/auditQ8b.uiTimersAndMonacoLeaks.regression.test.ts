@@ -5,7 +5,7 @@ import { jest } from "@jest/globals";
 import type { editor as MonacoEditorNS } from "monaco-editor";
 
 const mockVimDispose = jest.fn();
-const mockInitVimMode = jest.fn(() => ({ dispose: mockVimDispose }));
+const mockInitVimMode = jest.fn((...__args: unknown[]) => ({ dispose: mockVimDispose }));
 const mockDefineEx = jest.fn();
 const mockMapCommand = jest.fn();
 const mockDefineAction = jest.fn();
@@ -58,7 +58,7 @@ const mockEditorInstance = {
 
 jest.mock("monaco-editor", () => ({
   __esModule: true,
-  initVimMode: () => mockInitVimMode(),
+  initVimMode: (...args: unknown[]) => mockInitVimMode(...args),
   VimMode: {
     Vim: {
       defineEx: () => mockDefineEx(),
@@ -254,11 +254,22 @@ describe("Wave Q8-B — Augmentation Shop Timer Storm, Sleeve O(N^2) Scan & Mona
     }
   });
 
-  test("Q8-3a: useVimEditor disposes monaco-vim exactly once on disable and unmount (zero double-dispose or leak)", () => {
+  test("Q8-3a: useVimEditor disposes monaco-vim exactly once and synchronously clears statusBarRef on disable/unmount", () => {
     const fakeEditor = { focus: jest.fn() } as unknown as MonacoEditorNS.IStandaloneCodeEditor;
+    let latestStatusBar: React.ReactElement | null = null;
+    mockInitVimMode.mockImplementation((_ed: unknown, sbRef: unknown) => {
+      if (sbRef && typeof sbRef === "object" && "current" in sbRef) {
+        (sbRef as { current: React.ReactElement | null }).current = React.createElement(
+          "div",
+          { "data-testid": "vim-status" },
+          "-- NORMAL --",
+        );
+      }
+      return { dispose: mockVimDispose };
+    });
 
     function Harness({ vim, ed }: { vim: boolean; ed: MonacoEditorNS.IStandaloneCodeEditor | null }) {
-      useVimEditor({
+      const { statusBarRef } = useVimEditor({
         vim,
         editor: ed,
         onOpenNextTab: () => {},
@@ -266,21 +277,30 @@ describe("Wave Q8-B — Augmentation Shop Timer Storm, Sleeve O(N^2) Scan & Mona
         onCloseCurrentTab: () => {},
         onSave: () => Promise.resolve(),
       });
-      return React.createElement("div");
+      latestStatusBar = statusBarRef.current;
+      return React.createElement("div", null, statusBarRef.current);
     }
 
-    // 1. Mount with vim=true -> initialized once, 0 disposes
+    // 1. Mount with vim=true -> initialized once, 0 disposes, statusBar populated
     act(() => {
       ReactDOM.render(React.createElement(Harness, { vim: true, ed: fakeEditor }), host);
     });
     expect(mockInitVimMode).toHaveBeenCalledTimes(1);
     expect(mockVimDispose).toHaveBeenCalledTimes(0);
 
-    // 2. Toggle vim=false -> disposed EXACTLY ONCE (previously 2-3x!)
+    // Trigger re-render while vim=true so statusBar is visible in DOM
+    act(() => {
+      ReactDOM.render(React.createElement(Harness, { vim: true, ed: fakeEditor }), host);
+    });
+    expect(host.textContent).toContain("-- NORMAL --");
+
+    // 2. Toggle vim=false -> disposed EXACTLY ONCE AND stale statusBar immediately removed from DOM on that render!
     act(() => {
       ReactDOM.render(React.createElement(Harness, { vim: false, ed: fakeEditor }), host);
     });
     expect(mockVimDispose).toHaveBeenCalledTimes(1);
+    expect(latestStatusBar).toBeNull();
+    expect(host.textContent).not.toContain("-- NORMAL --");
 
     // 3. Toggle vim=true again, then unmount -> disposed EXACTLY ONCE more (total 2)
     act(() => {
