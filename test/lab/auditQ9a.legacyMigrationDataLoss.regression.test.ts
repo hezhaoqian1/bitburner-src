@@ -313,6 +313,22 @@ describe("Wave Q9-A: Legacy Save Migration Data Loss & Pre-Migration Sanitizer R
       expect(ok).toBe(true);
       expect(Player.augmentations.some((aug) => aug.name === AugmentationName.GrapheneBrachiBlades)).toBe(true);
       expect(Player.augmentations.some((aug) => (aug.name as string) === "BogusPlayerAug")).toBe(false);
+      // Already-installed non-repeatable aug is dropped from queuedAugmentations by Q12-AP-1 cross-validation
+      expect(Player.queuedAugmentations).toStrictEqual([]);
+
+      // When not already installed, queued typo still normalizes cleanly to GrapheneBrachiBlades
+      const queuedOnlySave = await buildLegacySavePayload({
+        versionSave: JSON.stringify("0.55.0"),
+        playerOverrides: {
+          augmentations: [],
+          queuedAugmentations: [
+            { name: "Graphene BranchiBlades Upgrade", level: 1 },
+            { name: "BogusQueuedAug", level: 1 },
+          ],
+          sleeves: [sleeveEnvelope],
+        },
+      });
+      expect(await loadGame(queuedOnlySave)).toBe(true);
       expect(Player.queuedAugmentations).toStrictEqual([{ name: AugmentationName.GrapheneBrachiBlades, level: 1 }]);
       expect(Player.sleeves).toHaveLength(1);
       expect(Player.sleeves[0].augmentations).toStrictEqual([
@@ -418,10 +434,26 @@ describe("Wave Q9-A: Legacy Save Migration Data Loss & Pre-Migration Sanitizer R
       const revived = loadPlayer(craftedPlayerJson);
       expect(revived.augmentations).toStrictEqual([
         { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
-        { name: AugmentationName.NeuroFluxGovernor, level: 4 },
         { name: AugmentationName.NeuroFluxGovernor, level: 5 },
       ]);
-      expect(revived.queuedAugmentations).toStrictEqual([{ name: AugmentationName.GrapheneBrachiBlades, level: 1 }]);
+      // Overlapping already-installed non-repeatable augs are dropped from queuedAugmentations by Q12-AP-1
+      expect(revived.queuedAugmentations).toStrictEqual([]);
+
+      // Non-overlapping duplicate typo entries in queuedAugmentations still deduplicate to a single level-1 entry
+      const queuedTypoOnlyJson = JSON.stringify({
+        ctor: "PlayerObject",
+        data: {
+          ...basePlayer.data,
+          augmentations: [],
+          queuedAugmentations: [
+            { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+            { name: "Graphene BranchiBlades Upgrade", level: 99 },
+          ],
+        },
+      });
+      expect(loadPlayer(queuedTypoOnlyJson).queuedAugmentations).toStrictEqual([
+        { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
+      ]);
       expect(revived.sleeves[0].augmentations).toStrictEqual([
         { name: AugmentationName.GrapheneBrachiBlades, level: 1 },
         { name: AugmentationName.NeuroFluxGovernor, level: 2 },

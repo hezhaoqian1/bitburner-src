@@ -1022,12 +1022,29 @@ describe("Bug #2.3 Regression Suite: Player / Sleeve / Exploit Null-Field Save-I
       expect(revived.augmentations).toStrictEqual([
         { name: AugmentationName.BitWire, level: 1 },
         { name: AugmentationName.WiredReflexes, level: 1 },
-        { name: AugmentationName.NeuroFluxGovernor, level: 1 },
         { name: AugmentationName.NeuroFluxGovernor, level: 4 },
         { name: AugmentationName.TheThread, level: 3 },
       ]);
-      expect(revived.queuedAugmentations).toStrictEqual([
-        { name: AugmentationName.BionicArms, level: 1 },
+      // Downlevel queued NFG (repaired 1.2 -> 1 <= installed 4) is dropped by Q12-AP-1 cross-validation
+      expect(revived.queuedAugmentations).toStrictEqual([{ name: AugmentationName.BionicArms, level: 1 }]);
+
+      // Solo fractional repeatable levels still repair cleanly to level 1 when non-overlapping
+      const soloFractionalInstalled = JSON.parse(
+        serializePlayerData({
+          augmentations: [{ name: AugmentationName.NeuroFluxGovernor, level: 2.5 }],
+        }),
+        Reviver,
+      ) as PlayerObject;
+      expect(soloFractionalInstalled.augmentations).toStrictEqual([
+        { name: AugmentationName.NeuroFluxGovernor, level: 1 },
+      ]);
+      const soloFractionalQueued = JSON.parse(
+        serializePlayerData({
+          queuedAugmentations: [{ name: AugmentationName.NeuroFluxGovernor, level: 1.2 }],
+        }),
+        Reviver,
+      ) as PlayerObject;
+      expect(soloFractionalQueued.queuedAugmentations).toStrictEqual([
         { name: AugmentationName.NeuroFluxGovernor, level: 1 },
       ]);
 
