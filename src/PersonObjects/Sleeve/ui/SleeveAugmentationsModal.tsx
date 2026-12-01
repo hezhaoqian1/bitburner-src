@@ -3,6 +3,7 @@ import React from "react";
 import { PurchasableAugmentations } from "../../../Augmentation/ui/PurchasableAugmentations";
 import { Modal } from "../../../ui/React/Modal";
 import { Sleeve } from "../Sleeve";
+import { Player } from "@player";
 import { useRerender } from "../../../ui/React/hooks";
 import { dialogBoxCreate } from "../../../ui/React/DialogBox";
 
@@ -13,7 +14,7 @@ interface IProps {
 }
 
 export function SleeveAugmentationsModal(props: IProps): React.ReactElement {
-  const rerender = useRerender(props.open ? 150 : undefined);
+  const rerender = useRerender(props.open ? 600 : undefined);
 
   if (!props.open) {
     return <></>;
@@ -21,11 +22,12 @@ export function SleeveAugmentationsModal(props: IProps): React.ReactElement {
 
   // Array of all owned Augmentations. Names only
   const ownedAugNames = props.sleeve.augmentations.map((e) => e.name);
+  const ownedAugSet = new Set(ownedAugNames);
 
-  // You can only purchase Augmentations that are actually available from
-  // your factions. I.e. you must be in a faction that has the Augmentation
-  // and you must also have enough rep in that faction in order to purchase it.
+  // Compute purchasable set & preconditions once per render instead of re-scanning O(N^2) per row
+  const preconditionsOk = props.sleeve.checkPreconditionsOfPurchasingAugmentations().success;
   const availableAugs = props.sleeve.findPurchasableAugs();
+  const availableAugSet = new Set(availableAugs.map((aug) => aug.name));
 
   return (
     <Modal open={props.open} onClose={props.onClose}>
@@ -46,9 +48,12 @@ export function SleeveAugmentationsModal(props: IProps): React.ReactElement {
       <PurchasableAugmentations
         augNames={availableAugs.map((aug) => aug.name)}
         ownedAugNames={ownedAugNames}
-        canPurchase={(aug) => {
-          return props.sleeve.canPurchaseAugmentation(aug).success;
-        }}
+        canPurchase={(aug) =>
+          preconditionsOk &&
+          Player.canAfford(aug.baseCost) &&
+          !ownedAugSet.has(aug.name) &&
+          availableAugSet.has(aug.name)
+        }
         purchaseAugmentation={(aug) => {
           const result = props.sleeve.purchaseAugmentation(aug);
           if (!result.success) {

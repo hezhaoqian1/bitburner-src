@@ -30,6 +30,7 @@ export function Editor({ onMount, onChange, onUnmount }: EditorProps) {
   const containerDiv = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const subscription = useRef<monaco.IDisposable | null>(null);
+  const blurSubscription = useRef<monaco.IDisposable | null>(null);
 
   const { options } = useScriptEditorContext();
 
@@ -66,7 +67,7 @@ export function Editor({ onMount, onChange, onUnmount }: EditorProps) {
     subscription.current = editorRef.current.onDidChangeModelContent(() => {
       onChange(editorRef.current?.getValue());
     });
-    editorRef.current.onDidBlurEditorWidget(() => {
+    blurSubscription.current = editorRef.current.onDidBlurEditorWidget(() => {
       if (!Settings.MonacoAutoSaveOnFocusChange) {
         return;
       }
@@ -82,8 +83,10 @@ export function Editor({ onMount, onChange, onUnmount }: EditorProps) {
     return () => {
       onUnmount();
       subscription.current?.dispose();
+      blurSubscription.current?.dispose();
       monaco.editor.getModels().forEach((model) => model.dispose());
       editorRef.current?.dispose();
+      editorRef.current = null;
     };
     // this eslint ignore instruction can potentially cause unobvious bugs
     // (e.g. if `onChange` starts using a prop or state in parent component).

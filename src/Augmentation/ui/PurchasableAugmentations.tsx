@@ -4,7 +4,7 @@
  */
 import { CheckCircle, NewReleases, Report } from "@mui/icons-material";
 import { Box, Button, Container, Paper, Tooltip, Typography } from "@mui/material";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Faction } from "../../Faction/Faction";
 import { Player } from "@player";
 import { Settings } from "../../Settings/Settings";
@@ -14,7 +14,6 @@ import { AugmentationName, FactionName } from "@enums";
 import { Augmentations } from "../Augmentations";
 import { PurchaseAugmentationModal } from "./PurchaseAugmentationModal";
 import { getAugCost, getAugLevel } from "../AugmentationHelpers";
-import { useRerender } from "../../ui/React/hooks";
 import { Requirement } from "../../ui/Components/Requirement";
 
 interface IPreReqsProps {
@@ -150,16 +149,10 @@ interface IPurchasableAugProps {
 
 export function PurchasableAugmentation(props: IPurchasableAugProps): React.ReactElement {
   const [open, setOpen] = useState(false);
-  const rerender = useRerender();
-  useEffect(() => {
-    // No need to rerender augs that are owned
-    if (props.owned) return;
-    const interval = setInterval(rerender, 600);
-    return () => clearInterval(interval);
-  }, [props.owned, rerender]);
 
   const aug = Augmentations[props.augName];
   if (!aug) return <></>;
+  const purchasable = !props.owned && props.parent.canPurchase(aug);
   const augLevel = getAugLevel(aug);
   const augCosts = getAugCost(aug);
   const cost = props.parent.sleeveAugs ? aug.baseCost : augCosts.moneyCost;
@@ -197,7 +190,7 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
                 setOpen(open);
               })
             }
-            disabled={!props.parent.canPurchase(aug) || props.owned}
+            disabled={!purchasable}
             sx={{ width: "48px", height: "36px", float: "left", clear: "none", mr: 1 }}
           >
             {props.owned ? "Owned" : "Buy"}
@@ -222,8 +215,7 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
-                    color:
-                      props.owned || !props.parent.canPurchase(aug) ? Settings.theme.disabled : Settings.theme.primary,
+                    color: !purchasable ? Settings.theme.disabled : Settings.theme.primary,
                   }}
                 >
                   {aug.name}
@@ -256,7 +248,7 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
           </Box>
         )}
 
-        {Settings.SuppressBuyAugmentationConfirmation || (
+        {open && !Settings.SuppressBuyAugmentationConfirmation && (
           <PurchaseAugmentationModal
             open={open}
             onClose={() => {

@@ -1,6 +1,6 @@
 import type { ContentFilePath } from "../../Paths/ContentFile";
 
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as monaco from "monaco-editor";
 
 import type * as acorn from "acorn";
@@ -30,7 +30,6 @@ import { Toolbar } from "./Toolbar";
 import { NoOpenScripts } from "./NoOpenScripts";
 import { ScriptEditorContextProvider, useScriptEditorContext } from "./ScriptEditorContext";
 import { useVimEditor } from "./useVimEditor";
-import { useCallback } from "react";
 import { type AST, getFileType, getModuleScript, parseAST } from "../../utils/ScriptTransformer";
 import { RamCalculationErrorCode } from "../../Script/RamCalculationErrorCodes";
 import { hasScriptExtension, isLegacyScript, type ScriptFilePath } from "../../Paths/ScriptFilePath";
@@ -64,6 +63,9 @@ let currentScript: OpenScript | null = null;
 function Root(props: IProps): React.ReactElement {
   const rerender = useRerender();
   const editorRef = useRef<IStandaloneCodeEditor | null>(null);
+  const [editorInstance, setEditorInstance] = useState<IStandaloneCodeEditor | null>(null);
+  const isMountedRef = useRef(true);
+  const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
 
   // This is the workaround for a bug in monaco-editor: https://github.com/microsoft/monaco-editor/issues/4455
   const removeOutlineOfEditor = useCallback(() => {
@@ -98,34 +100,41 @@ function Root(props: IProps): React.ReactElement {
    * false-positive error marker, we will reload the model. Reloading the model will force the type-checking to run
    * again.
    */
-  const reloadModelOfCurrentScript = debounce(() => {
-    if (!currentScript || !editorRef.current) {
-      return;
-    }
-    const markers = monaco.editor.getModelMarkers({
-      resource: currentScript.model.uri,
-    });
-    let needToReloadModel = false;
-    for (const marker of markers) {
-      // 2792: "Cannot find module" error
-      if (marker.code !== "2792") {
-        continue;
-      }
-      needToReloadModel = true;
-      break;
-    }
-    if (needToReloadModel) {
-      const currentModel = editorRef.current.getModel();
-      // Save the current cursor position. The position resets when the model is changed.
-      const currentPosition = editorRef.current.getPosition();
-      // Reload the model.
-      currentModel?.setValue(currentModel.getValue());
-      // Restore the saved position.
-      if (currentPosition) {
-        editorRef.current.setPosition(currentPosition);
-      }
-    }
-  }, 2000);
+  const reloadModelOfCurrentScript = useMemo(
+    () =>
+      debounce(() => {
+        if (!isMountedRef.current || !currentScript || !editorRef.current || currentScript.model.isDisposed()) {
+          return;
+        }
+        const markers = monaco.editor.getModelMarkers({
+          resource: currentScript.model.uri,
+        });
+        let needToReloadModel = false;
+        for (const marker of markers) {
+          // 2792: "Cannot find module" error
+          if (marker.code !== "2792") {
+            continue;
+          }
+          needToReloadModel = true;
+          break;
+        }
+        if (needToReloadModel) {
+          const currentModel = editorRef.current.getModel();
+          if (!currentModel || currentModel.isDisposed()) {
+            return;
+          }
+          // Save the current cursor position. The position resets when the model is changed.
+          const currentPosition = editorRef.current.getPosition();
+          // Reload the model.
+          currentModel.setValue(currentModel.getValue());
+          // Restore the saved position.
+          if (currentPosition) {
+            editorRef.current.setPosition(currentPosition);
+          }
+        }
+      }, 2000),
+    [],
+  );
 
   function makeModelsForImports(ast: AST, server: BaseServer): void {
     if (!currentScript) {
@@ -172,8 +181,6 @@ function Root(props: IProps): React.ReactElement {
   }
 
   const { options, showRAMError, updateRAM, startUpdatingRAM, finishUpdatingRAM } = useScriptEditorContext();
-
-  let decorations: monaco.editor.IEditorDecorationsCollection | undefined;
 
   const beautify = useCallback(async (): Promise<void> => {
     const action = editorRef.current?.getAction("editor.action.formatDocument");
@@ -273,15 +280,20 @@ function Root(props: IProps): React.ReactElement {
   }, [save, run]);
 
   function infLoop(ast: AST, code: string): void {
-    if (editorRef.current === null || currentScript === null || isLegacyScript(currentScript.path)) {
+    if (
+      !isMountedRef.current ||
+      editorRef.current === null ||
+      currentScript === null ||
+      isLegacyScript(currentScript.path)
+    ) {
       return;
     }
-    if (!decorations) {
-      decorations = editorRef.current.createDecorationsCollection();
+    if (!decorationsRef.current) {
+      decorationsRef.current = editorRef.current.createDecorationsCollection();
     }
     const possibleLines = checkInfiniteLoop(ast, code);
     if (possibleLines.length !== 0) {
-      decorations.set(
+      decorationsRef.current.set(
         possibleLines.map((awaitWarning) => ({
           range: {
             startLineNumber: awaitWarning,
@@ -300,11 +312,15 @@ function Root(props: IProps): React.ReactElement {
         })),
       );
     } else {
-      decorations.clear();
+      decorationsRef.current.clear();
     }
   }
 
-  const debouncedCodeParsing = debounce((newCode: string) => {
+  const parseCodeImplRef = useRef<(newCode: string) => void>(() => {});
+  parseCodeImplRef.current = (newCode: string) => {
+    if (!isMountedRef.current) {
+      return;
+    }
     let server;
     if (!currentScript || !hasScriptExtension(currentScript.path)) {
       showRAMError();
@@ -331,7 +347,26 @@ function Root(props: IProps): React.ReactElement {
     infLoop(ast, newCode);
     updateRAM(ast, currentScript.path, server);
     finishUpdatingRAM();
-  }, 300);
+  };
+
+  const debouncedCodeParsing = useMemo(
+    () =>
+      debounce((newCode: string) => {
+        parseCodeImplRef.current(newCode);
+      }, 300),
+    [],
+  );
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      debouncedCodeParsing.cancel();
+      reloadModelOfCurrentScript.cancel();
+      decorationsRef.current?.clear();
+      decorationsRef.current = null;
+    };
+  }, [debouncedCodeParsing, reloadModelOfCurrentScript]);
 
   const parseCode = (newCode: string) => {
     startUpdatingRAM();
@@ -343,6 +378,8 @@ function Root(props: IProps): React.ReactElement {
     // Required when switching between site navigation (e.g. from Script Editor -> Terminal and back)
     // the `useEffect()` for vim mode is called before editor is mounted.
     editorRef.current = editor;
+    setEditorInstance(editor);
+    decorationsRef.current = null;
 
     // Open current script. This happens when the player switch tabs and open the editor tab.
     if (props.files.size === 0 && currentScript !== null) {
@@ -429,6 +466,7 @@ function Root(props: IProps): React.ReactElement {
       if (!currentScript.model || currentScript.model.isDisposed()) {
         currentScript.regenerateModel();
       }
+      decorationsRef.current?.clear();
       editorRef.current.setModel(currentScript.model);
       editorRef.current.setPosition(currentScript.lastPosition);
       editorRef.current.revealLineInCenter(currentScript.lastPosition.lineNumber);
@@ -549,18 +587,22 @@ function Root(props: IProps): React.ReactElement {
   }
 
   function onUnmountEditor() {
-    if (!currentScript) {
-      return;
+    debouncedCodeParsing.cancel();
+    reloadModelOfCurrentScript.cancel();
+    decorationsRef.current?.clear();
+    decorationsRef.current = null;
+    if (currentScript) {
+      // Save the current position of the cursor.
+      const currentPosition = editorRef.current?.getPosition();
+      if (currentPosition) {
+        currentScript.lastPosition = currentPosition;
+      }
     }
-    // Save the current position of the cursor.
-    const currentPosition = editorRef.current?.getPosition();
-    if (currentPosition) {
-      currentScript.lastPosition = currentPosition;
-    }
+    editorRef.current = null;
   }
 
   const { statusBarRef } = useVimEditor({
-    editor: editorRef.current,
+    editor: editorInstance,
     vim: currentScript !== null ? currentScript.vimMode : props.vim,
     onSave: save,
     onOpenNextTab,
