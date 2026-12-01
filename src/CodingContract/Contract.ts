@@ -41,6 +41,21 @@ export type ICodingContractReward =
       type: CodingContractRewardType.FactionReputation;
     };
 
+function formatInvalidAnswer(answer: unknown): string {
+  if (typeof answer === "symbol") {
+    return answer.toString();
+  }
+  try {
+    return String(answer);
+  } catch {
+    try {
+      return Object.prototype.toString.call(answer);
+    } catch {
+      return `[unprintable ${typeof answer}]`;
+    }
+  }
+}
+
 /**
  * A Coding Contract is a file that poses a programming-related problem to the Player.
  * The player receives a reward if the problem is solved correctly
@@ -120,16 +135,19 @@ export class CodingContract {
         return {
           success: false,
           message: `The answer is not in the right format for contract '${this.type}'. Reason: ${
-            error instanceof Error ? error.message : String(error)
+            error instanceof Error ? error.message : formatInvalidAnswer(error)
           }`,
         };
       }
     }
-    const result = CodingContractTypes[this.type].validateAnswer(answer);
+    const isNonFiniteNumber = typeof answer === "number" && !Number.isFinite(answer);
+    const result = !isNonFiniteNumber && CodingContractTypes[this.type].validateAnswer(answer);
     if (!result) {
       return {
         success: false,
-        message: `The answer is not in the right format for contract '${this.type}'. Got: ${answer}`,
+        message: `The answer is not in the right format for contract '${this.type}'. Got: ${formatInvalidAnswer(
+          answer,
+        )}`,
       };
     }
     return { success: true, answer };

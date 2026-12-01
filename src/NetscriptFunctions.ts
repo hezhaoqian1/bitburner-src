@@ -117,8 +117,15 @@ import { isIPAddress } from "./Types/strings";
 import { compile } from "./NetscriptJSEvaluator";
 import { Script } from "./Script/Script";
 import { NetscriptFormat } from "./NetscriptFunctions/Format";
-import { checkDarknetServer, exampleDarknetServerData, ResponseCodeEnum } from "./DarkNet/api/DarknetNetscriptApi";
+import {
+  checkDarknetServer,
+  exampleDarknetServerData,
+  isAuthenticated,
+  ResponseCodeEnum,
+} from "./DarkNet/api/DarknetNetscriptApi";
+import type { BaseServer } from "./Server/BaseServer";
 import { DarknetServer } from "./Server/DarknetServer";
+import { SpecialServers } from "./Server/data/SpecialServers";
 import { FragmentTypeEnum } from "./CotMG/FragmentType";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Literatures } from "./Literature/Literatures";
@@ -507,7 +514,7 @@ export const ns: InternalAPI<NSFull> = {
   },
   disableLog: (ctx, _fn) => {
     const fn = helpers.string(ctx, "fn", _fn);
-    if (possibleLogs[fn] === undefined) {
+    if (!Object.hasOwn(possibleLogs, fn)) {
       throw helpers.errorMessage(ctx, `Invalid argument: ${fn}.`);
     }
     if (fn === "ALL") {
@@ -523,7 +530,7 @@ export const ns: InternalAPI<NSFull> = {
   },
   enableLog: (ctx, _fn) => {
     const fn = helpers.string(ctx, "fn", _fn);
-    if (possibleLogs[fn] === undefined) {
+    if (!Object.hasOwn(possibleLogs, fn)) {
       throw helpers.errorMessage(ctx, `Invalid argument: ${fn}.`);
     }
     if (fn === "ALL") {
@@ -543,7 +550,7 @@ export const ns: InternalAPI<NSFull> = {
   },
   isLogEnabled: (ctx, _fn) => {
     const fn = helpers.string(ctx, "fn", _fn);
-    if (possibleLogs[fn] === undefined) {
+    if (!Object.hasOwn(possibleLogs, fn)) {
       throw helpers.errorMessage(ctx, `Invalid argument: ${fn}.`);
     }
     return ctx.workerScript.shouldLog(fn);
@@ -1458,14 +1465,54 @@ export const ns: InternalAPI<NSFull> = {
   wget: async (ctx, _url, _target, _host?) => {
     const url = helpers.string(ctx, "url", _url);
     const target = helpers.filePath(ctx, "target", _target);
-    const [server, host] = helpers.getServer(ctx, _host);
+    const host = helpers.string(ctx, "host", _host ?? ctx.workerScript.hostname);
+    const serverCheck = checkDarknetServer(ctx, host, {
+      allowNonDarknet: true,
+      requireAdminRights: true,
+      requireSession: true,
+    });
     if (!target || (!hasTextExtension(target) && !hasScriptExtension(target))) {
       helpers.log(ctx, () => `Invalid target file: '${target}'. Must be a script or text file.`);
       return false;
     }
-    if (!server) {
+    if (!serverCheck.success) {
       return false;
     }
+    const server: BaseServer = serverCheck.server;
+    const targetHostname = server.hostname;
+    if (server instanceof DarknetServer && targetHostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+      helpers.log(ctx, () => `wget failed: Darknet server '${targetHostname}' is frozen or offline.`);
+      return false;
+    }
+
+    const isLiveWgetTargetValid = (): boolean => {
+      if (server.hostname !== targetHostname || GetServer(targetHostname) !== server) {
+        helpers.log(ctx, () => `wget failed: Target server '${targetHostname}' is no longer active.`);
+        return false;
+      }
+      if (server instanceof DarknetServer && targetHostname !== SpecialServers.DarkWeb) {
+        if (!(server.maxRam > 0)) {
+          helpers.log(ctx, () => `wget failed: Darknet server '${targetHostname}' is frozen or offline.`);
+          return false;
+        }
+        if (ctx.workerScript.hostname !== targetHostname) {
+          if (!server.hasAdminRights) {
+            helpers.log(ctx, () => `${host} requires root access. Use ns.dnet.authenticate() to gain access.`);
+            return false;
+          }
+          if (!isAuthenticated(server, ctx.workerScript.pid)) {
+            helpers.log(
+              ctx,
+              () =>
+                `${host} requires a session to do that. Use ns.dnet.connectToSession() first to authenticate with that server.`,
+            );
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+
     const ws = ctx.workerScript;
     if (ws.stopFlag || ws.exiting) {
       throw new ScriptDeath(ws);
@@ -1490,22 +1537,13 @@ export const ns: InternalAPI<NSFull> = {
       try {
         response = await new Promise<Response>((resolve, reject) => {
           rejectOnKill = reject;
-          fetch(url, { signal: controller.signal }).then(resolve, reject);
+          Promise.resolve(fetch(url, { signal: controller.signal })).then(resolve, reject);
         });
       } catch (error) {
         if (error instanceof ScriptDeath || killed || ws.stopFlag || ws.exiting) {
           throw new ScriptDeath(ws);
         }
-        /**
-         * Properties in error are not enumerable, so JSON.stringify(error) returns "{}". We need to explicitly specify
-         * the properties in the "replacer" parameter of JSON.stringify. We can do it by using Object.getOwnPropertyNames.
-         *
-         * Ref:
-         * - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
-         * - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertyNames
-         * - https://stackoverflow.com/q/18391212
-         */
-        helpers.log(ctx, () => JSON.stringify(error, Object.getOwnPropertyNames(error)));
+        helpers.log(ctx, () => formatNetscriptWgetError(error));
         return false;
       }
       if (killed || ws.stopFlag || ws.exiting) {
@@ -1515,21 +1553,27 @@ export const ns: InternalAPI<NSFull> = {
         helpers.log(ctx, () => `wget failed. HTTP code: ${response.status}.`);
         return false;
       }
+      if (!isLiveWgetTargetValid()) {
+        return false;
+      }
       let content: string;
       try {
         content = await new Promise<string>((resolve, reject) => {
           rejectOnKill = reject;
-          response.text().then(resolve, reject);
+          Promise.resolve(response.text()).then(resolve, reject);
         });
       } catch (error) {
         if (error instanceof ScriptDeath || killed || ws.stopFlag || ws.exiting) {
           throw new ScriptDeath(ws);
         }
-        helpers.log(ctx, () => JSON.stringify(error, Object.getOwnPropertyNames(error)));
+        helpers.log(ctx, () => formatNetscriptWgetError(error));
         return false;
       }
       if (killed || ws.stopFlag || ws.exiting) {
         throw new ScriptDeath(ws);
+      }
+      if (!isLiveWgetTargetValid()) {
+        return false;
       }
       const writeResult = server.writeToContentFile(target, content);
       if (writeResult.overwritten) {
@@ -1766,6 +1810,38 @@ possibleLogs.ALL = true;
 // We reuse this object for *all* scripts that disable all keys, to prevent memory growth.
 // Any script that needs a custom set of values will use a fresh object.
 const allDisabled = { ALL: true } as const;
+
+/**
+ * Properties in Error objects are not enumerable, so JSON.stringify(error) returns "{}". We explicitly pass own
+ * property names when serializing object errors, and fall back safely for null/primitives/circular/throwing values.
+ */
+function formatNetscriptWgetError(error: unknown): string {
+  if (error === null || error === undefined) {
+    return String(error);
+  }
+  if (typeof error === "object") {
+    try {
+      const serialized = JSON.stringify(error, Object.getOwnPropertyNames(error));
+      if (typeof serialized === "string") {
+        return serialized;
+      }
+    } catch {
+      // Fall through for circular structures, BigInt fields, or throwing property traps.
+    }
+  }
+  if (typeof error === "symbol") {
+    return error.toString();
+  }
+  try {
+    return String(error);
+  } catch {
+    try {
+      return Object.prototype.toString.call(error);
+    } catch {
+      return `[unprintable ${typeof error}]`;
+    }
+  }
+}
 
 /** Provides an array of all function names on a nested object */
 function getFunctionNames(obj: object, prefix: string): string[] {

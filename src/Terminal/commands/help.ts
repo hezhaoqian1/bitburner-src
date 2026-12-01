@@ -10,7 +10,7 @@ export function help(args: (string | number | boolean)[]): undefined {
     TerminalHelpText.forEach((line) => Terminal.print(line));
   } else {
     const cmd = args[0] + "";
-    const txt = HelpTexts[cmd];
+    const txt = Object.hasOwn(HelpTexts, cmd) ? HelpTexts[cmd] : undefined;
     if (txt == null) {
       Terminal.error("No help topics match '" + cmd + "'");
       return;

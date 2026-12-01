@@ -117,6 +117,9 @@ Note [[0,0],[1,1]] is also a valid answer - there may be more than one solution.
       ];
     },
     solver: (state, answer): boolean => {
+      if (!largestRectangle[CodingContractName.LargestRectangleInAMatrix].validateAnswer(answer)) {
+        return false;
+      }
       if (
         answer[0][0] < 0 ||
         answer[0][0] > state.length - 1 ||
@@ -162,6 +165,13 @@ Note [[0,0],[1,1]] is also a valid answer - there may be more than one solution.
     validateAnswer: (ans): ans is [[number, number], [number, number]] =>
       Array.isArray(ans) &&
       ans.length === 2 &&
-      ans.every((a) => Array.isArray(a) && a.length === 2 && a.every((n) => typeof n === "number")),
+      Array.isArray(ans[0]) &&
+      ans[0].length === 2 &&
+      Array.isArray(ans[1]) &&
+      ans[1].length === 2 &&
+      Number.isInteger(ans[0][0]) &&
+      Number.isInteger(ans[0][1]) &&
+      Number.isInteger(ans[1][0]) &&
+      Number.isInteger(ans[1][1]),
   },
 };

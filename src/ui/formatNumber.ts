@@ -88,16 +88,14 @@ function formatSize(n: number, fractionalDigits = 2, unitOffset = 3) {
   // Early return if using first suffix.
   if (nAbs < base) return getFormatter(fractionalDigits).format(n) + unitSuffixes[unitOffset];
 
-  // convert input units to bytes
-  let nBytes = n * base ** unitOffset;
-
-  const suffixIndex = Math.min(Math.floor(unitLogFn(nBytes) / unitLogDivisor), unitSuffixes.length - 1);
-  nBytes /= unitExpList[suffixIndex];
+  const suffixIndex = Math.min(Math.floor(unitLogFn(nAbs) / unitLogDivisor) + unitOffset, unitSuffixes.length - 1);
+  const scaleIndex = Math.max(0, suffixIndex - unitOffset);
+  const scaled = n / unitExpList[scaleIndex];
   /* Not really concerned with 1000-rounding or 1024-rounding for ram due to the actual values ram gets displayed at.
   If display of e.g. 1,000.00GB instead of 1.00TB for 999.995GB, or 1,024.00GiB instead of 1.00TiB for 1,023.995GiB
   becomes an actual issue we can add smart rounding, but ram values like that really don't happen ingame so it's
   probably not worth the performance overhead to check and correct these. */
-  return getFormatter(fractionalDigits).format(nBytes) + unitSuffixes[suffixIndex];
+  return getFormatter(fractionalDigits).format(scaled) + unitSuffixes[suffixIndex];
 }
 
 function formatExponential(n: number) {
@@ -212,7 +210,10 @@ export const formatSkill = (n: number) => formatNumber(n, 3, 1e9, true);
 
 /** Display standard money formatting, including the currency symbol. */
 export const formatMoney = (n: number, useExponentialFormForSmallValue = false): string => {
-  const value = !useExponentialFormForSmallValue || n === 0 || n >= 0.001 ? formatNumber(n) : n.toExponential(3);
+  const value =
+    !useExponentialFormForSmallValue || n === 0 || !Number.isFinite(n) || Math.abs(n) >= 0.001
+      ? formatNumber(n)
+      : n.toExponential(3);
   return Settings.CurrencySymbolAfterValue
     ? `${value}${Settings.CurrencySymbol}`
     : `${Settings.CurrencySymbol}${value}`;

@@ -135,6 +135,7 @@ export class Terminal {
 
   // True if a Coding Contract prompt is opened
   contractOpen = false;
+  private contractPromptToken = 0;
   // True if a prompt is opened via the ns.prompt() API
   nsPromptApiOpen = false;
 
@@ -333,9 +334,30 @@ export class Terminal {
     TerminalClearEvents.emit();
   }
 
+  openContractPrompt(): number | null {
+    if (this.contractOpen) {
+      return null;
+    }
+    this.contractOpen = true;
+    this.contractPromptToken += 1;
+    return this.contractPromptToken;
+  }
+
+  isCurrentContractPrompt(token: number): boolean {
+    return this.contractOpen && this.contractPromptToken === token;
+  }
+
+  closeContractPrompt(token: number): void {
+    if (this.contractPromptToken === token) {
+      this.contractOpen = false;
+    }
+  }
+
   prestige(): void {
     this.action?.cancel();
     this.action = null;
+    this.contractOpen = false;
+    this.contractPromptToken += 1;
     this.clear();
   }
 
@@ -502,7 +524,8 @@ export class Terminal {
     // Aside from the run-by-path command, we don't need the first entry once we've stored it in commandName.
     commandArray.shift();
 
-    const f = TerminalCommands[commandName.toLowerCase()];
+    const lowerCommandName = commandName.toLowerCase();
+    const f = Object.hasOwn(TerminalCommands, lowerCommandName) ? TerminalCommands[lowerCommandName] : undefined;
     if (!f) {
       const similarCommands = findSimilarCommands(commandName);
       const didYouMeanString = similarCommands.length ? ` Did you mean: ${similarCommands.join(" or ")}?` : "";

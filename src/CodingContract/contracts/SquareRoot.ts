@@ -40,7 +40,10 @@ ${data}`;
     solver: (state, answer) => {
       return state[0] === answer.toString();
     },
-    convertAnswer: (ans) => BigInt(ans),
+    convertAnswer: (ans) => {
+      const trimmed = ans.trim();
+      return trimmed === "" ? null : BigInt(trimmed);
+    },
     validateAnswer: (ans): ans is bigint => typeof ans === "bigint",
   },
 };
