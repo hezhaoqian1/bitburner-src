@@ -82,8 +82,8 @@ export function NetscriptGo(): InternalAPI<NSGo> {
     },
     analysis: {
       getValidMoves: (ctx, _boardState, _priorBoardState, _playAsWhite) => {
-        if (_boardState == true) {
-          return getValidMoves(undefined, true);
+        if (typeof _boardState === "boolean") {
+          return getValidMoves(undefined, _boardState);
         }
         const playAsWhite = helpers.boolean(ctx, "playAsWhite", _playAsWhite ?? false);
         const State = validateBoardState(ctx, _boardState, _priorBoardState, playAsWhite);
