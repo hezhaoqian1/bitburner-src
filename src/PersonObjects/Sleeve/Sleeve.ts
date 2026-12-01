@@ -167,20 +167,37 @@ function isValidSleeveAugmentationLevel(name: AugmentationName, level: unknown):
   return true;
 }
 
+const LEGACY_AUGMENTATION_NAME_TYPO = "Graphene BranchiBlades Upgrade";
+
+function normalizeSleeveAugmentationName(rawName: unknown): AugmentationName | null {
+  if (typeof rawName !== "string") {
+    return null;
+  }
+  if (rawName === LEGACY_AUGMENTATION_NAME_TYPO) {
+    return AugmentationName.GrapheneBrachiBlades;
+  }
+  const augHelper = getEnumHelper("AugmentationName");
+  return augHelper.isMember(rawName) ? rawName : null;
+}
+
 function sanitizeSleeveAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  const augHelper = getEnumHelper("AugmentationName");
   const result: PlayerOwnedAugmentation[] = [];
   for (const entry of raw) {
-    if (!isPlainObject(entry) || !augHelper.isMember(entry.name)) {
+    if (!isPlainObject(entry)) {
       continue;
     }
-    if (isValidSleeveAugmentationLevel(entry.name, entry.level)) {
+    const normalizedName = normalizeSleeveAugmentationName(entry.name);
+    if (normalizedName === null) {
+      continue;
+    }
+    if (normalizedName === entry.name && isValidSleeveAugmentationLevel(normalizedName, entry.level)) {
       result.push(entry as unknown as PlayerOwnedAugmentation);
     } else {
-      result.push({ name: entry.name, level: 1 });
+      const level = isValidSleeveAugmentationLevel(normalizedName, entry.level) ? entry.level : 1;
+      result.push({ name: normalizedName, level });
     }
   }
   return result;

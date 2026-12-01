@@ -39,6 +39,21 @@ import { SpecialServers } from "../../Server/data/SpecialServers";
 import { PlayerBaseWork } from "../../Work/Work";
 
 const SKILL_KEYS = ["hacking", "strength", "defense", "dexterity", "agility", "charisma", "intelligence"] as const;
+const LEGACY_AUGMENTATION_NAME_TYPO = "Graphene BranchiBlades Upgrade";
+const LEGACY_PLAYER_MIGRATION_KEYS = [
+  "companyName",
+  "companyPosition",
+  "createProgramName",
+  "graftAugmentationName",
+  "hacking_exp",
+  "strength_exp",
+  "defense_exp",
+  "dexterity_exp",
+  "agility_exp",
+  "charisma_exp",
+  "intelligence_exp",
+  "go",
+] as const;
 const BITNODE_OPTION_BOOL_KEYS = [
   "restrictHomePCUpgrade",
   "disableGang",
@@ -156,19 +171,34 @@ function isValidAugmentationLevel(name: AugmentationName, level: unknown): level
   return true;
 }
 
+function normalizeAugmentationName(rawName: unknown): AugmentationName | null {
+  if (typeof rawName !== "string") {
+    return null;
+  }
+  if (rawName === LEGACY_AUGMENTATION_NAME_TYPO) {
+    return AugmentationName.GrapheneBrachiBlades;
+  }
+  return isMember("AugmentationName", rawName) ? rawName : null;
+}
+
 function sanitizeAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const result: PlayerOwnedAugmentation[] = [];
   for (const entry of raw) {
-    if (!isPlainObject(entry) || !isMember("AugmentationName", entry.name)) {
+    if (!isPlainObject(entry)) {
       continue;
     }
-    if (isValidAugmentationLevel(entry.name, entry.level)) {
+    const normalizedName = normalizeAugmentationName(entry.name);
+    if (normalizedName === null) {
+      continue;
+    }
+    if (normalizedName === entry.name && isValidAugmentationLevel(normalizedName, entry.level)) {
       result.push(entry as unknown as PlayerOwnedAugmentation);
     } else {
-      result.push({ name: entry.name, level: 1 });
+      const level = isValidAugmentationLevel(normalizedName, entry.level) ? entry.level : 1;
+      result.push({ name: normalizedName, level });
     }
   }
   return result;
@@ -353,6 +383,15 @@ export class PlayerObject extends Person implements IPlayer {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): PlayerObject {
     const player = Generic_fromJSON(PlayerObject, value.data, PlayerObject.includedKeys);
+    // Preserve pre-v3 legacy migration fields for evaluateVersionCompatibility() without expanding includedKeys.
+    if (isPlainObject(value.data)) {
+      const playerRecord = player as unknown as Record<string, unknown>;
+      for (const key of LEGACY_PLAYER_MIGRATION_KEYS) {
+        if (Object.hasOwn(value.data, key) && value.data[key] !== undefined) {
+          playerRecord[key] = value.data[key];
+        }
+      }
+    }
     // Any statistics that could be infinite would be serialized as null (JSON.stringify(Infinity) is "null")
     player.hp = sanitizePlayerHp(player.hp);
     player.money = sanitizePlayerMoney(player.money);

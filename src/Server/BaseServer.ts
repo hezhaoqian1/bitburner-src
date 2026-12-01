@@ -45,6 +45,14 @@ interface writeResult {
 const EXCLUDED_SERVER_KEYS = ["runningScriptMap", "savedScripts", "ramUsed", "isHacknetServer"] as const;
 const FORBIDDEN_REVIVER_KEYS = new Set<string>(["__proto__", "constructor", "prototype", ...EXCLUDED_SERVER_KEYS]);
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 function isRunningScriptInstance(value: unknown): value is RunningScript {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
@@ -630,7 +638,7 @@ export abstract class BaseServer implements IServer {
       (s: unknown): s is string => typeof s === "string",
     );
 
-    // Remove duplicate .lit and .msg files, and drop null/non-string entries.
+    // Remove duplicate .lit and .msg files, preserve pre-v0.56.1 Message objects as filenames, and drop invalid entries.
     const rawMessages: unknown = server.messages;
     if (!Array.isArray(rawMessages)) {
       server.messages = [];
@@ -639,27 +647,35 @@ export abstract class BaseServer implements IServer {
       const sanitizedMessages: (MessageFilename | LiteratureName)[] = [];
       let hasDuplicates = false;
       let hasInvalid = false;
+      let hasLegacyMessageObject = false;
       for (let i = 0; i < rawMessages.length; ++i) {
         if (!(i in rawMessages)) {
           hasInvalid = true;
           continue;
         }
         const entry: unknown = rawMessages[i];
-        if (typeof entry !== "string") {
+        let messageFilename: string | null = null;
+        if (typeof entry === "string") {
+          messageFilename = entry;
+        } else if (isPlainObject(entry) && typeof entry.filename === "string" && entry.filename.length > 0) {
+          messageFilename = entry.filename;
+          hasLegacyMessageObject = true;
+        }
+        if (messageFilename === null) {
           hasInvalid = true;
           continue;
         }
-        if (seenMessages.has(entry)) {
+        if (seenMessages.has(messageFilename)) {
           hasDuplicates = true;
           continue;
         }
-        seenMessages.add(entry);
-        sanitizedMessages.push(entry as MessageFilename | LiteratureName);
+        seenMessages.add(messageFilename);
+        sanitizedMessages.push(messageFilename as MessageFilename | LiteratureName);
       }
       if (hasDuplicates) {
         console.warn("Found duplicate messages in ", server.messages);
       }
-      if (hasDuplicates || hasInvalid) {
+      if (hasDuplicates || hasInvalid || hasLegacyMessageObject) {
         server.messages = sanitizedMessages;
       }
     }
