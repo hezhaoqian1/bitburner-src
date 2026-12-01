@@ -191,6 +191,53 @@ function clearSymbolToStockMap(): void {
   }
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isHealablePlainStockRecord(value: unknown): value is Record<string, unknown> {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  const name = Object.hasOwn(value, "name") ? value.name : undefined;
+  const symbol = Object.hasOwn(value, "symbol") ? value.symbol : undefined;
+  return typeof name === "string" && name.trim().length > 0 && typeof symbol === "string" && symbol.trim().length > 0;
+}
+
+function filterValidOrderBook(
+  orderBook: readonly unknown[],
+  symbol: string,
+  stockForSymbol: Stock | undefined,
+): Order[] {
+  const hasValidStockCap =
+    stockForSymbol === undefined || (Number.isFinite(stockForSymbol.maxShares) && stockForSymbol.maxShares > 0);
+  const validOrders: Order[] = [];
+  for (let i = 0; i < orderBook.length; ++i) {
+    const rawOrder: unknown = orderBook[i];
+    let revivedOrder: Order;
+    if (rawOrder instanceof Order) {
+      revivedOrder = rawOrder;
+    } else if (isPlainRecord(rawOrder)) {
+      revivedOrder = Order.jsonReviver({ ctor: "Order", data: rawOrder });
+    } else {
+      continue;
+    }
+    const roundedShares = Math.round(revivedOrder.shares);
+    if (
+      revivedOrder.stockSymbol === symbol &&
+      Number.isFinite(revivedOrder.shares) &&
+      roundedShares > 0 &&
+      hasValidStockCap &&
+      (stockForSymbol === undefined || roundedShares <= stockForSymbol.maxShares) &&
+      Number.isFinite(revivedOrder.price) &&
+      revivedOrder.price > 0
+    ) {
+      validOrders.push(revivedOrder);
+    }
+  }
+  return validOrders;
+}
+
 export function loadStockMarket(saveString: string): void {
   if (saveString.trim() === "") {
     deleteStockMarket();
@@ -203,6 +250,79 @@ export function loadStockMarket(saveString: string): void {
   let validate;
   try {
     stockMarketData = JSON.parse(saveString, Reviver);
+    const stockKeyPattern = /^(?!(lastUpdate|Orders|storedCycles|ticksUntilCycle))/;
+    const stocksBySymbol = new Map<string, Stock>();
+
+    if (
+      isPlainRecord(stockMarketData) &&
+      Object.hasOwn(stockMarketData, "lastUpdate") &&
+      Object.hasOwn(stockMarketData, "Orders") &&
+      Object.hasOwn(stockMarketData, "storedCycles") &&
+      Object.hasOwn(stockMarketData, "ticksUntilCycle") &&
+      isPlainRecord(stockMarketData.Orders)
+    ) {
+      for (const key of Object.keys(stockMarketData)) {
+        if (!stockKeyPattern.test(key)) {
+          continue;
+        }
+        const entry: unknown = stockMarketData[key];
+        let stockEntry: Stock | null = null;
+        if (entry instanceof Stock) {
+          stockEntry = entry;
+        } else if (isHealablePlainStockRecord(entry)) {
+          stockEntry = Stock.jsonReviver({ ctor: "Stock", data: entry });
+          Object.defineProperty(stockMarketData, key, {
+            value: stockEntry,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
+        if (stockEntry !== null && typeof stockEntry.symbol === "string") {
+          stocksBySymbol.set(stockEntry.symbol, stockEntry);
+        }
+      }
+
+      if (stocksBySymbol.size > 0) {
+        const rawLastUpdate = stockMarketData.lastUpdate;
+        if (
+          rawLastUpdate === null ||
+          (typeof rawLastUpdate === "number" && (!Number.isFinite(rawLastUpdate) || rawLastUpdate <= 0))
+        ) {
+          stockMarketData.lastUpdate = Date.now();
+        }
+        const rawStoredCycles = stockMarketData.storedCycles;
+        if (
+          rawStoredCycles === null ||
+          (typeof rawStoredCycles === "number" && (!Number.isFinite(rawStoredCycles) || rawStoredCycles < 0))
+        ) {
+          stockMarketData.storedCycles = 0;
+        }
+        const rawTicksUntilCycle = stockMarketData.ticksUntilCycle;
+        if (
+          rawTicksUntilCycle === null ||
+          (typeof rawTicksUntilCycle === "number" && (!Number.isFinite(rawTicksUntilCycle) || rawTicksUntilCycle < 0))
+        ) {
+          stockMarketData.ticksUntilCycle = 0;
+        }
+      }
+
+      const ordersRecord = stockMarketData.Orders;
+      for (const symbol of Object.keys(ordersRecord)) {
+        const orderBook: unknown = ordersRecord[symbol];
+        if (!Array.isArray(orderBook)) {
+          continue;
+        }
+        const validOrders = filterValidOrderBook(orderBook, symbol, stocksBySymbol.get(symbol));
+        Object.defineProperty(ordersRecord, symbol, {
+          value: validOrders,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      }
+    }
+
     validate = JsonSchemaValidator.StockMarket;
     if (!validate(stockMarketData)) {
       console.error("validate.errors:", validate.errors);
@@ -210,30 +330,48 @@ export function loadStockMarket(saveString: string): void {
       throw new Error(JSON.stringify(validate.errors));
     }
     const loadedStockMarket = stockMarketData as IStockMarket;
-    const stockKeyPattern = /^(?!(lastUpdate|Orders|storedCycles|ticksUntilCycle))/;
-    const stocksBySymbol = new Map<string, Stock>();
     for (const key of Object.keys(loadedStockMarket)) {
       if (!stockKeyPattern.test(key)) {
         continue;
       }
       const entry: unknown = loadedStockMarket[key];
-      let stockEntry: Stock;
-      if (entry instanceof Stock) {
-        stockEntry = entry;
-      } else {
-        stockEntry = Stock.jsonReviver({ ctor: "Stock", data: entry });
+      if (!(entry instanceof Stock)) {
+        const stockEntry = Stock.jsonReviver({ ctor: "Stock", data: entry });
         Object.defineProperty(loadedStockMarket, key, {
           value: stockEntry,
           writable: true,
           enumerable: true,
           configurable: true,
         });
-      }
-      if (typeof stockEntry.symbol === "string") {
-        stocksBySymbol.set(stockEntry.symbol, stockEntry);
+        if (typeof stockEntry.symbol === "string") {
+          stocksBySymbol.set(stockEntry.symbol, stockEntry);
+        }
       }
     }
     if (hasAnyStock(loadedStockMarket)) {
+      if (
+        typeof loadedStockMarket.lastUpdate !== "number" ||
+        !Number.isFinite(loadedStockMarket.lastUpdate) ||
+        loadedStockMarket.lastUpdate <= 0
+      ) {
+        loadedStockMarket.lastUpdate = Date.now();
+      }
+      if (
+        typeof loadedStockMarket.storedCycles !== "number" ||
+        !Number.isFinite(loadedStockMarket.storedCycles) ||
+        loadedStockMarket.storedCycles < 0
+      ) {
+        loadedStockMarket.storedCycles = 0;
+      }
+      if (
+        typeof loadedStockMarket.ticksUntilCycle !== "number" ||
+        !Number.isFinite(loadedStockMarket.ticksUntilCycle) ||
+        loadedStockMarket.ticksUntilCycle < 0
+      ) {
+        loadedStockMarket.ticksUntilCycle = 0;
+      }
+
+      const backfilledSymbols: string[] = [];
       for (const metadata of InitStockMetadata) {
         const existing: unknown = Object.hasOwn(loadedStockMarket, metadata.name)
           ? loadedStockMarket[metadata.name]
@@ -249,6 +387,7 @@ export function loadStockMarket(saveString: string): void {
           if (!stocksBySymbol.has(metadata.symbol)) {
             stocksBySymbol.set(metadata.symbol, backfilledStock);
           }
+          backfilledSymbols.push(metadata.symbol);
         } else {
           stocksBySymbol.set(metadata.symbol, existing);
         }
@@ -264,39 +403,22 @@ export function loadStockMarket(saveString: string): void {
           });
         }
       }
-    }
-    for (const symbol of Object.keys(loadedStockMarket.Orders)) {
-      const orderBook: unknown = loadedStockMarket.Orders[symbol];
-      if (!Array.isArray(orderBook)) {
-        continue;
-      }
-      const stockForSymbol = stocksBySymbol.get(symbol);
-      const hasValidStockCap =
-        stockForSymbol === undefined || (Number.isFinite(stockForSymbol.maxShares) && stockForSymbol.maxShares > 0);
-      const validOrders: Order[] = [];
-      for (let i = 0; i < orderBook.length; ++i) {
-        const rawOrder: unknown = orderBook[i];
-        const revivedOrder =
-          rawOrder instanceof Order ? rawOrder : Order.jsonReviver({ ctor: "Order", data: rawOrder });
-        const roundedShares = Math.round(revivedOrder.shares);
-        if (
-          revivedOrder.stockSymbol === symbol &&
-          Number.isFinite(revivedOrder.shares) &&
-          roundedShares > 0 &&
-          hasValidStockCap &&
-          (stockForSymbol === undefined || roundedShares <= stockForSymbol.maxShares) &&
-          Number.isFinite(revivedOrder.price) &&
-          revivedOrder.price > 0
-        ) {
-          validOrders.push(revivedOrder);
+
+      for (const symbol of backfilledSymbols) {
+        const orderBook: unknown = Object.hasOwn(loadedStockMarket.Orders, symbol)
+          ? loadedStockMarket.Orders[symbol]
+          : undefined;
+        if (!Array.isArray(orderBook) || orderBook.length === 0) {
+          continue;
         }
+        const validOrders = filterValidOrderBook(orderBook, symbol, stocksBySymbol.get(symbol));
+        Object.defineProperty(loadedStockMarket.Orders, symbol, {
+          value: validOrders,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
       }
-      Object.defineProperty(loadedStockMarket.Orders, symbol, {
-        value: validOrders,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
     }
   } catch (error) {
     console.error(error);
