@@ -1,6 +1,8 @@
 import { Terminal } from "../../../Terminal";
 import { Page, Router } from "../../../ui/Router";
 import type { BaseServer } from "../../../Server/BaseServer";
+import { DarknetServer } from "../../../Server/DarknetServer";
+import { SpecialServers } from "../../../Server/data/SpecialServers";
 import { type ScriptFilePath, hasScriptExtension, isLegacyScript } from "../../../Paths/ScriptFilePath";
 import { type TextFilePath, hasTextExtension } from "../../../Paths/TextFilePath";
 import { getGlobbedFileMap } from "../../../Paths/GlobbedFiles";
@@ -36,6 +38,14 @@ export async function main(ns) {
 export function commonEditor(command: string, { args, server, vim }: EditorParameters, allowZeroFiles = false): void {
   if (args.length < 1 && !allowZeroFiles) {
     return Terminal.error(`Incorrect usage of ${command} command. Usage: ${command} [scriptname]`);
+  }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return Terminal.error(`${command} failed: Darknet server '${server.hostname}' is frozen or offline.`);
+    }
+    if (!server.hasAdminRights) {
+      return Terminal.error(`${command} failed: Darknet server '${server.hostname}' requires authentication first.`);
+    }
   }
   const files = new Map<ScriptFilePath | TextFilePath, string>();
   let hasLegacyScript = false;

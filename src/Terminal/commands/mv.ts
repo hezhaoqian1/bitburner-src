@@ -1,5 +1,7 @@
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { hasScriptExtension } from "../../Paths/ScriptFilePath";
 import { hasTextExtension } from "../../Paths/TextFilePath";
 
@@ -7,6 +9,14 @@ export function mv(args: (string | number | boolean)[], server: BaseServer): und
   if (args.length !== 2) {
     Terminal.error(`Incorrect number of arguments. Usage: mv [src] [dest]`);
     return;
+  }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return Terminal.error(`mv failed: Darknet server '${server.hostname}' is frozen or offline.`);
+    }
+    if (!server.hasAdminRights) {
+      return Terminal.error(`mv failed: Darknet server '${server.hostname}' requires authentication first.`);
+    }
   }
   const [source, destination] = args.map((arg) => arg + "");
 

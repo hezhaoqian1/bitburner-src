@@ -1,10 +1,25 @@
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
+import { GetServer } from "../../Server/AllServers";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { PromptEvent } from "../../ui/React/PromptManager";
 import { getAllDirectories, root, type Directory } from "../../Paths/Directory";
 import type { ProgramFilePath } from "../../Paths/ProgramFilePath";
 import type { IReturnStatus } from "../../types";
 import type { FilePath } from "../../Paths/FilePath";
+
+function getDarknetRmError(server: BaseServer): string | null {
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return `rm failed: Darknet server '${server.hostname}' is frozen or offline.`;
+    }
+    if (!server.hasAdminRights) {
+      return `rm failed: Darknet server '${server.hostname}' requires authentication first.`;
+    }
+  }
+  return null;
+}
 
 export function rm(args: (string | number | boolean)[], server: BaseServer): undefined {
   const errors = {
@@ -20,6 +35,9 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
   } as const;
 
   if (args.length === 0) return Terminal.error(errors["arg"]("No arguments provided"));
+
+  const initialDarknetError = getDarknetRmError(server);
+  if (initialDarknetError !== null) return Terminal.error(initialDarknetError);
 
   const recursive = args.includes("-r") || args.includes("-R") || args.includes("--recursive") || args.includes("-rf");
   const force = args.includes("-f") || args.includes("--force") || args.includes("-rf");
@@ -116,9 +134,21 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
 
   const targetList = uniqueFiles.map((file) => "* " + file.toString()).join("\n");
 
+  const targetHostname = server.hostname;
   const reports: { target: string; result: IReturnStatus }[] = [];
 
-  const deleteSelectedTargets = () => {
+  const deleteSelectedTargets = (checkLiveServer: boolean) => {
+    if (checkLiveServer) {
+      if (server.hostname !== targetHostname || GetServer(targetHostname) !== server) {
+        Terminal.error(`rm failed: Target server '${targetHostname}' is no longer active.`);
+        return;
+      }
+      const liveDarknetError = getDarknetRmError(server);
+      if (liveDarknetError !== null) {
+        Terminal.error(liveDarknetError);
+        return;
+      }
+    }
     for (const file of uniqueFiles) {
       reports.push({ target: file, result: server.removeFile(file) });
     }
@@ -139,7 +169,7 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
       !uniqueFiles[0].endsWith(".lit") &&
       !uniqueFiles[0].endsWith(".cct"))
   ) {
-    deleteSelectedTargets();
+    deleteSelectedTargets(false);
   } else {
     const promptText = `Are you sure you want to delete ${
       uniqueFiles.length === 1 ? uniqueFiles[0] : "these files"
@@ -149,7 +179,7 @@ export function rm(args: (string | number | boolean)[], server: BaseServer): und
       txt: promptText,
       resolve: (value: string | boolean) => {
         if (typeof value === "string") throw new Error("PromptEvent got a string, expected boolean");
-        if (value) deleteSelectedTargets();
+        if (value) deleteSelectedTargets(true);
       },
     });
   }
