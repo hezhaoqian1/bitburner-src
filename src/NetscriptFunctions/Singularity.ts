@@ -1,7 +1,7 @@
 import type { Singularity as ISingularity } from "@nsdefs";
 
 import { Player } from "@player";
-import { AugmentationName, CityName, CompletedProgramName, FactionWorkType, LocationName } from "@enums";
+import { AugmentationName, CityName, CompletedProgramName, FactionName, FactionWorkType, LocationName } from "@enums";
 import {
   purchaseAugmentation,
   joinFaction,
@@ -129,7 +129,10 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       helpers.checkSingularityAccess(ctx);
       const augName = getEnumHelper("AugmentationName").nsGetMember(ctx, _augName);
       const aug = Augmentations[augName];
-      const factions = aug.factions.slice();
+      const factions =
+        Player.bitNodeN === 15 && augName === AugmentationName.TheRedPill
+          ? aug.factions.filter((factionName) => factionName !== FactionName.Daedalus)
+          : aug.factions.slice();
       if (!Player.gang) {
         return factions;
       }
