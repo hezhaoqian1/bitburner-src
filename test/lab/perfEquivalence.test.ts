@@ -156,13 +156,20 @@ const GOLDEN_HASHES: GoldenRecord = {
     PlayerSave: "6478e8e10e84a7094576551cc6d09ad974173e013882f7020490b3d113259f05",
     AllServersSave: "442c14072afb3c01ad1f3720061d4207c02903df2192077e318737f5e27c72a0",
     FactionsSave: "70f8434f18054d18eb6d63bb4d11378e35744cccb0df3a9da5700bbdaae4dca0",
-    CompaniesSave: "5b3701dbfb6c467a47f7a1ac403326fa3936c64279ddd96992197a0b29dcb6aa",
+    // Updated in Audit Wave Q12-A (`Work/Formulas.ts` `calculateCompanyWorkStats`, Q12-SW-2):
+    // Scenario A sets SF15 = 3 (`Player.exp.charisma = 1e8`) with Sleeves 1/4/7 doing
+    // `SleeveCompanyWork` (`MegaCorp`, `ECorp`, `KuaiGongInternational`). Previously `sf15Mult`
+    // was passed as a dead `repMult` arg and dropped on line 156; those 3 companies now receive
+    // the documented SF15 L2 charisma reputation multiplier (`BitNode.tsx:549`). All 7 other
+    // Scenario A subsystem hashes, `hotPathDigest`, and 100% of Scenario B (`v3.0.1.gz`)
+    // remained bit-for-bit identical (prior hash: `5b3701dbfb6c467a47f7a1ac403326fa3936c64279ddd96992197a0b29dcb6aa`).
+    CompaniesSave: "289c7b60d1a036f4f636ad353e42a8bc19d1d52f6960fc2575d006227addf209",
     AllGangsSave: "ea26481da185b78fbe7db8466eaf423b72fd15a1d5742e6571c4fcbce5038a30",
     StockMarketSave: "b376e49c1a21c6b5f232baadded72942357a88363aee66197b4a5d7b94e64df1",
     DarknetSave: "74755b486abd56213486deb64baea1336e46afcbd639c28aefde39a05bad5fe0",
     StaneksGiftSave: "2fa2209b582cef40608fbf9b73e8708b504a7dad0148d82a9e856210f77b0dee",
     hotPathDigest: "a7860bd271b4cc9051259fc53981e2a669d67efc924eb1decd1baad3dbc3748b",
-    overallStateHash: "a4848b110ba04e0adc3ea52a7108f3b4739715d293aa75bc11e3e84a9e64c9b3",
+    overallStateHash: "dee4518677644e7109ff1ef4cfc8f4ec6d807f7fbbd42846709d66756607c129",
   },
   legacyV301Save100Ticks: {
     PlayerSave: "a165ba2ebf47fd31ea6bb19b0925fe98352b96a2015c226e238b2d038c34dbe5",
