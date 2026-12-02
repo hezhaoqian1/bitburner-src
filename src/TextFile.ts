@@ -43,11 +43,25 @@ export class TextFile extends ContentFile {
 
   static jsonReviver(value: IReviverValue): TextFile {
     const textFile = Generic_fromJSON(TextFile, value.data, TextFile.includedKeys);
+    if (typeof textFile.filename !== "string") {
+      textFile.filename = "" as TextFilePath;
+    }
+    if (typeof value.data === "object" && value.data !== null) {
+      const rawData = value.data as Record<string, unknown>;
+      if (typeof rawData.filename !== "string" && Object.hasOwn(rawData, "fn") && typeof rawData.fn === "string") {
+        textFile.filename = rawData.fn as TextFilePath;
+      }
+    }
+    if (typeof textFile.text !== "string") {
+      textFile.text = "";
+    }
     if (!(textFile.metadata instanceof FileMetadata)) {
       textFile.metadata = new FileMetadata();
     }
     return textFile;
   }
 
-  static includedKeys = makeSerializable("TextFile", TextFile);
+  static includedKeys = ["metadata", "filename", "text"] as const;
 }
+
+makeSerializable("TextFile", TextFile);
