@@ -519,6 +519,7 @@ describe("Darknet Bug #10 Regression Suite — ns.dnet.openCache() Path Normaliz
     jest.useFakeTimers({ doNotFake: [...DO_NOT_FAKE_EXCEPT_TIMEOUT] });
     const host = getFirstDarknetServerAdjacentToDarkWeb();
     const server = getDarknetServerOrThrow(host);
+    server.hasAdminRights = true;
     server.caches = [];
     const cache1 = addCacheOrThrow(server, false, "term1");
     const cache2 = addCacheOrThrow(server, false, "term2");
@@ -548,6 +549,7 @@ describe("Darknet Bug #10 Regression Suite — ns.dnet.openCache() Path Normaliz
     jest.useFakeTimers({ doNotFake: [...DO_NOT_FAKE_EXCEPT_TIMEOUT] });
     const host = getFirstDarknetServerAdjacentToDarkWeb();
     const server = getDarknetServerOrThrow(host);
+    server.hasAdminRights = true;
     server.caches = [];
     const cache = addCacheOrThrow(server, false, "race");
     const ns = getNS(host);
