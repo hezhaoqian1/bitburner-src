@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal } from "./Modal";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 
@@ -17,14 +18,16 @@ export function ConfirmationModal(props: IProps): React.ReactElement {
     <Modal open={props.open} onClose={props.onClose}>
       <>
         <Typography component={"div"}>{props.confirmationText}</Typography>
-        <Button
-          onClick={() => {
-            props.onConfirm();
-          }}
-        >
-          Confirm
-        </Button>
-        {props.additionalButton && <>{props.additionalButton}</>}
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5 }}>
+          <Button
+            onClick={() => {
+              props.onConfirm();
+            }}
+          >
+            Confirm
+          </Button>
+          {props.additionalButton ? <>{props.additionalButton}</> : <Button onClick={props.onClose}>Cancel</Button>}
+        </Box>
       </>
     </Modal>
   );

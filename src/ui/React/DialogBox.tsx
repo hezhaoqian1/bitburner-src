@@ -5,7 +5,7 @@ import { Typography } from "@mui/material";
 
 export function dialogBoxCreate(
   txt: string | JSX.Element,
-  { html, canBeDismissedEasily } = { html: false, canBeDismissedEasily: true },
+  { html = false, canBeDismissedEasily = true }: { html?: boolean; canBeDismissedEasily?: boolean } = {},
 ): void {
   AlertEvents.emit(
     typeof txt !== "string" ? (

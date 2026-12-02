@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { EventEmitter } from "../../utils/EventEmitter";
 import { Modal } from "./Modal";
 import Typography from "@mui/material/Typography";
@@ -23,6 +23,11 @@ interface Alert {
 
 export function AlertManager({ hidden }: { hidden: boolean }): React.ReactElement {
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const alertCountRef = useRef(0);
+  const hiddenRef = useRef(hidden);
+  alertCountRef.current = alerts.length;
+  hiddenRef.current = hidden;
+
   useEffect(
     () =>
       AlertEvents.subscribe((text: string | JSX.Element, canBeDismissedEasily = true) => {
@@ -39,14 +44,14 @@ export function AlertManager({ hidden }: { hidden: boolean }): React.ReactElemen
 
   useEffect(() => {
     function handle(this: Document, event: KeyboardEvent): void {
-      if (event.code !== "Escape") {
+      if (event.code !== "Escape" || hiddenRef.current || alertCountRef.current === 0) {
         return;
       }
       setAlerts([]);
     }
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
-  }, [alerts]);
+  }, []);
 
   const alertMessage = alerts[0]?.text || "No alert to show";
   const canBeDismissedEasily = alerts[0]?.canBeDismissedEasily;
@@ -81,15 +86,31 @@ export function AlertManager({ hidden }: { hidden: boolean }): React.ReactElemen
     });
   }
 
+  function dismissAll(): void {
+    setAlerts([]);
+  }
+
+  const hasMultipleAlerts = alerts.length > 1;
+
   return (
     <Modal open={!hidden && alerts.length > 0} onClose={close} canBeDismissedEasily={canBeDismissedEasily}>
-      <Box overflow="scroll" sx={{ overflowWrap: "break-word", whiteSpace: "pre-line" }}>
+      {hasMultipleAlerts && (
+        <Typography variant="caption" color="secondary" sx={{ display: "block", mb: 0.75 }}>
+          Alert 1 / {alerts.length}
+        </Typography>
+      )}
+      <Box overflow="auto" sx={{ overflowWrap: "break-word", whiteSpace: "pre-line" }}>
         <Typography component={"span"}>{alertMessage}</Typography>
       </Box>
-      {!canBeDismissedEasily && (
-        <Button onClick={close} sx={{ marginTop: "10px" }}>
-          OK
-        </Button>
+      {(!canBeDismissedEasily || hasMultipleAlerts) && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.25 }}>
+          {!canBeDismissedEasily && <Button onClick={close}>OK</Button>}
+          {hasMultipleAlerts && (
+            <Button color="secondary" onClick={dismissAll}>
+              Dismiss All
+            </Button>
+          )}
+        </Box>
       )}
     </Modal>
   );
