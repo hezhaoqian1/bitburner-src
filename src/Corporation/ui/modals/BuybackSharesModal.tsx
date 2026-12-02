@@ -1,5 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { dialogBoxCreate } from "../../../ui/React/DialogBox";
+import { GameCycleEvents } from "../../../GameCycleEvents";
+import { useRerender } from "../../../ui/React/hooks";
 import { Modal } from "../../../ui/React/Modal";
 import { Money } from "../../../ui/React/Money";
 import { formatShares } from "../../../ui/formatNumber";
@@ -23,6 +25,12 @@ interface IProps {
 export function BuybackSharesModal(props: IProps): React.ReactElement {
   const corp = useCorporation();
   const [shares, setShares] = useState<number>(NaN);
+  const rerender = useRerender();
+
+  useEffect(() => {
+    if (!props.open) return;
+    return GameCycleEvents.subscribe(rerender);
+  }, [props.open, rerender]);
 
   const canPreview =
     props.open &&

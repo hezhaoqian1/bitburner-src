@@ -22,8 +22,53 @@ import { StatsRow } from "../../ui/React/StatsRow";
 import { useRerender } from "../../ui/React/hooks";
 import type { GangMemberUpgradeName } from "@nsdefs";
 import { getRecordKeys } from "../../Types/Record";
+import type { Gang } from "../Gang";
 
-function PurchasedUpgrade({ upgName }: { upgName: GangMemberUpgradeName }): React.ReactElement {
+const UPGRADE_CATEGORY_NAMES = ["Weapons", "Armor", "Vehicles", "Rootkits", "Augmentations"] as const;
+type UpgradeCategoryName = (typeof UPGRADE_CATEGORY_NAMES)[number];
+
+const CATEGORY_TO_UPGRADE_TYPE: Record<UpgradeCategoryName, UpgradeType> = {
+  Weapons: UpgradeType.Weapon,
+  Armor: UpgradeType.Armor,
+  Vehicles: UpgradeType.Vehicle,
+  Rootkits: UpgradeType.Rootkit,
+  Augmentations: UpgradeType.Augmentation,
+};
+
+const UPGRADES_BY_TYPE: Record<UpgradeType, GangMemberUpgrade[]> = {
+  [UpgradeType.Weapon]: [],
+  [UpgradeType.Armor]: [],
+  [UpgradeType.Vehicle]: [],
+  [UpgradeType.Rootkit]: [],
+  [UpgradeType.Augmentation]: [],
+};
+
+const ALL_GANG_UPGRADES: GangMemberUpgrade[] = [];
+for (const upgName of getRecordKeys(GangMemberUpgrades)) {
+  const upg = GangMemberUpgrades[upgName];
+  UPGRADES_BY_TYPE[upg.type].push(upg);
+  ALL_GANG_UPGRADES.push(upg);
+}
+
+/** Compact signature of which equipment/aug upgrades are currently affordable for the gang. */
+export function getEquipmentAffordabilitySignature(gang: Gang): string {
+  const money = Player.money;
+  if (!Number.isFinite(money)) {
+    return "NaN";
+  }
+  let sig = "";
+  for (let i = 0; i < ALL_GANG_UPGRADES.length; ++i) {
+    const cost = gang.getUpgradeCost(ALL_GANG_UPGRADES[i]);
+    sig += Number.isFinite(cost) && money >= cost ? "1" : "0";
+  }
+  return sig;
+}
+
+const PurchasedUpgrade = React.memo(function PurchasedUpgrade({
+  upgName,
+}: {
+  upgName: GangMemberUpgradeName;
+}): React.ReactElement {
   const upg = GangMemberUpgrades[upgName];
   return (
     <Paper sx={{ p: 1 }}>
@@ -32,7 +77,7 @@ function PurchasedUpgrade({ upgName }: { upgName: GangMemberUpgradeName }): Reac
       </Tooltip>
     </Paper>
   );
-}
+});
 
 interface IUpgradeButtonProps {
   upg: GangMemberUpgrade;
@@ -83,37 +128,19 @@ interface IPanelProps {
 
 function GangMemberUpgradePanel(props: IPanelProps): React.ReactElement {
   const rerender = useRerender();
-  const [currentCategory, setCurrentCategory] = useState("Weapons");
-
-  function filterUpgrades(list: GangMemberUpgradeName[], type: UpgradeType): GangMemberUpgrade[] {
-    return getRecordKeys(GangMemberUpgrades)
-      .filter((upgName) => {
-        const upg = GangMemberUpgrades[upgName];
-        if (upg.type !== type) return false;
-        if (list.includes(upgName)) return false;
-        return true;
-      })
-      .map((upgName) => GangMemberUpgrades[upgName]);
-  }
+  const [currentCategory, setCurrentCategory] = useState<UpgradeCategoryName>("Weapons");
 
   const onChange = (event: SelectChangeEvent): void => {
-    setCurrentCategory(event.target.value);
-    rerender();
+    const next = event.target.value;
+    if (next in CATEGORY_TO_UPGRADE_TYPE) {
+      setCurrentCategory(next as UpgradeCategoryName);
+    }
   };
 
-  const weaponUpgrades = filterUpgrades(props.member.upgrades, UpgradeType.Weapon);
-  const armorUpgrades = filterUpgrades(props.member.upgrades, UpgradeType.Armor);
-  const vehicleUpgrades = filterUpgrades(props.member.upgrades, UpgradeType.Vehicle);
-  const rootkitUpgrades = filterUpgrades(props.member.upgrades, UpgradeType.Rootkit);
-  const augUpgrades = filterUpgrades(props.member.augmentations, UpgradeType.Augmentation);
-
-  const categories: Record<string, (GangMemberUpgrade[] | UpgradeType)[]> = {
-    Weapons: [weaponUpgrades, UpgradeType.Weapon],
-    Armor: [armorUpgrades, UpgradeType.Armor],
-    Vehicles: [vehicleUpgrades, UpgradeType.Vehicle],
-    Rootkits: [rootkitUpgrades, UpgradeType.Rootkit],
-    Augmentations: [augUpgrades, UpgradeType.Augmentation],
-  };
+  const activeType = CATEGORY_TO_UPGRADE_TYPE[currentCategory];
+  const ownedList = activeType === UpgradeType.Augmentation ? props.member.augmentations : props.member.upgrades;
+  const ownedSet = new Set<GangMemberUpgradeName>(ownedList);
+  const availableUpgrades = UPGRADES_BY_TYPE[activeType].filter((upg) => !ownedSet.has(upg.name));
 
   const asc = {
     hack: props.member.calculateAscensionMult(props.member.hack_asc_points),
@@ -192,7 +219,7 @@ function GangMemberUpgradePanel(props: IPanelProps): React.ReactElement {
 
         <span>
           <Select onChange={onChange} value={currentCategory} sx={{ width: "100%", mb: 1 }}>
-            {Object.keys(categories).map((k, i) => (
+            {UPGRADE_CATEGORY_NAMES.map((k, i) => (
               <MenuItem key={i + 1} value={k}>
                 <Typography variant="h6">{k}</Typography>
               </MenuItem>
@@ -200,11 +227,9 @@ function GangMemberUpgradePanel(props: IPanelProps): React.ReactElement {
           </Select>
 
           <Box sx={{ width: "100%" }}>
-            {(categories[currentCategory][0] as GangMemberUpgrade[]).length === 0 && (
-              <Typography>All upgrades owned!</Typography>
-            )}
+            {availableUpgrades.length === 0 && <Typography>All upgrades owned!</Typography>}
             <Box display="grid" sx={{ gridTemplateColumns: "1fr 1fr" }}>
-              {(categories[currentCategory][0] as GangMemberUpgrade[]).map((upg) => (
+              {availableUpgrades.map((upg) => (
                 <UpgradeButton key={upg.name} rerender={rerender} member={props.member} upg={upg} />
               ))}
             </Box>

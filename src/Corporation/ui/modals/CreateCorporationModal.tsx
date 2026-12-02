@@ -1,5 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
+import { GameCycleEvents } from "../../../GameCycleEvents";
+import { useRerender } from "../../../ui/React/hooks";
 import { Money } from "../../../ui/React/Money";
 import { Modal } from "../../../ui/React/Modal";
 import { Page, Router } from "../../../ui/Router";
@@ -19,6 +21,12 @@ interface IProps {
 }
 
 export function CreateCorporationModal(props: IProps): React.ReactElement {
+  const rerender = useRerender();
+  useEffect(() => {
+    if (!props.open) return;
+    return GameCycleEvents.subscribe(rerender);
+  }, [props.open, rerender]);
+
   const cost = costOfCreatingCorporation(props.restart);
   const canSelfFund = Player.canAfford(cost);
   const [name, setName] = useState("");

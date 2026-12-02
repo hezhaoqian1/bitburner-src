@@ -26,6 +26,30 @@ import { gameCyclesPerCorpStateCycle } from "../data/Constants";
 import { ButtonWithTooltip } from "../../ui/Components/ButtonWithTooltip";
 import { StatsTable } from "../../ui/React/StatsTable";
 import { getRecordKeys } from "../../Types/Record";
+import { useCycleRerender } from "../../ui/React/hooks";
+
+const CorpStateProgressBar = React.memo(function CorpStateProgressBar({
+  corp,
+  className,
+}: {
+  corp: Corporation;
+  className: string;
+}): React.ReactElement {
+  useCycleRerender();
+  // -1 because as soon as it hits "full" it processes and resets to 0, *2 to double the size of the bar
+  const ticks = (gameCyclesPerCorpStateCycle - 1) * 2;
+  const nextState = corp.state.nextName;
+  const prevState = corp.state.prevName.padStart(11);
+  const stateBar = createProgressBarText({
+    progress: Math.min(corp.storedCycles * 2, ticks) / ticks,
+    totalTicks: ticks,
+  });
+  return (
+    <Typography style={{ whiteSpace: "pre-wrap" }} className={className}>
+      {prevState} {stateBar} {nextState}
+    </Typography>
+  );
+});
 
 interface WarehouseProps {
   corp: Corporation;
@@ -59,14 +83,6 @@ function WarehouseRoot(props: WarehouseProps): React.ReactElement {
     corp.loseFunds(sizeUpgradeCost, "warehouse");
     props.rerender();
   }
-  // -1 because as soon as it hits "full" it processes and resets to 0, *2 to double the size of the bar
-  const ticks = (gameCyclesPerCorpStateCycle - 1) * 2;
-  const nextState = corp.state.nextName;
-  const prevState = corp.state.prevName.padStart(11);
-  const stateBar = createProgressBarText({
-    progress: Math.min(corp.storedCycles * 2, ticks) / ticks,
-    totalTicks: ticks,
-  });
 
   // Create React components for materials
   const mats = [];
@@ -162,17 +178,17 @@ function WarehouseRoot(props: WarehouseProps): React.ReactElement {
         divisions.
       </Typography>
       <br />
-      <Typography style={{ whiteSpace: "pre-wrap" }} className={classes.retainHeight}>
-        {prevState} {stateBar} {nextState}
-      </Typography>
+      <CorpStateProgressBar corp={corp} className={classes.retainHeight} />
       {corp.unlocks.has(CorpUnlockName.SmartSupply) && (
         <>
           <Button onClick={() => setSmartSupplyOpen(true)}>Configure Smart Supply</Button>
-          <SmartSupplyModal
-            open={smartSupplyOpen}
-            onClose={() => setSmartSupplyOpen(false)}
-            warehouse={props.warehouse}
-          />
+          {smartSupplyOpen && (
+            <SmartSupplyModal
+              open={smartSupplyOpen}
+              onClose={() => setSmartSupplyOpen(false)}
+              warehouse={props.warehouse}
+            />
+          )}
         </>
       )}
       {diagnostics.warehouseFull && (

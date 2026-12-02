@@ -238,8 +238,10 @@ function PrivateButtons({ rerender }: IPrivateButtonsProps): React.ReactElement 
       >
         Go Public
       </ButtonWithTooltip>
-      <FindInvestorsModal open={findInvestorsopen} onClose={() => setFindInvestorsopen(false)} rerender={rerender} />
-      <GoPublicModal open={goPublicopen} onClose={() => setGoPublicopen(false)} rerender={rerender} />
+      {findInvestorsopen && (
+        <FindInvestorsModal open={findInvestorsopen} onClose={() => setFindInvestorsopen(false)} rerender={rerender} />
+      )}
+      {goPublicopen && <GoPublicModal open={goPublicopen} onClose={() => setGoPublicopen(false)} rerender={rerender} />}
     </>
   );
 }
@@ -329,7 +331,9 @@ function PublicButtons({ rerender }: IPublicButtonsProps): React.ReactElement {
       >
         Sell Shares
       </ButtonWithTooltip>
-      <SellSharesModal open={sellSharesOpen} onClose={() => setSellSharesOpen(false)} rerender={rerender} />
+      {sellSharesOpen && (
+        <SellSharesModal open={sellSharesOpen} onClose={() => setSellSharesOpen(false)} rerender={rerender} />
+      )}
       <ButtonWithTooltip
         normalTooltip={"Buy back outstanding shares that you previously issued or sold on the market"}
         disabledTooltip={corp.issuedShares < 1 ? "No shares available to buy back" : ""}
@@ -337,7 +341,9 @@ function PublicButtons({ rerender }: IPublicButtonsProps): React.ReactElement {
       >
         Buyback shares
       </ButtonWithTooltip>
-      <BuybackSharesModal open={buybackSharesOpen} onClose={() => setBuybackSharesOpen(false)} rerender={rerender} />
+      {buybackSharesOpen && (
+        <BuybackSharesModal open={buybackSharesOpen} onClose={() => setBuybackSharesOpen(false)} rerender={rerender} />
+      )}
       <ButtonWithTooltip
         normalTooltip={"Issue new equity shares to raise capital"}
         disabledTooltip={
@@ -347,14 +353,22 @@ function PublicButtons({ rerender }: IPublicButtonsProps): React.ReactElement {
       >
         Issue New Shares
       </ButtonWithTooltip>
-      <IssueNewSharesModal open={issueNewSharesOpen} onClose={() => setIssueNewSharesOpen(false)} rerender={rerender} />
+      {issueNewSharesOpen && (
+        <IssueNewSharesModal
+          open={issueNewSharesOpen}
+          onClose={() => setIssueNewSharesOpen(false)}
+          rerender={rerender}
+        />
+      )}
       <ButtonWithTooltip
         normalTooltip={"Manage the dividends that are paid out to shareholders (including yourself)"}
         onClick={() => setIssueDividendsOpen(true)}
       >
         Issue Dividends
       </ButtonWithTooltip>
-      <IssueDividendsModal open={issueDividendsOpen} onClose={() => setIssueDividendsOpen(false)} />
+      {issueDividendsOpen && (
+        <IssueDividendsModal open={issueDividendsOpen} onClose={() => setIssueDividendsOpen(false)} />
+      )}
     </>
   );
 }
@@ -397,7 +411,7 @@ function BribeButton(): React.ReactElement {
       >
         Bribe Factions
       </ButtonWithTooltip>
-      <BribeFactionModal open={open} onClose={() => setOpen(false)} />
+      {open && <BribeFactionModal open={open} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -413,7 +427,7 @@ function SellDivisionButton(): React.ReactElement {
       <ButtonWithTooltip normalTooltip={"Sell a division to make room for other divisions"} onClick={sellDiv}>
         Sell division
       </ButtonWithTooltip>
-      <SellDivisionModal open={open} onClose={() => setOpen(false)} />
+      {open && <SellDivisionModal open={open} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -426,7 +440,7 @@ function RestartButton(): React.ReactElement {
       <ButtonWithTooltip normalTooltip={"Sell corporation and start over"} onClick={() => setOpen(true)}>
         Sell CEO position
       </ButtonWithTooltip>
-      <CreateCorporationModal open={open} onClose={() => setOpen(false)} restart={true} />
+      {open && <CreateCorporationModal open={open} onClose={() => setOpen(false)} restart={true} />}
     </>
   );
 }

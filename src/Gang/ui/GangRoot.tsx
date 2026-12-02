@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ManagementSubpage } from "./ManagementSubpage";
 import { TerritorySubpage } from "./TerritorySubpage";
-import { EquipmentsSubpage } from "./EquipmentsSubpage";
+import { EquipmentsSubpage, getEquipmentAffordabilitySignature } from "./EquipmentsSubpage";
 import { Player } from "@player";
 import { Context } from "./Context";
 import { AllGangs } from "../AllGangs";
+import type { Gang } from "../Gang";
+import { GangConstants } from "../data/Constants";
 import {
   computeGangGuidance,
   GANG_TAB,
@@ -21,10 +23,48 @@ import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import Typography from "@mui/material/Typography";
 
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import Button from "@mui/material/Button";
 import { Page, Router } from "../../ui/Router";
 import { Factions } from "../../Faction/Factions";
+
+function buildGangUiSignature(gang: Gang, activeTab: GangTabIndex): string {
+  const ownTerritory = AllGangs[gang.facName];
+  const factionRep = Factions[gang.facName]?.playerReputation ?? 0;
+  // BonusTime is hidden unless storedCycles > maxCyclesToProcess (25); quantize to 1s (5 cycles) so normal 0..9
+  // cycle progression never triggers idle full-tree Gang re-renders while still catching the 25 -> 26 crossing.
+  const bonusSecondsBucket =
+    gang.storedCycles > GangConstants.maxCyclesToProcess ? Math.floor(gang.storedCycles / 5) : 0;
+  let sig =
+    `${gang.facName}|${gang.respect}|${gang.wanted}|${gang.respectGainRate}|${gang.wantedGainRate}|` +
+    `${gang.moneyGainRate}|${gang.territoryWarfareEngaged}|${gang.territoryClashChance}|` +
+    `${gang.notifyMemberDeath}|${bonusSecondsBucket}|${factionRep}|` +
+    `${ownTerritory?.power ?? 0}|${ownTerritory?.territory ?? 0}|${gang.members.length}`;
+
+  for (const name of Object.keys(AllGangs)) {
+    if (name === gang.facName) continue;
+    const other = AllGangs[name];
+    sig += `|${name}:${other.power}:${other.territory}`;
+  }
+
+  for (let i = 0; i < gang.members.length; ++i) {
+    const m = gang.members[i];
+    sig +=
+      `|${m.name}:${m.task}:${Math.floor(m.earnedRespect)}:${m.hack}:${m.str}:${m.def}:${m.dex}:${m.agi}:${m.cha}:` +
+      `${Math.floor(m.hack_exp)}:${Math.floor(m.str_exp)}:${Math.floor(m.def_exp)}:` +
+      `${Math.floor(m.dex_exp)}:${Math.floor(m.agi_exp)}:${Math.floor(m.cha_exp)}:` +
+      `${m.hack_asc_points}:${m.str_asc_points}:${m.def_asc_points}:` +
+      `${m.dex_asc_points}:${m.agi_asc_points}:${m.cha_asc_points}:` +
+      `${m.upgrades.length}:${m.augmentations.length}`;
+  }
+
+  if (activeTab === GANG_TAB.Equipment) {
+    sig += `|disc:${gang.getDiscount()}|aff:${getEquipmentAffordabilitySignature(gang)}`;
+  }
+
+  return sig;
+}
 
 function getAlertColor(severity: GangAlert["severity"]): string {
   switch (severity) {
@@ -56,7 +96,23 @@ export function GangRoot(): React.ReactElement {
     setValue(tab);
   }
 
-  useCycleRerender();
+  const rerender = useRerender();
+  const activeTabRef = useRef<GangTabIndex>(value);
+  activeTabRef.current = value;
+  const lastSigRef = useRef<string>("");
+  lastSigRef.current = buildGangUiSignature(gang, value);
+
+  useEffect(() => {
+    return GameCycleEvents.subscribe(() => {
+      const currentGang = Player.gang;
+      if (!currentGang) return;
+      const nextSig = buildGangUiSignature(currentGang, activeTabRef.current);
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [rerender]);
 
   const guidance = computeGangGuidance(gang, AllGangs);
   const guideHidden = isGangGuideHidden(guidance.autoCollapsed);
