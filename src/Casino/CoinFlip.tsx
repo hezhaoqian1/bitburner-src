@@ -7,6 +7,7 @@ import { trusted } from "./utils";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
+import { Money } from "../ui/React/Money";
 import { BetInput } from "./BetInput";
 
 const initialBet = 1000;
@@ -17,10 +18,17 @@ enum CoinFlipResult {
   Tail = "Tail",
 }
 
+interface CoinFlipOutcome {
+  letter: CoinFlipResult;
+  correct: boolean;
+  wager: number;
+}
+
 export function CoinFlip(): React.ReactElement {
   const [investment, setInvestment] = useState(initialBet);
-  const [result, setResult] = useState(<span></span>);
-  const [status, setStatus] = useState("");
+  const [wagerInvalid, setWagerInvalid] = useState(false);
+  const [outcome, setOutcome] = useState<CoinFlipOutcome | null>(null);
+  const [sessionNet, setSessionNet] = useState(0);
   const [playLock, setPlayLock] = useState(false);
   const unlockTimeoutRef = useRef<number | null>(null);
 
@@ -34,32 +42,23 @@ export function CoinFlip(): React.ReactElement {
   }, []);
 
   function play(guess: CoinFlipResult): void {
-    if (playLock || investment <= 0 || reachedLimit() || !hasEnoughMoney(investment)) {
+    if (
+      playLock ||
+      wagerInvalid ||
+      !Number.isFinite(investment) ||
+      investment <= 0 ||
+      reachedLimit() ||
+      !hasEnoughMoney(investment)
+    ) {
       return;
     }
+    const wager = investment;
     const v = BadRNG.random();
-    let letter: CoinFlipResult;
-    if (v < 0.5) {
-      letter = CoinFlipResult.Head;
-    } else {
-      letter = CoinFlipResult.Tail;
-    }
+    const letter = v < 0.5 ? CoinFlipResult.Head : CoinFlipResult.Tail;
     const correct = guess === letter;
 
-    setResult(
-      <div>
-        <Typography component="span">Result:</Typography>
-        <Typography
-          component="span"
-          sx={{ lineHeight: "1em", whiteSpace: "pre" }}
-          color={correct ? "primary" : "error"}
-        >
-          {letter}
-        </Typography>
-        ,
-      </div>,
-    );
-    setStatus(correct ? " win!" : "lose!");
+    setOutcome({ letter, correct, wager });
+    setSessionNet((prev) => prev + (correct ? wager : -wager));
     setPlayLock(true);
 
     if (unlockTimeoutRef.current !== null) {
@@ -70,9 +69,9 @@ export function CoinFlip(): React.ReactElement {
       setPlayLock(false);
     }, 250);
     if (correct) {
-      win(investment);
+      win(wager);
     } else {
-      win(-investment);
+      win(-wager);
     }
   }
 
@@ -86,8 +85,18 @@ export function CoinFlip(): React.ReactElement {
           setBet={(bet) => {
             setInvestment(bet);
           }}
+          validBetCallback={() => setWagerInvalid(false)}
+          invalidBetCallback={() => setWagerInvalid(true)}
         />
-        <Box>
+        <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+          Session net: <Money money={sessionNet} />
+        </Typography>
+        {wagerInvalid && (
+          <Typography variant="body2" sx={{ color: "error.main", mb: 0.75 }}>
+            Enter a valid positive wager to flip.
+          </Typography>
+        )}
+        <Box sx={{ display: "flex", gap: 1, mb: 1 }}>
           <Button onClick={trusted(() => play(CoinFlipResult.Head))} disabled={playLock}>
             Head!
           </Button>
@@ -96,8 +105,24 @@ export function CoinFlip(): React.ReactElement {
           </Button>
         </Box>
       </Box>
-      {result}
-      <Typography variant="h4">{status}</Typography>
+      {outcome !== null && (
+        <Box>
+          <div>
+            <Typography component="span">Result: </Typography>
+            <Typography
+              component="span"
+              sx={{ lineHeight: "1em", fontWeight: 600 }}
+              color={outcome.correct ? "primary" : "error"}
+            >
+              {outcome.letter}
+            </Typography>
+          </div>
+          <Typography variant="h4" sx={{ color: outcome.correct ? "success.main" : "error.main" }}>
+            {outcome.correct ? "Win! +" : "Lose! -"}
+            <Money money={outcome.wager} />
+          </Typography>
+        </Box>
+      )}
     </>
   );
 }

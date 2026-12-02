@@ -3,7 +3,7 @@
  *
  * This subcomponent renders all of the buttons for committing crimes
  */
-import React from "react";
+import React, { useState } from "react";
 import Button from "@mui/material/Button";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
@@ -81,8 +81,21 @@ export function getCrimeDisplaySummary(crime: Crime, person: IPerson = Player): 
   };
 }
 
+type CrimeSortMode = "default" | "money" | "chance" | "karma";
+
+function getExpectedKarmaPerSec(summary: CrimeDisplaySummary): number {
+  if (summary.timeMs <= 0 || !Number.isFinite(summary.crime.karma) || summary.crime.karma <= 0) {
+    return 0;
+  }
+  // Matches CrimeWork.ts:104-120: 100% karma on success, 25% karma on failure
+  const expectedKarma = (summary.chance + (1 - summary.chance) * 0.25) * summary.crime.karma;
+  const rate = expectedKarma / (summary.timeMs / 1000);
+  return Number.isFinite(rate) && rate > 0 ? rate : 0;
+}
+
 export function SlumsLocation(): React.ReactElement {
   useRerender(1000);
+  const [sortMode, setSortMode] = useState<CrimeSortMode>("default");
   const summaries = Object.values(Crimes).map((crime) => getCrimeDisplaySummary(crime, Player));
 
   let bestCrimeType: CrimeType | null = null;
@@ -94,6 +107,22 @@ export function SlumsLocation(): React.ReactElement {
     }
   }
 
+  const displayedSummaries =
+    sortMode === "default"
+      ? summaries
+      : [...summaries].sort((a, b) => {
+          if (sortMode === "money") {
+            return b.expectedMoneyPerSec - a.expectedMoneyPerSec;
+          }
+          if (sortMode === "chance") {
+            return b.chance - a.chance;
+          }
+          return getExpectedKarmaPerSec(b) - getExpectedKarmaPerSec(a);
+        });
+
+  const safeKarma = Number.isFinite(Player.karma) ? Player.karma : 0;
+  const safeKills = Number.isFinite(Player.numPeopleKilled) ? Player.numPeopleKilled : 0;
+
   function doCrime(e: React.MouseEvent<HTMLElement>, crime: Crime) {
     if (!e.isTrusted) return;
     crime.commit();
@@ -102,25 +131,52 @@ export function SlumsLocation(): React.ReactElement {
   }
 
   return (
-    <Box sx={{ pr: { md: "180px" } }}>
+    <Box sx={{ pr: { md: "180px" }, boxSizing: "border-box" }}>
       <Typography variant="body2" color="secondary" sx={{ mt: 1, mb: 0.5, maxWidth: "75ch" }}>
         Crimes repeat automatically until you stop them. Failed attempts pay $0 (no jail or HP loss) and still grant 25%
         of stat EXP — great for early combat training.
       </Typography>
-      <Typography variant="body2" color="secondary" sx={{ mb: 1.5, maxWidth: "75ch" }}>
+      <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
         Train Str/Def/Dex/Agi at a Gym (G) or Charisma/Hacking at a University (U) to raise success chances.
       </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5, mb: 1.25 }}>
+        <Typography variant="body2" color="secondary">
+          Current Karma: {formatNumber(safeKarma, 2)} &middot; People Killed: {safeKills}
+        </Typography>
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5 }}>
+          <Typography variant="body2" color="secondary" sx={{ mr: 0.5 }}>
+            Sort:
+          </Typography>
+          {(
+            [
+              { mode: "default", label: "Default" },
+              { mode: "money", label: "Best $/sec" },
+              { mode: "chance", label: "Highest Chance" },
+              { mode: "karma", label: "Most Karma/sec" },
+            ] as const
+          ).map((opt) => (
+            <Button
+              key={opt.mode}
+              size="small"
+              variant={sortMode === opt.mode ? "contained" : "outlined"}
+              onClick={() => setSortMode(opt.mode)}
+            >
+              {opt.label}
+            </Button>
+          ))}
+        </Box>
+      </Box>
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr", sm: "minmax(22rem, max-content) auto" },
+          gridTemplateColumns: { xs: "1fr", sm: "minmax(18rem, 24rem) minmax(0, 1fr)" },
           columnGap: 2,
           rowGap: 0.5,
           alignItems: "center",
-          width: "fit-content",
+          maxWidth: "100%",
         }}
       >
-        {summaries.map((summary) => {
+        {displayedSummaries.map((summary) => {
           const { crime, chance, money, timeMs, expectedMoneyPerSec, keyStats, expParts } = summary;
           const isBestMoney = bestCrimeType === crime.type;
           const tooltipTitle = (
@@ -135,8 +191,8 @@ export function SlumsLocation(): React.ReactElement {
                 <Typography variant="body2">Stat EXP (on success; 25% on fail): {expParts.join(", ")}</Typography>
               )}
               <Typography variant="body2">
-                Karma: -{formatNumber(crime.karma, 2)}
-                {crime.kills > 0 ? ` | Kills: +${crime.kills}` : ""}
+                Karma: -{formatNumber(crime.karma, 2)} (25% on fail)
+                {crime.kills > 0 ? ` | Kills: +${crime.kills} (on success)` : ""}
               </Typography>
             </Box>
           );
@@ -148,7 +204,7 @@ export function SlumsLocation(): React.ReactElement {
                   {crime.type} ({formatPercent(chance)} chance of success)
                 </Button>
               </Tooltip>
-              <Typography variant="body2" color="secondary" sx={{ whiteSpace: "nowrap" }}>
+              <Typography variant="body2" color="secondary" sx={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
                 {formatCompactDuration(timeMs)} &middot; {formatMoney(money)} &middot; ~
                 {formatMoney(expectedMoneyPerSec)}/s
                 {keyStats.length > 0 ? ` · ${keyStats.join("/")}` : ""}

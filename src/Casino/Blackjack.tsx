@@ -29,6 +29,7 @@ interface State {
   playerHand: Hand;
   dealerHand: Hand;
   bet: number;
+  lastRoundBet: number;
   betInput: string;
   gameInProgress: boolean;
   result: Result;
@@ -51,6 +52,7 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
       playerHand: new Hand([]),
       dealerHand: new Hand([]),
       bet: initialBet,
+      lastRoundBet: 0,
       betInput: String(initialBet),
       gameInProgress: false,
       result: Result.Pending,
@@ -250,6 +252,7 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
     this.setState((prev) => ({
       gameInProgress: false,
       result,
+      lastRoundBet: bet,
       gains: prev.gains + gains - bet, // Not updated upfront - only tracks the final outcome
     }));
   };
@@ -267,7 +270,7 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
   };
 
   render(): React.ReactNode {
-    const { playerHand, dealerHand, gameInProgress, result, wagerInvalid, gains } = this.state;
+    const { playerHand, dealerHand, gameInProgress, result, lastRoundBet, wagerInvalid, gains } = this.state;
 
     // Get the player totals to display.
     const playerHandValues = this.getHandDisplayValues(playerHand);
@@ -288,7 +291,6 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
             validBetCallback={() => {
               this.setState({
                 wagerInvalid: false,
-                result: Result.Pending,
               });
             }}
             invalidBetCallback={() => {
@@ -301,6 +303,9 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
           <Typography>
             {"Total earnings this session: "}
             <Money money={gains} />
+          </Typography>
+          <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+            Blackjack pays 3:2 &middot; Dealer stands on all 17s &middot; Leaving mid-hand forfeits active wager
           </Typography>
         </Box>
 
@@ -367,9 +372,9 @@ export class Blackjack extends React.Component<Record<string, never>, State> {
         {result !== Result.Pending && (
           <Typography>
             {result}&nbsp;
-            {result === Result.PlayerWon && <Money money={this.state.bet} />}
-            {result === Result.PlayerWonByBlackjack && <Money money={this.state.bet * 1.5} />}
-            {result === Result.DealerWon && <Money money={-this.state.bet} />}
+            {result === Result.PlayerWon && <Money money={lastRoundBet} />}
+            {result === Result.PlayerWonByBlackjack && <Money money={lastRoundBet * 1.5} />}
+            {result === Result.DealerWon && <Money money={-lastRoundBet} />}
           </Typography>
         )}
       </>

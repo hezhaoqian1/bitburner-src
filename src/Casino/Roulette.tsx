@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { Money } from "../ui/React/Money";
@@ -109,6 +110,7 @@ function Single(s: number): Strategy {
 export function Roulette(): React.ReactElement {
   const [rng] = useState(() => new WHRNG(new Date().getTime()));
   const [investment, setInvestment] = useState(initialBet);
+  const [wagerInvalid, setWagerInvalid] = useState(false);
   const [canPlay, setCanPlay] = useState(true);
   const [status, setStatus] = useState<string | JSX.Element>("waiting");
   const [n, setN] = useState(0);
@@ -140,7 +142,14 @@ export function Roulette(): React.ReactElement {
   }
 
   function play(strategy: Strategy): void {
-    if (!canPlay || investment <= 0 || reachedLimit() || !hasEnoughMoney(investment)) {
+    if (
+      !canPlay ||
+      wagerInvalid ||
+      !Number.isFinite(investment) ||
+      investment <= 0 ||
+      reachedLimit() ||
+      !hasEnoughMoney(investment)
+    ) {
       return;
     }
 
@@ -200,8 +209,10 @@ export function Roulette(): React.ReactElement {
     }, 1600);
   }
 
+  const betDisabled = !canPlay || wagerInvalid;
+
   return (
-    <>
+    <Box sx={{ maxWidth: "100%" }}>
       <Typography variant="h4">{currentNumber()}</Typography>
       <BetInput
         initialBet={initialBet}
@@ -210,254 +221,261 @@ export function Roulette(): React.ReactElement {
         setBet={(bet) => {
           setInvestment(bet);
         }}
+        validBetCallback={() => setWagerInvalid(false)}
+        invalidBetCallback={() => setWagerInvalid(true)}
       />
+      <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+        Payouts — Single: 36:1 &middot; Dozen (1–12 / 13–24 / 25–36): 2:1 &middot; Red/Black/Odd/Even/High/Low: 1:1
+      </Typography>
       <Typography variant="h4">{status}</Typography>
-      <table>
-        <tbody>
-          <tr>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(3)))}>
-                3
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(6)))}>
-                6
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(9)))}>
-                9
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(12)))}>
-                12
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(15)))}>
-                15
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(18)))}>
-                18
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(21)))}>
-                21
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(24)))}>
-                24
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(27)))}>
-                27
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(30)))}>
-                30
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(33)))}>
-                33
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(36)))}>
-                36
-              </Button>
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(2)))}>
-                2
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(5)))}>
-                5
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(8)))}>
-                8
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(11)))}>
-                11
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(14)))}>
-                14
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(17)))}>
-                17
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(20)))}>
-                20
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(23)))}>
-                23
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(26)))}>
-                26
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(29)))}>
-                29
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(32)))}>
-                32
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(35)))}>
-                35
-              </Button>
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(1)))}>
-                1
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(4)))}>
-                4
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(7)))}>
-                7
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(10)))}>
-                10
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(13)))}>
-                13
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(16)))}>
-                16
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(19)))}>
-                19
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(22)))}>
-                22
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(25)))}>
-                25
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(28)))}>
-                28
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(31)))}>
-                31
-              </Button>
-            </td>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(34)))}>
-                34
-              </Button>
-            </td>
-          </tr>
-          <tr>
-            <td colSpan={4}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Third1))}>
-                1 to 12
-              </Button>
-            </td>
-            <td colSpan={4}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Third2))}>
-                13 to 24
-              </Button>
-            </td>
-            <td colSpan={4}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Third3))}>
-                25 to 36
-              </Button>
-            </td>
-          </tr>
-          <tr>
-            <td colSpan={2}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Red))}>
-                Red
-              </Button>
-            </td>
-            <td colSpan={2}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Black))}>
-                Black
-              </Button>
-            </td>
-            <td colSpan={2}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Odd))}>
-                Odd
-              </Button>
-            </td>
-            <td colSpan={2}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Even))}>
-                Even
-              </Button>
-            </td>
-            <td colSpan={2}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.High))}>
-                High
-              </Button>
-            </td>
-            <td colSpan={2}>
-              <Button disabled={!canPlay} onClick={trusted(() => play(strategies.Low))}>
-                Low
-              </Button>
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <Button disabled={!canPlay} onClick={trusted(() => play(Single(0)))}>
-                0
-              </Button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </>
+      <Box sx={{ overflowX: "auto", maxWidth: "100%" }}>
+        <table>
+          <tbody>
+            <tr>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(3)))}>
+                  3
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(6)))}>
+                  6
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(9)))}>
+                  9
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(12)))}>
+                  12
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(15)))}>
+                  15
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(18)))}>
+                  18
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(21)))}>
+                  21
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(24)))}>
+                  24
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(27)))}>
+                  27
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(30)))}>
+                  30
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(33)))}>
+                  33
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(36)))}>
+                  36
+                </Button>
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(2)))}>
+                  2
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(5)))}>
+                  5
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(8)))}>
+                  8
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(11)))}>
+                  11
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(14)))}>
+                  14
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(17)))}>
+                  17
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(20)))}>
+                  20
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(23)))}>
+                  23
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(26)))}>
+                  26
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(29)))}>
+                  29
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(32)))}>
+                  32
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(35)))}>
+                  35
+                </Button>
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(1)))}>
+                  1
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(4)))}>
+                  4
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(7)))}>
+                  7
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(10)))}>
+                  10
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(13)))}>
+                  13
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(16)))}>
+                  16
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(19)))}>
+                  19
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(22)))}>
+                  22
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(25)))}>
+                  25
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(28)))}>
+                  28
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(31)))}>
+                  31
+                </Button>
+              </td>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(34)))}>
+                  34
+                </Button>
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={4}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Third1))}>
+                  1 to 12
+                </Button>
+              </td>
+              <td colSpan={4}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Third2))}>
+                  13 to 24
+                </Button>
+              </td>
+              <td colSpan={4}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Third3))}>
+                  25 to 36
+                </Button>
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={2}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Red))}>
+                  Red
+                </Button>
+              </td>
+              <td colSpan={2}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Black))}>
+                  Black
+                </Button>
+              </td>
+              <td colSpan={2}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Odd))}>
+                  Odd
+                </Button>
+              </td>
+              <td colSpan={2}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Even))}>
+                  Even
+                </Button>
+              </td>
+              <td colSpan={2}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.High))}>
+                  High
+                </Button>
+              </td>
+              <td colSpan={2}>
+                <Button disabled={betDisabled} onClick={trusted(() => play(strategies.Low))}>
+                  Low
+                </Button>
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <Button disabled={betDisabled} onClick={trusted(() => play(Single(0)))}>
+                  0
+                </Button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Box>
+    </Box>
   );
 }
