@@ -54,19 +54,45 @@ export function clearPendingUIShareJobs(): void {
 }
 
 export function calculateEffectiveSharedThreads(threads: number, cpuCores: number): number {
+  if (!Number.isFinite(threads) || threads <= 0 || !Number.isFinite(cpuCores) || cpuCores <= 0) {
+    return 0;
+  }
   const coreBonus = getCoreBonus(cpuCores);
-  return threads * calculateIntelligenceBonus(Player.skills.intelligence, 2) * coreBonus;
+  const effective = threads * calculateIntelligenceBonus(Player.skills.intelligence, 2) * coreBonus;
+  return Number.isFinite(effective) && effective > 0 ? effective : 0;
 }
 
 export function startSharing(threads: number, cpuCores: number): () => void {
+  if (!Number.isFinite(threads) || threads <= 0 || !Number.isFinite(cpuCores) || cpuCores <= 0) {
+    return () => {};
+  }
   const effectiveThreads = calculateEffectiveSharedThreads(threads, cpuCores);
+  if (!Number.isFinite(effectiveThreads) || effectiveThreads <= 0) {
+    return () => {};
+  }
+  if (!Number.isFinite(shareThreads) || shareThreads < 1) {
+    shareThreads = 1;
+  }
+  if (!Number.isFinite(shareThreads + effectiveThreads)) {
+    return () => {};
+  }
   shareThreads += effectiveThreads;
+  let stopped = false;
   return () => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    if (!Number.isFinite(shareThreads)) {
+      shareThreads = 1;
+      return;
+    }
+    const nextShareThreads = shareThreads - effectiveThreads;
     /**
      * Due to floating point inaccuracy, shareThreads may be slightly higher or lower than 1 after many times the player
      * shares their RAM. We need to make sure that it's not smaller than 1.
      */
-    shareThreads = clampNumber(shareThreads - effectiveThreads, 1);
+    shareThreads = Number.isFinite(nextShareThreads) ? clampNumber(nextShareThreads, 1) : 1;
     // shareThreads may be slightly higher than 1. Reset shareThreads if it's smaller than a threshold.
     if (shareThreads < 1.00001) {
       shareThreads = 1;
@@ -75,6 +101,9 @@ export function startSharing(threads: number, cpuCores: number): () => void {
 }
 
 export function calculateShareBonus(shareThreads: number): number {
+  if (!Number.isFinite(shareThreads) || shareThreads <= 1) {
+    return 1;
+  }
   const bonus = 1 + Math.log(shareThreads) / 25;
   if (!Number.isFinite(bonus)) {
     return 1;

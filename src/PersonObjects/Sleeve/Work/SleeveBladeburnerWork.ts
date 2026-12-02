@@ -143,6 +143,7 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
       return invalidWork();
     }
     const work = Generic_fromJSON(SleeveBladeburnerWork, value.data, SleeveBladeburnerWork.includedKeys);
+    work.type = SleeveWorkType.BLADEBURNER;
     work.actionId = validActionId;
     work.cyclesWorked = sanitizeNonNegativeWorkNumber(work.cyclesWorked, MAX_WORK_CYCLES);
     work.tasksCompleted = sanitizeNonNegativeWorkNumber(work.tasksCompleted);

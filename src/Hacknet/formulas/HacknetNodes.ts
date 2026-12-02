@@ -2,15 +2,18 @@ import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { HacknetNodeConstants } from "../data/Constants";
 
 export function calculateMoneyGainRate(level: number, ram: number, cores: number, mult: number): number {
+  const nodeMoneyMult = currentNodeMults.HacknetNodeMoney;
   if (
     !Number.isFinite(level) ||
     !Number.isFinite(ram) ||
     !Number.isFinite(cores) ||
     !Number.isFinite(mult) ||
+    !Number.isFinite(nodeMoneyMult) ||
     level <= 0 ||
     ram <= 0 ||
     cores <= 0 ||
-    mult <= 0
+    mult <= 0 ||
+    nodeMoneyMult <= 0
   ) {
     return 0;
   }
@@ -19,7 +22,7 @@ export function calculateMoneyGainRate(level: number, ram: number, cores: number
   const levelMult = level * gainPerLevel;
   const ramMult = Math.pow(1.035, ram - 1);
   const coresMult = (cores + 5) / 6;
-  return levelMult * ramMult * coresMult * mult * currentNodeMults.HacknetNodeMoney;
+  return levelMult * ramMult * coresMult * mult * nodeMoneyMult;
 }
 
 export function calculateLevelUpgradeCost(startingLevel: number, extraLevels = 1, costMult = 1): number {
@@ -118,7 +121,7 @@ export function calculateNodeCost(n: number, mult = 1): number {
   if (!Number.isFinite(n) || !Number.isFinite(mult) || mult < 0) {
     return Infinity;
   }
-  if (n <= 0) {
+  if (n <= 0 || mult === 0) {
     return 0;
   }
   return HacknetNodeConstants.BaseCost * Math.pow(HacknetNodeConstants.PurchaseNextMult, n - 1) * mult;

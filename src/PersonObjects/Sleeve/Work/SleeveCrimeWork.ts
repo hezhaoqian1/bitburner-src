@@ -10,6 +10,7 @@ import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { CONSTANTS } from "../../../Constants";
 import { calculateCrimeWorkStats } from "../../../Work/Formulas";
 import { MAX_WORK_CYCLES, sanitizeNonNegativeWorkNumber } from "../../../Work/Work";
+import { getEnumHelper } from "../../../utils/EnumHelper";
 
 const MAX_SLEEVE_CRIME_LOOP_ITERATIONS = 1_296_000;
 
@@ -100,9 +101,9 @@ export class SleeveCrimeWork extends SleeveBaseWork {
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveCrimeWork {
     const crimeWork = Generic_fromJSON(SleeveCrimeWork, value.data, SleeveCrimeWork.includedKeys);
-    if (typeof crimeWork.crimeType !== "string" || !Object.hasOwn(Crimes, crimeWork.crimeType)) {
-      crimeWork.crimeType = CrimeType.shoplift;
-    }
+    crimeWork.type = SleeveWorkType.CRIME;
+    const resolvedCrime = getEnumHelper("CrimeType").getMember(crimeWork.crimeType, { alwaysMatch: true });
+    crimeWork.crimeType = Object.hasOwn(Crimes, resolvedCrime) ? resolvedCrime : CrimeType.shoplift;
     crimeWork.cyclesWorked = sanitizeNonNegativeWorkNumber(crimeWork.cyclesWorked, MAX_WORK_CYCLES);
     crimeWork.tasksCompleted = sanitizeNonNegativeWorkNumber(crimeWork.tasksCompleted);
     return crimeWork;

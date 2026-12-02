@@ -46,12 +46,25 @@ FormatsNeedToChange.subscribe(() => {
   ThemeEvents.emit();
 });
 
+const MIN_FRACTIONAL_DIGITS = 0;
+const MAX_FRACTIONAL_DIGITS = 20;
+
+function sanitizeFractionalDigits(fractionalDigits: number, fallback = Settings.fractionalDigits): number {
+  const candidate = Number.isFinite(fractionalDigits)
+    ? Math.trunc(fractionalDigits)
+    : Number.isFinite(fallback)
+    ? Math.trunc(fallback)
+    : 3;
+  return Math.min(MAX_FRACTIONAL_DIGITS, Math.max(MIN_FRACTIONAL_DIGITS, candidate));
+}
+
 /** Makes a new formatter */
 function makeFormatter(fractionalDigits: number, otherOptions: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
+  const safeDigits = sanitizeFractionalDigits(fractionalDigits, 3);
   if (Settings.hideThousandsSeparator) otherOptions.useGrouping = false;
   return new Intl.NumberFormat([Settings.Locale, "en"], {
-    minimumFractionDigits: Settings.hideTrailingDecimalZeros ? 0 : fractionalDigits,
-    maximumFractionDigits: fractionalDigits,
+    minimumFractionDigits: Settings.hideTrailingDecimalZeros ? 0 : safeDigits,
+    maximumFractionDigits: safeDigits,
     ...otherOptions,
   });
 }
@@ -61,23 +74,25 @@ function getFormatter(
   formatList = digitFormats,
   options: Intl.NumberFormatOptions = {},
 ): Intl.NumberFormat {
-  if (formatList[fractionalDigits]) {
-    return formatList[fractionalDigits];
+  const safeDigits = sanitizeFractionalDigits(fractionalDigits, 3);
+  if (formatList[safeDigits]) {
+    return formatList[safeDigits];
   }
-  return (formatList[fractionalDigits] = makeFormatter(fractionalDigits, options));
+  return (formatList[safeDigits] = makeFormatter(safeDigits, options));
 }
 
 /** Display standard byte formatting. */
 export function formatBytes(n: number, fractionalDigits = 1): string {
-  return formatSize(n, fractionalDigits, 0);
+  return formatSize(n, sanitizeFractionalDigits(fractionalDigits, 1), 0);
 }
 
 /** Display standard ram formatting. */
 export function formatRam(n: number, fractionalDigits = 2): string {
-  return formatSize(n, fractionalDigits, 3);
+  return formatSize(n, sanitizeFractionalDigits(fractionalDigits, 2), 3);
 }
 
 function formatSize(n: number, fractionalDigits = 2, unitOffset = 3) {
+  const safeDigits = sanitizeFractionalDigits(fractionalDigits, 2);
   const base = Settings.UseIEC60027_2 ? 1024 : 1000;
   const nAbs = Math.abs(n);
 
@@ -86,7 +101,7 @@ function formatSize(n: number, fractionalDigits = 2, unitOffset = 3) {
   if (nAbs === Infinity) return `${n < 0 ? "-∞" : "∞"}${unitSuffixes.at(-1)}`;
 
   // Early return if using first suffix.
-  if (nAbs < base) return getFormatter(fractionalDigits).format(n) + unitSuffixes[unitOffset];
+  if (nAbs < base) return getFormatter(safeDigits).format(n) + unitSuffixes[unitOffset];
 
   const suffixIndex = Math.min(Math.floor(unitLogFn(nAbs) / unitLogDivisor) + unitOffset, unitSuffixes.length - 1);
   const scaleIndex = Math.max(0, suffixIndex - unitOffset);
@@ -95,7 +110,7 @@ function formatSize(n: number, fractionalDigits = 2, unitOffset = 3) {
   If display of e.g. 1,000.00GB instead of 1.00TB for 999.995GB, or 1,024.00GiB instead of 1.00TiB for 1,023.995GiB
   becomes an actual issue we can add smart rounding, but ram values like that really don't happen ingame so it's
   probably not worth the performance overhead to check and correct these. */
-  return getFormatter(fractionalDigits).format(scaled) + unitSuffixes[suffixIndex];
+  return getFormatter(safeDigits).format(scaled) + unitSuffixes[suffixIndex];
 }
 
 function formatExponential(n: number) {
@@ -106,15 +121,19 @@ function formatExponential(n: number) {
 export function formatPercent(n: number, fractionalDigits = 2, multStart = 1e6) {
   // NaN does not get formatted
   if (Number.isNaN(n)) return "NaN%";
+  const safeDigits = sanitizeFractionalDigits(fractionalDigits, 2);
   const nAbs = Math.abs(n);
 
   // Special handling for Infinities
-  if (nAbs * 100 === Infinity) return n < 0 ? "-∞%" : "∞%";
+  if (nAbs === Infinity) return n < 0 ? "-∞%" : "∞%";
 
   // Mult form. There are probably some areas in the game this wouldn't make sense, but they hopefully won't ever have huge %.
-  if (nAbs >= multStart) return "x" + formatNumber(n, fractionalDigits);
+  if (nAbs >= multStart) return "x" + formatNumber(n, safeDigits);
 
-  return getFormatter(fractionalDigits, percentFormats, { style: "percent" }).format(n);
+  // Guard finite values whose percent representation (n * 100) overflows Infinity (e.g., if multStart is set to Infinity)
+  if (nAbs * 100 === Infinity) return n < 0 ? "-∞%" : "∞%";
+
+  return getFormatter(safeDigits, percentFormats, { style: "percent" }).format(n);
 }
 
 export function formatNumber(
@@ -125,6 +144,7 @@ export function formatNumber(
 ) {
   // NaN does not get formatted
   if (Number.isNaN(n)) return "NaN";
+  const safeDigits = sanitizeFractionalDigits(fractionalDigits, Settings.fractionalDigits);
   const nAbs = Math.abs(n);
 
   // Special handling for Infinities
@@ -136,7 +156,7 @@ export function formatNumber(
   // Early return for non-suffix or if number and suffix are 0
   if (nAbs < suffixStart) {
     if (isInteger) return basicFormatter.format(n);
-    return getFormatter(fractionalDigits).format(n);
+    return getFormatter(safeDigits).format(n);
   }
 
   // Exponential form
@@ -144,15 +164,20 @@ export function formatNumber(
 
   // Calculate suffix index. 1000 = 10^3
   let suffixIndex = Math.floor(Math.log10(nAbs) / 3);
-
-  n /= numberExpList[suffixIndex];
-  // Todo: Find a better way to detect if number is rounding to 1000${suffix}, or find a simple way to truncate to x digits instead of rounding
-  // Detect if number rounds to 1000.000 (based on number of digits given)
-  if (Math.abs(n).toFixed(fractionalDigits).length === fractionalDigits + 5 && numberSuffixList[suffixIndex + 1]) {
-    suffixIndex += 1;
-    n = n < 0 ? -1 : 1;
+  if (suffixIndex >= numberSuffixList.length) {
+    return formatExponential(n);
   }
-  return getFormatter(fractionalDigits).format(n) + numberSuffixList[suffixIndex];
+
+  let scaled = n / numberExpList[suffixIndex];
+  // Detect if number rounds up to 1000 at the requested precision (including safeDigits === 0)
+  if (Number(Math.abs(scaled).toFixed(safeDigits)) >= 1000) {
+    suffixIndex += 1;
+    if (suffixIndex >= numberSuffixList.length) {
+      return formatExponential(n < 0 ? -1e33 : 1e33);
+    }
+    scaled = n < 0 ? -1 : 1;
+  }
+  return getFormatter(safeDigits).format(scaled) + numberSuffixList[suffixIndex];
 }
 
 /** Format a number without suffixes. Still show exponential form if >= 1e33. */

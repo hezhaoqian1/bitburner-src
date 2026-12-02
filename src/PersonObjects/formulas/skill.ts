@@ -50,25 +50,27 @@ export function calculateExp(skill: number, mult = 1): number {
 }
 
 export function calculateSkillProgress(exp: number, mult = 1): ISkillProgress {
-  const currentSkill = calculateSkill(exp, mult);
+  const safeExp = Number.isFinite(exp) ? exp : 0;
+  const currentSkill = calculateSkill(safeExp, mult);
   const nextSkill = currentSkill + 1;
 
   const baseExperience = calculateExp(currentSkill, mult);
   const nextExperience = calculateExp(nextSkill, mult);
 
-  const normalize = (value: number): number => ((value - baseExperience) * 100) / (nextExperience - baseExperience);
+  const denom = nextExperience - baseExperience;
+  const rawProgress = Number.isFinite(denom) && denom > 0 ? ((safeExp - baseExperience) * 100) / denom : 99.99;
+  const progress = clampNumber(Number.isFinite(rawProgress) ? rawProgress : 0, 0, 100);
 
-  const rawProgress = nextExperience - baseExperience !== 0 ? normalize(exp) : 99.99;
-  const progress = clampNumber(rawProgress, 0, 100);
-
-  const currentExperience = clampNumber(exp - baseExperience, 0);
-  const remainingExperience = clampNumber(nextExperience - exp, 0);
+  const rawCurrentExperience = safeExp - baseExperience;
+  const currentExperience = clampNumber(Number.isFinite(rawCurrentExperience) ? rawCurrentExperience : 0, 0);
+  const rawRemainingExperience = nextExperience - safeExp;
+  const remainingExperience = clampNumber(Number.isFinite(rawRemainingExperience) ? rawRemainingExperience : 0, 0);
 
   return {
     currentSkill,
     nextSkill,
     baseExperience,
-    experience: exp,
+    experience: safeExp,
     nextExperience,
     currentExperience,
     remainingExperience,

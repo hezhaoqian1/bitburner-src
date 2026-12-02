@@ -726,8 +726,8 @@ export class Sleeve extends Person implements SleevePerson {
   }
 
   takeDamage(amt: number): boolean {
-    if (typeof amt !== "number") {
-      console.warn(`Player.takeDamage() called without a numeric argument: ${amt}`);
+    if (typeof amt !== "number" || Number.isNaN(amt) || amt < 0) {
+      console.warn(`Sleeve.takeDamage() called with invalid argument: ${amt}`);
       return false;
     }
 
