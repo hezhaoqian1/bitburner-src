@@ -1,4 +1,6 @@
 import { makeSerializable } from "../../../utils/GenericReviver";
+import type { IReviverValue } from "../../../utils/JSONReviver";
+import { assertObject } from "../../../utils/TypeAssertion";
 import { Sleeve } from "../Sleeve";
 import { SleeveBaseWork, SleeveWorkType } from "./Work";
 import { calculateIntelligenceBonus } from "../../formulas/intelligence";
@@ -22,6 +24,12 @@ export class SleeveRecoveryWork extends SleeveBaseWork {
       type: SleeveWorkType.RECOVERY as const,
       nextCompletion: this.nextCompletion,
     };
+  }
+
+  /** Custom load handling */
+  static jsonReviver(value: IReviverValue): SleeveRecoveryWork {
+    assertObject(value.data);
+    return new SleeveRecoveryWork();
   }
 
   static includedKeys = makeSerializable("SleeveRecoveryWork", SleeveRecoveryWork);
