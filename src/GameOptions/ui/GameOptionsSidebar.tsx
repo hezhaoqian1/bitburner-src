@@ -63,6 +63,7 @@ export const GameOptionsSidebar = (props: IProps): React.ReactElement => {
   const [syncSteamAchievements, setSyncSteamAchievements] = useState(true);
 
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmForceKillOpen, setConfirmForceKillOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
 
   function startImport(): void {
@@ -148,7 +149,7 @@ export const GameOptionsSidebar = (props: IProps): React.ReactElement => {
           Save Game
         </Button>
         <Box sx={{ gridArea: "delete", "& .MuiButton-root": { height: "100%", width: "100%" } }}>
-          <DeleteGameButton />
+          <DeleteGameButton color="error" />
         </Box>
         <Tooltip title={<Typography>Export your game to a text file.</Typography>}>
           <Button onClick={() => props.export()} startIcon={<Download />} sx={{ gridArea: "export" }}>
@@ -181,13 +182,28 @@ export const GameOptionsSidebar = (props: IProps): React.ReactElement => {
         </Tooltip>
         <ConfirmationModal
           open={importSaveOpen}
-          onClose={() => setImportSaveOpen(false)}
+          onClose={() => {
+            setImportSaveOpen(false);
+            setImportData(null);
+          }}
           onConfirm={() => {
             confirmedImportGame().catch((error) => {
               console.error(error);
             });
           }}
-          additionalButton={<Button onClick={compareSaveGame}>Compare Save</Button>}
+          additionalButton={
+            <>
+              <Button onClick={compareSaveGame}>Compare Save</Button>
+              <Button
+                onClick={() => {
+                  setImportSaveOpen(false);
+                  setImportData(null);
+                }}
+              >
+                Cancel
+              </Button>
+            </>
+          }
           confirmationText={
             <>
               Importing a new game will <strong>completely wipe</strong> the current data!
@@ -240,12 +256,22 @@ export const GameOptionsSidebar = (props: IProps): React.ReactElement => {
             </Typography>
           }
         >
-          <Button onClick={() => props.forceKill()} sx={{ gridArea: "kill" }}>
+          <Button color="warning" onClick={() => setConfirmForceKillOpen(true)} sx={{ gridArea: "kill" }}>
             Force kill all active scripts
           </Button>
         </Tooltip>
+        <ConfirmationModal
+          open={confirmForceKillOpen}
+          onClose={() => setConfirmForceKillOpen(false)}
+          onConfirm={() => {
+            setConfirmForceKillOpen(false);
+            props.forceKill();
+          }}
+          confirmationText="Forcefully kill ALL running scripts across every server? Your script files will not be deleted, but all active script instances will stop immediately."
+          additionalButton={<Button onClick={() => setConfirmForceKillOpen(false)}>Cancel</Button>}
+        />
         <Box sx={{ gridArea: "reset", "& .MuiButton-root": { height: "100%", width: "100%" } }}>
-          <SoftResetButton onTriggered={props.softReset} />
+          <SoftResetButton color="warning" onTriggered={props.softReset} />
         </Box>
         <Tooltip
           title={

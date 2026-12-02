@@ -1,8 +1,10 @@
-import { Button, Typography } from "@mui/material";
+import { Box, Button, TextField, Typography } from "@mui/material";
 import React, { useCallback, useEffect, useState } from "react";
 import { Settings } from "../../Settings/Settings";
 import { getRecordKeys } from "../../Types/Record";
+import { ConfirmationModal } from "../../ui/React/ConfirmationModal";
 import { Modal } from "../../ui/React/Modal";
+import { useRerender } from "../../ui/React/hooks";
 import { ComplexPage } from "../../ui/Enums";
 import { KEY } from "../../utils/KeyboardEventKey";
 import {
@@ -18,7 +20,7 @@ import {
   KeyBindingEventType,
   mergePlayerDefinedKeyBindings,
   parseKeyCombinationToString,
-  SpoilerKeyBindingTypes,
+  resetCurrentKeyBindings,
   type KeyBindingType,
   type KeyCombination,
 } from "../../utils/KeyBindingUtils";
@@ -156,6 +158,9 @@ function SettingUpKeyBindingModal({
   );
 
   useEffect(() => {
+    if (!open) {
+      return;
+    }
     const currentKeyCombination = getKeyCombination(CurrentKeyBindings, keyBindingType, isPrimary);
     setCombination(currentKeyCombination);
     setConflicts(
@@ -173,13 +178,12 @@ function SettingUpKeyBindingModal({
      * if the player is setting key bindings is not easy for code in SidebarRoot, especially if we want to decouple
      * their logic and keep the dependency chain simple. It's best to do that by using the event system.
      */
-    if (open) {
-      document.addEventListener("keydown", handler);
-      KeyBindingEvents.emit(KeyBindingEventType.StartSettingUp);
-    } else {
+    document.addEventListener("keydown", handler);
+    KeyBindingEvents.emit(KeyBindingEventType.StartSettingUp);
+    return () => {
       document.removeEventListener("keydown", handler);
       KeyBindingEvents.emit(KeyBindingEventType.StopSettingUp);
-    }
+    };
   }, [open, keyBindingType, isPrimary, handler]);
 
   const onClickClear = () => {
@@ -222,8 +226,8 @@ function SettingUpKeyBindingModal({
         >
           {parseKeyCombinationToString(combination)}
         </Typography>
-        <Typography style={{ margin: "15px 0" }}>
-          {conflicts.size === 0 ? "No conflicts detected" : `Conflicts: ${[...conflicts]}`}
+        <Typography sx={{ my: 2, color: conflicts.size > 0 ? Settings.theme.warning : undefined }}>
+          {conflicts.size === 0 ? "No conflicts detected" : `Conflicts: ${[...conflicts].join(", ")}`}
         </Typography>
         <div style={{ margin: "10px 0" }}>
           <Button style={{ minWidth: "100px" }} onClick={onClickClear}>
@@ -247,7 +251,10 @@ function SettingUpKeyBindingModal({
 }
 
 export function KeyBindingPage(): React.ReactElement {
+  const rerender = useRerender();
   const [popupOpen, setPopupOpen] = useState(false);
+  const [confirmResetAllOpen, setConfirmResetAllOpen] = useState(false);
+  const [filterText, setFilterText] = useState("");
   const [keyBindingType, setKeyBindingType] = useState<KeyBindingType>(ComplexPage.Options);
   const [isPrimary, setIsPrimary] = useState(true);
 
@@ -255,6 +262,15 @@ export function KeyBindingPage(): React.ReactElement {
     setPopupOpen(true);
     setKeyBindingType(keyBindingType);
     setIsPrimary(isPrimary);
+  };
+
+  const resetAllBindings = () => {
+    for (const key of Object.keys(Settings.KeyBindings)) {
+      Reflect.deleteProperty(Settings.KeyBindings, key);
+    }
+    resetCurrentKeyBindings();
+    setConfirmResetAllOpen(false);
+    rerender();
   };
 
   const onClickHowToUse = () => {
@@ -283,58 +299,106 @@ export function KeyBindingPage(): React.ReactElement {
     );
   };
 
-  const keyBindingRows = getRecordKeys(CurrentKeyBindings)
-    .filter(
-      (keyBindingType) =>
-        knowAboutBitverse() || !(SpoilerKeyBindingTypes as unknown as string[]).includes(keyBindingType),
-    )
-    .map((keyBindingType) => {
-      return (
-        <tr key={keyBindingType}>
-          <td>
-            <Typography minWidth="250px">{keyBindingType}</Typography>
-          </td>
-          {[0, 1].map((value) => {
-            const isPrimary = value === 0;
-            return (
-              <td key={`${keyBindingType}-${value}`}>
-                <Button
-                  sx={{
-                    minWidth: "250px",
-                    color: `${
-                      isCustomKeyCombination(keyBindingType, isPrimary)
-                        ? Settings.theme.warning
-                        : Settings.theme.primary
-                    }`,
-                  }}
-                  onClick={() => showModal(keyBindingType, isPrimary)}
-                >
-                  {CurrentKeyBindings[keyBindingType][value] ? (
-                    parseKeyCombinationToString(CurrentKeyBindings[keyBindingType][value])
-                  ) : (
-                    // Use a non-breaking space to make the button fit to the parent td element.
-                    <>&nbsp;</>
-                  )}
-                </Button>
-              </td>
-            );
-          })}
-        </tr>
-      );
-    });
+  const normalizedFilter = filterText.trim().toLowerCase();
+  const visibleKeys = getRecordKeys(CurrentKeyBindings).filter((action) => {
+    if (!knowAboutBitverse() && isSpoilerKeyBindingType(action)) {
+      return false;
+    }
+    if (normalizedFilter === "") {
+      return true;
+    }
+    const primaryLabel = parseKeyCombinationToString(CurrentKeyBindings[action][0]);
+    const secondaryLabel = parseKeyCombinationToString(CurrentKeyBindings[action][1]);
+    return (
+      action.toLowerCase().includes(normalizedFilter) ||
+      primaryLabel.toLowerCase().includes(normalizedFilter) ||
+      secondaryLabel.toLowerCase().includes(normalizedFilter)
+    );
+  });
+
+  const keyBindingRows = visibleKeys.map((action) => {
+    return (
+      <tr key={action}>
+        <td>
+          <Typography sx={{ minWidth: "160px", pr: 1 }}>{action}</Typography>
+        </td>
+        {[0, 1].map((value) => {
+          const isPrimarySlot = value === 0;
+          return (
+            <td key={`${action}-${value}`}>
+              <Button
+                sx={{
+                  minWidth: "160px",
+                  width: "100%",
+                  color: `${
+                    isCustomKeyCombination(action, isPrimarySlot) ? Settings.theme.warning : Settings.theme.primary
+                  }`,
+                }}
+                onClick={() => showModal(action, isPrimarySlot)}
+              >
+                {CurrentKeyBindings[action][value] ? (
+                  parseKeyCombinationToString(CurrentKeyBindings[action][value])
+                ) : (
+                  // Use a non-breaking space to make the button fit to the parent td element.
+                  <>&nbsp;</>
+                )}
+              </Button>
+            </td>
+          );
+        })}
+      </tr>
+    );
+  });
 
   return (
     <GameOptionsPage title="Key Binding">
-      <Button onClick={onClickHowToUse}>How to use</Button>
-      <br />
-      <table>
-        <tbody>{keyBindingRows}</tbody>
-      </table>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1 }}>
+        <Button onClick={onClickHowToUse}>How to use</Button>
+        <Button color="warning" onClick={() => setConfirmResetAllOpen(true)}>
+          Reset All to Default
+        </Button>
+        <TextField
+          size="small"
+          value={filterText}
+          onChange={(e) => setFilterText(e.target.value)}
+          placeholder="Filter key bindings"
+          sx={{ minWidth: "200px", flexGrow: 1 }}
+          InputProps={
+            filterText.length > 0
+              ? {
+                  endAdornment: (
+                    <Button size="small" onClick={() => setFilterText("")}>
+                      Clear
+                    </Button>
+                  ),
+                }
+              : undefined
+          }
+        />
+      </Box>
+      <Box sx={{ overflowX: "auto", width: "100%" }}>
+        {keyBindingRows.length === 0 ? (
+          <Typography variant="body2" color="secondary" sx={{ my: 1 }}>
+            No key bindings match &quot;{filterText.trim()}&quot;.
+          </Typography>
+        ) : (
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <tbody>{keyBindingRows}</tbody>
+          </table>
+        )}
+      </Box>
       <SettingUpKeyBindingModal
         open={popupOpen}
         onClose={() => setPopupOpen(false)}
         keyBindingType={keyBindingType}
         isPrimary={isPrimary}
+      />
+      <ConfirmationModal
+        open={confirmResetAllOpen}
+        onClose={() => setConfirmResetAllOpen(false)}
+        onConfirm={resetAllBindings}
+        confirmationText="Reset all custom key bindings back to their default shortcuts?"
+        additionalButton={<Button onClick={() => setConfirmResetAllOpen(false)}>Cancel</Button>}
       />
     </GameOptionsPage>
   );

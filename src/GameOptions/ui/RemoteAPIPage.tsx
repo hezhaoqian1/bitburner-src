@@ -15,6 +15,10 @@ import { DocumentationLink } from "../../ui/React/DocumentationLink";
 import { RemoteFileApiConnectionEvents, RemoteFileApiConnectionSettingEvents } from "../../RemoteFileAPI/Remote";
 import { useRerender } from "../../ui/React/hooks";
 
+function validateReconnectionDelay(delay: number): string {
+  return !Number.isFinite(delay) || delay < 0 ? "Invalid reconnection delay" : "";
+}
+
 export const RemoteAPIPage = (): React.ReactElement => {
   const [remoteFileApiHostname, setRemoteFileApiHostname] = useState(Settings.RemoteFileApiAddress);
   const [hostnameError, setHostnameError] = useState(
@@ -25,7 +29,9 @@ export const RemoteAPIPage = (): React.ReactElement => {
   const [remoteFileApiReconnectionDelay, setRemoteFileApiReconnectionDelay] = useState(
     Settings.RemoteFileApiReconnectionDelay.toString(),
   );
-  const [reconnectionDelayError, setReconnectionDelayError] = useState("");
+  const [reconnectionDelayError, setReconnectionDelayError] = useState(
+    validateReconnectionDelay(Settings.RemoteFileApiReconnectionDelay),
+  );
 
   const rerender = useRerender();
 
@@ -150,6 +156,11 @@ export const RemoteAPIPage = (): React.ReactElement => {
             size={"medium"}
           />
           {portError && <Typography color={Settings.theme.error}>{portError}</Typography>}
+          {!portError && Settings.RemoteFileApiPort === 0 && (
+            <Typography variant="body2" color="secondary">
+              Port 0 disables Remote API connections. Set Port to 1–65535 (e.g. 12525) to connect.
+            </Typography>
+          )}
         </div>
       </Tooltip>
       <Tooltip
@@ -176,6 +187,7 @@ export const RemoteAPIPage = (): React.ReactElement => {
             }}
             value={remoteFileApiReconnectionDelay}
             onChange={handleRemoteFileApiReconnectionDelayChange}
+            onKeyDown={(e) => e.key == "Enter" && handleOnSubmitEvent(e)}
             placeholder="0"
             size={"medium"}
           />
@@ -191,18 +203,30 @@ export const RemoteAPIPage = (): React.ReactElement => {
         text="Use wss"
         tooltip={<>Use wss instead of ws when connecting to RFA clients.</>}
       />
-      <Button
-        disabled={!isRemoteFileApiConnectionLive() && !canCreateNewRemoteFileApiConnection()}
-        onClick={() => {
-          if (!isRemoteFileApiConnectionLive()) {
-            newRemoteFileApiConnection();
-          } else {
-            closeRemoteFileApiConnection();
-          }
-        }}
+      <Tooltip
+        title={
+          !isRemoteFileApiConnectionLive() && !canCreateNewRemoteFileApiConnection() ? (
+            <Typography>Set Port to 1–65535 (e.g. 12525) and enter a valid Hostname to connect.</Typography>
+          ) : (
+            ""
+          )
+        }
       >
-        {!isRemoteFileApiConnectionLive() ? "Connect" : "Disconnect"}
-      </Button>
+        <span>
+          <Button
+            disabled={!isRemoteFileApiConnectionLive() && !canCreateNewRemoteFileApiConnection()}
+            onClick={() => {
+              if (!isRemoteFileApiConnectionLive()) {
+                newRemoteFileApiConnection();
+              } else {
+                closeRemoteFileApiConnection();
+              }
+            }}
+          >
+            {!isRemoteFileApiConnectionLive() ? "Connect" : "Disconnect"}
+          </Button>
+        </span>
+      </Tooltip>
     </GameOptionsPage>
   );
 };

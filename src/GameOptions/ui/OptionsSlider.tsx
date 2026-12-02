@@ -1,5 +1,5 @@
 import { Slider, Tooltip, Typography, Box } from "@mui/material";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 interface IProps {
   initialValue: number;
@@ -10,20 +10,32 @@ interface IProps {
   tooltip: React.ReactElement;
   label: string;
   marks?: boolean;
+  formatValue?: (value: number) => string;
 }
 
 export const OptionsSlider = (props: IProps): React.ReactElement => {
   const [value, setValue] = useState(props.initialValue);
 
+  useEffect(() => {
+    setValue(props.initialValue);
+  }, [props.initialValue]);
+
   const onChange = (_evt: Event, newValue: number | number[]): void => {
     if (typeof newValue === "number") setValue(newValue);
   };
 
+  const displayValue = props.formatValue ? props.formatValue(value) : String(value);
+
   return (
     <Box>
-      <Tooltip title={<Typography>{props.tooltip}</Typography>}>
-        <Typography>{props.label}</Typography>
-      </Tooltip>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+        <Tooltip title={<Typography>{props.tooltip}</Typography>}>
+          <Typography>{props.label}</Typography>
+        </Tooltip>
+        <Typography variant="body2" color="secondary">
+          {displayValue}
+        </Typography>
+      </Box>
       <Slider
         value={value}
         onChange={onChange}
