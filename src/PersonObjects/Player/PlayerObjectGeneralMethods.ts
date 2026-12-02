@@ -394,7 +394,7 @@ export function getNextCompanyPosition(
 
 export function quitJob(this: PlayerObject, company: CompanyName, suppressDialog?: boolean): void {
   if (isCompanyWork(this.currentWork) && this.currentWork.companyName === company) {
-    this.finishWork(true);
+    this.finishWork(true, suppressDialog);
   }
   for (const sleeve of this.sleeves) {
     if (sleeve.currentWork?.type === SleeveWorkType.COMPANY && sleeve.currentWork.companyName === company) {

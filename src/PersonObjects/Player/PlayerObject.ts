@@ -149,8 +149,8 @@ function sanitizePlayerHp(raw: unknown): HP {
     typeof raw.current === "number" && Number.isFinite(raw.current) && raw.current >= 0
       ? raw.current === 0
         ? 0
-        : raw.current
-      : 10;
+        : Math.min(raw.current, max)
+      : max;
   return { current, max };
 }
 
@@ -505,13 +505,23 @@ export class PlayerObject extends Person implements IPlayer {
       player.bitNodeOptions = defaults;
     }
 
-    // Sanitize arrays & collections against null/non-array/corrupt entries
-    player.factions = Array.isArray(player.factions)
-      ? (player.factions as unknown[]).filter((fac): fac is FactionName => isMember("FactionName", fac))
-      : [];
-    player.factionInvitations = Array.isArray(player.factionInvitations)
-      ? (player.factionInvitations as unknown[]).filter((fac): fac is FactionName => isMember("FactionName", fac))
-      : [];
+    // Sanitize arrays & collections against null/non-array/corrupt/duplicate entries
+    const dedupeValidFactions = (raw: unknown): FactionName[] => {
+      if (!Array.isArray(raw)) {
+        return [];
+      }
+      const seen = new Set<FactionName>();
+      const result: FactionName[] = [];
+      for (const fac of raw as unknown[]) {
+        if (isMember("FactionName", fac) && !seen.has(fac)) {
+          seen.add(fac);
+          result.push(fac);
+        }
+      }
+      return result;
+    };
+    player.factions = dedupeValidFactions(player.factions);
+    player.factionInvitations = dedupeValidFactions(player.factionInvitations);
     if (!(player.factionRumors instanceof JSONSet)) {
       player.factionRumors = new JSONSet<FactionName>();
     } else {

@@ -142,7 +142,7 @@ export function prestigeAugmentation(): void {
   // Maintain invites to factions with the 'keepOnInstall' flag
   const maintainInvites = new Set<FactionName>();
   for (const facName of [...Player.factions, ...Player.factionInvitations]) {
-    if (Factions[facName].getInfo().keep) {
+    if (Factions[facName]?.getInfo().keep) {
       maintainInvites.add(facName);
     }
   }
@@ -454,6 +454,8 @@ export function prestigeSourceFile(isFlume: boolean): void {
   // Clear recent scripts
   recentScripts.splice(0, recentScripts.length);
   resetPidCounter();
+  ProgramsSeen.clear();
+  InvitationsSeen.clear();
   resetPostResetBannerDismissal();
 
   setInitialExpForPlayer();
