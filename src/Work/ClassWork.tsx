@@ -3,7 +3,7 @@ import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { CONSTANTS } from "../Constants";
 import { formatExp } from "../ui/formatNumber";
-import { ClassType, GymType, LocationName, UniversityClassType } from "@enums";
+import { ClassType, GymType, LocationName, LocationType, UniversityClassType } from "@enums";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { Money } from "../ui/React/Money";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
@@ -12,8 +12,10 @@ import { calculateClassEarnings as calculateClassEarningsRate } from "./Formulas
 import { PlayerBaseWork, WorkType, sanitizePlayerBaseWork } from "./Work";
 import { applyWorkStats, newWorkStats, sumWorkStats, WorkStats } from "./WorkStats";
 import { findEnumMember } from "../utils/helpers/enum";
-import { isMember } from "../utils/EnumHelper";
+import { getEnumHelper, isMember } from "../utils/EnumHelper";
 import { isObject } from "../utils/TypeAssertion";
+import { Locations } from "../Locations/Locations";
+import { invalidWork } from "./InvalidWork";
 
 export interface Class {
   type: ClassType;
@@ -163,6 +165,9 @@ export class ClassWork extends PlayerBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): ClassWork {
+    if (!isObject(value.data)) {
+      return invalidWork();
+    }
     const classWork = Generic_fromJSON(ClassWork, value.data, ClassWork.includedKeys);
     sanitizePlayerBaseWork(classWork, WorkType.CLASS, true);
     const rawClassType: unknown = classWork.classType;
@@ -172,7 +177,15 @@ export class ClassWork extends PlayerBaseWork {
           findEnumMember(GymType, rawClassType) ??
           UniversityClassType.computerScience
         : UniversityClassType.computerScience;
-    if (!isMember("LocationName", classWork.location)) {
+    const requiredLocationType = classWork.isGym() ? LocationType.Gym : LocationType.University;
+    const resolvedLocation = getEnumHelper("LocationName").getMember(classWork.location, { fuzzy: true });
+    if (
+      resolvedLocation !== undefined &&
+      Object.hasOwn(Locations, resolvedLocation) &&
+      Locations[resolvedLocation].types.includes(requiredLocationType)
+    ) {
+      classWork.location = resolvedLocation;
+    } else {
       classWork.location = classWork.isGym()
         ? LocationName.Sector12PowerhouseGym
         : LocationName.Sector12RothmanUniversity;

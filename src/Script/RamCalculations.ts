@@ -98,7 +98,10 @@ function parseOnlyRamCalculate(
    * We walk the dependency graph to calculate RAM usage, given that some identifiers
    * reference Netscript functions which have a RAM cost.
    */
-  let dependencyMap: Record<string, Set<string>> = {};
+  let dependencyMap: Record<string, Set<string> | undefined> = Object.create(null) as Record<
+    string,
+    Set<string> | undefined
+  >;
 
   // Scripts we've parsed.
   const completedParses = new Set();
@@ -174,7 +177,7 @@ function parseOnlyRamCalculate(
       unresolvedRefs.push(dep);
     }
   };
-  const loadedFns: Record<string, boolean> = {};
+  const loadedFns = new Set<string>();
   while (unresolvedRefs.length > 0) {
     const ref = unresolvedRefs.shift();
     if (ref === undefined) {
@@ -187,7 +190,11 @@ function parseOnlyRamCalculate(
         continue;
       }
       // This is a RAM override for the main module. We can end ram calculation immediately.
-      const [first] = dependencyMap[ref];
+      const overrideSet = dependencyMap[ref];
+      if (!overrideSet) {
+        continue;
+      }
+      const [first] = overrideSet;
       const override = Number(first);
       return { cost: override, entries: [{ type: "misc", name: "override", cost: override }] };
     }
@@ -226,10 +233,10 @@ function parseOnlyRamCalculate(
     // If it is, then we need to get its RAM cost.
     try {
       // Only count each function once
-      if (loadedFns[ref]) {
+      if (loadedFns.has(ref)) {
         continue;
       }
-      loadedFns[ref] = true;
+      loadedFns.add(ref);
 
       // This accounts for namespaces (Bladeburner, CodingContract, etc.)
       const findFunc = (
@@ -331,12 +338,18 @@ function parseOnlyCalculateDeps(
   // Everything from the global scope goes in ".". Everything else goes in ".function", where only
   // the outermost layer of functions counts.
   const globalKey = currentModule + memCheckGlobalKey;
-  const dependencyMap: Record<string, Set<string> | undefined> = {};
+  const dependencyMap: Record<string, Set<string> | undefined> = Object.create(null) as Record<
+    string,
+    Set<string> | undefined
+  >;
   dependencyMap[globalKey] = new Set<string>();
 
   // If we reference this internal name, we're really referencing that external name.
   // Filled when we import names from other modules.
-  const internalToExternal: Record<string, string | undefined> = {};
+  const internalToExternal: Record<string, string | undefined> = Object.create(null) as Record<
+    string,
+    string | undefined
+  >;
 
   const additionalModules: ScriptFilePath[] = [];
 
@@ -401,13 +414,15 @@ function parseOnlyCalculateDeps(
     if (typeof value !== "number") return;
 
     // Finally, we know the syntax checks out for applying the RAM override.
-    // But the value might be illegal.
-    if (!isFinite(value) || value < RamCostConstants.Base) return;
+    // But the value might be illegal (or overflow roundToTwo to Infinity).
+    if (!Number.isFinite(value) || value < RamCostConstants.Base) return;
+    const rounded = roundToTwo(value);
+    if (!Number.isFinite(rounded) || rounded < RamCostConstants.Base) return;
 
     // This is an unusual arrangement; the "function name" here is our special
     // case, and it is "depending on" the stringified value of our ram override
     // (which is not any kind of identifier).
-    dependencyMap[currentModule + specialReferenceRAM] = new Set([roundToTwo(value).toString()]);
+    dependencyMap[currentModule + specialReferenceRAM] = new Set([rounded.toString()]);
   }
 
   // If we discover a dependency identifier, state.key is the dependent identifier.

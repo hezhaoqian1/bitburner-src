@@ -12,6 +12,8 @@ import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { Reputation } from "../ui/React/Reputation";
 import { calculateFactionExp, calculateFactionRep } from "./Formulas";
 import { getEnumHelper } from "../utils/EnumHelper";
+import { isObject } from "../utils/TypeAssertion";
+import { invalidWork } from "./InvalidWork";
 
 interface FactionWorkParams {
   singularity: boolean;
@@ -47,6 +49,12 @@ export class FactionWork extends PlayerBaseWork {
   }
 
   process(cycles: number): boolean {
+    if (this.factionName === Player.gang?.facName) {
+      if (Player.currentWork === this) {
+        Player.finishWork(true, true);
+      }
+      return false;
+    }
     if (!Number.isFinite(cycles) || cycles <= 0) {
       return false;
     }
@@ -97,11 +105,33 @@ export class FactionWork extends PlayerBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): FactionWork {
+    if (!isObject(value.data)) {
+      return invalidWork();
+    }
+    const resolvedFaction = getEnumHelper("FactionName").getMember(value.data.factionName, { fuzzy: true });
+    if (!resolvedFaction || !Object.hasOwn(Factions, resolvedFaction)) {
+      return invalidWork();
+    }
+    const factionInfo = Factions[resolvedFaction].getInfo();
+    if (!factionInfo.offersWork()) {
+      return invalidWork();
+    }
     const factionWork = Generic_fromJSON(FactionWork, value.data, FactionWork.includedKeys);
-    factionWork.factionWorkType = getEnumHelper("FactionWorkType").getMember(factionWork.factionWorkType, {
-      alwaysMatch: true,
-    });
-    factionWork.factionName = getEnumHelper("FactionName").getMember(factionWork.factionName, { alwaysMatch: true });
+    factionWork.factionName = resolvedFaction;
+    const resolvedWorkType = getEnumHelper("FactionWorkType").getMember(factionWork.factionWorkType, { fuzzy: true });
+    const isOffered =
+      (resolvedWorkType === FactionWorkType.hacking && factionInfo.offerHackingWork) ||
+      (resolvedWorkType === FactionWorkType.field && factionInfo.offerFieldWork) ||
+      (resolvedWorkType === FactionWorkType.security && factionInfo.offerSecurityWork);
+    if (resolvedWorkType && isOffered) {
+      factionWork.factionWorkType = resolvedWorkType;
+    } else if (factionInfo.offerHackingWork) {
+      factionWork.factionWorkType = FactionWorkType.hacking;
+    } else if (factionInfo.offerFieldWork) {
+      factionWork.factionWorkType = FactionWorkType.field;
+    } else {
+      factionWork.factionWorkType = FactionWorkType.security;
+    }
     sanitizePlayerBaseWork(factionWork, WorkType.FACTION, true);
     return factionWork;
   }

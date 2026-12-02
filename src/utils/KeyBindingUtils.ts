@@ -40,7 +40,11 @@ export const GoToPageKeyBindingTypes = [
   ...SpoilerKeyBindingTypes,
 ] as const;
 
-export const ScriptEditorActionBindingTypes = [ScriptEditorAction.Save, ScriptEditorAction.GoToTerminal];
+export const ScriptEditorActionBindingTypes = [
+  ScriptEditorAction.Save,
+  ScriptEditorAction.GoToTerminal,
+  ScriptEditorAction.Run,
+] as const;
 
 export const KeyBindingTypes = [...GoToPageKeyBindingTypes, ...ScriptEditorActionBindingTypes] as const;
 
