@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import { Player } from "@player";
 import { Money } from "../ui/React/Money";
@@ -142,6 +144,7 @@ export function SlotMachine(): React.ReactElement {
   const [index, setIndex] = useState<number[]>([0, 0, 0, 0, 0]);
   const [locks, setLocks] = useState<number[]>([0, 0, 0, 0, 0]);
   const [investment, setInvestment] = useState(initialBet);
+  const [wagerInvalid, setWagerInvalid] = useState(false);
   const [canPlay, setCanPlay] = useState(true);
   const [status, setStatus] = useState<string | JSX.Element>("waiting");
   const lockTimeoutRef = useRef<number | null>(null);
@@ -213,6 +216,7 @@ export function SlotMachine(): React.ReactElement {
     if (
       playingRef.current ||
       !canPlay ||
+      wagerInvalid ||
       !Number.isFinite(investment) ||
       investment <= 0 ||
       reachedLimit() ||
@@ -282,9 +286,19 @@ export function SlotMachine(): React.ReactElement {
 
     const gains = totalPayout - bet;
     setStatus(
-      <>
-        {gains > 0 ? "gained" : "lost"} <Money money={Math.abs(gains)} />
-      </>,
+      gains > 0 ? (
+        <>
+          gained <Money money={gains} />
+        </>
+      ) : gains === 0 ? (
+        <>
+          broke even (<Money money={0} />)
+        </>
+      ) : (
+        <>
+          lost <Money money={Math.abs(gains)} />
+        </>
+      ),
     );
     setCanPlay(true);
   }
@@ -312,14 +326,33 @@ export function SlotMachine(): React.ReactElement {
           setBet={(bet) => {
             setInvestment(bet);
           }}
+          validBetCallback={() => setWagerInvalid(false)}
+          invalidBetCallback={() => setWagerInvalid(true)}
         />
         <div>
-          <Button onClick={trusted(play)} disabled={!canPlay}>
+          <Button onClick={trusted(play)} disabled={!canPlay || wagerInvalid}>
             Spin!
           </Button>
         </div>
 
         <Typography variant="h4">{status}</Typography>
+        <Paper sx={{ p: 1.5, my: 1.5, maxWidth: "460px" }}>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 0.5 }}>
+            Payout Multipliers (3 / 4 / 5 in a row across 9 paylines)
+          </Typography>
+          <Box sx={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 2, rowGap: 0.25 }}>
+            <Typography variant="body2"><b>$</b></Typography>
+            <Typography variant="body2" color="secondary">20× / 200× / 1,000×</Typography>
+            <Typography variant="body2"><b>@</b></Typography>
+            <Typography variant="body2" color="secondary">8× / 80× / 400×</Typography>
+            <Typography variant="body2"><b>♥, ?</b></Typography>
+            <Typography variant="body2" color="secondary">6× / 20× / 150×</Typography>
+            <Typography variant="body2"><b>D, E</b></Typography>
+            <Typography variant="body2" color="secondary">1× / 8× / 30×</Typography>
+            <Typography variant="body2"><b>A, B, C, *</b></Typography>
+            <Typography variant="body2" color="secondary">1× / 5× / 20×</Typography>
+          </Box>
+        </Paper>
         <Typography>Pay lines</Typography>
 
 <Typography sx={{ lineHeight: "1em", whiteSpace: "pre" }}>-----   ·····   ·····</Typography>

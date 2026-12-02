@@ -3,6 +3,8 @@ import type { InfiltrationStage } from "../InfiltrationStage";
 import type { Infiltration } from "../Infiltration";
 import { Player } from "@player";
 import { Button, Container, Paper, Typography } from "@mui/material";
+import { formatHp } from "../../ui/formatNumber";
+import { calculateDamageAfterFailingInfiltration } from "../utils";
 import { GameTimer } from "./GameTimer";
 import { Intro } from "./Intro";
 import { IntroModel } from "../model/IntroModel";
@@ -104,6 +106,10 @@ export function InfiltrationRoot(): React.ReactElement {
   if (!StageComponent) {
     throw new Error("Internal error: Unknown stage " + state.stage.constructor.name);
   }
+  const isVictoryStage = state.stage instanceof VictoryModel;
+  const damagePerFail = calculateDamageAfterFailingInfiltration(state.startingSecurityLevel);
+  const nextFailLethal = Number.isFinite(damagePerFail) && damagePerFail > 0 && Player.hp.current <= damagePerFail;
+
   return (
     <div style={{ display: "flex", alignItems: "center", minHeight: "calc(100vh - 16px)" }}>
       {state.stage instanceof IntroModel ? (
@@ -111,10 +117,25 @@ export function InfiltrationRoot(): React.ReactElement {
       ) : (
         <Container sx={{ pr: { md: "180px" } }}>
           <Paper sx={{ p: 1, mb: 1, display: "grid", justifyItems: "center", gap: 1 }}>
-            {!(state.stage instanceof VictoryModel) && (
-              <Button sx={{ width: "100%" }} onClick={cancel}>
-                Cancel Infiltration
-              </Button>
+            {!isVictoryStage && (
+              <>
+                <Button sx={{ width: "100%" }} onClick={cancel}>
+                  Cancel Infiltration
+                </Button>
+                <Typography
+                  variant="body2"
+                  color={nextFailLethal ? undefined : "secondary"}
+                  sx={nextFailLethal ? { color: "error.main", fontWeight: 600 } : undefined}
+                >
+                  {state.location.name} &middot; HP: {formatHp(Player.hp.current)} / {formatHp(Player.hp.max)} &middot;
+                  -{formatHp(damagePerFail)} HP/fail
+                </Typography>
+                {nextFailLethal && (
+                  <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600 }}>
+                    Next mistake hospitalizes you — Cancel is safe!
+                  </Typography>
+                )}
+              </>
             )}
             <Typography variant="h5">
               Level {state.level} / {state.maxLevel}

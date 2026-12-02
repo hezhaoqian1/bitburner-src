@@ -1,4 +1,4 @@
-import { Box, Button, Container, Paper, Typography } from "@mui/material";
+import { Box, Button, Container, Paper, Tooltip, Typography } from "@mui/material";
 import React, { useCallback } from "react";
 import { Settings } from "../../Settings/Settings";
 import { formatHp, formatMoney, formatNumberNoSuffix, formatPercent, formatReputation } from "../../ui/formatNumber";
@@ -79,6 +79,13 @@ export function Intro({ state }: IProps): React.ReactElement {
     timestampNow,
   );
   const marketRateMultiplier = calculateMarketDemandMultiplier(timestampNow, false);
+  const damagePerFail = calculateDamageAfterFailingInfiltration(state.startingSecurityLevel);
+  const safeCurrentHp = Number.isFinite(Player.hp.current) ? Math.max(0, Player.hp.current) : 0;
+  const survivableMistakes =
+    Number.isFinite(damagePerFail) && damagePerFail > 0
+      ? Math.max(0, Math.ceil(safeCurrentHp / damagePerFail) - 1)
+      : null;
+  const isTooSecure = state.startingDifficulty >= MaxDifficultyForInfiltration;
 
   const start = useCallback(() => state.startInfiltration(), [state]);
   const cancel = useCallback(() => state.cancel(), [state]);
@@ -112,10 +119,22 @@ export function Intro({ state }: IProps): React.ReactElement {
           <b>HP: {`${formatHp(Player.hp.current)} / ${formatHp(Player.hp.max)}`}</b>
         </Typography>
         <Typography variant="h6">
-          <b>
-            Lose {formatHp(calculateDamageAfterFailingInfiltration(state.startingSecurityLevel))} HP for each failure
-          </b>
+          <b>Lose {formatHp(damagePerFail)} HP for each failure</b>
         </Typography>
+        {survivableMistakes !== null && (
+          <Typography
+            variant="body2"
+            color={survivableMistakes === 0 ? undefined : "secondary"}
+            textAlign="center"
+            sx={survivableMistakes === 0 ? { color: "warning.main", fontWeight: 600, mb: 0.5 } : { mb: 0.5 }}
+          >
+            {survivableMistakes === 0
+              ? "You can survive 0 mistakes before hospitalization — any failure will hospitalize you!"
+              : `You can survive ${survivableMistakes} ${
+                  survivableMistakes === 1 ? "mistake" : "mistakes"
+                } before hospitalization.`}
+          </Typography>
+        )}
         <Typography variant="body2" color="secondary" textAlign="center" sx={{ maxWidth: "68ch", mb: 0.5 }}>
           Reaching 0 HP sends you to the Hospital (costs up to 10% of current cash, max $100k per HP lost). Cancelling
           voluntarily deals no extra damage or cash penalty.
@@ -140,7 +159,7 @@ export function Intro({ state }: IProps): React.ReactElement {
             <li>
               Market demand:{" "}
               {marketRateMultiplier >= 0
-                ? formatPercent(marketRateMultiplier, marketRateMultiplier !== 100 ? 3 : 0)
+                ? formatPercent(marketRateMultiplier, Math.abs(marketRateMultiplier - 1) > 1e-9 ? 3 : 0)
                 : `0% (${formatPercent(marketRateMultiplier)})`}{" "}
               (temporarily drops after each successful infiltration and recovers over time)
             </li>
@@ -212,9 +231,24 @@ export function Intro({ state }: IProps): React.ReactElement {
         </ul>
 
         <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", width: "100%" }}>
-          <Button onClick={start} disabled={state.startingDifficulty >= MaxDifficultyForInfiltration}>
-            Start
-          </Button>
+          <Tooltip
+            title={
+              isTooSecure ? (
+                <Typography>
+                  This location is too secure for your current abilities. Train Combat stats (Str/Def/Dex/Agi) and
+                  Charisma or choose an easier location.
+                </Typography>
+              ) : (
+                ""
+              )
+            }
+          >
+            <span style={{ display: "flex" }}>
+              <Button fullWidth onClick={start} disabled={isTooSecure}>
+                Start
+              </Button>
+            </span>
+          </Tooltip>
           <Button onClick={cancel}>Cancel</Button>
         </Box>
       </Paper>

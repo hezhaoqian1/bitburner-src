@@ -8,6 +8,7 @@ import type { Infiltration } from "../Infiltration";
 import type { VictoryModel } from "../model/VictoryModel";
 import { inviteToFaction } from "../../Faction/FactionHelpers";
 import { Factions } from "../../Faction/Factions";
+import { Modal } from "../../ui/React/Modal";
 import { Money } from "../../ui/React/Money";
 import { Reputation } from "../../ui/React/Reputation";
 import { formatNumberNoSuffix } from "../../ui/formatNumber";
@@ -29,17 +30,22 @@ interface IProps {
 let defaultFactionChoice: FactionName | "none" = "none";
 
 export function Victory({ state }: IProps): React.ReactElement {
+  const workFactions = Player.factions.filter((f) => Factions[f]?.getInfo().offersWork());
   /**
    * Use the working faction as the default choice in 2 cases:
    * - The player has not chosen a faction.
-   * - The current default choice is not in the faction list. It may happen after the player "prestiges".
+   * - The current default choice is not in the eligible work-offering faction list (e.g. after prestige or non-work faction).
    */
-  if (defaultFactionChoice === "none" || !Player.factions.includes(defaultFactionChoice)) {
-    defaultFactionChoice = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : "none";
+  if (defaultFactionChoice === "none" || !workFactions.includes(defaultFactionChoice)) {
+    const currentWorkFaction = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : null;
+    defaultFactionChoice =
+      currentWorkFaction !== null && workFactions.includes(currentWorkFaction) ? currentWorkFaction : "none";
   }
   const [factionName, setFactionName] = useState<string>(defaultFactionChoice);
+  const safeFactionName: FactionName | "none" = workFactions.find((f) => f === factionName) ?? "none";
   const claimedRef = useRef(false);
   const [claimed, setClaimed] = useState(false);
+  const [confirmQuitOpen, setConfirmQuitOpen] = useState(false);
 
   function claimOnce(): boolean {
     if (claimedRef.current) {
@@ -60,6 +66,7 @@ export function Victory({ state }: IProps): React.ReactElement {
     if (!claimOnce()) {
       return;
     }
+    setConfirmQuitOpen(false);
     finishInfiltration();
   }
 
@@ -95,14 +102,14 @@ export function Victory({ state }: IProps): React.ReactElement {
   }
 
   function trade(): void {
-    if (!getEnumHelper("FactionName").isMember(factionName)) {
+    if (!getEnumHelper("FactionName").isMember(safeFactionName) || !workFactions.includes(safeFactionName)) {
       return;
     }
     if (!claimOnce()) {
       return;
     }
-    Factions[factionName].playerReputation += repGain;
-    defaultFactionChoice = factionName;
+    Factions[safeFactionName].playerReputation += repGain;
+    defaultFactionChoice = safeFactionName;
     finishInfiltration();
   }
 
@@ -117,12 +124,11 @@ export function Victory({ state }: IProps): React.ReactElement {
     }
   }
 
-  const workFactions = Player.factions.filter((f) => Factions[f].getInfo().offersWork());
   const hasWorkFactions = workFactions.length > 0;
   let tradeDisabledTooltip = "";
   if (!hasWorkFactions) {
     tradeDisabledTooltip = "Join a faction that offers work first to trade intel for reputation.";
-  } else if (factionName === "none") {
+  } else if (safeFactionName === "none") {
     tradeDisabledTooltip = "Select a faction from the dropdown to trade intel for reputation.";
   }
 
@@ -142,8 +148,8 @@ export function Victory({ state }: IProps): React.ReactElement {
       </Typography>
       <Box sx={{ width: "fit-content" }}>
         <Box sx={{ width: "100%" }}>
-          <Select value={factionName} onChange={changeDropdown} sx={{ mr: 1 }}>
-            {defaultFactionChoice === "none" && (
+          <Select value={safeFactionName} onChange={changeDropdown} sx={{ mr: 1 }}>
+            {(defaultFactionChoice === "none" || safeFactionName === "none") && (
               <MenuItem key={"none"} value={"none"}>
                 {"none"}
               </MenuItem>
@@ -156,7 +162,7 @@ export function Victory({ state }: IProps): React.ReactElement {
           </Select>
           <Tooltip title={tradeDisabledTooltip ? <Typography>{tradeDisabledTooltip}</Typography> : ""}>
             <span>
-              <Button disabled={claimed || factionName === "none"} onClick={trade}>
+              <Button disabled={claimed || safeFactionName === "none"} onClick={trade}>
                 Trade for&nbsp;
                 <Reputation reputation={repGain} />
                 &nbsp;reputation
@@ -174,9 +180,35 @@ export function Victory({ state }: IProps): React.ReactElement {
           <Money money={moneyGain} />
         </Button>
       </Box>
-      <Button disabled={claimed} onClick={quitInfiltration} sx={{ width: "100%", mt: 1 }}>
-        Quit
-      </Button>
+      <Tooltip title={<Typography>Leave without claiming cash or reputation (still lowers market demand).</Typography>}>
+        <span style={{ width: "100%" }}>
+          <Button
+            color="warning"
+            disabled={claimed}
+            onClick={() => {
+              if (!claimedRef.current) {
+                setConfirmQuitOpen(true);
+              }
+            }}
+            sx={{ width: "100%", mt: 1 }}
+          >
+            Quit
+          </Button>
+        </span>
+      </Tooltip>
+      <Modal open={confirmQuitOpen && !claimed} onClose={() => setConfirmQuitOpen(false)}>
+        <Typography variant="h6">Leave Without Claiming Reward?</Typography>
+        <Typography sx={{ my: 1 }}>
+          You have not claimed your cash or faction reputation reward yet. Quitting now forfeits this reward and still
+          lowers market demand.
+        </Typography>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+          <Button color="warning" onClick={quitInfiltration}>
+            Forfeit &amp; Quit
+          </Button>
+          <Button onClick={() => setConfirmQuitOpen(false)}>Cancel</Button>
+        </Box>
+      </Modal>
     </Paper>
   );
 }
