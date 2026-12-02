@@ -1,5 +1,7 @@
 import { Player } from "@player";
 import { makeSerializable } from "../../../utils/GenericReviver";
+import type { IReviverValue } from "../../../utils/JSONReviver";
+import { assertObject } from "../../../utils/TypeAssertion";
 import { Sleeve } from "../Sleeve";
 import { SleeveBaseWork, SleeveWorkType } from "./Work";
 import { calculateIntelligenceBonus } from "../../formulas/intelligence";
@@ -23,6 +25,12 @@ export class SleeveSynchroWork extends SleeveBaseWork {
       type: SleeveWorkType.SYNCHRO as const,
       nextCompletion: this.nextCompletion,
     };
+  }
+
+  /** Custom load handling */
+  static jsonReviver(value: IReviverValue): SleeveSynchroWork {
+    assertObject(value.data);
+    return new SleeveSynchroWork();
   }
 
   static includedKeys = makeSerializable("SleeveSynchroWork", SleeveSynchroWork);

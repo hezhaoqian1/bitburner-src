@@ -9,6 +9,8 @@ import { calculateFactionExp, calculateFactionRep } from "../../../Work/Formulas
 import { Faction } from "../../../Faction/Faction";
 import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { getEnumHelper } from "../../../utils/EnumHelper";
+import { assertObject } from "../../../utils/TypeAssertion";
+import { invalidWork } from "../../../Work/InvalidWork";
 
 interface SleeveFactionWorkParams {
   factionWorkType: FactionWorkType;
@@ -63,11 +65,32 @@ export class SleeveFactionWork extends SleeveBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveFactionWork {
+    assertObject(value.data);
+    const resolvedFaction = getEnumHelper("FactionName").getMember(value.data.factionName, { fuzzy: true });
+    if (!resolvedFaction || !Object.hasOwn(Factions, resolvedFaction)) {
+      return invalidWork();
+    }
+    const factionInfo = Factions[resolvedFaction].getInfo();
+    if (!factionInfo.offersWork()) {
+      return invalidWork();
+    }
     const factionWork = Generic_fromJSON(SleeveFactionWork, value.data, SleeveFactionWork.includedKeys);
-    factionWork.factionWorkType = getEnumHelper("FactionWorkType").getMember(factionWork.factionWorkType, {
-      alwaysMatch: true,
-    });
-    factionWork.factionName = getEnumHelper("FactionName").getMember(factionWork.factionName, { alwaysMatch: true });
+    factionWork.type = SleeveWorkType.FACTION;
+    factionWork.factionName = resolvedFaction;
+    const resolvedWorkType = getEnumHelper("FactionWorkType").getMember(factionWork.factionWorkType, { fuzzy: true });
+    const isOffered =
+      (resolvedWorkType === FactionWorkType.hacking && factionInfo.offerHackingWork) ||
+      (resolvedWorkType === FactionWorkType.field && factionInfo.offerFieldWork) ||
+      (resolvedWorkType === FactionWorkType.security && factionInfo.offerSecurityWork);
+    if (resolvedWorkType && isOffered) {
+      factionWork.factionWorkType = resolvedWorkType;
+    } else if (factionInfo.offerHackingWork) {
+      factionWork.factionWorkType = FactionWorkType.hacking;
+    } else if (factionInfo.offerFieldWork) {
+      factionWork.factionWorkType = FactionWorkType.field;
+    } else {
+      factionWork.factionWorkType = FactionWorkType.security;
+    }
     return factionWork;
   }
 
