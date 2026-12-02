@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
-import { Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { Theme } from "@mui/material/styles";
 import { makeStyles } from "tss-react/mui";
 
@@ -121,10 +121,12 @@ const useStyles = makeStyles()((theme: Theme) => ({
     display: "flex",
     flexDirection: "column",
     height: "calc(100vh - 16px)",
+    position: "relative",
   },
   entries: {
     padding: 0,
-    overflow: "scroll",
+    overflowY: "auto",
+    overflowX: "hidden",
     flex: "0 1 auto",
     margin: "auto 0 0",
     contain: "layout style",
@@ -141,6 +143,7 @@ export function TerminalRoot(): React.ReactElement {
   const scrollHook = useRef<HTMLUListElement>(null);
   const rerender = useRerender();
   const [key, setKey] = useState(0);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
 
   // Virtualization & scroll-anchoring refs (mutated imperatively to avoid extra React state loops)
   const measuredHeightsRef = useRef<Map<number, number>>(new Map());
@@ -192,6 +195,7 @@ export function TerminalRoot(): React.ReactElement {
         prevFirstIdRef.current = null;
         pendingScrollDeltaRef.current = 0;
         selectionAnchorIdRef.current = null;
+        setIsScrolledUp(false);
         setKey((k) => k + 1);
       });
     };
@@ -311,6 +315,9 @@ export function TerminalRoot(): React.ReactElement {
     const wasAtBottom = isAtBottomRef.current;
     scrollTopRef.current = nextScrollTop;
     isAtBottomRef.current = nextIsAtBottom;
+    if (wasAtBottom !== nextIsAtBottom) {
+      setIsScrolledUp(!nextIsAtBottom);
+    }
     // Skip redundant re-render when programmatic scroll anchoring leaves scroll position unchanged
     if (
       (wasAtBottom && nextIsAtBottom) ||
@@ -329,7 +336,20 @@ export function TerminalRoot(): React.ReactElement {
   const handleCommandSubmit = useCallback(() => {
     isAtBottomRef.current = true;
     forceScrollToBottomRef.current = true;
+    setIsScrolledUp(false);
   }, []);
+
+  const handleJumpToBottom = useCallback(() => {
+    const el = scrollHook.current;
+    isAtBottomRef.current = true;
+    forceScrollToBottomRef.current = true;
+    setIsScrolledUp(false);
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      scrollTopRef.current = el.scrollTop;
+    }
+    rerender();
+  }, [rerender]);
 
   const items = Terminal.outputHistory;
   const totalItems = items.length;
@@ -578,6 +598,17 @@ export function TerminalRoot(): React.ReactElement {
           </li>
         )}
       </ul>
+      {isScrolledUp && (
+        <Box sx={{ position: "relative", height: 0, pointerEvents: "none" }}>
+          <Button
+            size="small"
+            onClick={handleJumpToBottom}
+            sx={{ position: "absolute", left: 16, bottom: 8, zIndex: 10, pointerEvents: "auto" }}
+          >
+            Jump to bottom
+          </Button>
+        </Box>
+      )}
       <TerminalInput
         hostname={Player.getCurrentServer().hostname}
         cwd={Terminal.cwd()}

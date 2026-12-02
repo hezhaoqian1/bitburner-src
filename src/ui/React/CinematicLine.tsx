@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Typography from "@mui/material/Typography";
 
 interface IProps {
@@ -6,41 +6,30 @@ interface IProps {
   onDone?: () => void;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export function CinematicLine(props: IProps): React.ReactElement {
+  const { text, onDone } = props;
   const [length, setLength] = useState(0);
-  const [done, setDone] = useState(false);
-
-  function advance(): void {
-    const newLength = length + 1;
-    setLength(newLength);
-    setDone(newLength >= props.text.length);
-  }
+  const done = length >= text.length;
+  const onDoneFiredRef = useRef(false);
 
   useEffect(() => {
-    if (done && props.onDone) {
-      props.onDone();
+    if (done) {
+      if (onDone && !onDoneFiredRef.current) {
+        onDoneFiredRef.current = true;
+        onDone();
+      }
       return;
     }
-    let cancel = false;
-    sleep(10)
-      .then(() => !cancel && advance())
-      .catch((error) => {
-        console.error(error);
-      });
-    return () => {
-      cancel = true;
-    };
-  });
+    const id = setTimeout(() => {
+      setLength((prev) => Math.min(text.length, prev + 1));
+    }, 10);
+    return () => clearTimeout(id);
+  }, [length, done, text.length, onDone]);
+
   return (
-    <>
-      <Typography>
-        {props.text.slice(0, length)}
-        {!done && <span>&#9608;</span>}
-      </Typography>
-    </>
+    <Typography>
+      {text.slice(0, length)}
+      {!done && <span>&#9608;</span>}
+    </Typography>
   );
 }

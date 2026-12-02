@@ -4,7 +4,10 @@ import { PortalModal } from "./PortalModal";
 import { CinematicText } from "../../ui/React/CinematicText";
 import { Player } from "@player";
 import { makeStyles } from "tss-react/mui";
+import type { Theme } from "@mui/material/styles";
+import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
+import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import { Settings } from "../../Settings/Settings";
@@ -13,7 +16,7 @@ import { CompletedProgramName } from "@enums";
 import { Modal } from "../../ui/React/Modal";
 import { DocumentationLink } from "../../ui/React/DocumentationLink";
 
-const useStyles = makeStyles()(() => ({
+const useStyles = makeStyles()((theme: Theme) => ({
   portal: {
     cursor: "pointer",
     fontFamily: "inherit",
@@ -22,22 +25,26 @@ const useStyles = makeStyles()(() => ({
     lineHeight: 1,
     padding: 0,
     "&:hover": {
-      color: "#fff",
+      color: theme.colors.white,
     },
   },
-  level0: {
-    color: Settings.theme.bnlvl0,
-  },
-  level1: {
-    color: Settings.theme.bnlvl1,
-  },
-  level2: {
-    color: Settings.theme.bnlvl2,
-  },
-  level3: {
-    color: Settings.theme.bnlvl3,
-  },
 }));
+
+function getBitNodeLevelColor(n: number, level: number): string {
+  if (n === 12 && level >= 2) {
+    return Settings.theme.bnlvl2;
+  }
+  if (level === 1) {
+    return Settings.theme.bnlvl1;
+  }
+  if (level === 2) {
+    return Settings.theme.bnlvl2;
+  }
+  if (level >= 3) {
+    return Settings.theme.bnlvl3;
+  }
+  return Settings.theme.bnlvl0;
+}
 
 function BitVerseMapRow({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
@@ -62,19 +69,7 @@ function BitNodePortal(props: IPortalProps): React.ReactElement {
     throw new Error(`Invalid BitNode: BitNode${props.n}`);
   }
 
-  let cssClass = classes.level0;
-  if (props.n === 12 && props.level >= 2) {
-    // Repeating BitNode
-    cssClass = classes.level2;
-  } else if (props.level === 1) {
-    cssClass = classes.level1;
-  } else if (props.level === 3) {
-    cssClass = classes.level3;
-  }
-  if (props.level === 2) {
-    cssClass = classes.level2;
-  }
-  cssClass = `${classes.portal} ${cssClass}`;
+  const levelColor = getBitNodeLevelColor(props.n, props.level);
 
   return (
     <>
@@ -90,30 +85,32 @@ function BitNodePortal(props: IPortalProps): React.ReactElement {
         }
       >
         {Settings.DisableASCIIArt ? (
-          <Button onClick={() => setPortalOpen(true)} sx={{ m: 2 }} aria-description={bitNode.tagline}>
-            <Typography>
+          <Button onClick={() => setPortalOpen(true)} sx={{ m: 1 }}>
+            <Box component="span" sx={{ color: levelColor }}>
               BitNode-{bitNode.number.toString()}: {bitNode.name}
-            </Typography>
+            </Box>
           </Button>
         ) : (
           <IconButton
             onClick={() => setPortalOpen(true)}
-            className={cssClass}
+            className={classes.portal}
+            sx={{ color: levelColor, "&:hover": { color: "#fff" } }}
             aria-label={`BitNode-${bitNode.number.toString()}: ${bitNode.name}`}
-            aria-description={bitNode.tagline}
           >
             O
           </IconButton>
         )}
       </Tooltip>
-      <PortalModal
-        open={portalOpen}
-        onClose={() => setPortalOpen(false)}
-        n={props.n}
-        level={props.level}
-        destroyedBitNode={props.destroyedBitNode}
-        flume={props.flume}
-      />
+      {portalOpen && (
+        <PortalModal
+          open={portalOpen}
+          onClose={() => setPortalOpen(false)}
+          n={props.n}
+          level={props.level}
+          destroyedBitNode={props.destroyedBitNode}
+          flume={props.flume}
+        />
+      )}
 
       {Settings.DisableASCIIArt && <br />}
     </>
@@ -205,6 +202,8 @@ interface IProps {
 export function BitverseRoot(props: IProps): React.ReactElement {
   const destroyed = Player.bitNodeN;
   const [destroySequence, setDestroySequence] = useState(!props.quick);
+  const [showDirectory, setShowDirectory] = useState(false);
+  const [directoryNode, setDirectoryNode] = useState<number | null>(null);
 
   if (destroySequence) {
     let cinematicLines;
@@ -252,7 +251,11 @@ export function BitverseRoot(props: IProps): React.ReactElement {
         "..............................................",
       ];
     }
-    return <CinematicText lines={cinematicLines} onDone={() => setDestroySequence(false)} auto={true} />;
+    return (
+      <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
+        <CinematicText lines={cinematicLines} onDone={() => setDestroySequence(false)} auto={true} />
+      </Box>
+    );
   }
 
   const nextSourceFileLvl = (n: number): number => {
@@ -266,10 +269,66 @@ export function BitverseRoot(props: IProps): React.ReactElement {
     return Math.min(max, lvl + Number(!props.flume));
   };
 
+  const orderedBitNodes = Object.values(BitNodes).sort((a, b) => a.number - b.number);
+  const legendItems = [
+    { label: "Lvl 0", color: Settings.theme.bnlvl0 },
+    { label: "Lvl 1", color: Settings.theme.bnlvl1 },
+    { label: "Lvl 2", color: Settings.theme.bnlvl2 },
+    { label: "Lvl 3", color: Settings.theme.bnlvl3 },
+  ];
+
+  const headerBar = (
+    <Paper
+      sx={{
+        p: 1.25,
+        mb: 2,
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 1.5,
+      }}
+    >
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+        <Typography variant="body2" color="secondary" sx={{ fontWeight: 600 }}>
+          Portal Levels:
+        </Typography>
+        {legendItems.map((item) => (
+          <Box key={item.label} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+            <Box component="span" sx={{ color: item.color, fontWeight: "bold", lineHeight: 1 }}>
+              O
+            </Box>
+            <Typography variant="body2" component="span">
+              {item.label}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+        <Typography variant="body2" component="span">
+          <DocumentationLink page="advanced/bitnode_recommendation_short_guide.md">
+            BitNode Recommendation Guide
+          </DocumentationLink>
+        </Typography>
+        {!Settings.DisableASCIIArt && (
+          <Button
+            size="small"
+            aria-pressed={showDirectory}
+            onClick={() => setShowDirectory((prev) => !prev)}
+            sx={showDirectory ? { borderColor: "primary.main", color: "primary.main", fontWeight: 700 } : undefined}
+          >
+            Browse All BitNodes
+          </Button>
+        )}
+      </Box>
+    </Paper>
+  );
+
   if (Settings.DisableASCIIArt) {
     return (
-      <>
-        {Object.values(BitNodes).map((node) => {
+      <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
+        {headerBar}
+        {orderedBitNodes.map((node) => {
           return (
             <BitNodePortal
               key={node.number}
@@ -285,44 +344,93 @@ export function BitverseRoot(props: IProps): React.ReactElement {
         <br />
         <br />
         <BitVerseLore flume={props.flume} />
-      </>
+      </Box>
     );
   }
 
   const n = nextSourceFileLvl;
   return (
-    // prettier-ignore
-    <>
-      <BitVerseMapRow>                          O                          </BitVerseMapRow>
-      <BitVerseMapRow>             |  O  O      |      O  O  |             </BitVerseMapRow>
-      <BitVerseMapRow>        O    |  | /     __|       \ |  |    O        </BitVerseMapRow>
-      <BitVerseMapRow>      O |    O  | |  <BitNodePortal n={15} level={n(15)} flume={props.flume} destroyedBitNode={destroyed} /> /  |  O    | |  O    | O      </BitVerseMapRow>
-      <BitVerseMapRow>    | | |    |  |_/  |/   |   \_  \_|  |    | | |    </BitVerseMapRow>
-      <BitVerseMapRow>  O | | | <BitNodePortal n={14} level={n(14)} flume={props.flume} destroyedBitNode={destroyed} />  |  | O__/    |   / \__ |  |  O | | | O  </BitVerseMapRow>
-      <BitVerseMapRow>  | | | | |  |  |   /    /|  O  /  \|  |  | | | | |  </BitVerseMapRow>
-      <BitVerseMapRow>O | | |  \|  |  O  /   _/ |    /    O  |  |/  | | | O</BitVerseMapRow>
-      <BitVerseMapRow>| | | |O  /  |  | O   /   |   O   O |  |  \  O| | | |</BitVerseMapRow>
-      <BitVerseMapRow>| | |/  \/  / __| | |/ \  |   \   | |__ \  \/  \| | |</BitVerseMapRow>
-      <BitVerseMapRow> \| O   |  |_/    |\|   \ <BitNodePortal n={13} level={n(13)} flume={props.flume} destroyedBitNode={destroyed} />    \__|    \_|  |   O |/ </BitVerseMapRow>
-      <BitVerseMapRow>  | |   |_/       | |    \|    /  |       \_|   | |  </BitVerseMapRow>
-      <BitVerseMapRow>   \|   /          \|     |   /  /          \   |/   </BitVerseMapRow>
-      <BitVerseMapRow>    |  <BitNodePortal n={10} level={n(10)} flume={props.flume} destroyedBitNode={destroyed} />            |     |  /  |            <BitNodePortal n={11} level={n(11)} flume={props.flume} destroyedBitNode={destroyed} />  |    </BitVerseMapRow>
-      <BitVerseMapRow>  <BitNodePortal n={9} level={n(9)} flume={props.flume} destroyedBitNode={destroyed} /> |  |            |     |     |            |  | <BitNodePortal n={12} level={n(12)} flume={props.flume} destroyedBitNode={destroyed} />  </BitVerseMapRow>
-      <BitVerseMapRow>  | |  |            /    / \    \            |  | |  </BitVerseMapRow>
-      <BitVerseMapRow>   \|  |           /  <BitNodePortal n={7} level={n(7)} flume={props.flume} destroyedBitNode={destroyed} /> /   \ <BitNodePortal n={8} level={n(8)} flume={props.flume} destroyedBitNode={destroyed} />  \           |  |/   </BitVerseMapRow>
-      <BitVerseMapRow>    \  |          /  / |     | \  \          |  /    </BitVerseMapRow>
-      <BitVerseMapRow>     \ \JUMP <BitNodePortal n={5} level={n(5)} flume={props.flume} destroyedBitNode={destroyed} />3R |  |  |     |  |  | R3<BitNodePortal n={6} level={n(6)} flume={props.flume} destroyedBitNode={destroyed} /> PMUJ/ /     </BitVerseMapRow>
-      <BitVerseMapRow>      \||    |   |  |  |     |  |  |   |    ||/      </BitVerseMapRow>
-      <BitVerseMapRow>       \|     \_ |  |  |     |  |  | _/     |/       </BitVerseMapRow>
-      <BitVerseMapRow>        \       \| /    \   /    \ |/       /        </BitVerseMapRow>
-      <BitVerseMapRow>         <BitNodePortal n={1} level={n(1)} flume={props.flume} destroyedBitNode={destroyed} />       |/   <BitNodePortal n={2} level={n(2)} flume={props.flume} destroyedBitNode={destroyed} />  | |  <BitNodePortal n={3} level={n(3)} flume={props.flume} destroyedBitNode={destroyed} />   \|       <BitNodePortal n={4} level={n(4)} flume={props.flume} destroyedBitNode={destroyed} />         </BitVerseMapRow>
-      <BitVerseMapRow>         |       |    |  | |  |    |       |         </BitVerseMapRow>
-      <BitVerseMapRow>          \JUMP3R|JUMP|3R| |R3|PMUJ|R3PMUJ/          </BitVerseMapRow>
+    <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
+      {headerBar}
+      {showDirectory && (
+        <Paper sx={{ p: 1.5, mb: 2 }}>
+          <Typography variant="h6" sx={{ mb: 1 }}>
+            BitNode Directory
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+              gap: 1,
+            }}
+          >
+            {orderedBitNodes.map((node) => {
+              const lvl = n(node.number);
+              const maxLvl = node.number === 12 ? "∞" : "3";
+              const levelColor = getBitNodeLevelColor(node.number, lvl);
+              return (
+                <Button
+                  key={node.number}
+                  onClick={() => setDirectoryNode(node.number)}
+                  sx={{ justifyContent: "flex-start", textAlign: "left", p: 1 }}
+                >
+                  <Box component="span" sx={{ display: "flex", flexDirection: "column", width: "100%" }}>
+                    <Box component="span" sx={{ color: levelColor, fontWeight: 700 }}>
+                      BitNode-{node.number}: {node.name}
+                    </Box>
+                    <Box component="span" sx={{ fontSize: "0.85em", color: "secondary.main" }}>
+                      SF Level: {lvl} / {maxLvl}
+                    </Box>
+                  </Box>
+                </Button>
+              );
+            })}
+          </Box>
+          {directoryNode !== null && (
+            <PortalModal
+              open={true}
+              onClose={() => setDirectoryNode(null)}
+              n={directoryNode}
+              level={n(directoryNode)}
+              destroyedBitNode={destroyed}
+              flume={props.flume}
+            />
+          )}
+        </Paper>
+      )}
+      {/* prettier-ignore */}
+      <>
+        <BitVerseMapRow>                          O                          </BitVerseMapRow>
+        <BitVerseMapRow>             |  O  O      |      O  O  |             </BitVerseMapRow>
+        <BitVerseMapRow>        O    |  | /     __|       \ |  |    O        </BitVerseMapRow>
+        <BitVerseMapRow>      O |    O  | |  <BitNodePortal n={15} level={n(15)} flume={props.flume} destroyedBitNode={destroyed} /> /  |  O    | |  O    | O      </BitVerseMapRow>
+        <BitVerseMapRow>    | | |    |  |_/  |/   |   \_  \_|  |    | | |    </BitVerseMapRow>
+        <BitVerseMapRow>  O | | | <BitNodePortal n={14} level={n(14)} flume={props.flume} destroyedBitNode={destroyed} />  |  | O__/    |   / \__ |  |  O | | | O  </BitVerseMapRow>
+        <BitVerseMapRow>  | | | | |  |  |   /    /|  O  /  \|  |  | | | | |  </BitVerseMapRow>
+        <BitVerseMapRow>O | | |  \|  |  O  /   _/ |    /    O  |  |/  | | | O</BitVerseMapRow>
+        <BitVerseMapRow>| | | |O  /  |  | O   /   |   O   O |  |  \  O| | | |</BitVerseMapRow>
+        <BitVerseMapRow>| | |/  \/  / __| | |/ \  |   \   | |__ \  \/  \| | |</BitVerseMapRow>
+        <BitVerseMapRow> \| O   |  |_/    |\|   \ <BitNodePortal n={13} level={n(13)} flume={props.flume} destroyedBitNode={destroyed} />    \__|    \_|  |   O |/ </BitVerseMapRow>
+        <BitVerseMapRow>  | |   |_/       | |    \|    /  |       \_|   | |  </BitVerseMapRow>
+        <BitVerseMapRow>   \|   /          \|     |   /  /          \   |/   </BitVerseMapRow>
+        <BitVerseMapRow>    |  <BitNodePortal n={10} level={n(10)} flume={props.flume} destroyedBitNode={destroyed} />            |     |  /  |            <BitNodePortal n={11} level={n(11)} flume={props.flume} destroyedBitNode={destroyed} />  |    </BitVerseMapRow>
+        <BitVerseMapRow>  <BitNodePortal n={9} level={n(9)} flume={props.flume} destroyedBitNode={destroyed} /> |  |            |     |     |            |  | <BitNodePortal n={12} level={n(12)} flume={props.flume} destroyedBitNode={destroyed} />  </BitVerseMapRow>
+        <BitVerseMapRow>  | |  |            /    / \    \            |  | |  </BitVerseMapRow>
+        <BitVerseMapRow>   \|  |           /  <BitNodePortal n={7} level={n(7)} flume={props.flume} destroyedBitNode={destroyed} /> /   \ <BitNodePortal n={8} level={n(8)} flume={props.flume} destroyedBitNode={destroyed} />  \           |  |/   </BitVerseMapRow>
+        <BitVerseMapRow>    \  |          /  / |     | \  \          |  /    </BitVerseMapRow>
+        <BitVerseMapRow>     \ \JUMP <BitNodePortal n={5} level={n(5)} flume={props.flume} destroyedBitNode={destroyed} />3R |  |  |     |  |  | R3<BitNodePortal n={6} level={n(6)} flume={props.flume} destroyedBitNode={destroyed} /> PMUJ/ /     </BitVerseMapRow>
+        <BitVerseMapRow>      \||    |   |  |  |     |  |  |   |    ||/      </BitVerseMapRow>
+        <BitVerseMapRow>       \|     \_ |  |  |     |  |  | _/     |/       </BitVerseMapRow>
+        <BitVerseMapRow>        \       \| /    \   /    \ |/       /        </BitVerseMapRow>
+        <BitVerseMapRow>         <BitNodePortal n={1} level={n(1)} flume={props.flume} destroyedBitNode={destroyed} />       |/   <BitNodePortal n={2} level={n(2)} flume={props.flume} destroyedBitNode={destroyed} />  | |  <BitNodePortal n={3} level={n(3)} flume={props.flume} destroyedBitNode={destroyed} />   \|       <BitNodePortal n={4} level={n(4)} flume={props.flume} destroyedBitNode={destroyed} />         </BitVerseMapRow>
+        <BitVerseMapRow>         |       |    |  | |  |    |       |         </BitVerseMapRow>
+        <BitVerseMapRow>          \JUMP3R|JUMP|3R| |R3|PMUJ|R3PMUJ/          </BitVerseMapRow>
+      </>
       <br />
       <br />
       <br />
       <br />
-      <BitVerseLore flume={props.flume}/>
-    </>
+      <BitVerseLore flume={props.flume} />
+    </Box>
   );
 }

@@ -36,7 +36,12 @@ export function BitNodeMultiplierDescription({ n, level, hideMultsIfCannotAccess
 
   return (
     <Box component={Paper} sx={{ mt: 1, p: 1 }}>
-      <ListItemButton disableGutters onClick={() => setOpen((old) => !old)} sx={{ padding: "4px 8px" }}>
+      <ListItemButton
+        disableGutters
+        aria-expanded={open}
+        onClick={() => setOpen((old) => !old)}
+        sx={{ padding: "4px 8px" }}
+      >
         <ListItemText primary={<Typography variant="h6">Bitnode Multipliers</Typography>} />
         {open ? <ExpandLess color="primary" /> : <ExpandMore color="primary" />}
       </ListItemButton>
@@ -59,7 +64,7 @@ export const BitNodeMultipliersDisplay = ({ n, level, hideMultsIfCannotAccessFea
   const mults = getBitNodeMultipliers(n, level ?? getBitNodeLevel(n));
 
   return (
-    <Box sx={{ columnCount: 2, columnGap: 1, mb: n === 1 ? 0 : -2 }}>
+    <Box sx={{ columnCount: { xs: 1, sm: 2 }, columnGap: 1, mb: n === 1 ? 0 : -2 }}>
       <GeneralMults n={n} mults={mults} />
       <SkillMults n={n} mults={mults} />
       <FactionMults n={n} mults={mults} />
@@ -110,23 +115,25 @@ const BNMultTable = (props: IBNMultTableProps): React.ReactElement => {
       ) : (
         value.name
       );
+      const rawMult = props.mults[key];
+      const formattedMult = Number.isFinite(rawMult) ? `${(rawMult * 100).toFixed(3)}%` : "N/A";
       return (
         <StatsRow
           key={`${props.sectionName}-${value.name}`}
           name={name}
-          data={{ content: value.content ?? `${(props.mults[key] * 100).toFixed(3)}%` }}
+          data={{ content: value.content ?? formattedMult }}
           color={value.color ?? Settings.theme.primary}
         />
       );
     });
 
   return rowsArray.length > 0 ? (
-    <span style={{ display: "inline-block", width: "100%", marginBottom: "16px" }}>
+    <Box sx={{ display: "inline-block", width: "100%", mb: 2, breakInside: "avoid" }}>
       <Typography variant="h6">{props.sectionName}</Typography>
       <Table>
         <TableBody>{rowsArray}</TableBody>
       </Table>
-    </span>
+    </Box>
   ) : (
     <></>
   );

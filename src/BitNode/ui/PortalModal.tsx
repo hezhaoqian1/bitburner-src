@@ -5,6 +5,7 @@ import { type BitNodeBooleanOptions } from "@nsdefs";
 import { enterBitNode } from "../../RedPill";
 import { BitNodes } from "../BitNode";
 import { Modal } from "../../ui/React/Modal";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import { BitNodeMultiplierDescription } from "./BitnodeMultipliersDescription";
@@ -113,22 +114,25 @@ export function PortalModal(props: IProps): React.ReactElement {
         bitNodeBooleanOptions={bitNodeBooleanOptions}
         callbacks={callbacks}
       ></BitNodeAdvancedOptions>
-      <br />
-      <Button
-        aria-label={`enter-bitnode-${bitNode.number.toString()}`}
-        autoFocus={true}
-        onClick={() => {
-          const bitNodeOptions = {
-            sourceFileOverrides,
-            intelligenceOverride,
-            ...bitNodeBooleanOptions,
-          };
-          enterBitNode(props.flume, props.destroyedBitNode, props.n, bitNodeOptions);
-          props.onClose();
-        }}
-      >
-        Enter BN{props.n}.{newLevel}
-      </Button>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 2 }}>
+        <Button
+          aria-label={`enter-bitnode-${bitNode.number.toString()}`}
+          onClick={() => {
+            const bitNodeOptions = {
+              sourceFileOverrides,
+              intelligenceOverride,
+              ...bitNodeBooleanOptions,
+            };
+            enterBitNode(props.flume, props.destroyedBitNode, props.n, bitNodeOptions);
+            props.onClose();
+          }}
+        >
+          Enter BN{props.n}.{newLevel}
+        </Button>
+        <Button color="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+      </Box>
     </Modal>
   );
 }

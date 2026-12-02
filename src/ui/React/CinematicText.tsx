@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { CinematicLine } from "./CinematicLine";
 import Typography from "@mui/material/Typography";
@@ -12,26 +12,46 @@ interface IProps {
 }
 
 export function CinematicText(props: IProps): React.ReactElement {
+  const { lines, additionalElement, auto, onDone } = props;
   const [i, setI] = useState(0);
-  const [done, setDone] = useState(false);
+  const done = i >= lines.length;
+  const autoDoneFiredRef = useRef(false);
 
-  function advance(): void {
-    const newI = i + 1;
-    setI(newI);
-    if (newI >= props.lines.length) {
-      if (props.onDone && props.auto) props.onDone();
-      setDone(true);
+  const triggerAutoDoneOnce = useCallback((): void => {
+    if (auto && onDone && !autoDoneFiredRef.current) {
+      autoDoneFiredRef.current = true;
+      onDone();
     }
-  }
+  }, [auto, onDone]);
+
+  const finishSequence = useCallback((): void => {
+    setI(lines.length);
+    triggerAutoDoneOnce();
+  }, [lines.length, triggerAutoDoneOnce]);
+
+  useEffect(() => {
+    if (done) {
+      triggerAutoDoneOnce();
+    }
+  }, [done, triggerAutoDoneOnce]);
+
+  const advance = useCallback((): void => {
+    setI((prev) => Math.min(lines.length, prev + 1));
+  }, [lines.length]);
 
   return (
     <>
-      {props.lines.slice(0, i).map((line, i) => (
-        <Typography key={i}>{line}</Typography>
+      {lines.slice(0, i).map((line, idx) => (
+        <Typography key={idx}>{line}</Typography>
       ))}
-      {props.lines.length > i && <CinematicLine key={i} text={props.lines[i]} onDone={advance} />}
-      {done && props.additionalElement}
-      {!props.auto && props.onDone && done && <Button onClick={props.onDone}>Continue...</Button>}
+      {!done && lines.length > i && <CinematicLine key={i} text={lines[i]} onDone={advance} />}
+      {!done && (
+        <Button size="small" onClick={finishSequence} sx={{ mt: 1 }}>
+          Skip
+        </Button>
+      )}
+      {done && additionalElement}
+      {!auto && onDone && done && <Button onClick={onDone}>Continue...</Button>}
     </>
   );
 }
