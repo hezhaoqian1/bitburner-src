@@ -119,9 +119,12 @@ export const ServerDetailsModal = ({
   const serverState = getServerState(server.hostname);
   const isLabServer = isLabyrinthServer(server.hostname);
   const recentLogs = serverState.serverLogs.slice(0, 5);
-  const ramBlock = server.blockedRam;
-  const blockedRamString = ramBlock ? formatToMaxDigits(ramBlock, 1) + "+" : "";
-  const usedRamString = formatToMaxDigits(server.ramUsed - ramBlock, 1);
+  const ramBlock = Number.isFinite(server.blockedRam) && server.blockedRam > 0 ? server.blockedRam : 0;
+  const scriptRamUsed = Number.isFinite(server.ramUsed) ? Math.max(0, server.ramUsed - ramBlock) : 0;
+  const formattedBlockedRam = formatToMaxDigits(ramBlock, 2);
+  const formattedScriptRam = formatToMaxDigits(scriptRamUsed, 2);
+  const blockedRamString = ramBlock > 0 ? formatToMaxDigits(ramBlock, 1) + "+" : "";
+  const usedRamString = formatToMaxDigits(scriptRamUsed, 1);
   const serverRamString = `RAM in use: ${blockedRamString}${usedRamString}/${server.maxRam} GB`;
   const relayFlagEnabled = isDarknetFlagEnabled("darknetSignalRelay");
   const cacheBoostFlagEnabled = isDarknetFlagEnabled("darknetRelayCacheBoost");
@@ -338,8 +341,11 @@ export const ServerDetailsModal = ({
   const logContent = recentLogs.map((log, index) => (
     <pre
       key={index}
-      color="secondary"
-      style={{ borderLeft: "1px solid grey", paddingLeft: "3px", whiteSpace: "pre-wrap" }}
+      style={{
+        borderLeft: "1px solid grey",
+        paddingLeft: "3px",
+        whiteSpace: "pre-wrap",
+      }}
     >
       {typeof log.message === "string"
         ? log.message
@@ -358,11 +364,18 @@ export const ServerDetailsModal = ({
   return (
     <Modal open={open} onClose={onClose} removeFocus={false} sx={{ zIndex: logBoxBaseZIndex - 1 }}>
       <>
-        <Container sx={{ width: "calc(min(900px, 80vw))", minHeight: "500px" }}>
+        <Container sx={{ width: "min(860px, 74vw)", maxWidth: "100%", minHeight: "500px" }}>
           <div className={classes.inlineFlexBox}>
-            <Typography variant="h5" color={server.hasAdminRights ? "primary" : "secondary"} onClick={copyHostname}>
-              {server.hostname}
-            </Typography>
+            <Tooltip title="Click to copy hostname">
+              <Typography
+                variant="h5"
+                color={server.hasAdminRights ? "primary" : "secondary"}
+                onClick={copyHostname}
+                sx={{ cursor: "pointer" }}
+              >
+                {server.hostname}
+              </Typography>
+            </Tooltip>
             <Tooltip title={`Server Model: ${server.modelId}`}>
               <SvgIcon component={icon} color="secondary" />
             </Tooltip>
@@ -375,9 +388,7 @@ export const ServerDetailsModal = ({
               <Typography color="secondary">IP: {server.ip}</Typography>
               <Typography color="secondary">Required charisma: {server.requiredCharismaSkill}</Typography>
               <Tooltip
-                title={`Ram blocked by server owner: ${ramBlock} GB. Ram in use by scripts: ${
-                  server.ramUsed - ramBlock
-                } GB.`}
+                title={`Ram blocked by server owner: ${formattedBlockedRam} GB. Ram in use by scripts: ${formattedScriptRam} GB.`}
               >
                 <Typography color="secondary">{serverRamString}</Typography>
               </Tooltip>

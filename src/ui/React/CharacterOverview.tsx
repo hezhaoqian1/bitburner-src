@@ -86,7 +86,27 @@ export function Val({ name, color }: ValProps): React.ReactElement {
       </Tooltip>
     );
   }
+  if (name === "Money" && Number.isFinite(Player.money) && Player.money < 0) {
+    return (
+      <Tooltip title="In debt — your balance is negative.">
+        <Typography color={color}>{formattedVals[name]()}</Typography>
+      </Tooltip>
+    );
+  }
   return <Typography color={color}>{formattedVals[name]()}</Typography>;
+}
+
+function HpRowLabel({ color }: { color?: string }): React.ReactElement {
+  const [injured, setInjured] = useState(Player.hp.current < Player.hp.max);
+  useEffect(() => {
+    const clearSubscription = OverviewEventEmitter.subscribe(() => setInjured(Player.hp.current < Player.hp.max));
+    return clearSubscription;
+  }, []);
+  const label = <Typography color={color}>HP&nbsp;</Typography>;
+  if (!injured) {
+    return label;
+  }
+  return <Tooltip title="Visit the Hospital in your city to heal lost HP.">{label}</Tooltip>;
 }
 
 interface DataRowProps {
@@ -102,7 +122,7 @@ export function DataRow({ name, showBar, color, cellType }: DataRowProps): React
     <>
       <TableRow>
         <TableCell component="th" scope="row" classes={{ root: classes[cellType] }}>
-          <Typography color={color}>{name}&nbsp;</Typography>
+          {name === "HP" ? <HpRowLabel color={color} /> : <Typography color={color}>{name}&nbsp;</Typography>}
         </TableCell>
         <TableCell align="right" classes={{ root: classes[cellType] }}>
           <Val name={name} color={color} />
@@ -128,17 +148,22 @@ export function CharacterOverview({ parentOpen, save, killScripts }: OverviewPro
   const [killOpen, setKillOpen] = useState(false);
   const [hasIntelligence, setHasIntelligence] = useState(Player.skills.intelligence > 0);
   const [showBars, setShowBars] = useState(!Settings.DisableOverviewProgressBars);
+  const [autosaveDisabled, setAutosaveDisabled] = useState(Settings.AutosaveInterval === 0);
   useEffect(() => {
     if (!parentOpen) return; // No rerendering if overview is hidden, for performance
-    const interval = setInterval(() => {
+    const syncOverview = (): void => {
       setHasIntelligence(Player.skills.intelligence > 0);
       setShowBars(!Settings.DisableOverviewProgressBars);
+      setAutosaveDisabled(Settings.AutosaveInterval === 0);
       OverviewEventEmitter.emit(); // Tell every other updating component to update as well
-    }, 600);
+    };
+    syncOverview();
+    const interval = setInterval(syncOverview, 600);
     return () => clearInterval(interval);
   }, [parentOpen]);
   const { classes } = useStyles();
   const theme = useTheme();
+  const dividerColor = Settings.theme.welllight || theme.colors?.well || theme.palette.divider;
   return (
     <>
       <Table sx={{ display: "block", p: 1 }}>
@@ -177,21 +202,21 @@ export function CharacterOverview({ parentOpen, save, killScripts }: OverviewPro
           <BladeburnerText />
         </TableBody>
       </Table>
-      <Box sx={{ display: "flex", borderTop: `1px solid ${Settings.theme.welllight}` }}>
+      <Box sx={{ display: "flex", borderTop: `1px solid ${dividerColor}` }}>
         <Box sx={{ display: "flex", flex: 1, justifyContent: "flex-start", alignItems: "center" }}>
-          <IconButton aria-label="save game" onClick={save}>
-            <Tooltip title={Settings.AutosaveInterval !== 0 ? "Save game" : "Save game (auto-saves are disabled!)"}>
-              <SaveIcon color={Settings.AutosaveInterval !== 0 ? "primary" : "error"} />
-            </Tooltip>
-          </IconButton>
+          <Tooltip title={!autosaveDisabled ? "Save game" : "Save game (auto-saves are disabled!)"}>
+            <IconButton aria-label="save game" onClick={save}>
+              <SaveIcon color={!autosaveDisabled ? "primary" : "error"} />
+            </IconButton>
+          </Tooltip>
         </Box>
         <RemoteFileApiConnectionStatus showIcon={true} />
         <Box sx={{ display: "flex", flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
-          <IconButton aria-label="kill all scripts" onClick={() => setKillOpen(true)}>
-            <Tooltip title="Kill all running scripts">
+          <Tooltip title="Kill all running scripts">
+            <IconButton aria-label="kill all scripts" onClick={() => setKillOpen(true)}>
               <ClearAllIcon color="error" />
-            </Tooltip>
-          </IconButton>
+            </IconButton>
+          </Tooltip>
         </Box>
       </Box>
       <KillScriptsModal open={killOpen} onClose={() => setKillOpen(false)} killScripts={killScripts} />
@@ -225,13 +250,20 @@ function BladeburnerText(): React.ReactElement {
       ) : (
         <>
           <TableRow>
-            <TableCell component="th" scope="row" colSpan={2} classes={{ root: classes.cellNone }}>
+            <TableCell component="th" scope="row" colSpan={3} classes={{ root: classes.cellNone }}>
               <Typography>Bladeburner:</Typography>
             </TableCell>
           </TableRow>
           <TableRow>
-            <TableCell component="th" scope="row" colSpan={2} classes={{ root: classes.cellNone }}>
-              <ActionText action={action} />
+            <TableCell component="th" scope="row" colSpan={3} classes={{ root: classes.cellNone }}>
+              <Tooltip title="Click to open Bladeburner">
+                <Box
+                  onClick={() => Router.toPage(Page.Bladeburner)}
+                  sx={{ cursor: "pointer", "&:hover": { textDecoration: "underline" } }}
+                >
+                  <ActionText action={action} />
+                </Box>
+              </Tooltip>
             </TableCell>
           </TableRow>
         </>
@@ -271,7 +303,7 @@ function WorkInProgressOverview({
   return (
     <>
       <TableRow>
-        <TableCell component="th" scope="row" colSpan={2} classes={{ root: classes.workCell }}>
+        <TableCell component="th" scope="row" colSpan={3} classes={{ root: classes.workCell }}>
           <Tooltip title={<>{tooltip}</>}>
             <Typography className={classes.workHeader} sx={{ pt: 1, pb: 0.5 }}>
               {header}
@@ -280,14 +312,14 @@ function WorkInProgressOverview({
         </TableCell>
       </TableRow>
       <TableRow>
-        <TableCell component="th" scope="row" colSpan={2} classes={{ root: classes.workCell }}>
+        <TableCell component="th" scope="row" colSpan={3} classes={{ root: classes.workCell }}>
           <Typography className={classes.workSubtitles}>{children}</Typography>
         </TableCell>
       </TableRow>
       {useMemo(
         () => (
           <TableRow>
-            <TableCell component="th" scope="row" align="center" colSpan={2} classes={{ root: classes.cellNone }}>
+            <TableCell component="th" scope="row" align="center" colSpan={3} classes={{ root: classes.cellNone }}>
               <Tooltip title={<Typography>{focusTooltip}</Typography>}>
                 <Button sx={{ mt: 1 }} onClick={onClickFocusWork}>
                   Focus
@@ -307,6 +339,14 @@ function WorkInProgressOverview({
   );
 }
 
+function formatClampedPercent(completed: number, total: number): string {
+  if (!Number.isFinite(completed) || !Number.isFinite(total) || total <= 0) {
+    return "0.00%";
+  }
+  const pct = Math.max(0, Math.min(100, (completed / total) * 100));
+  return `${pct.toFixed(2)}%`;
+}
+
 function Work(): React.ReactElement {
   const rerender = useRerender();
   useEffect(() => {
@@ -321,11 +361,10 @@ function Work(): React.ReactElement {
   let innerText: ReactNode = "";
   if (isCrimeWork(Player.currentWork)) {
     const crime = Player.currentWork.getCrime();
-    const perc = (Player.currentWork.unitCompleted / crime.time) * 100;
 
     details = <>{Player.currentWork.crimeType}</>;
     header = <>You are attempting {Player.currentWork.getCrime().workName}</>;
-    innerText = <>{perc.toFixed(2)}%</>;
+    innerText = <>{formatClampedPercent(Player.currentWork.unitCompleted, crime.time)}</>;
   }
   if (isClassWork(Player.currentWork)) {
     details = <>{Player.currentWork.getClass().youAreCurrently}</>;
@@ -338,7 +377,7 @@ function Work(): React.ReactElement {
     header = <>Creating a program</>;
     innerText = (
       <>
-        {create.programName} {((create.unitCompleted / create.unitNeeded()) * 100).toFixed(2)}%
+        {create.programName} {formatClampedPercent(create.unitCompleted, create.unitNeeded())}
       </>
     );
   }
@@ -348,7 +387,7 @@ function Work(): React.ReactElement {
     header = <>Grafting an Augmentation</>;
     innerText = (
       <>
-        <strong>{((graft.unitCompleted / graft.unitNeeded()) * 100).toFixed(2)}%</strong> done
+        <strong>{formatClampedPercent(graft.unitCompleted, graft.unitNeeded())}</strong> done
       </>
     );
   }

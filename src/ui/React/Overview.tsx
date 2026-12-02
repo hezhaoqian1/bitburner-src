@@ -1,18 +1,20 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import Draggable, { DraggableEventHandler } from "react-draggable";
 import { makeStyles } from "tss-react/mui";
+import type { Theme } from "@mui/material/styles";
 import Collapse from "@mui/material/Collapse";
 import Paper from "@mui/material/Paper";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import EqualizerIcon from "@mui/icons-material/Equalizer";
 import SchoolIcon from "@mui/icons-material/School";
+import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import { Page, Router } from "../Router";
 import { Settings } from "../../Settings/Settings";
-import { Box, Button, Typography } from "@mui/material";
+import { Box, Button, Tooltip, Typography } from "@mui/material";
 import { debounce } from "lodash";
 
-const useStyles = makeStyles()({
+const useStyles = makeStyles()((theme: Theme) => ({
   overviewContainer: {
     position: "fixed",
     top: 0,
@@ -42,14 +44,14 @@ const useStyles = makeStyles()({
   },
 
   collapse: {
-    borderTop: `1px solid ${Settings.theme.welllight}`,
+    borderTop: `1px solid ${Settings.theme.welllight || theme.colors?.well || theme.palette.divider}`,
     margin: "0 auto",
   },
 
   icon: {
     fontSize: "24px",
   },
-});
+}));
 
 interface IProps {
   children: (parentOpen: boolean) => JSX.Element[] | JSX.Element | React.ReactElement[] | React.ReactElement;
@@ -72,9 +74,13 @@ export function Overview({ children, mode }: IProps): React.ReactElement {
   const CurrentIcon = open ? KeyboardArrowUpIcon : KeyboardArrowDownIcon;
   const LeftIcon = mode === "tutorial" ? SchoolIcon : EqualizerIcon;
   const header = mode === "tutorial" ? "Tutorial" : "Overview";
-  const handleStop: DraggableEventHandler = (e, data) => {
+  const handleStop: DraggableEventHandler = (_e, data) => {
     setX(data.x);
     setY(data.y);
+  };
+  const resetPosition = (): void => {
+    setX(0);
+    setY(0);
   };
 
   useEffect(() => {
@@ -127,7 +133,7 @@ export function Overview({ children, mode }: IProps): React.ReactElement {
   if (Router.page() === Page.BitVerse || Router.page() === Page.Loading || Router.page() === Page.Recovery)
     return <></>;
   return (
-    <Draggable handle=".drag" bounds="body" onStop={handleStop} defaultPosition={{ x, y }}>
+    <Draggable handle=".drag" cancel=".overview-no-drag" bounds="body" onStop={handleStop} position={{ x, y }}>
       <Paper className={classes.overviewContainer} square style={{ maxHeight: "100vh", overflowY: "auto" }}>
         <Box className="drag" onDoubleClick={() => setOpen((old) => !old)} ref={draggableRef}>
           <Box className={classes.header}>
@@ -135,21 +141,32 @@ export function Overview({ children, mode }: IProps): React.ReactElement {
             <Typography flexGrow={1} color="secondary">
               {header}
             </Typography>
-            <Button
-              aria-label="expand or collapse character overview"
-              variant="text"
-              size="small"
-              className={classes.visibilityToggle}
-            >
-              {
-                <CurrentIcon
-                  className={classes.icon}
-                  color="secondary"
-                  onClick={() => setOpen((old) => !old)}
-                  onTouchEnd={() => setOpen((old) => !old)}
-                />
-              }
-            </Button>
+            {(x !== 0 || y !== 0) && (
+              <Tooltip title={`Reset ${header} position`}>
+                <Button
+                  aria-label="reset overview position"
+                  variant="text"
+                  size="small"
+                  className={`${classes.visibilityToggle} overview-no-drag`}
+                  onClick={resetPosition}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  <RestartAltIcon className={classes.icon} color="secondary" />
+                </Button>
+              </Tooltip>
+            )}
+            <Tooltip title={open ? `Collapse ${header}` : `Expand ${header}`}>
+              <Button
+                aria-label="expand or collapse character overview"
+                variant="text"
+                size="small"
+                className={`${classes.visibilityToggle} overview-no-drag`}
+                onClick={() => setOpen((old) => !old)}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <CurrentIcon className={classes.icon} color="secondary" />
+              </Button>
+            </Tooltip>
           </Box>
         </Box>
         <Collapse in={open} className={classes.collapse}>

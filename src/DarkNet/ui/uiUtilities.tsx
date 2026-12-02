@@ -5,13 +5,30 @@ import { DWServerLogStyles } from "./dnetStyles";
 import { Settings } from "../../Settings/Settings";
 
 export const formatToMaxDigits = (value: number, maxDigits: number): string => {
-  if (value === 0) return "0";
-  return parseFloat(value.toFixed(maxDigits)).toString();
+  if (!Number.isFinite(value) || value === 0) return "0";
+  const safeDigits = Number.isFinite(maxDigits) ? Math.max(0, Math.min(20, Math.floor(maxDigits))) : 0;
+  const rounded = parseFloat(value.toFixed(safeDigits));
+  return Object.is(rounded, -0) ? "0" : rounded.toString();
 };
 
 export const copyToClipboard = (text: string): void => {
-  navigator.clipboard.writeText(text).catch((error) => console.error(error));
-  SnackbarEvents.emit(`Copied "${text}" to clipboard`, ToastVariant.SUCCESS, 2000);
+  const clipboard = navigator.clipboard;
+  if (!clipboard || !("writeText" in clipboard)) {
+    SnackbarEvents.emit("Clipboard API is unavailable in this environment.", ToastVariant.ERROR, 2500);
+    return;
+  }
+  try {
+    void Promise.resolve(clipboard.writeText(text)).then(
+      () => {
+        SnackbarEvents.emit(`Copied "${text}" to clipboard`, ToastVariant.SUCCESS, 2000);
+      },
+      () => {
+        SnackbarEvents.emit(`Failed to copy "${text}" to clipboard.`, ToastVariant.ERROR, 2500);
+      },
+    );
+  } catch {
+    SnackbarEvents.emit(`Failed to copy "${text}" to clipboard.`, ToastVariant.ERROR, 2500);
+  }
 };
 
 export const formatObjectWithColoredKeys = (obj: Record<string, unknown>, filteredKeys?: string[]) => {
