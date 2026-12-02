@@ -56,11 +56,12 @@ const calculateRelayBoostedAuthChaGain = (server: DarknetServer, threads: number
   return baseXp;
 };
 
-export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid: number) => {
-  Player.gainCharismaExp(calculateRelayBoostedAuthChaGain(server, threads, true));
+export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid: number): number => {
+  const xpGained = calculateRelayBoostedAuthChaGain(server, threads, true);
+  Player.gainCharismaExp(xpGained);
   addSessionToServer(server, pid);
 
-  if (server.hasAdminRights) return;
+  if (server.hasAdminRights) return xpGained;
 
   server.hasAdminRights = true;
   addClue(server);
@@ -85,10 +86,13 @@ export const handleSuccessfulAuth = (server: DarknetServer, threads: number, pid
     addCacheToServer(server, false);
   }
   DarknetEvents.emit();
+  return xpGained;
 };
 
-export const handleFailedAuth = (server: DarknetServer, threads: number) => {
-  Player.gainCharismaExp(calculateRelayBoostedAuthChaGain(server, threads, false));
+export const handleFailedAuth = (server: DarknetServer, threads: number): number => {
+  const xpGained = calculateRelayBoostedAuthChaGain(server, threads, false);
+  Player.gainCharismaExp(xpGained);
+  return xpGained;
 };
 
 /**
@@ -496,17 +500,22 @@ export const chargeServerMigration = (server: DarknetServer, threads = 1) => {
   const currentCharge = Number.isFinite(rawCurrentCharge) && rawCurrentCharge > 0 ? rawCurrentCharge : 0;
   const newCharge = Math.min(currentCharge + chargeIncrease, 1);
   setMigrationProgress(server.hostname, newCharge);
-  const result = {
-    chargeIncrease,
-    newCharge: newCharge,
-    xpGained: xpGained,
-  };
+  let migrated = false;
   if (newCharge >= 1) {
-    moveDarknetServer(server, 2, 4);
-    setMigrationProgress(server.hostname, 0);
-    DarknetEvents.emit();
+    const moved = moveDarknetServer(server, 2, 4);
+    const stillAlive = getDarknetServer(server.hostname) === server;
+    if (moved || !stillAlive) {
+      migrated = true;
+      setMigrationProgress(server.hostname, 0);
+      DarknetEvents.emit();
+    }
   }
-  return result;
+  return {
+    chargeIncrease,
+    newCharge,
+    xpGained,
+    migrated,
+  };
 };
 
 export const getStockPromotionSpeed = (server?: DarknetServer): number => {

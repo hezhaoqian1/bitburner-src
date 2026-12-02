@@ -192,13 +192,13 @@ export const getAuthResult = (
   responseTime = 0,
   pid = -1,
   logActivity = true,
-): { result: DarknetResult; response: PasswordResponse } => {
+): { result: DarknetResult; response: PasswordResponse; xpGained: number } => {
   const response = checkPassword(server, attemptedPassword, pid, responseTime);
   if (logActivity) {
     logPasswordAttempt(server, response, pid);
   }
   if (response.code === ResponseCodeEnum.Success) {
-    handleSuccessfulAuth(server, threads, pid);
+    const xpGained = handleSuccessfulAuth(server, threads, pid);
     return {
       result: {
         success: true,
@@ -206,16 +206,26 @@ export const getAuthResult = (
         message: GenericResponseMessage.Success,
       },
       response: response,
+      xpGained,
     };
   }
-  handleFailedAuth(server, threads);
+  const xpGained = handleFailedAuth(server, threads);
+  const failureCode =
+    response.code === ResponseCodeEnum.NotEnoughCharisma
+      ? ResponseCodeEnum.NotEnoughCharisma
+      : ResponseCodeEnum.AuthFailure;
+  const failureMessage =
+    failureCode === ResponseCodeEnum.NotEnoughCharisma
+      ? GenericResponseMessage.NotEnoughCharisma
+      : GenericResponseMessage.AuthFailure;
   return {
     result: {
       success: false,
-      code: ResponseCodeEnum.AuthFailure,
-      message: GenericResponseMessage.AuthFailure,
+      code: failureCode,
+      message: failureMessage,
     },
     response: response,
+    xpGained,
   };
 };
 

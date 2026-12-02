@@ -8,7 +8,6 @@ import {
   analyzeDarknetRelayBackbone,
   analyzeDarknetTopologyHealth,
   calculateAuthenticationTime,
-  calculatePasswordAttemptChaGain,
   calculateStockPromotionAmount,
   chargeServerMigration,
   checkDarknetServer,
@@ -344,7 +343,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       const targetHost = helpers.string(ctx, "host", _host);
       const password = helpers.string(ctx, "password", _password);
       const additionalMsec = helpers.number(ctx, "additionalMsec", _additionalMsec ?? 0);
-      if (additionalMsec < 0) {
+      if (!Number.isFinite(additionalMsec) || additionalMsec < 0) {
         throw helpers.errorMessage(ctx, `Invalid arguments: "additionalMsec" is not a positive integer`);
       }
       if (password.length > MAX_PASSWORD_LENGTH * 2) {
@@ -403,13 +402,13 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
 
         const authResult = getAuthResult(server, password, threads, networkDelay, ctx.workerScript.pid);
         const success = authResult.result.success;
-        const xp = formatNumber(calculatePasswordAttemptChaGain(server, threads, success), 1);
+        const xp = formatNumber(authResult.xpGained, 1);
         logger(ctx)(`Authentication on ${server.hostname} ${success ? "succeeded" : "failed"}. (Gained ${xp} cha xp)`);
 
         if (isLabyrinthServer(server.hostname)) {
           return {
             success: success,
-            code: success ? ResponseCodeEnum.Success : ResponseCodeEnum.AuthFailure,
+            code: authResult.response.code,
             message: authResult.response.message,
             data: authResult.response.data,
           };
@@ -417,8 +416,8 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
 
         return {
           success: success,
-          code: success ? ResponseCodeEnum.Success : ResponseCodeEnum.AuthFailure,
-          message: success ? GenericResponseMessage.Success : GenericResponseMessage.AuthFailure,
+          code: authResult.result.code,
+          message: authResult.result.message,
         };
       });
     },
@@ -742,6 +741,18 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         }));
       }
       const server = serverCheck.server;
+      if (server.hasStasisLink || !(server.maxRam > 0)) {
+        const message = server.hasStasisLink
+          ? `Cannot induce migration on '${server.hostname}' because it has an active stasis link.`
+          : `Cannot induce migration on '${server.hostname}' because it is frozen or offline.`;
+        logger(ctx)(message);
+        return helpers.netscriptDelay(ctx, 100).then(() => ({
+          success: false,
+          code: ResponseCodeEnum.Forbidden,
+          message,
+          progress: currentProgress,
+        }));
+      }
       const durationMs = getMigrationInductionDuration(server);
       logger(ctx)(
         durationMs < 6000
@@ -770,6 +781,18 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           }));
         }
         const server = serverCheck.server;
+        if (server.hasStasisLink || !(server.maxRam > 0)) {
+          const message = server.hasStasisLink
+            ? `Cannot induce migration on '${server.hostname}' because it has an active stasis link.`
+            : `Cannot induce migration on '${server.hostname}' because it is frozen or offline.`;
+          logger(ctx)(message);
+          return helpers.netscriptDelay(ctx, 100).then(() => ({
+            success: false,
+            code: ResponseCodeEnum.Forbidden,
+            message,
+            progress: getMigrationProgress(server.hostname),
+          }));
+        }
         const result = chargeServerMigration(server, ctx.workerScript.scriptRef.threads);
 
         logger(ctx)(
@@ -778,7 +801,18 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
           )}%. (Gained ${formatNumber(result.xpGained)} cha xp)`,
         );
         if (result.newCharge >= 1) {
-          logger(ctx)(`${server.hostname} has been migrated!`);
+          if (result.migrated) {
+            logger(ctx)(`${server.hostname} has been migrated!`);
+          } else {
+            const blockedMessage = `${server.hostname} migration is charged to 100%, but migration is currently blocked while the server is open or connected.`;
+            logger(ctx)(blockedMessage);
+            return {
+              success: false,
+              code: ResponseCodeEnum.Forbidden,
+              message: blockedMessage,
+              progress: result.newCharge,
+            };
+          }
         }
         return {
           success: true,
