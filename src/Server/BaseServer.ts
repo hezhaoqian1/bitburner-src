@@ -186,6 +186,27 @@ function sanitizeTextFilesMap(raw: unknown): JSONMap<TextFilePath, TextFile> {
   return sanitized;
 }
 
+function ensureUniqueLegacyFilePath<T extends ScriptFilePath | TextFilePath>(
+  existingMap: Map<T, unknown>,
+  candidatePath: T,
+): T {
+  if (!existingMap.has(candidatePath)) {
+    return candidatePath;
+  }
+  const lastSlash = candidatePath.lastIndexOf("/");
+  const dotIdx = candidatePath.lastIndexOf(".");
+  const hasExt = dotIdx > lastSlash;
+  const base = hasExt ? candidatePath.slice(0, dotIdx) : candidatePath;
+  const ext = hasExt ? candidatePath.slice(dotIdx) : "";
+  let suffix = 1;
+  let uniquePath = `${base}-${suffix}${ext}` as T;
+  while (existingMap.has(uniquePath)) {
+    suffix += 1;
+    uniquePath = `${base}-${suffix}${ext}` as T;
+  }
+  return uniquePath;
+}
+
 function migrateLegacyScripts(
   rawScripts: unknown,
   newDirectory: Directory,
@@ -217,8 +238,12 @@ function migrateLegacyScripts(
     }
     let newFilePath = resolveScriptFilePath(candidateFilename);
     if (!newFilePath) {
-      newFilePath = `${newDirectory}script${++invalidScriptCount}.js` as ScriptFilePath;
+      do {
+        newFilePath = `${newDirectory}script${++invalidScriptCount}.js` as ScriptFilePath;
+      } while (scripts.has(newFilePath));
       entry.content = `// Original path: ${candidateFilename}. Path was no longer valid\n` + entry.content;
+    } else {
+      newFilePath = ensureUniqueLegacyFilePath(scripts, newFilePath);
     }
     entry.filename = newFilePath;
     scripts.set(newFilePath, entry);
@@ -735,9 +760,12 @@ export abstract class BaseServer implements IServer {
 
       let newFilePath = resolveTextFilePath(rawOldName);
       if (!newFilePath) {
-        newFilePath = `${newDirectory}text${++invalidTextCount}.txt` as TextFilePath;
-        const originalFilename = typeof textFile.filename === "string" ? textFile.filename : "";
-        textFile.content = `// Original path: ${originalFilename}. Path was no longer valid\n` + textFile.content;
+        do {
+          newFilePath = `${newDirectory}text${++invalidTextCount}.txt` as TextFilePath;
+        } while (server.textFiles.has(newFilePath));
+        textFile.content = `// Original path: ${rawOldName}. Path was no longer valid\n` + textFile.content;
+      } else {
+        newFilePath = ensureUniqueLegacyFilePath(server.textFiles, newFilePath);
       }
       textFile.filename = newFilePath;
       server.textFiles.set(newFilePath, textFile);
