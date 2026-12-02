@@ -22,7 +22,7 @@ export function NetscriptCloud(): InternalAPI<Cloud> {
       const ram = helpers.number(ctx, "ram", _ram);
 
       const cost = getCloudServerCost(ram);
-      if (cost === Infinity) {
+      if (!Number.isFinite(cost)) {
         if (ram > getCloudServerMaxRam()) {
           helpers.log(ctx, () => `Invalid argument: ram='${ram}' must not be greater than CloudServerMaxRam`);
         } else {
@@ -59,7 +59,7 @@ export function NetscriptCloud(): InternalAPI<Cloud> {
       }
 
       const cost = getCloudServerCost(ram);
-      if (cost === Infinity) {
+      if (!Number.isFinite(cost)) {
         if (ram > getCloudServerMaxRam()) {
           helpers.log(ctx, () => `Invalid argument: ram='${ram}' must not be greater than CloudServerMaxRam`);
         } else {
@@ -69,7 +69,7 @@ export function NetscriptCloud(): InternalAPI<Cloud> {
         return "";
       }
 
-      if (Player.money < cost) {
+      if (cost < 0 || !(Player.money >= cost)) {
         helpers.log(ctx, () => `Not enough money to purchase cloud server. Need ${formatMoney(cost)}`);
         return "";
       }

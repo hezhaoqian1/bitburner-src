@@ -70,7 +70,7 @@ export function NetscriptGrafting(): InternalAPI<IGrafting> {
       const wasFocusing = Player.focus;
 
       const craftableAug = new GraftableAugmentation(Augmentations[augName]);
-      if (Player.money < craftableAug.cost) {
+      if (!Number.isFinite(craftableAug.cost) || craftableAug.cost < 0 || !(Player.money >= craftableAug.cost)) {
         helpers.log(ctx, () => `You don't have enough money to craft ${augName}`);
         return false;
       }
