@@ -47,8 +47,24 @@ export class FactionWork extends PlayerBaseWork {
   }
 
   process(cycles: number): boolean {
-    this.cyclesWorked += cycles;
-    this.getFaction().playerReputation += this.getReputationRate() * cycles;
+    if (!Number.isFinite(cycles) || cycles <= 0) {
+      return false;
+    }
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
+    this.cyclesWorked = Math.min(Number.MAX_SAFE_INTEGER, this.cyclesWorked + cycles);
+    const faction = this.getFaction();
+    if (!Number.isFinite(faction.playerReputation)) {
+      faction.playerReputation = 0;
+    }
+    const repGain = this.getReputationRate() * cycles;
+    if (!Number.isNaN(repGain) && repGain > 0) {
+      faction.playerReputation = Math.min(
+        Number.MAX_VALUE,
+        faction.playerReputation + Math.min(Number.MAX_VALUE, repGain),
+      );
+    }
 
     const rate = this.getExpRates();
     applyWorkStats(Player, rate, cycles, "class");

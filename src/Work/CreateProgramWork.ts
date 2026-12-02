@@ -78,6 +78,12 @@ export class CreateProgramWork extends PlayerBaseWork {
     if (!Number.isFinite(cycles) || cycles <= 0) {
       return false;
     }
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
+    if (!Number.isFinite(this.unitCompleted) || this.unitCompleted < 0) {
+      this.unitCompleted = 0;
+    }
     const focusBonus = Player.focusPenalty();
     //Higher hacking skill will allow you to create programs faster
     const rawReqLvl = this.getProgram()?.create?.level;
@@ -89,11 +95,30 @@ export class CreateProgramWork extends PlayerBaseWork {
     }
     skillMult *= focusBonus;
     //Skill multiplier directly applied to "time worked"
-    this.cyclesWorked += cycles;
-    this.unitRate = CONSTANTS.MilliPerCycle * skillMult;
-    this.unitCompleted += this.unitRate * cycles;
+    const rawRate = CONSTANTS.MilliPerCycle * skillMult;
+    this.unitRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 0;
+    const needed = this.unitNeeded();
+    let effectiveCycles = cycles;
+    if (this.unitRate > 0 && Number.isFinite(needed)) {
+      const remainingUnits = Math.max(0, needed - this.unitCompleted);
+      const cyclesToComplete = Math.ceil(remainingUnits / this.unitRate);
+      if (Number.isFinite(cyclesToComplete)) {
+        effectiveCycles = Math.min(cycles, cyclesToComplete);
+        // Handle 1-ULP IEEE-754 underflow when player had spare offline cycles:
+        if (effectiveCycles < cycles && this.unitCompleted + this.unitRate * effectiveCycles < needed) {
+          effectiveCycles += 1;
+        }
+      }
+    }
+    this.cyclesWorked = Math.min(Number.MAX_SAFE_INTEGER, this.cyclesWorked + effectiveCycles);
+    const addedUnits = this.unitRate * effectiveCycles;
+    if (Number.isFinite(addedUnits) && addedUnits > 0) {
+      this.unitCompleted = Math.min(Number.MAX_VALUE, this.unitCompleted + addedUnits);
+    } else if (!Number.isFinite(addedUnits) && this.unitRate > 0) {
+      this.unitCompleted = Number.MAX_VALUE;
+    }
 
-    if (this.unitCompleted >= this.unitNeeded()) {
+    if (this.unitCompleted >= needed) {
       return true;
     }
     return false;

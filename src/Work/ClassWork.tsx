@@ -105,10 +105,27 @@ export class ClassWork extends PlayerBaseWork {
   }
 
   process(cycles: number): boolean {
-    this.cyclesWorked += cycles;
+    if (!Number.isFinite(cycles) || cycles <= 0) {
+      return false;
+    }
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
+    this.cyclesWorked = Math.min(Number.MAX_SAFE_INTEGER, this.cyclesWorked + cycles);
     const rate = this.calculateRates();
     const earnings = applyWorkStats(Player, rate, cycles, "class");
-    this.earnings = sumWorkStats(this.earnings, earnings);
+    const nextEarnings = sumWorkStats(this.earnings, earnings);
+    for (const key of Object.keys(nextEarnings) as (keyof WorkStats)[]) {
+      if (!Number.isFinite(nextEarnings[key])) {
+        nextEarnings[key] =
+          nextEarnings[key] === Number.POSITIVE_INFINITY
+            ? Number.MAX_VALUE
+            : nextEarnings[key] === Number.NEGATIVE_INFINITY
+            ? -Number.MAX_VALUE
+            : 0;
+      }
+    }
+    this.earnings = nextEarnings;
     return false;
   }
 
