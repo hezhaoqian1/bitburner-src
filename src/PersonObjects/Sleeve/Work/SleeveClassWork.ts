@@ -1,4 +1,4 @@
-import { ClassType, LocationName, UniversityClassType } from "@enums";
+import { ClassType, LocationName, LocationType, UniversityClassType } from "@enums";
 import { makeSerializable } from "../../../utils/GenericReviver";
 import { Generic_fromJSON, type IReviverValue } from "../../../utils/JSONReviver";
 import { applySleeveGains, SleeveBaseWork, SleeveWorkType } from "./Work";
@@ -7,7 +7,7 @@ import { calculateClassEarnings } from "../../../Work/Formulas";
 import { Sleeve } from "../Sleeve";
 import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { Locations } from "../../../Locations/Locations";
-import { isMember } from "../../../utils/EnumHelper";
+import { getEnumHelper, isMember } from "../../../utils/EnumHelper";
 import { assertObject } from "../../../utils/TypeAssertion";
 
 export const isSleeveClassWork = (w: SleeveBaseWork | null): w is SleeveClassWork =>
@@ -54,11 +54,27 @@ export class SleeveClassWork extends SleeveBaseWork {
   static jsonReviver(value: IReviverValue): SleeveClassWork {
     assertObject(value.data);
     const work = Generic_fromJSON(SleeveClassWork, value.data, SleeveClassWork.includedKeys);
-    if (typeof work.classType !== "string" || !Object.hasOwn(Classes, work.classType)) {
-      work.classType = UniversityClassType.computerScience;
-    }
-    if (typeof work.location !== "string" || !Object.hasOwn(Locations, work.location)) {
-      work.location = LocationName.Sector12RothmanUniversity;
+    work.type = SleeveWorkType.CLASS;
+    const rawClassType: unknown = work.classType;
+    const resolvedClassType =
+      typeof rawClassType === "string"
+        ? getEnumHelper("UniversityClassType").getMember(rawClassType, { fuzzy: true }) ??
+          getEnumHelper("GymType").getMember(rawClassType, { fuzzy: true })
+        : undefined;
+    work.classType =
+      resolvedClassType !== undefined && Object.hasOwn(Classes, resolvedClassType)
+        ? resolvedClassType
+        : UniversityClassType.computerScience;
+    const requiredLocationType = work.isGym() ? LocationType.Gym : LocationType.University;
+    const resolvedLocation = getEnumHelper("LocationName").getMember(work.location, { fuzzy: true });
+    if (
+      resolvedLocation !== undefined &&
+      Object.hasOwn(Locations, resolvedLocation) &&
+      Locations[resolvedLocation].types.includes(requiredLocationType)
+    ) {
+      work.location = resolvedLocation;
+    } else {
+      work.location = work.isGym() ? LocationName.Sector12PowerhouseGym : LocationName.Sector12RothmanUniversity;
     }
     return work;
   }

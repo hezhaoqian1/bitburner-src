@@ -60,6 +60,7 @@ export class SleeveCompanyWork extends SleeveBaseWork {
   static jsonReviver(value: IReviverValue): SleeveCompanyWork {
     const work = Generic_fromJSON(SleeveCompanyWork, value.data, SleeveCompanyWork.includedKeys);
     if (!isMember("CompanyName", work.companyName)) return invalidWork();
+    work.type = SleeveWorkType.COMPANY;
     return work;
   }
 
