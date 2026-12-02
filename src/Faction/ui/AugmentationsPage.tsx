@@ -3,7 +3,8 @@ import { Box, Button, Typography, Paper, Container, TextField } from "@mui/mater
 import SearchIcon from "@mui/icons-material/Search";
 
 import { Augmentations } from "../../Augmentation/Augmentations";
-import { computeOptimalAugBatchPlan } from "../../Augmentation/augmentationPlanning";
+import { computeOptimalAugBatchPlan, type OptimalAugBatchPlan } from "../../Augmentation/augmentationPlanning";
+import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import {
   getAugCost,
   getBaseAugmentationPriceMultiplier,
@@ -179,7 +180,26 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
   const queuedCount = Player.queuedAugmentations.length;
   const perAugMult = getBaseAugmentationPriceMultiplier();
   const perAugPct = Math.round((perAugMult - 1) * 100);
-  const batchPlan = computeOptimalAugBatchPlan(factionAugs, faction, Player);
+  let ownedAugsSig = "";
+  for (let i = 0; i < Player.augmentations.length; ++i) {
+    const a = Player.augmentations[i];
+    ownedAugsSig += `${a.name}:${a.level};`;
+  }
+  ownedAugsSig += "|";
+  for (let i = 0; i < Player.queuedAugmentations.length; ++i) {
+    const a = Player.queuedAugmentations[i];
+    ownedAugsSig += `${a.name}:${a.level};`;
+  }
+  const batchPlanSignature = `${faction.name}|${faction.playerReputation}|${Player.money}|${Player.activeSourceFileLvl(
+    11,
+  )}|${currentNodeMults.AugmentationMoneyCost}|${currentNodeMults.AugmentationRepCost}|${ownedAugsSig}`;
+  const batchPlan: OptimalAugBatchPlan = useMemo(
+    () =>
+      batchPlanSignature
+        ? computeOptimalAugBatchPlan(factionAugs, faction, Player)
+        : { count: 0, orderedNames: [], totalMoneyCost: 0, canAffordAll: true, shortfall: 0 },
+    [factionAugs, faction, batchPlanSignature],
+  );
   const activeOrder = Settings.PurchaseAugmentationsOrder;
   const getSortButtonSx = (order: PurchaseAugmentationsOrderSetting) =>
     activeOrder === order

@@ -4,25 +4,33 @@
  */
 import { CheckCircle, NewReleases, Report } from "@mui/icons-material";
 import { Box, Button, Container, Paper, Tooltip, Typography } from "@mui/material";
-import React, { useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Faction } from "../../Faction/Faction";
+import { Factions } from "../../Faction/Factions";
+import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { Player } from "@player";
 import { Settings } from "../../Settings/Settings";
 import { formatMoney, formatReputation } from "../../ui/formatNumber";
 import { Augmentation } from "../Augmentation";
-import { AugmentationName, FactionName } from "@enums";
+import { AugmentationName, FactionDiscovery, FactionName } from "@enums";
 import { Augmentations } from "../Augmentations";
 import { PurchaseAugmentationModal } from "./PurchaseAugmentationModal";
 import { getAugCost, getAugLevel } from "../AugmentationHelpers";
-import { getAugmentationBlockers, getKnownFactionsOfferingAug } from "../augmentationPlanning";
+import {
+  buildKnownFactionsByAugMap,
+  getAugmentationBlockers,
+  getKnownFactionsOfferingAug,
+} from "../augmentationPlanning";
 import { Requirement } from "../../ui/Components/Requirement";
 
 interface IPreReqsProps {
   aug: Augmentation;
   factionName?: FactionName;
+  knownFactionsByAug?: ReadonlyMap<AugmentationName, readonly FactionName[]>;
+  prereqFulfilledKey?: string;
 }
 
-const PreReqs = (props: IPreReqsProps): React.ReactElement => {
+const PreReqs = React.memo(function PreReqs(props: IPreReqsProps): React.ReactElement {
   const ownedPreReqs = props.aug.prereqs.filter((aug) => Player.hasAugmentation(aug));
   const missingCount = props.aug.prereqs.length - ownedPreReqs.length;
   const hasPreReqs = props.aug.prereqs.length > 0 && missingCount === 0;
@@ -39,7 +47,11 @@ const PreReqs = (props: IPreReqsProps): React.ReactElement => {
           </Typography>
           {props.aug.prereqs.map((preAug) => {
             const fulfilled = Player.hasAugmentation(preAug);
-            const knownFactions = fulfilled ? [] : getKnownFactionsOfferingAug(preAug, Player, props.factionName);
+            const knownFactions = fulfilled
+              ? []
+              : props.knownFactionsByAug
+              ? props.knownFactionsByAug.get(preAug) ?? []
+              : getKnownFactionsOfferingAug(preAug, Player, props.factionName);
             const label =
               !fulfilled && knownFactions.length > 0
                 ? `${preAug} (available from ${knownFactions.join(", ")})`
@@ -81,7 +93,7 @@ const PreReqs = (props: IPreReqsProps): React.ReactElement => {
       </Typography>
     </Tooltip>
   );
-};
+});
 
 interface IExclusiveProps {
   aug: Augmentation;
@@ -140,42 +152,170 @@ interface IPurchasableAugsProps {
 }
 
 export const PurchasableAugmentations = (props: IPurchasableAugsProps): React.ReactElement => {
+  const purchaseRef = useRef(props.purchaseAugmentation);
+  purchaseRef.current = props.purchaseAugmentation;
+  const rerenderRef = useRef(props.rerender);
+  rerenderRef.current = props.rerender;
+
+  const handlePurchase = useCallback((aug: Augmentation, showModal: (open: boolean) => void): void => {
+    purchaseRef.current(aug, showModal);
+  }, []);
+  const handleRerender = useCallback((): void => {
+    rerenderRef.current();
+  }, []);
+
+  const isSleeve = Boolean(props.sleeveAugs);
+  const factionName = props.faction?.name;
+  let knownFactionsSignature = "";
+  if (!isSleeve) {
+    knownFactionsSignature = `${factionName ?? ""}|${Player.bitNodeN}|${Player.activeSourceFileLvl(
+      Player.bitNodeN,
+    )}|${Player.getGangName()}|${currentNodeMults.GangUniqueAugs}|`;
+    for (const faction of Object.values(Factions)) {
+      if (
+        faction.isMember ||
+        faction.alreadyInvited ||
+        (Number.isFinite(faction.favor) && faction.favor > 0) ||
+        faction.discovery === FactionDiscovery.known
+      ) {
+        knownFactionsSignature += `${faction.name}:${faction.isMember ? 1 : 0}:${faction.augmentations.length};`;
+      }
+    }
+  }
+
+  const knownFactionsByAug = useMemo(() => {
+    if (isSleeve || !knownFactionsSignature) {
+      return undefined;
+    }
+    return buildKnownFactionsByAugMap(Player, factionName);
+  }, [isSleeve, factionName, knownFactionsSignature]);
+
+  const installedSet = new Set<AugmentationName>();
+  const queuedSet = new Set<AugmentationName>();
+  if (!isSleeve) {
+    for (let i = 0; i < Player.augmentations.length; ++i) {
+      installedSet.add(Player.augmentations[i].name);
+    }
+    for (let i = 0; i < Player.queuedAugmentations.length; ++i) {
+      queuedSet.add(Player.queuedAugmentations[i].name);
+    }
+  }
+  const isAwareOfGang = Player.isAwareOfGang();
+  const canAccessGrafting = Player.canAccessGrafting();
+  const suppressConfirm = Settings.SuppressBuyAugmentationConfirmation;
+
+  const renderRow = (augName: AugmentationName, owned: boolean): React.ReactElement | null => {
+    const aug = Augmentations[augName];
+    if (!aug) {
+      return null;
+    }
+    const purchasable = !owned && props.canPurchase(aug);
+    const isInstalled = !isSleeve && owned && installedSet.has(augName);
+    const isQueued = !isSleeve && owned && !isInstalled && queuedSet.has(augName);
+    const augLevel = getAugLevel(aug);
+    const augCosts = getAugCost(aug);
+    const cost = isSleeve ? aug.baseCost : augCosts.moneyCost;
+    const repCost = augCosts.repCost;
+    const canAffordMoney = cost === 0 || Player.money >= cost;
+    const hasRep = props.rep !== undefined;
+    const canAffordRep = props.rep !== undefined && props.rep >= repCost;
+    const blockerMoney = !owned && !purchasable && !canAffordMoney ? Player.money : 0;
+    const blockerRep = !owned && !purchasable && props.rep !== undefined && !canAffordRep ? props.rep : 0;
+    let prereqFulfilledKey = "";
+    if (!isSleeve && aug.prereqs.length > 0) {
+      for (let i = 0; i < aug.prereqs.length; ++i) {
+        const pre = aug.prereqs[i];
+        prereqFulfilledKey += installedSet.has(pre) || queuedSet.has(pre) ? "1" : "0";
+      }
+    }
+
+    return (
+      <PurchasableAugmentationRow
+        key={augName}
+        augName={augName}
+        owned={owned}
+        isSleeve={isSleeve}
+        purchasable={purchasable}
+        isInstalled={isInstalled}
+        isQueued={isQueued}
+        augLevel={augLevel}
+        cost={cost}
+        repCost={repCost}
+        canAffordMoney={canAffordMoney}
+        hasRep={hasRep}
+        canAffordRep={canAffordRep}
+        blockerMoney={blockerMoney}
+        blockerRep={blockerRep}
+        prereqFulfilledKey={prereqFulfilledKey}
+        isAwareOfGang={isAwareOfGang}
+        canAccessGrafting={canAccessGrafting}
+        suppressConfirm={suppressConfirm}
+        knownFactionsByAug={knownFactionsByAug}
+        faction={props.faction}
+        allFactionAugs={props.allFactionAugs}
+        onPurchase={handlePurchase}
+        onRerender={handleRerender}
+      />
+    );
+  };
+
   return (
     <Container
       maxWidth="lg"
       disableGutters
       sx={{ mx: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0.75, width: "100%" }}
     >
-      {props.augNames.map((augName) => (
-        <PurchasableAugmentation key={augName} parent={props} augName={augName} owned={false} />
-      ))}
-      {props.ownedAugNames.map((augName) => (
-        <PurchasableAugmentation key={augName} parent={props} augName={augName} owned={true} />
-      ))}
+      {props.augNames.map((augName) => renderRow(augName, false))}
+      {props.ownedAugNames.map((augName) => renderRow(augName, true))}
     </Container>
   );
 };
 
-interface IPurchasableAugProps {
-  parent: IPurchasableAugsProps;
+interface IPurchasableAugRowProps {
   augName: AugmentationName;
   owned: boolean;
+  isSleeve: boolean;
+  purchasable: boolean;
+  isInstalled: boolean;
+  isQueued: boolean;
+  augLevel: number;
+  cost: number;
+  repCost: number;
+  canAffordMoney: boolean;
+  hasRep: boolean;
+  canAffordRep: boolean;
+  blockerMoney: number;
+  blockerRep: number;
+  prereqFulfilledKey: string;
+  isAwareOfGang: boolean;
+  canAccessGrafting: boolean;
+  suppressConfirm: boolean;
+  knownFactionsByAug?: ReadonlyMap<AugmentationName, readonly FactionName[]>;
+  faction?: Faction;
+  allFactionAugs?: readonly AugmentationName[];
+  onPurchase: (aug: Augmentation, showModal: (open: boolean) => void) => void;
+  onRerender: () => void;
 }
 
-export function PurchasableAugmentation(props: IPurchasableAugProps): React.ReactElement {
+const PurchasableAugmentationRow = React.memo(function PurchasableAugmentationRow(
+  props: IPurchasableAugRowProps,
+): React.ReactElement {
   const [open, setOpen] = useState(false);
 
   const aug = Augmentations[props.augName];
   if (!aug) return <></>;
-  const purchasable = !props.owned && props.parent.canPurchase(aug);
-  const isSleeve = Boolean(props.parent.sleeveAugs);
-  const isInstalled =
-    !isSleeve && props.owned && Player.augmentations.some((ownedAug) => ownedAug.name === props.augName);
-  const isQueued =
-    !isSleeve &&
-    props.owned &&
-    !isInstalled &&
-    Player.queuedAugmentations.some((queuedAug) => queuedAug.name === props.augName);
+  const {
+    purchasable,
+    isSleeve,
+    isInstalled,
+    isQueued,
+    augLevel,
+    cost,
+    repCost,
+    canAffordMoney,
+    hasRep,
+    canAffordRep,
+  } = props;
   const buttonLabel = !props.owned
     ? "Buy"
     : isSleeve
@@ -186,10 +326,6 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
     ? "Installed"
     : "Owned";
 
-  const augLevel = getAugLevel(aug);
-  const augCosts = getAugCost(aug);
-  const cost = isSleeve ? aug.baseCost : augCosts.moneyCost;
-  const repCost = augCosts.repCost;
   const info = typeof aug.info === "string" ? <span>{aug.info}</span> : aug.info;
   const description = (
     <>
@@ -206,7 +342,7 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
 
   const blockerLines: string[] = [];
   if (!props.owned && !purchasable) {
-    const blockers = getAugmentationBlockers(props.augName, props.parent.faction, Player, isSleeve);
+    const blockers = getAugmentationBlockers(props.augName, props.faction, Player, isSleeve, props.knownFactionsByAug);
     if (blockers.missingMoney > 0) {
       blockerLines.push(
         Number.isFinite(blockers.missingMoney)
@@ -233,7 +369,7 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
   const actionButton = (
     <Button
       onClick={() =>
-        props.parent.purchaseAugmentation(aug, (isOpen): void => {
+        props.onPurchase(aug, (isOpen): void => {
           setOpen(isOpen);
         })
       }
@@ -324,7 +460,14 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
               </Tooltip>
 
               {aug.factions.length === 1 && !isSleeve && <Exclusive aug={aug} />}
-              {aug.prereqs.length > 0 && !isSleeve && <PreReqs aug={aug} factionName={props.parent.faction?.name} />}
+              {aug.prereqs.length > 0 && !isSleeve && (
+                <PreReqs
+                  aug={aug}
+                  factionName={props.faction?.name}
+                  knownFactionsByAug={props.knownFactionsByAug}
+                  prereqFulfilledKey={props.prereqFulfilledKey}
+                />
+              )}
             </Box>
           </Box>
         </Box>
@@ -332,14 +475,14 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
         {props.owned || (
           <Box sx={{ display: "grid", alignItems: "center", gridTemplateColumns: "1fr 1fr", gap: 0.5, minWidth: 0 }}>
             <Requirement
-              fulfilled={cost === 0 || Player.money >= cost}
+              fulfilled={canAffordMoney}
               value={formatMoney(cost)}
               color={Settings.theme.money}
               incompleteColor={Settings.theme.error}
             />
-            {props.parent.rep !== undefined && (
+            {hasRep && (
               <Requirement
-                fulfilled={props.parent.rep >= repCost}
+                fulfilled={canAffordRep}
                 value={`${formatReputation(repCost)} rep`}
                 color={Settings.theme.rep}
                 incompleteColor={Settings.theme.error}
@@ -348,19 +491,82 @@ export function PurchasableAugmentation(props: IPurchasableAugProps): React.Reac
           </Box>
         )}
 
-        {open && !Settings.SuppressBuyAugmentationConfirmation && (
+        {open && !props.suppressConfirm && (
           <PurchaseAugmentationModal
             open={open}
             onClose={() => {
               setOpen(false);
-              props.parent.rerender();
+              props.onRerender();
             }}
-            faction={props.parent.faction}
+            faction={props.faction}
             aug={aug}
-            allFactionAugs={props.parent.allFactionAugs}
+            allFactionAugs={props.allFactionAugs}
           />
         )}
       </>
     </Paper>
+  );
+});
+
+interface IPurchasableAugProps {
+  parent: IPurchasableAugsProps;
+  augName: AugmentationName;
+  owned: boolean;
+}
+
+export function PurchasableAugmentation(props: IPurchasableAugProps): React.ReactElement {
+  const aug = Augmentations[props.augName];
+  if (!aug) return <></>;
+  const isSleeve = Boolean(props.parent.sleeveAugs);
+  const purchasable = !props.owned && props.parent.canPurchase(aug);
+  const isInstalled =
+    !isSleeve && props.owned && Player.augmentations.some((ownedAug) => ownedAug.name === props.augName);
+  const isQueued =
+    !isSleeve &&
+    props.owned &&
+    !isInstalled &&
+    Player.queuedAugmentations.some((queuedAug) => queuedAug.name === props.augName);
+  const augLevel = getAugLevel(aug);
+  const augCosts = getAugCost(aug);
+  const cost = isSleeve ? aug.baseCost : augCosts.moneyCost;
+  const repCost = augCosts.repCost;
+  const canAffordMoney = cost === 0 || Player.money >= cost;
+  const hasRep = props.parent.rep !== undefined;
+  const canAffordRep = props.parent.rep !== undefined && props.parent.rep >= repCost;
+  const blockerMoney = !props.owned && !purchasable && !canAffordMoney ? Player.money : 0;
+  const blockerRep =
+    !props.owned && !purchasable && props.parent.rep !== undefined && !canAffordRep ? props.parent.rep : 0;
+  let prereqFulfilledKey = "";
+  if (!isSleeve && aug.prereqs.length > 0) {
+    for (let i = 0; i < aug.prereqs.length; ++i) {
+      prereqFulfilledKey += Player.hasAugmentation(aug.prereqs[i]) ? "1" : "0";
+    }
+  }
+
+  return (
+    <PurchasableAugmentationRow
+      augName={props.augName}
+      owned={props.owned}
+      isSleeve={isSleeve}
+      purchasable={purchasable}
+      isInstalled={isInstalled}
+      isQueued={isQueued}
+      augLevel={augLevel}
+      cost={cost}
+      repCost={repCost}
+      canAffordMoney={canAffordMoney}
+      hasRep={hasRep}
+      canAffordRep={canAffordRep}
+      blockerMoney={blockerMoney}
+      blockerRep={blockerRep}
+      prereqFulfilledKey={prereqFulfilledKey}
+      isAwareOfGang={Player.isAwareOfGang()}
+      canAccessGrafting={Player.canAccessGrafting()}
+      suppressConfirm={Settings.SuppressBuyAugmentationConfirmation}
+      faction={props.parent.faction}
+      allFactionAugs={props.parent.allFactionAugs}
+      onPurchase={props.parent.purchaseAugmentation}
+      onRerender={props.parent.rerender}
+    />
   );
 }
