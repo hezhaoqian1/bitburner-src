@@ -12,6 +12,9 @@ import { Button, Typography } from "@mui/material";
 import HelpIcon from "@mui/icons-material/Help";
 
 import { GangMember } from "../GangMember";
+import { getMemberAnyStatMaxAscensionGain, getMemberMaxAscensionGain } from "../gangGuidance";
+import { useGang } from "./Context";
+import { formatMultiplier } from "../../ui/formatNumber";
 import { StaticModal } from "../../ui/React/StaticModal";
 import { useBoolean, useRerender } from "../../ui/React/hooks";
 
@@ -20,18 +23,37 @@ interface IProps {
 }
 
 export function GangMemberCardContent(props: IProps): React.ReactElement {
+  const gang = useGang();
   const rerender = useRerender();
   const [helpOpen, { on: openHelpModal, off: closeHelpModal }] = useBoolean(false);
   const [ascendOpen, { on: openAscensionModal, off: closeAscensionModal }] = useBoolean(false);
 
+  const canAscend = props.member.canAscend();
+  const maxAscGain = canAscend ? getMemberMaxAscensionGain(props.member, gang.isHackingGang) : 0;
+  const isStrongAscension = maxAscGain >= 1.5;
+  const displayMaxGain = canAscend ? getMemberAnyStatMaxAscensionGain(props.member) : 0;
+  const formattedDisplayGain = formatMultiplier(displayMaxGain);
+  const showGainSuffix = displayMaxGain >= 1.005 && formattedDisplayGain !== formatMultiplier(1);
+  const ascendLabel = showGainSuffix ? `Ascend (up to ×${formattedDisplayGain})` : "Ascend";
+
   return (
     <>
-      {props.member.canAscend() && (
+      {canAscend && (
         <Box sx={{ display: "flex", justifyContent: "space-between", my: 1 }}>
-          <Button onClick={openAscensionModal} style={{ flexGrow: 1, borderRightWidth: 0 }}>
-            Ascend
+          <Button
+            color={isStrongAscension ? "success" : "primary"}
+            onClick={openAscensionModal}
+            sx={{
+              flexGrow: 1,
+              borderRightWidth: 0,
+              ...(isStrongAscension ? { borderColor: "success.main" } : {}),
+            }}
+          >
+            {ascendLabel}
           </Button>
-          <AscensionModal open={ascendOpen} onClose={closeAscensionModal} member={props.member} onAscend={rerender} />
+          {ascendOpen && (
+            <AscensionModal open={ascendOpen} onClose={closeAscensionModal} member={props.member} onAscend={rerender} />
+          )}
           <Button onClick={openHelpModal} style={{ width: "fit-content", borderLeftWidth: 0 }}>
             <HelpIcon />
           </Button>

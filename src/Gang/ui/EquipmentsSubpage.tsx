@@ -10,7 +10,7 @@ import Select, { SelectChangeEvent } from "@mui/material/Select";
 import { MenuItem, Table, TableBody, TextField } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 
-import { formatMultiplier, formatPercent } from "../../ui/formatNumber";
+import { formatMoney, formatMultiplier, formatPercent } from "../../ui/formatNumber";
 import { GangMemberUpgrades } from "../GangMemberUpgrades";
 import { GangMemberUpgrade } from "../GangMemberUpgrade";
 import { Money } from "../../ui/React/Money";
@@ -43,13 +43,26 @@ interface IUpgradeButtonProps {
 function UpgradeButton(props: IUpgradeButtonProps): React.ReactElement {
   const gang = useGang();
   const upgradeCost = gang.getUpgradeCost(props.upg);
-  const isUpgradable = Player.money >= upgradeCost;
+  const isUpgradable = Number.isFinite(upgradeCost) && Number.isFinite(Player.money) && Player.money >= upgradeCost;
+  const deficit = upgradeCost - Player.money;
   function onClick(): void {
+    if (!isUpgradable) return;
     props.member.buyUpgrade(props.upg);
     props.rerender();
   }
   return (
-    <Tooltip title={<Typography dangerouslySetInnerHTML={{ __html: props.upg.desc }} />}>
+    <Tooltip
+      title={
+        <Box>
+          <Typography dangerouslySetInnerHTML={{ __html: props.upg.desc }} />
+          {!isUpgradable && (
+            <Typography variant="body2" sx={{ color: "warning.main", mt: 0.5 }}>
+              {Number.isFinite(deficit) && deficit > 0 ? `Need ${formatMoney(deficit)} more` : "Not enough money"}
+            </Typography>
+          )}
+        </Box>
+      }
+    >
       <span>
         <Button
           disabled={!isUpgradable}
@@ -235,6 +248,9 @@ export function EquipmentsSubpage(): React.ReactElement {
       >
         <Typography sx={{ m: 1 }}>Discount: {formatPercent(1 - 1 / gang.getDiscount())}</Typography>
       </Tooltip>
+      <Typography variant="body2" color="secondary" sx={{ mx: 1, mb: 1 }}>
+        Non-Augmentation Equipment is lost on Ascension; Gang Augmentations persist across Ascension.
+      </Typography>
 
       <TextField
         value={filter}
@@ -245,10 +261,10 @@ export function EquipmentsSubpage(): React.ReactElement {
           spellCheck: false,
         }}
         placeholder="Filter by member name"
-        sx={{ m: 1, width: "15%" }}
+        sx={{ m: 1, minWidth: "200px", width: "25%" }}
       />
 
-      <Box display="grid" sx={{ gridTemplateColumns: "1fr 1fr", width: "100%" }}>
+      <Box display="grid" sx={{ gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 1, width: "100%" }}>
         {members.map((member: GangMember) => (
           <GangMemberUpgradePanel key={member.name} member={member} />
         ))}

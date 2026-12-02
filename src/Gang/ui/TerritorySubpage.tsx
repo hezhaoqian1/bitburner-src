@@ -6,6 +6,7 @@ import { Help } from "@mui/icons-material";
 import { formatNumberNoSuffix, formatPercent } from "../../ui/formatNumber";
 
 import { AllGangs, getClashWinChance } from "../AllGangs";
+import { getTerritoryReadiness } from "../gangGuidance";
 
 import { useGang } from "./Context";
 import { TerritoryInfoModal } from "./TerritoryInfoModal";
@@ -16,6 +17,7 @@ export function TerritorySubpage(): React.ReactElement {
   const gang = useGang();
   const gangNames = Object.keys(AllGangs).filter((g) => g != gang.facName);
   const [infoOpen, setInfoOpen] = useState(false);
+  const readiness = getTerritoryReadiness(gang, AllGangs);
 
   return (
     <Container disableGutters maxWidth="md" sx={{ mx: 0 }}>
@@ -121,9 +123,40 @@ export function TerritorySubpage(): React.ReactElement {
           <b>Territory Clash Chance:</b> {formatPercent(gang.territoryClashChance, 3)} <br />
           <b>Power:</b> {formatNumberNoSuffix(AllGangs[gang.facName].power, 3)} <br />
           <b>Territory:</b> {formatTerritory(AllGangs[gang.facName].territory)}% <br />
+          <b>Active rivals:</b> {readiness.activeRivals}
+          {readiness.activeRivals > 0 && (
+            <>
+              {" "}
+              · <b>Clash win chance:</b>{" "}
+              {Math.abs(readiness.minWinChance - readiness.maxWinChance) < 1e-9 ||
+              formatPercent(readiness.minWinChance, 1) === formatPercent(readiness.maxWinChance, 1)
+                ? formatPercent(readiness.minWinChance, 1)
+                : `${formatPercent(readiness.minWinChance, 1)} – ${formatPercent(readiness.maxWinChance, 1)}`}
+            </>
+          )}
+        </Typography>
+        {readiness.isRisky && (
+          <Typography
+            variant="body2"
+            sx={{ color: gang.getPower() < 2 || readiness.minWinChance < 0.35 ? "error.main" : "warning.main", mt: 1 }}
+          >
+            Warning: Territory Clashes are ON with low clash odds or Gang Power — members on Territory Warfare can
+            permanently die! Turn Clashes OFF and build Power safely first.
+          </Typography>
+        )}
+        <Typography variant="body2" color="secondary" sx={{ mt: 1 }}>
+          Assigning members to Territory Warfare with Clashes OFF (at 0% clash chance) builds Power at 0% death risk.
+          Only members on Territory Warfare can die during clashes, and turning Clashes OFF lowers clash chance
+          gradually (-1% per tick).
         </Typography>
       </Box>
-      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" },
+          gap: 1,
+        }}
+      >
         {gangNames
           .sort((a, b) => {
             if (AllGangs[a].territory <= 0 && AllGangs[b].territory > 0) return 1;
