@@ -154,20 +154,32 @@ export class CompanyPosition {
   }
 
   calculateJobPerformance(worker: IPerson): number {
-    const hackRatio: number = (this.hackingEffectiveness * worker.skills.hacking) / CONSTANTS.MaxSkillLevel;
-    const strRatio: number = (this.strengthEffectiveness * worker.skills.strength) / CONSTANTS.MaxSkillLevel;
-    const defRatio: number = (this.defenseEffectiveness * worker.skills.defense) / CONSTANTS.MaxSkillLevel;
-    const dexRatio: number = (this.dexterityEffectiveness * worker.skills.dexterity) / CONSTANTS.MaxSkillLevel;
-    const agiRatio: number = (this.agilityEffectiveness * worker.skills.agility) / CONSTANTS.MaxSkillLevel;
-    const chaRatio: number = (this.charismaEffectiveness * worker.skills.charisma) / CONSTANTS.MaxSkillLevel;
+    const weightedRatio = (effectiveness: number, skill: number): number => {
+      if (!Number.isFinite(effectiveness) || effectiveness <= 0 || !Number.isFinite(skill) || skill <= 0) {
+        return 0;
+      }
+      return (effectiveness * skill) / CONSTANTS.MaxSkillLevel;
+    };
 
+    const hackRatio: number = weightedRatio(this.hackingEffectiveness, worker.skills.hacking);
+    const strRatio: number = weightedRatio(this.strengthEffectiveness, worker.skills.strength);
+    const defRatio: number = weightedRatio(this.defenseEffectiveness, worker.skills.defense);
+    const dexRatio: number = weightedRatio(this.dexterityEffectiveness, worker.skills.dexterity);
+    const agiRatio: number = weightedRatio(this.agilityEffectiveness, worker.skills.agility);
+    const chaRatio: number = weightedRatio(this.charismaEffectiveness, worker.skills.charisma);
+
+    const safeRepMult = Number.isFinite(this.repMultiplier) && this.repMultiplier > 0 ? this.repMultiplier : 0;
     let reputationGain: number =
-      (this.repMultiplier * (hackRatio + strRatio + defRatio + dexRatio + agiRatio + chaRatio)) / 100;
-    if (isNaN(reputationGain)) {
-      console.error("Company reputation gain calculated to be NaN");
-      reputationGain = 0;
+      safeRepMult > 0 ? (safeRepMult * (hackRatio + strRatio + defRatio + dexRatio + agiRatio + chaRatio)) / 100 : 0;
+    if (!Number.isFinite(reputationGain) || reputationGain < 0) {
+      reputationGain = reputationGain === Number.POSITIVE_INFINITY ? Number.MAX_VALUE : 0;
     }
-    reputationGain += worker.skills.intelligence / CONSTANTS.MaxSkillLevel;
-    return reputationGain;
+
+    const intGain =
+      Number.isFinite(worker.skills.intelligence) && worker.skills.intelligence > 0
+        ? worker.skills.intelligence / CONSTANTS.MaxSkillLevel
+        : 0;
+    const total = reputationGain + intGain;
+    return Number.isFinite(total) ? total : Number.MAX_VALUE;
   }
 }

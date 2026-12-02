@@ -145,7 +145,8 @@ export function NetscriptFormulas(): InternalAPI<IFormulas> {
         const threads = helpers.positiveInteger(ctx, "threads", _threads);
         const cpuCores = helpers.positiveInteger(ctx, "cpuCores", _cpuCores);
         checkFormulasAccess(ctx);
-        return calculateShareBonus(calculateEffectiveSharedThreads(threads, cpuCores));
+        const effectiveThreads = calculateEffectiveSharedThreads(threads, cpuCores);
+        return calculateShareBonus(1 + effectiveThreads);
       },
     },
     skills: {

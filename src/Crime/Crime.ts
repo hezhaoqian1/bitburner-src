@@ -118,20 +118,54 @@ export class Crime {
   }
 
   successRate(p: IPerson): number {
-    let chance: number =
-      this.hacking_success_weight * p.skills.hacking +
-      this.strength_success_weight * p.skills.strength +
-      this.defense_success_weight * p.skills.defense +
-      this.dexterity_success_weight * p.skills.dexterity +
-      this.agility_success_weight * p.skills.agility +
-      this.charisma_success_weight * p.skills.charisma +
-      CONSTANTS.IntelligenceCrimeWeight * p.skills.intelligence;
-    chance /= CONSTANTS.MaxSkillLevel;
-    chance /= this.difficulty;
-    chance *= p.mults.crime_success;
-    chance *= currentNodeMults.CrimeSuccessRate;
-    chance *= calculateIntelligenceBonus(p.skills.intelligence, 1);
+    const weightedTerm = (weight: number, skill: number): number => {
+      if (!Number.isFinite(weight) || weight <= 0 || Number.isNaN(skill) || skill <= 0) {
+        return 0;
+      }
+      const term = weight * skill;
+      return Number.isNaN(term) ? 0 : term;
+    };
 
+    const rawChance: number =
+      weightedTerm(this.hacking_success_weight, p.skills.hacking) +
+      weightedTerm(this.strength_success_weight, p.skills.strength) +
+      weightedTerm(this.defense_success_weight, p.skills.defense) +
+      weightedTerm(this.dexterity_success_weight, p.skills.dexterity) +
+      weightedTerm(this.agility_success_weight, p.skills.agility) +
+      weightedTerm(this.charisma_success_weight, p.skills.charisma) +
+      weightedTerm(CONSTANTS.IntelligenceCrimeWeight, p.skills.intelligence);
+
+    if (Number.isNaN(rawChance) || rawChance <= 0) {
+      return 0;
+    }
+
+    const crimeSuccessMult = p.mults.crime_success;
+    const nodeMult = currentNodeMults.CrimeSuccessRate;
+    const intBonus = calculateIntelligenceBonus(p.skills.intelligence, 1);
+    if (
+      !Number.isFinite(this.difficulty) ||
+      Number.isNaN(crimeSuccessMult) ||
+      crimeSuccessMult <= 0 ||
+      Number.isNaN(nodeMult) ||
+      nodeMult <= 0 ||
+      !Number.isFinite(intBonus) ||
+      intBonus <= 0
+    ) {
+      return 0;
+    }
+    if (this.difficulty <= 0) {
+      return 1;
+    }
+
+    let chance: number = rawChance / CONSTANTS.MaxSkillLevel;
+    chance /= this.difficulty;
+    chance *= crimeSuccessMult;
+    chance *= nodeMult;
+    chance *= intBonus;
+
+    if (Number.isNaN(chance) || chance <= 0) {
+      return 0;
+    }
     return Math.min(chance, 1);
   }
 }

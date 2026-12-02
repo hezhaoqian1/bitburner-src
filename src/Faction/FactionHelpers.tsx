@@ -144,7 +144,13 @@ export function purchaseAugmentation(faction: Faction, augmentation: Augmentatio
 
 export function processPassiveFactionRepGain(numCycles: number): void {
   // Passive gain is disabled in some BitNodes (e.g., BN2).
-  if (currentNodeMults.FactionPassiveRepGain === 0 || !Number.isFinite(numCycles) || numCycles <= 0) {
+  if (
+    !Number.isFinite(currentNodeMults.FactionPassiveRepGain) ||
+    currentNodeMults.FactionPassiveRepGain <= 0 ||
+    !Number.isFinite(Player.mults.faction_rep) ||
+    !Number.isFinite(numCycles) ||
+    numCycles <= 0
+  ) {
     return;
   }
   for (const name of getRecordKeys(Factions)) {
