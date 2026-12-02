@@ -19,6 +19,15 @@ export function ConnectLink({ path, text }: IConnectLinkProps): React.ReactEleme
     }
     Terminal.connectToServer(result.destination);
   }, [path]);
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLAnchorElement>) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onClick();
+      }
+    },
+    [onClick],
+  );
   let tooltip: string;
   switch (path.length) {
     case 0:
@@ -36,7 +45,9 @@ export function ConnectLink({ path, text }: IConnectLinkProps): React.ReactEleme
   }
   return (
     <Tooltip title={tooltip}>
-      <Link onClick={onClick}>{text}</Link>
+      <Link role="button" tabIndex={0} onClick={onClick} onKeyDown={onKeyDown} sx={{ cursor: "pointer" }}>
+        {text}
+      </Link>
     </Tooltip>
   );
 }

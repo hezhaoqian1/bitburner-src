@@ -58,12 +58,16 @@ function SourceFileButtonRow({
         value={sfActiveLevel}
         onChange={(event) => {
           // Empty string will be automatically changed to "0".
-          if (event.target.value === "") {
+          const raw = event.target.value;
+          if (raw === "") {
             callbacks.setSfActiveLevel(sfNumber, 0);
             return;
           }
-          const level = Number.parseInt(event.target.value);
-          if (!Number.isFinite(level) || level < 0 || level > sfLevel) {
+          if (!/^\d+$/.test(raw)) {
+            return;
+          }
+          const level = Number(raw);
+          if (!Number.isSafeInteger(level) || level < 0 || level > sfLevel) {
             return;
           }
           callbacks.setSfActiveLevel(sfNumber, level);
@@ -99,21 +103,21 @@ function SourceFileOverrides({
   callbacks: BitNodeAdvancedOptionsProps["callbacks"];
   getSfLevel: (sfNumber: number) => number;
 }): React.ReactElement {
-  const firstSourceFile = React.useMemo(
-    () => (currentSourceFiles.size > 0 ? [...currentSourceFiles.keys()][0] : null),
-    [currentSourceFiles],
+  const menuItemList = React.useMemo(
+    () => [...currentSourceFiles.keys()].filter((sfNumber) => !sourceFileOverrides.has(sfNumber)),
+    [currentSourceFiles, sourceFileOverrides],
   );
-  const [selectElementValue, setSelectElementValue] = React.useState<number | null>(firstSourceFile);
-  const getMenuItemList = (data: typeof sourceFileOverrides): number[] => {
-    return [...currentSourceFiles.keys()].filter((sfNumber) => ![...data.keys()].includes(sfNumber));
-  };
-  const menuItemList = getMenuItemList(sourceFileOverrides);
+  const firstAvailableMenuItem = menuItemList[0] ?? null;
+  const [selectElementValue, setSelectElementValue] = React.useState<number | null>(firstAvailableMenuItem);
 
   React.useEffect(() => {
-    if (sourceFileOverrides.size === 0) {
-      setSelectElementValue(firstSourceFile);
+    if (selectElementValue === null || !menuItemList.includes(selectElementValue)) {
+      setSelectElementValue(firstAvailableMenuItem);
     }
-  }, [sourceFileOverrides, firstSourceFile]);
+  }, [selectElementValue, menuItemList, firstAvailableMenuItem]);
+
+  const safeSelectValue =
+    selectElementValue !== null && menuItemList.includes(selectElementValue) ? selectElementValue : "";
 
   const basicNote = `Changing the active level of a SF is temporary; you still permanently own that SF level. For example, if
   you enter BN 1.3 while having SF 1.2 but with the active level set to 0, you will not get the bonuses from SF
@@ -143,7 +147,7 @@ function SourceFileOverrides({
       <div>
         <Select
           disabled={menuItemList.length === 0}
-          value={selectElementValue ?? ""}
+          value={safeSelectValue}
           onChange={(event) => {
             setSelectElementValue(Number(event.target.value));
           }}
@@ -158,17 +162,13 @@ function SourceFileOverrides({
         <Button
           disabled={menuItemList.length === 0}
           onClick={() => {
-            if (!selectElementValue) {
+            if (safeSelectValue === "") {
               return;
             }
             const newSfOverrides = new JSONMap(sourceFileOverrides);
-            newSfOverrides.set(selectElementValue, getSfLevel(selectElementValue));
-            const newMenuItemList = getMenuItemList(newSfOverrides);
-            if (newMenuItemList.length > 0) {
-              setSelectElementValue(newMenuItemList[0]);
-            } else {
-              setSelectElementValue(null);
-            }
+            newSfOverrides.set(safeSelectValue, getSfLevel(safeSelectValue));
+            const nextMenuItemList = [...currentSourceFiles.keys()].filter((sfNumber) => !newSfOverrides.has(sfNumber));
+            setSelectElementValue(nextMenuItemList[0] ?? null);
             callbacks.setSfOverrides(newSfOverrides);
           }}
           sx={{ marginLeft: "1rem" }}
@@ -240,51 +240,70 @@ function IntelligenceOverride({
   intelligenceOverride: BitNodeAdvancedOptionsProps["intelligenceOverride"];
   callbacks: BitNodeAdvancedOptionsProps["callbacks"];
 }): React.ReactElement {
-  const [enabled, setEnabled] = React.useState<boolean>(false);
-  const [lastValueOfIntelligenceOverride, setLastValueOfIntelligenceOverride] = React.useState<number | undefined>(
-    Player.skills.intelligence,
+  const isEnabled = intelligenceOverride !== undefined;
+  const [lastValueOfIntelligenceOverride, setLastValueOfIntelligenceOverride] = React.useState<number>(() =>
+    Math.max(1, Math.floor(Player.skills.intelligence)),
   );
   return (
     <OptionSwitch
       disabled={Player.skills.intelligence <= 0}
-      checked={false}
+      checked={isEnabled}
       onChange={(value) => {
-        setEnabled(value);
         if (!value) {
           // If this option is disabled, save last value and reset data.
-          setLastValueOfIntelligenceOverride(intelligenceOverride);
+          if (
+            intelligenceOverride !== undefined &&
+            Number.isInteger(intelligenceOverride) &&
+            intelligenceOverride >= 1
+          ) {
+            setLastValueOfIntelligenceOverride(intelligenceOverride);
+          }
           callbacks.setIntelligenceOverride(undefined);
           return;
-        } else {
-          // If this option is enabled, load last value.
-          callbacks.setIntelligenceOverride(lastValueOfIntelligenceOverride);
         }
+        // If this option is enabled, restore last saved value (minimum 1).
+        const restored =
+          Number.isInteger(lastValueOfIntelligenceOverride) && lastValueOfIntelligenceOverride >= 1
+            ? lastValueOfIntelligenceOverride
+            : Math.max(1, Math.floor(Player.skills.intelligence));
+        callbacks.setIntelligenceOverride(restored);
       }}
       text={
-        <>
-          <Typography component="div" display="flex" gap="1rem">
-            <Typography display="flex" alignItems="center">
-              Override Intelligence:
-            </Typography>
+        <Typography component="div" display="flex" gap="1rem" alignItems="center">
+          <Typography component="span" display="flex" alignItems="center">
+            Override Intelligence:
+          </Typography>
+          <Box
+            component="span"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            sx={{ display: "inline-flex" }}
+          >
             <TextField
-              sx={{ maxWidth: "4rem" }}
-              disabled={!enabled}
+              sx={{ maxWidth: "5rem" }}
+              disabled={!isEnabled}
               value={intelligenceOverride !== undefined ? intelligenceOverride : ""}
               onChange={(event) => {
                 // Empty string will be automatically changed to "1".
-                if (event.target.value === "") {
+                const raw = event.target.value;
+                if (raw === "") {
                   callbacks.setIntelligenceOverride(1);
                   return;
                 }
-                const value = Number.parseInt(event.target.value);
-                if (!Number.isInteger(value) || value < 1) {
+                if (!/^\d+$/.test(raw)) {
                   return;
                 }
-                callbacks.setIntelligenceOverride(value);
+                const parsed = Number(raw);
+                if (!Number.isSafeInteger(parsed) || parsed < 1) {
+                  return;
+                }
+                callbacks.setIntelligenceOverride(parsed);
               }}
-            ></TextField>
-          </Typography>
-        </>
+            />
+          </Box>
+        </Typography>
       }
       tooltip={
         <>
@@ -357,7 +376,12 @@ export function BitNodeAdvancedOptions({
 
   return (
     <Box component={Paper} sx={{ mt: 1, p: 1 }}>
-      <ListItemButton disableGutters onClick={() => setOpen((old) => !old)} sx={{ padding: "4px 8px" }}>
+      <ListItemButton
+        disableGutters
+        aria-expanded={open}
+        onClick={() => setOpen((old) => !old)}
+        sx={{ padding: "4px 8px" }}
+      >
         <ListItemText primary={<Typography variant="h6">Advanced options</Typography>} />
         {open ? <ExpandLess color="primary" /> : <ExpandMore color="primary" />}
       </ListItemButton>
@@ -429,10 +453,9 @@ export function BitNodeAdvancedOptions({
             text="Disable Sleeves' experience and augmentation"
             tooltip="Sleeves cannot gain experience or install augmentations"
           />
-          <IntelligenceOverride
-            intelligenceOverride={intelligenceOverride}
-            callbacks={callbacks}
-          ></IntelligenceOverride>
+          {Player.skills.intelligence > 0 && (
+            <IntelligenceOverride intelligenceOverride={intelligenceOverride} callbacks={callbacks} />
+          )}
           <br />
           <SourceFileOverrides
             currentSourceFiles={currentSourceFiles}

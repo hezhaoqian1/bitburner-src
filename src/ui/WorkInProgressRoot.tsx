@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, Container, Paper, Table, TableBody, Tooltip, Typography } from "@mui/material";
 
 import { Player } from "@player";
 import { AugmentationName, CompanyName, FactionWorkType, LocationName } from "@enums";
 
+import { ConfirmationModal } from "./React/ConfirmationModal";
 import { Money } from "./React/Money";
 import { MoneyRate } from "./React/MoneyRate";
 import { ProgressBar } from "./React/Progress";
@@ -76,65 +77,83 @@ interface IWorkInfo {
   stopTooltip?: string | React.ReactElement;
 }
 
+function safeNonNegFinite(val: number): number {
+  return Number.isFinite(val) && val > 0 ? val : 0;
+}
+
+function safeRatePerSec(val: number): number {
+  if (!Number.isFinite(val) || val <= 0) {
+    return 0;
+  }
+  const perSec = val * CYCLES_PER_SEC;
+  return Number.isFinite(perSec) && perSec > 0 ? perSec : 0;
+}
+
 function ExpRows(rate: WorkStats): React.ReactElement[] {
+  const hackPerSec = safeRatePerSec(rate.hackExp);
+  const strPerSec = safeRatePerSec(rate.strExp);
+  const defPerSec = safeRatePerSec(rate.defExp);
+  const dexPerSec = safeRatePerSec(rate.dexExp);
+  const agiPerSec = safeRatePerSec(rate.agiExp);
+  const chaPerSec = safeRatePerSec(rate.chaExp);
   return filterTruthy([
-    rate.hackExp > 0 && (
+    hackPerSec > 0 && (
       <StatsRow
         key="hack"
         name="Hacking Exp"
         color={Settings.theme.hack}
         data={{
-          content: `${formatExp(rate.hackExp * CYCLES_PER_SEC)} / sec`,
+          content: `${formatExp(hackPerSec)} / sec`,
         }}
       />
     ),
-    rate.strExp > 0 && (
+    strPerSec > 0 && (
       <StatsRow
         key="str"
         name="Strength Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.strExp * CYCLES_PER_SEC)} / sec`,
+          content: `${formatExp(strPerSec)} / sec`,
         }}
       />
     ),
-    rate.defExp > 0 && (
+    defPerSec > 0 && (
       <StatsRow
         key="def"
         name="Defense Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.defExp * CYCLES_PER_SEC)} / sec`,
+          content: `${formatExp(defPerSec)} / sec`,
         }}
       />
     ),
-    rate.dexExp > 0 && (
+    dexPerSec > 0 && (
       <StatsRow
         key="dex"
         name="Dexterity Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.dexExp * CYCLES_PER_SEC)} / sec`,
+          content: `${formatExp(dexPerSec)} / sec`,
         }}
       />
     ),
-    rate.agiExp > 0 && (
+    agiPerSec > 0 && (
       <StatsRow
         key="agi"
         name="Agility Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.agiExp * CYCLES_PER_SEC)} / sec`,
+          content: `${formatExp(agiPerSec)} / sec`,
         }}
       />
     ),
-    rate.chaExp > 0 && (
+    chaPerSec > 0 && (
       <StatsRow
         key="cha"
         name="Charisma Exp"
         color={Settings.theme.cha}
         data={{
-          content: `${formatExp(rate.chaExp * CYCLES_PER_SEC)} / sec`,
+          content: `${formatExp(chaPerSec)} / sec`,
         }}
       />
     ),
@@ -143,64 +162,70 @@ function ExpRows(rate: WorkStats): React.ReactElement[] {
 
 /* Because crime exp is given all at once at the end, we don't care about the cycles per second. */
 function CrimeExpRows(rate: WorkStats): React.ReactElement[] {
+  const hackExp = safeNonNegFinite(rate.hackExp);
+  const strExp = safeNonNegFinite(rate.strExp);
+  const defExp = safeNonNegFinite(rate.defExp);
+  const dexExp = safeNonNegFinite(rate.dexExp);
+  const agiExp = safeNonNegFinite(rate.agiExp);
+  const chaExp = safeNonNegFinite(rate.chaExp);
   return filterTruthy([
-    rate.hackExp > 0 && (
+    hackExp > 0 && (
       <StatsRow
         key="hack"
         name="Hacking Exp"
         color={Settings.theme.hack}
         data={{
-          content: `${formatExp(rate.hackExp)}`,
+          content: `${formatExp(hackExp)}`,
         }}
       />
     ),
-    rate.strExp > 0 && (
+    strExp > 0 && (
       <StatsRow
         key="str"
         name="Strength Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.strExp)}`,
+          content: `${formatExp(strExp)}`,
         }}
       />
     ),
-    rate.defExp > 0 && (
+    defExp > 0 && (
       <StatsRow
         key="def"
         name="Defense Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.defExp)}`,
+          content: `${formatExp(defExp)}`,
         }}
       />
     ),
-    rate.dexExp > 0 && (
+    dexExp > 0 && (
       <StatsRow
         key="dex"
         name="Dexterity Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.dexExp)}`,
+          content: `${formatExp(dexExp)}`,
         }}
       />
     ),
-    rate.agiExp > 0 && (
+    agiExp > 0 && (
       <StatsRow
         key="agi"
         name="Agility Exp"
         color={Settings.theme.combat}
         data={{
-          content: `${formatExp(rate.agiExp)}`,
+          content: `${formatExp(agiExp)}`,
         }}
       />
     ),
-    rate.chaExp > 0 && (
+    chaExp > 0 && (
       <StatsRow
         key="cha"
         name="Charisma Exp"
         color={Settings.theme.cha}
         data={{
-          content: `${formatExp(rate.chaExp)}`,
+          content: `${formatExp(chaExp)}`,
         }}
       />
     ),
@@ -209,6 +234,30 @@ function CrimeExpRows(rate: WorkStats): React.ReactElement[] {
 
 export function WorkInProgressRoot(): React.ReactElement {
   useCycleRerender();
+  const [confirmCancelGraftOpen, setConfirmCancelGraftOpen] = useState(false);
+
+  const currentWork = Player.currentWork;
+  const activeGraftAugName = isGraftingWork(currentWork) ? currentWork.augmentation : null;
+
+  useEffect(() => {
+    if (currentWork !== null) {
+      return;
+    }
+    const timerId = setTimeout(() => {
+      /**
+       * We must check again before routing to the Terminal page. The player might have started an action right before
+       * the callback of setTimeout is called.
+       */
+      if (Player.currentWork === null) {
+        Router.toPage(Page.Terminal);
+      }
+    }, 0);
+    return () => clearTimeout(timerId);
+  }, [currentWork]);
+
+  useEffect(() => {
+    setConfirmCancelGraftOpen(false);
+  }, [activeGraftAugName]);
 
   let workInfo: IWorkInfo = {
     buttons: {
@@ -218,29 +267,25 @@ export function WorkInProgressRoot(): React.ReactElement {
     stopText: "",
   };
 
-  if (Player.currentWork === null) {
-    setTimeout(() => {
-      /**
-       * We must check again before routing to the Terminal page. The player might have started an action right before
-       * the callback of setTimeout is called.
-       */
-      if (Player.currentWork === null) {
-        Router.toPage(Page.Terminal);
-      }
-    });
+  if (currentWork === null) {
     return <></>;
   }
 
-  if (isCrimeWork(Player.currentWork)) {
-    const crime = Player.currentWork.getCrime();
-    const completion = (Player.currentWork.unitCompleted / crime.time) * 100;
-    const gains = Player.currentWork.earnings();
+  let graftCancelModal: React.ReactElement | null = null;
+
+  if (isCrimeWork(currentWork)) {
+    const crime = currentWork.getCrime();
+    const safeCrimeTime = safeNonNegFinite(crime.time);
+    const safeUnitCompleted = safeNonNegFinite(currentWork.unitCompleted);
+    const rawCompletion = safeCrimeTime > 0 ? (safeUnitCompleted / safeCrimeTime) * 100 : 100;
+    const completion = Number.isFinite(rawCompletion) ? Math.min(100, Math.max(0, rawCompletion)) : 0;
+    const remaining = Math.max(0, safeCrimeTime - safeUnitCompleted);
+    const gains = currentWork.earnings();
+    const safeMoneyGain = Number.isFinite(gains.money) ? gains.money : 0;
     const rawChance = crime.successRate(Player);
     const successChance = Number.isFinite(rawChance) ? Math.max(0, Math.min(1, rawChance)) : 0;
     const rawExpectedMoneyPerSec =
-      Number.isFinite(crime.time) && crime.time > 0 && Number.isFinite(gains.money) && gains.money > 0
-        ? (successChance * gains.money) / (crime.time / 1000)
-        : 0;
+      safeCrimeTime > 0 && safeMoneyGain > 0 ? (successChance * safeMoneyGain) / (safeCrimeTime / 1000) : 0;
     const expectedMoneyPerSec = Number.isFinite(rawExpectedMoneyPerSec) ? rawExpectedMoneyPerSec : 0;
     workInfo = {
       buttons: {
@@ -256,9 +301,9 @@ export function WorkInProgressRoot(): React.ReactElement {
 
       gains: [
         <tr key="header">
-          <td>
+          <td colSpan={2}>
             <Typography>
-              Success chance: {formatPercent(successChance)} | Time: {convertTimeMsToTimeElapsedString(crime.time)} |
+              Success chance: {formatPercent(successChance)} | Time: {convertTimeMsToTimeElapsedString(safeCrimeTime)} |
               Expected: <Money money={expectedMoneyPerSec} />
               /sec
             </Typography>
@@ -267,13 +312,13 @@ export function WorkInProgressRoot(): React.ReactElement {
         </tr>,
         <StatsRow key="money" name="Money:" color={Settings.theme.money}>
           <Typography>
-            <Money money={gains.money} />
+            <Money money={safeMoneyGain} />
           </Typography>
         </StatsRow>,
         ...CrimeExpRows(gains),
       ],
       progress: {
-        remaining: crime.time - Player.currentWork.unitCompleted,
+        remaining,
         percentage: completion,
       },
 
@@ -281,8 +326,8 @@ export function WorkInProgressRoot(): React.ReactElement {
     };
   }
 
-  if (isClassWork(Player.currentWork)) {
-    const classWork = Player.currentWork;
+  if (isClassWork(currentWork)) {
+    const classWork = currentWork;
 
     let stopText = "";
     if (classWork.isGym()) {
@@ -292,6 +337,10 @@ export function WorkInProgressRoot(): React.ReactElement {
     }
 
     const rates = classWork.calculateRates();
+    const safeEarnedMoney = Number.isFinite(classWork.earnings.money) ? classWork.earnings.money : 0;
+    const rawMoneyRate = rates.money * CYCLES_PER_SEC;
+    const safeMoneyRate = Number.isFinite(rawMoneyRate) ? rawMoneyRate : 0;
+    const safeElapsed = safeNonNegFinite(classWork.cyclesWorked * CONSTANTS.MilliPerCycle);
     workInfo = {
       buttons: {
         cancel: () => {
@@ -311,27 +360,29 @@ export function WorkInProgressRoot(): React.ReactElement {
       gains: [
         <StatsRow key="totalCost" name="Total Cost" color={Settings.theme.money}>
           <Typography>
-            <Money money={classWork.earnings.money} /> (<MoneyRate money={rates.money * CYCLES_PER_SEC} />)
+            <Money money={safeEarnedMoney} /> (<MoneyRate money={safeMoneyRate} />)
           </Typography>
         </StatsRow>,
         ...ExpRows(rates),
       ],
       progress: {
-        elapsed: classWork.cyclesWorked * CONSTANTS.MilliPerCycle,
+        elapsed: safeElapsed,
       },
 
       stopText: stopText,
     };
   }
 
-  if (isCreateProgramWork(Player.currentWork)) {
-    const create = Player.currentWork;
-    const needed = create.unitNeeded();
-    const completion = needed > 0 ? Math.min(100, Math.max(0, (create.unitCompleted / needed) * 100)) : 100;
+  if (isCreateProgramWork(currentWork)) {
+    const create = currentWork;
+    const rawNeeded = create.unitNeeded();
+    const safeNeeded = safeNonNegFinite(rawNeeded);
+    const safeCompleted = safeNonNegFinite(create.unitCompleted);
+    const rawCompletion = safeNeeded > 0 ? (safeCompleted / safeNeeded) * 100 : 100;
+    const completion = Number.isFinite(rawCompletion) ? Math.min(100, Math.max(0, rawCompletion)) : 0;
+    const safeRate = safeNonNegFinite(create.unitRate);
     const rawRemaining =
-      create.unitRate > 0
-        ? Math.max(0, ((needed - create.unitCompleted) / create.unitRate) * CONSTANTS.MilliPerCycle)
-        : undefined;
+      safeRate > 0 ? Math.max(0, ((safeNeeded - safeCompleted) / safeRate) * CONSTANTS.MilliPerCycle) : undefined;
     const remainingTime = rawRemaining !== undefined && Number.isFinite(rawRemaining) ? rawRemaining : undefined;
     workInfo = {
       buttons: {
@@ -359,20 +410,21 @@ export function WorkInProgressRoot(): React.ReactElement {
     };
   }
 
-  if (isGraftingWork(Player.currentWork)) {
-    const graftWork = Player.currentWork;
-    const needed = graftWork.unitNeeded();
-    const completion = needed > 0 ? Math.min(100, Math.max(0, (graftWork.unitCompleted / needed) * 100)) : 100;
+  if (isGraftingWork(currentWork)) {
+    const graftWork = currentWork;
+    const rawNeeded = graftWork.unitNeeded();
+    const safeNeeded = safeNonNegFinite(rawNeeded);
+    const safeCompleted = safeNonNegFinite(graftWork.unitCompleted);
+    const rawCompletion = safeNeeded > 0 ? (safeCompleted / safeNeeded) * 100 : 100;
+    const completion = Number.isFinite(rawCompletion) ? Math.min(100, Math.max(0, rawCompletion)) : 0;
+    const safeRate = safeNonNegFinite(graftWork.unitRate);
     const rawRemaining =
-      graftWork.unitRate > 0
-        ? Math.max(0, ((needed - graftWork.unitCompleted) / graftWork.unitRate) * CONSTANTS.MilliPerCycle)
-        : undefined;
+      safeRate > 0 ? Math.max(0, ((safeNeeded - safeCompleted) / safeRate) * CONSTANTS.MilliPerCycle) : undefined;
     const remainingTime = rawRemaining !== undefined && Number.isFinite(rawRemaining) ? rawRemaining : undefined;
     workInfo = {
       buttons: {
         cancel: () => {
-          Player.finishWork(true);
-          Router.toPage(Page.Terminal);
+          setConfirmCancelGraftOpen(true);
         },
         unfocus: () => {
           Router.toPage(Page.Terminal);
@@ -396,6 +448,30 @@ export function WorkInProgressRoot(): React.ReactElement {
         </>
       ),
     };
+    graftCancelModal = (
+      <ConfirmationModal
+        open={confirmCancelGraftOpen}
+        onClose={() => setConfirmCancelGraftOpen(false)}
+        onConfirm={() => {
+          setConfirmCancelGraftOpen(false);
+          if (!isGraftingWork(Player.currentWork)) {
+            return;
+          }
+          Player.finishWork(true);
+          Router.toPage(Page.Terminal);
+        }}
+        confirmationText={
+          <Typography component="div">
+            Stop grafting <b>{graftWork.augmentation}</b> ({completion.toFixed(2)}% progress will be lost)?
+            <br />
+            <br />
+            <Typography component="span" sx={{ color: "warning.main", fontWeight: 600 }}>
+              Progress will not be saved and the grafting cost will not be refunded.
+            </Typography>
+          </Typography>
+        }
+      />
+    );
   }
 
   if (isFactionWork(Player.currentWork)) {
@@ -469,7 +545,7 @@ export function WorkInProgressRoot(): React.ReactElement {
         ),
         gains: ExpRows(exp),
         progress: {
-          elapsed: Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle,
+          elapsed: safeNonNegFinite(Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle),
         },
 
         stopText: "Stop Faction work",
@@ -654,7 +730,7 @@ export function WorkInProgressRoot(): React.ReactElement {
           ...ExpRows(gains),
         ],
         progress: {
-          elapsed: Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle,
+          elapsed: safeNonNegFinite(Player.currentWork.cyclesWorked * CONSTANTS.MilliPerCycle),
         },
 
         stopText: "Stop working",
@@ -682,14 +758,27 @@ export function WorkInProgressRoot(): React.ReactElement {
     ? `Multitasking keeps crime speed and money at 100%, while stat EXP and karma gain run at ${multitaskingSpeedPct}% (${multitaskingPenaltyPct}% penalty). Click Focus in the top-right Overview panel anytime to return to 100%.`
     : `Multitasking runs work in the background at ${multitaskingSpeedPct}% speed (${multitaskingPenaltyPct}% penalty). Click Focus in the top-right Overview panel anytime to return to 100%.`;
 
+  const progressPct =
+    workInfo.progress?.percentage !== undefined && Number.isFinite(workInfo.progress.percentage)
+      ? Math.min(100, Math.max(0, workInfo.progress.percentage))
+      : undefined;
+
   return (
     <Container
       maxWidth="md"
-      sx={{ display: "flex", flexDirection: "column", justifyContent: "center", height: "calc(100vh - 16px)" }}
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        minHeight: "calc(100vh - 16px)",
+        py: 2,
+        pr: { md: "200px" },
+        boxSizing: "border-box",
+      }}
     >
       <Paper sx={{ p: 1, mb: 1 }}>
         <Typography variant="h6">{workInfo.title}</Typography>
-        <Typography>{workInfo.description}</Typography>
+        {workInfo.description && <Typography component="div">{workInfo.description}</Typography>}
         {workInfo.gains && (
           <Table sx={{ mt: 1 }}>
             <TableBody>{workInfo.gains}</TableBody>
@@ -714,17 +803,16 @@ export function WorkInProgressRoot(): React.ReactElement {
               {workInfo.progress.remaining !== undefined && (
                 <Typography>{convertTimeMsToTimeElapsedString(workInfo.progress.remaining)} remaining</Typography>
               )}
-              {workInfo.progress.percentage !== undefined && (
-                <Typography>{workInfo.progress.percentage.toFixed(2)}% done</Typography>
-              )}
+              {progressPct !== undefined && <Typography>{progressPct.toFixed(2)}% done</Typography>}
             </Box>
-            {workInfo.progress.percentage !== undefined && (
-              <ProgressBar variant="determinate" value={workInfo.progress.percentage} color="primary" />
-            )}
+            {progressPct !== undefined && <ProgressBar variant="determinate" value={progressPct} color="primary" />}
           </Box>
         )}
 
-        <Box display="grid" sx={{ gridTemplateColumns: `repeat(${Object.keys(workInfo.buttons).length}, 1fr)` }}>
+        <Box
+          display="grid"
+          sx={{ gridTemplateColumns: `repeat(${Object.keys(workInfo.buttons).length}, 1fr)`, gap: 1.5 }}
+        >
           {workInfo.stopTooltip ? (
             <Tooltip title={tooltipInfo}>
               <Button onClick={workInfo.buttons.cancel}>{workInfo.stopText}</Button>
@@ -744,6 +832,7 @@ export function WorkInProgressRoot(): React.ReactElement {
           </Typography>
         )}
       </Paper>
+      {graftCancelModal}
     </Container>
   );
 }

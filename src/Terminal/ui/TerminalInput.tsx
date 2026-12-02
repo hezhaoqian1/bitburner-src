@@ -58,11 +58,17 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
   const currentCwd = props.cwd ?? Terminal.cwd();
   const isActionActive = props.actionActive ?? Terminal.action !== null;
 
-  // If we have no data in the current terminal history, let's initialize it from the player save
-  if (Terminal.commandHistory.length === 0 && Player.terminalCommandHistory.length > 0) {
-    Terminal.commandHistory = Player.terminalCommandHistory.filter((cmd): cmd is string => typeof cmd === "string");
-    Terminal.commandHistoryIndex = Terminal.commandHistory.length;
-  }
+  const syncCommandHistoryFromPlayer = (): void => {
+    // If we have no data in the current terminal history, initialize it from the player save
+    if (Terminal.commandHistory.length === 0 && Player.terminalCommandHistory.length > 0) {
+      Terminal.commandHistory = Player.terminalCommandHistory.filter((cmd): cmd is string => typeof cmd === "string");
+      Terminal.commandHistoryIndex = Terminal.commandHistory.length;
+    }
+  };
+
+  useEffect(() => {
+    syncCommandHistoryFromPlayer();
+  }, []);
 
   // Need to run after state updates, for example if we need to move cursor
   // *after* we modify input
@@ -129,13 +135,13 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
     switch (mod) {
       case "backspace":
         if (start > 0 && start <= inputLength + 1) {
-          saveValue(inputText.substr(0, start - 1) + inputText.substr(start));
+          saveValue(inputText.slice(0, start - 1) + inputText.slice(start));
         }
         break;
       case "deletewordbefore": // Delete rest of word before the cursor
         for (let delStart = start - 1; delStart > -2; --delStart) {
           if ((inputText.charAt(delStart) === KEY.SPACE || delStart === -1) && delStart !== start - 1) {
-            saveValue(inputText.substr(0, delStart + 1) + inputText.substr(start), () => {
+            saveValue(inputText.slice(0, delStart + 1) + inputText.slice(start), () => {
               // Move cursor to correct location
               // foo bar |baz bum --> foo |baz bum
               const ref = terminalInput.current;
@@ -148,7 +154,7 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
       case "deletewordafter": // Delete rest of word after the cursor, including trailing space
         for (let delStart = start + 1; delStart <= value.length + 1; ++delStart) {
           if (inputText.charAt(delStart) === KEY.SPACE || delStart === value.length + 1) {
-            saveValue(inputText.substr(0, start) + inputText.substr(delStart + 1), () => {
+            saveValue(inputText.slice(0, start) + inputText.slice(delStart + 1), () => {
               // Move cursor to correct location
               // foo bar |baz bum --> foo bar |bum
               const ref = terminalInput.current;
@@ -159,10 +165,10 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
         }
         break;
       case "clearafter": // Deletes everything after cursor
-        saveValue(inputText.substr(0, start));
+        saveValue(inputText.slice(0, start));
         break;
       case "clearbefore": // Deletes everything before cursor
-        saveValue(inputText.substr(start), () => moveTextCursor("home"));
+        saveValue(inputText.slice(start), () => moveTextCursor("home"));
         break;
       case "clearall": // Deletes everything in the input
         saveValue("");
@@ -174,7 +180,7 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
   function moveTextCursor(loc: Location): void {
     const ref = terminalInput.current;
     if (!ref) return;
-    const inputLength = value.length;
+    const inputLength = ref.value.length;
     const start = ref.selectionStart;
     if (start === null) return;
 
@@ -223,13 +229,16 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
       if (Terminal.contractOpen || Terminal.nsPromptApiOpen) {
         return;
       }
-      if (Terminal.action !== null && event.key === KEY.C && event.ctrlKey) {
+      if (Terminal.action !== null && event.key.toLowerCase() === KEY.C && event.ctrlKey) {
         Terminal.action.cancel();
         return;
       }
       const ref = terminalInput.current;
-      if (event.ctrlKey || event.metaKey) return;
-      if (event.key === KEY.C && (event.ctrlKey || event.metaKey)) return; // trying to copy
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Don't steal focus when a modal or dialog is open
+      if (document.querySelector(".MuiModal-root:not(.MuiModal-hidden), [role='dialog']") !== null) {
+        return;
+      }
       // Don't steal focus from other input elements
       const target = event.target;
       if (
@@ -307,6 +316,7 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
       if (Settings.EnableBashHotkeys || (Settings.EnableHistorySearch && value)) {
         event.preventDefault();
       }
+      syncCommandHistoryFromPlayer();
       let i = Terminal.commandHistoryIndex;
       const len = Terminal.commandHistory.length;
 
@@ -339,18 +349,16 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
       }
       const prevCommand = Terminal.commandHistory[i];
       if (prevCommand !== undefined) {
-        saveValue(prevCommand);
+        saveValue(prevCommand, () => moveTextCursor("end"));
       }
       resetSearch(true);
-      if (ref) {
-        setTimeout(function () {
-          ref.selectionStart = ref.selectionEnd = 10000;
-        }, 10);
-      }
     }
 
     // Select next command
-    if (event.key === KEY.DOWN_ARROW || (Settings.EnableBashHotkeys && event.key === KEY.M && event.ctrlKey)) {
+    if (
+      event.key === KEY.DOWN_ARROW ||
+      (Settings.EnableBashHotkeys && (event.key === KEY.N || event.key === KEY.M) && event.ctrlKey)
+    ) {
       if (Settings.EnableBashHotkeys) {
         event.preventDefault();
       }
@@ -359,6 +367,7 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
         return;
       }
 
+      syncCommandHistoryFromPlayer();
       let i = Terminal.commandHistoryIndex;
       const len = Terminal.commandHistory.length;
 
@@ -379,7 +388,7 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
         const prevCommand = Terminal.commandHistory[i];
 
         if (prevCommand !== undefined) {
-          saveValue(prevCommand);
+          saveValue(prevCommand, () => moveTextCursor("end"));
         } else {
           saveValue("");
         }
@@ -387,8 +396,9 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
       }
     }
 
-    if (event.key === KEY.ESC && searchResults.length) {
+    if (event.key === KEY.ESC && (searchResults.length > 0 || possibilities.length > 0)) {
       resetSearch();
+      setPossibilities([]);
     }
 
     // Extra Bash Emulation Hotkeys, must be enabled through options
@@ -493,11 +503,11 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
         open={possibilities.length > 0}
         anchorEl={terminalInput.current}
         placement={"top"}
-        sx={{ maxWidth: "75%" }}
+        sx={{ maxWidth: "75%", zIndex: 1300 }}
       >
-        <Paper sx={{ m: 1, p: 2 }}>
+        <Paper sx={{ m: 1, p: 2, maxHeight: "35vh", overflowY: "auto" }}>
           <Typography classes={{ root: classes.preformatted }} color={"primary"} paragraph={false}>
-            Possible autocomplete candidates:
+            Possible autocomplete candidates ({possibilities.length}):
           </Typography>
           <Typography classes={{ root: classes.preformatted }} color={"primary"} paragraph={false}>
             {possibilities.join(" ")}
