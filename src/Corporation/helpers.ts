@@ -105,23 +105,74 @@ export function calculateOfficeSizeUpgradeCost(currentSize: number, sizeIncrease
 }
 
 export function calculateMaxAffordableUpgrade(corp: Corporation, upgrade: CorpUpgrade): 0 | PositiveInteger {
+  const funds = corp.funds;
   const Lvl = corp.upgrades[upgrade.name].level;
   const Multi = upgrade.priceMult;
   const Base = upgrade.basePrice;
+  if (
+    !Number.isFinite(funds) ||
+    funds <= 0 ||
+    !Number.isFinite(Base) ||
+    Base <= 0 ||
+    !Number.isFinite(Multi) ||
+    Multi <= 1 ||
+    !Number.isFinite(Lvl) ||
+    Lvl < 0
+  ) {
+    return 0;
+  }
+
+  const canAfford = (amount: number): boolean =>
+    amount > 0 && calculateUpgradeCost(Base, Multi, Lvl, amount as PositiveInteger) <= funds;
+
+  if (!canAfford(1)) {
+    return 0;
+  }
+
   /*
     Let's calculate X - affordable upgrade count using the formula in `calculateUpgradeCost`:
 
-    Base * Multi^Lvl * (1 - Multi^X) / (1 - Multi) <= FUNDS
-    (1 - Multi^X) >= FUNDS / Base / Multi^Lvl * (1 - Multi)
-    Multi^X >= 1 - FUNDS / Base / Multi^Lvl * (1 - Multi)
-    X <= ln(1 - FUNDS / Base / Multi^Lvl * (1 - Multi)) / ln(Multi)
+    Base * Multi^Lvl * (Multi^X - 1) / (Multi - 1) <= FUNDS
+    Multi^X <= 1 + FUNDS * (Multi - 1) / (Base * Multi^Lvl)
+    X <= ln(1 + exp(lnRatio)) / ln(Multi)
   */
-  const maxAffordableUpgrades = Math.floor(
-    Math.log(1 - (corp.funds / Base / Math.pow(Multi, Lvl)) * (1 - Multi)) / Math.log(Multi),
-  );
+  const lnMulti = Math.log(Multi);
+  const lnRatio = Math.log(funds) - Math.log(Base) - Lvl * lnMulti + Math.log(Multi - 1);
+  const lnOnePlusRatio = lnRatio > 40 ? lnRatio : Math.log1p(Math.exp(lnRatio));
+  let x = Math.floor(lnOnePlusRatio / lnMulti);
+  if (!Number.isFinite(x) || x < 1) {
+    x = 1;
+  } else if (x > Number.MAX_SAFE_INTEGER) {
+    x = Number.MAX_SAFE_INTEGER;
+  }
 
-  const sanitizedValue = maxAffordableUpgrades >= 0 ? maxAffordableUpgrades : 0;
-  return sanitizedValue as PositiveInteger | 0;
+  // Eliminate IEEE-754 overshoot (and extreme 1e308 overflow where calculateUpgradeCost hits Infinity before log-space estimate)
+  if (!canAfford(x)) {
+    if (x > 1 && canAfford(x - 1)) {
+      x -= 1;
+    } else {
+      let lo = 1;
+      let hi = x - 1;
+      while (lo < hi) {
+        const mid = lo + Math.ceil((hi - lo) / 2);
+        if (canAfford(mid)) {
+          lo = mid;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      x = lo;
+    }
+  }
+
+  // Eliminate IEEE-754 undershoot
+  let steps = 0;
+  while (steps < 64 && x < Number.MAX_SAFE_INTEGER && canAfford(x + 1)) {
+    x += 1;
+    steps += 1;
+  }
+
+  return x as PositiveInteger;
 }
 
 /** Maximum shares permitted in a single sell/buyback transaction (matches 10e6 price-update steps in Corporation.calculateShareSale). */

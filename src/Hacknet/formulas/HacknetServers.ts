@@ -8,25 +8,31 @@ export function calculateHashGainRate(
   cores: number,
   mult: number,
 ): number {
+  const nodeMoneyMult = currentNodeMults.HacknetNodeMoney;
   if (
     !Number.isFinite(level) ||
     !Number.isFinite(ramUsed) ||
     !Number.isFinite(maxRam) ||
     !Number.isFinite(cores) ||
     !Number.isFinite(mult) ||
+    !Number.isFinite(nodeMoneyMult) ||
     level <= 0 ||
     maxRam <= 0 ||
     cores <= 0 ||
-    mult <= 0
+    mult <= 0 ||
+    nodeMoneyMult <= 0
   ) {
+    return 0;
+  }
+  const ramRatio = Math.max(0, 1 - Math.max(0, ramUsed) / maxRam);
+  if (ramRatio <= 0) {
     return 0;
   }
   const baseGain = HacknetServerConstants.HashesPerLevel * level;
   const ramMultiplier = Math.pow(1.07, Math.log2(maxRam));
   const coreMultiplier = 1 + (cores - 1) / 5;
-  const ramRatio = Math.max(0, 1 - Math.max(0, ramUsed) / maxRam);
 
-  return baseGain * ramMultiplier * coreMultiplier * ramRatio * mult * currentNodeMults.HacknetNodeMoney;
+  return baseGain * ramMultiplier * coreMultiplier * ramRatio * mult * nodeMoneyMult;
 }
 
 export function calculateLevelUpgradeCost(startingLevel: number, extraLevels = 1, costMult = 1): number {
@@ -152,6 +158,9 @@ export function calculateServerCost(n: number, mult = 1): number {
   }
   if (n - 1 >= HacknetServerConstants.MaxServers) {
     return Infinity;
+  }
+  if (mult === 0) {
+    return 0;
   }
 
   return HacknetServerConstants.BaseCost * Math.pow(HacknetServerConstants.PurchaseMult, n - 1) * mult;

@@ -108,27 +108,43 @@ function getOwnedOrQueuedSet(player: PlayerObject): Set<AugmentationName> {
   return ownedOrQueued;
 }
 
+function multiplyCost(...factors: number[]): number {
+  let hasZero = false;
+  let product = 1;
+  for (const factor of factors) {
+    if (Number.isNaN(factor)) {
+      return Number.NaN;
+    }
+    if (factor === 0) {
+      hasZero = true;
+    } else {
+      product *= factor;
+    }
+  }
+  return hasZero ? 0 : product;
+}
+
 function getAugCostForPlayer(aug: Augmentation, player: PlayerObject): { moneyCost: number; repCost: number } {
   if (aug.name === AugmentationName.NeuroFluxGovernor) {
     const levelMult = Math.pow(CONSTANTS.NeuroFluxGovernorLevelMult, getPlayerAugLevel(aug.name, player));
     const genericMult = Math.pow(getPlayerBaseAugPriceMult(player), getPlayerNormalQueuedCount(player));
     return {
-      repCost: aug.baseRepRequirement * levelMult * currentNodeMults.AugmentationRepCost,
-      moneyCost: aug.baseCost * levelMult * currentNodeMults.AugmentationMoneyCost * genericMult,
+      repCost: multiplyCost(aug.baseRepRequirement, levelMult, currentNodeMults.AugmentationRepCost),
+      moneyCost: multiplyCost(aug.baseCost, levelMult, currentNodeMults.AugmentationMoneyCost, genericMult),
     };
   }
   if (soaAugmentationNames.includes(aug.name)) {
     const ownedOrQueued = getOwnedOrQueuedSet(player);
     const soaCount = soaAugmentationNames.filter((name) => ownedOrQueued.has(name)).length;
     return {
-      moneyCost: aug.baseCost * Math.pow(CONSTANTS.SoACostMult, soaCount),
-      repCost: aug.baseRepRequirement * Math.pow(CONSTANTS.SoARepMult, soaCount),
+      moneyCost: multiplyCost(aug.baseCost, Math.pow(CONSTANTS.SoACostMult, soaCount)),
+      repCost: multiplyCost(aug.baseRepRequirement, Math.pow(CONSTANTS.SoARepMult, soaCount)),
     };
   }
   const genericMult = Math.pow(getPlayerBaseAugPriceMult(player), getPlayerNormalQueuedCount(player));
   return {
-    moneyCost: aug.baseCost * genericMult * currentNodeMults.AugmentationMoneyCost,
-    repCost: aug.baseRepRequirement * currentNodeMults.AugmentationRepCost,
+    moneyCost: multiplyCost(aug.baseCost, genericMult, currentNodeMults.AugmentationMoneyCost),
+    repCost: multiplyCost(aug.baseRepRequirement, currentNodeMults.AugmentationRepCost),
   };
 }
 
@@ -533,7 +549,7 @@ export function computeOptimalAugBatchPlan(
   const unitCosts = new Map<AugmentationName, number>();
   for (const name of normalAugs) {
     const aug = Augmentations[name];
-    unitCosts.set(name, aug.baseCost * currentNodeMults.AugmentationMoneyCost);
+    unitCosts.set(name, multiplyCost(aug.baseCost, currentNodeMults.AugmentationMoneyCost));
   }
 
   const orderedNormalAugs = orderNormalAugsOptimally(normalAugs, unitCosts, baseMult);
@@ -543,7 +559,11 @@ export function computeOptimalAugBatchPlan(
   let totalMoneyCost = 0;
   for (const name of orderedNames) {
     const aug = Augmentations[name];
-    const stepCost = aug.baseCost * currentNodeMults.AugmentationMoneyCost * Math.pow(baseMult, normalQueuedCount);
+    const stepCost = multiplyCost(
+      aug.baseCost,
+      currentNodeMults.AugmentationMoneyCost,
+      Math.pow(baseMult, normalQueuedCount),
+    );
     totalMoneyCost += stepCost;
     if (!labAugmentationNames.includes(name)) {
       normalQueuedCount += 1;
@@ -626,7 +646,7 @@ function computeSeriesCost(
   let total = 0;
   let mult = 1;
   for (const name of order) {
-    total += (unitCosts.get(name) ?? 0) * mult;
+    total += multiplyCost(unitCosts.get(name) ?? 0, mult);
     mult *= baseMult;
   }
   return total;
@@ -635,9 +655,9 @@ function computeSeriesCost(
 function getUnscaledUnitCost(aug: Augmentation, player: PlayerObject): number {
   if (aug.name === AugmentationName.NeuroFluxGovernor) {
     const levelMult = Math.pow(CONSTANTS.NeuroFluxGovernorLevelMult, getPlayerAugLevel(aug.name, player));
-    return aug.baseCost * levelMult * currentNodeMults.AugmentationMoneyCost;
+    return multiplyCost(aug.baseCost, levelMult, currentNodeMults.AugmentationMoneyCost);
   }
-  return aug.baseCost * currentNodeMults.AugmentationMoneyCost;
+  return multiplyCost(aug.baseCost, currentNodeMults.AugmentationMoneyCost);
 }
 
 /**

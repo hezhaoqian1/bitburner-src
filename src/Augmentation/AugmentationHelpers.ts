@@ -236,6 +236,22 @@ export function getAugLevel(aug: Augmentation): number {
   return level;
 }
 
+function multiplyCost(...factors: number[]): number {
+  let hasZero = false;
+  let product = 1;
+  for (const factor of factors) {
+    if (Number.isNaN(factor)) {
+      return Number.NaN;
+    }
+    if (factor === 0) {
+      hasZero = true;
+    } else {
+      product *= factor;
+    }
+  }
+  return hasZero ? 0 : product;
+}
+
 export function getAugCost(aug: Augmentation): AugmentationCosts {
   let moneyCost = aug.baseCost;
   let repCost = aug.baseRepRequirement;
@@ -244,9 +260,13 @@ export function getAugCost(aug: Augmentation): AugmentationCosts {
     // Special cost for NFG
     case AugmentationName.NeuroFluxGovernor: {
       const multiplier = Math.pow(CONSTANTS.NeuroFluxGovernorLevelMult, getAugLevel(aug));
-      repCost = aug.baseRepRequirement * multiplier * currentNodeMults.AugmentationRepCost;
-      moneyCost = aug.baseCost * multiplier * currentNodeMults.AugmentationMoneyCost;
-      moneyCost *= getGenericAugmentationPriceMultiplier();
+      repCost = multiplyCost(aug.baseRepRequirement, multiplier, currentNodeMults.AugmentationRepCost);
+      moneyCost = multiplyCost(
+        aug.baseCost,
+        multiplier,
+        currentNodeMults.AugmentationMoneyCost,
+        getGenericAugmentationPriceMultiplier(),
+      );
       break;
     }
     // SOA Augments use a unique cost method
@@ -260,14 +280,18 @@ export function getAugCost(aug: Augmentation): AugmentationCosts {
     case AugmentationName.WKSharmonizer:
     case AugmentationName.WisdomOfAthena: {
       const soaAugCount = soaAugmentationNames.filter((augName) => Player.hasAugmentation(augName)).length;
-      moneyCost = aug.baseCost * Math.pow(CONSTANTS.SoACostMult, soaAugCount);
-      repCost = aug.baseRepRequirement * Math.pow(CONSTANTS.SoARepMult, soaAugCount);
+      moneyCost = multiplyCost(aug.baseCost, Math.pow(CONSTANTS.SoACostMult, soaAugCount));
+      repCost = multiplyCost(aug.baseRepRequirement, Math.pow(CONSTANTS.SoARepMult, soaAugCount));
       break;
     }
     // Standard cost
     default:
-      moneyCost = aug.baseCost * getGenericAugmentationPriceMultiplier() * currentNodeMults.AugmentationMoneyCost;
-      repCost = aug.baseRepRequirement * currentNodeMults.AugmentationRepCost;
+      moneyCost = multiplyCost(
+        aug.baseCost,
+        getGenericAugmentationPriceMultiplier(),
+        currentNodeMults.AugmentationMoneyCost,
+      );
+      repCost = multiplyCost(aug.baseRepRequirement, currentNodeMults.AugmentationRepCost);
   }
   return { moneyCost, repCost };
 }
