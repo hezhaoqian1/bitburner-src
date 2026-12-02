@@ -47,7 +47,7 @@ export const proper2ColoringOfAGraph: Pick<CodingContractTypes, CodingContractNa
       let a = Math.floor(Math.random() * (n + m));
       let b = Math.floor(Math.random() * (n + m));
       if (a > b) [a, b] = [b, a]; //Enforce lower numbers come first
-      if (a != b && !edges.includes([a, b])) {
+      if (a != b && !edges.some(([u, v]) => u === a && v === b)) {
         edges.push([a, b]);
       }
 

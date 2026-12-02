@@ -13,6 +13,7 @@ function getDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (!window.indexedDB) {
       reject(new Error("This browser does not support IndexedDB"));
+      return;
     }
     /**
      * DB is called bitburnerSave
@@ -39,6 +40,7 @@ function getDB(): Promise<IDBDatabase> {
     indexedDbRequest.onerror = function (this: IDBRequest<IDBDatabase>) {
       if (this.error?.name === "VersionError") {
         reject(new IndexedDBVersionError(this.error.message, { cause: this.error }));
+        return;
       }
       reject(this.error ?? new Error("Cannot open a connection to IndexedDB"));
     };
@@ -55,6 +57,9 @@ function getDB(): Promise<IDBDatabase> {
         reject(new Error("Database opened successfully, but the result is somehow falsy."));
         return;
       }
+      db.onversionchange = () => {
+        db.close?.();
+      };
       resolve(db);
     };
   });
@@ -73,30 +78,57 @@ function getDB(): Promise<IDBDatabase> {
 export async function load(skipCheckingLoadedData = false): Promise<SaveData | undefined> {
   const db = await getDB();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(["savestring"], "readonly");
-    const rejectHandler = () => {
-      reject(transaction.error ?? new Error("Cannot load game data. Transaction aborted or encountered an error."));
-    };
-    transaction.onerror = rejectHandler;
-    transaction.onabort = rejectHandler;
-
-    const objectStore = transaction.objectStore("savestring");
-    const request = objectStore.get("save");
-
-    request.onsuccess = function () {
-      const result: unknown = request.result;
-      // In some cases, we don't care if the loaded data is valid SaveData.
-      if (skipCheckingLoadedData) {
-        resolve(result as SaveData | undefined);
-        return;
+    let closed = false;
+    let settled = false;
+    const closeDb = () => {
+      if (!closed) {
+        closed = true;
+        db.close?.();
       }
-      if (result !== undefined && !isSaveData(result)) {
-        console.error("Invalid save data in IndexedDB:", result);
-        reject(new Error("Save data exists, but its type is invalid."));
-        return;
-      }
-      resolve(result);
     };
+    try {
+      const transaction = db.transaction(["savestring"], "readonly");
+      const rejectHandler = () => {
+        if (settled) return;
+        settled = true;
+        closeDb();
+        reject(transaction.error ?? new Error("Cannot load game data. Transaction aborted or encountered an error."));
+      };
+      transaction.onerror = rejectHandler;
+      transaction.onabort = rejectHandler;
+      transaction.oncomplete = () => {
+        closeDb();
+      };
+
+      const objectStore = transaction.objectStore("savestring");
+      const request = objectStore.get("save");
+
+      request.onsuccess = function () {
+        if (settled) return;
+        settled = true;
+        const result: unknown = request.result;
+        // In some cases, we don't care if the loaded data is valid SaveData.
+        if (skipCheckingLoadedData) {
+          closeDb();
+          resolve(result as SaveData | undefined);
+          return;
+        }
+        if (result !== undefined && !isSaveData(result)) {
+          console.error("Invalid save data in IndexedDB:", result);
+          closeDb();
+          reject(new Error("Save data exists, but its type is invalid."));
+          return;
+        }
+        closeDb();
+        resolve(result);
+      };
+    } catch (error) {
+      if (!settled) {
+        settled = true;
+        closeDb();
+        reject(error);
+      }
+    }
   });
 }
 
@@ -109,20 +141,44 @@ export async function save(saveData: SaveData): Promise<void> {
   }
   const db = await getDB();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(["savestring"], "readwrite", { durability: "strict" });
-    const rejectHandler = () => {
-      reject(transaction.error ?? new Error("Cannot save game data. Transaction aborted or encountered an error."));
+    let closed = false;
+    let settled = false;
+    const closeDb = () => {
+      if (!closed) {
+        closed = true;
+        db.close?.();
+      }
     };
-    transaction.onerror = rejectHandler;
-    transaction.onabort = rejectHandler;
+    try {
+      const transaction = db.transaction(["savestring"], "readwrite", { durability: "strict" });
+      const rejectHandler = () => {
+        if (settled) return;
+        settled = true;
+        closeDb();
+        reject(transaction.error ?? new Error("Cannot save game data. Transaction aborted or encountered an error."));
+      };
+      transaction.onerror = rejectHandler;
+      transaction.onabort = rejectHandler;
 
-    const objectStore = transaction.objectStore("savestring");
-    objectStore.put(saveData, "save");
+      const objectStore = transaction.objectStore("savestring");
+      objectStore.put(saveData, "save");
 
-    // transaction.oncomplete is used instead of request.onsuccess to ensure durability.
-    // A request can succeed in memory, but the transaction may still fail to commit due to disk I/O errors, quota
-    // limits, or system interruptions.
-    transaction.oncomplete = () => resolve();
+      // transaction.oncomplete is used instead of request.onsuccess to ensure durability.
+      // A request can succeed in memory, but the transaction may still fail to commit due to disk I/O errors, quota
+      // limits, or system interruptions.
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        closeDb();
+        resolve();
+      };
+    } catch (error) {
+      if (!settled) {
+        settled = true;
+        closeDb();
+        reject(error);
+      }
+    }
   });
 }
 

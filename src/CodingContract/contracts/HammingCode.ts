@@ -33,7 +33,7 @@ export const hammingCode: Pick<
     },
     generate: (): number => {
       const x = Math.pow(2, 4);
-      const y = Math.pow(2, getRandomIntInclusive(1, 57));
+      const y = Math.min(Number.MAX_SAFE_INTEGER, Math.pow(2, getRandomIntInclusive(1, 53)));
       return getRandomIntInclusive(Math.min(x, y), Math.max(x, y));
     },
     getAnswer: (data) => {
@@ -76,7 +76,7 @@ export const hammingCode: Pick<
     generate: (): string => {
       const _alteredBit = Math.round(Math.random());
       const x = Math.pow(2, 4);
-      const y = Math.pow(2, getRandomIntInclusive(1, 57));
+      const y = Math.min(Number.MAX_SAFE_INTEGER, Math.pow(2, getRandomIntInclusive(1, 53)));
       const _buildArray: string[] = HammingEncodeProperly(getRandomIntInclusive(Math.min(x, y), Math.max(x, y))).split(
         "",
       );
@@ -158,9 +158,15 @@ function HammingEncodeProperly(data: number): string {
    * where k is the number of data bits, m the number
    * of parity bits and n the number of total bits. */
 
+  const data_bits: number[] = data
+    .toString(2)
+    .split("")
+    .reverse()
+    .map((value) => parseInt(value));
+
   let m = 1;
 
-  while (2 ** (2 ** m - m - 1) - 1 < data) {
+  while (2 ** m - m - 1 < data_bits.length) {
     m++;
   }
 
@@ -168,11 +174,6 @@ function HammingEncodeProperly(data: number): string {
   const k: number = 2 ** m - m - 1;
 
   const enc: number[] = [0];
-  const data_bits: number[] = data
-    .toString(2)
-    .split("")
-    .reverse()
-    .map((value) => parseInt(value));
 
   /* Flip endianness as in the original implementation by Hedrauta
    * and write the data back to front
