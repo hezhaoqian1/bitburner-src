@@ -1,6 +1,7 @@
 import { TableBody, TableRow } from "@mui/material";
 import * as React from "react";
 import { ActiveFragment } from "../ActiveFragment";
+import { FragmentTypeEnum } from "../FragmentType";
 import { calculateGrid } from "../Helper";
 import { BaseGift } from "../BaseGift";
 import { Cell } from "./Cell";
@@ -9,6 +10,8 @@ interface IProps {
   width: number;
   height: number;
   ghostGrid: number[][];
+  canPlaceGhost?: boolean;
+  ghostIsBooster?: boolean;
   gift: BaseGift;
   enter(i: number, j: number): void;
   click(i: number, j: number): void;
@@ -33,17 +36,32 @@ function randomColor(fragment: ActiveFragment): string {
 
 export function Grid(props: IProps): React.ReactElement {
   const activeGrid = calculateGrid(props.gift);
+  const canPlaceGhost = props.canPlaceGhost ?? true;
 
   function color(worldX: number, worldY: number): string {
-    if (props.ghostGrid[worldX][worldY] && activeGrid[worldX][worldY]) return "red";
-    if (props.ghostGrid[worldX][worldY]) return "white";
+    const isGhost = Boolean(props.ghostGrid[worldX]?.[worldY]);
+    const isOccupied = Boolean(activeGrid[worldX]?.[worldY]);
+    if (isGhost && (isOccupied || !canPlaceGhost)) return "red";
+    if (isGhost) return "white";
 
-    if (activeGrid[worldX][worldY]) {
+    if (isOccupied) {
       const fragment = props.gift.fragmentAt(worldX, worldY);
       if (!fragment) throw new Error("ActiveFragment should not be null");
       return randomColor(fragment);
     }
     return "";
+  }
+
+  function isBoosterCell(worldX: number, worldY: number): boolean {
+    const isGhost = Boolean(props.ghostGrid[worldX]?.[worldY]);
+    if (isGhost) {
+      return Boolean(props.ghostIsBooster);
+    }
+    if (activeGrid[worldX]?.[worldY]) {
+      const fragment = props.gift.fragmentAt(worldX, worldY);
+      return fragment?.fragment().type === FragmentTypeEnum.Booster;
+    }
+    return false;
   }
 
   function borderWidth(worldX1: number, worldY1: number, worldX2: number, worldY2: number): number {
@@ -65,6 +83,7 @@ export function Grid(props: IProps): React.ReactElement {
           onMouseEnter={() => props.enter(i, j)}
           onClick={() => props.click(i, j)}
           color={color(i, j)}
+          isBooster={isBoosterCell(i, j)}
           borderBottom={borderWidth(i, j, i, j + 1)}
           borderRight={borderWidth(i, j, i + 1, j)}
           borderTop={borderWidth(i, j, i, j - 1)}

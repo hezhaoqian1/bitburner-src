@@ -17,8 +17,12 @@ interface IOptionProps {
 }
 
 function FragmentOption(props: IOptionProps): React.ReactElement {
-  const left = props.fragment.limit - props.gift.count(props.fragment);
-  const remaining = props.fragment.limit !== Infinity ? <>{left} remaining</> : <></>;
+  const isBooster = props.fragment.type === FragmentTypeEnum.Booster;
+  const left =
+    props.fragment.limit !== Infinity ? Math.max(0, props.fragment.limit - props.gift.count(props.fragment)) : Infinity;
+  const remaining =
+    props.fragment.limit !== Infinity ? left === 0 ? <>0 remaining (Placed)</> : <>{left} remaining</> : <></>;
+  const categoryTag = isBooster ? "[Booster · 5 tiles, no charge]" : "[Stat · 4 tiles]";
   return (
     <Box display="flex">
       <Box sx={{ mx: 2 }}>
@@ -28,14 +32,15 @@ function FragmentOption(props: IOptionProps): React.ReactElement {
           colorAt={(x, y) => {
             if (!props.fragment.fullAt(x, y, 0)) return "";
             if (left === 0) return "grey";
-            return props.fragment.type === FragmentTypeEnum.Booster ? "blue" : "green";
+            return isBooster ? "blue" : "green";
           }}
         />
       </Box>
       <Typography>
-        {props.fragment.type === FragmentTypeEnum.Booster
-          ? `${props.fragment.power}x adjacent fragment power`
-          : Effect(props.fragment.type)}
+        {isBooster ? `${props.fragment.power}x adjacent fragment power` : Effect(props.fragment.type)}{" "}
+        <Box component="span" sx={{ color: isBooster ? "info.main" : "secondary.main" }}>
+          {categoryTag}
+        </Box>
         <br />
         power: {formatStaneksGiftPower(props.fragment.power)}
         <br />
