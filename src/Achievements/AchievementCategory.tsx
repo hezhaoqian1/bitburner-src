@@ -54,7 +54,9 @@ export function AchievementCategory({
          *
          * Setting the width of each achievement to 620px fixes this issue.
          */}
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, 620px)" }}>{children}</Box>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 620px), 620px))" }}>
+          {children}
+        </Box>
       </AccordionDetails>
     </Accordion>
   );

@@ -7,38 +7,60 @@ import React, { useState } from "react";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import Tooltip from "@mui/material/Tooltip";
+import Paper from "@mui/material/Paper";
 
 import { Location } from "../Location";
 import { RamButton } from "./RamButton";
 import { TorButton } from "./TorButton";
 import { CoresButton } from "./CoresButton";
 
-import { getCloudServerCost, getCloudServerLimit, getCloudServerMaxRam } from "../../Server/ServerPurchases";
+import { GetServer } from "../../Server/AllServers";
+import type { BaseServer } from "../../Server/BaseServer";
+import {
+  getCloudServerCost,
+  getCloudServerLimit,
+  getCloudServerMaxRam,
+  getCloudServerUpgradeCost,
+  upgradeCloudServer,
+} from "../../Server/ServerPurchases";
 
+import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { Money } from "../../ui/React/Money";
 import { Player } from "@player";
 import { PurchaseServerModal } from "./PurchaseServerModal";
-import { formatRam } from "../../ui/formatNumber";
+import { formatMoney, formatRam } from "../../ui/formatNumber";
 import { Box } from "@mui/material";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { isPowerOfTwo } from "../../utils/helpers/isPowerOfTwo";
+
+function formatDeficitNote(cost: number): string {
+  const deficit = cost - Player.money;
+  if (Number.isFinite(deficit) && deficit > 0) {
+    return `Not enough money (need ${formatMoney(deficit)} more)`;
+  }
+  return "Not enough money";
+}
 
 function ServerButton(props: { ram: number; rerender: () => void }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const cost = getCloudServerCost(props.ram);
   const reachLimitOfPrivateServer = Player.purchasedServers.length >= getCloudServerLimit();
+  const canAfford = Number.isFinite(cost) && Number.isFinite(Player.money) && Player.money >= cost;
   let disabledReason = "";
   if (reachLimitOfPrivateServer) {
     disabledReason = "Cloud server limit reached";
-  } else if (!Player.canAfford(cost)) {
-    disabledReason = "Not enough money";
+  } else if (!canAfford) {
+    disabledReason = formatDeficitNote(cost);
   }
   return (
     <>
       <Tooltip title={disabledReason ? <Typography>{disabledReason}</Typography> : ""}>
         <span>
-          <Button onClick={() => setOpen(true)} disabled={!Player.canAfford(cost) || reachLimitOfPrivateServer}>
-            Purchase {formatRam(props.ram)} Cloud Server -&nbsp;
-            {reachLimitOfPrivateServer ? "Max" : <Money money={cost} forPurchase={true} />}
+          <Button onClick={() => setOpen(true)} disabled={!canAfford || reachLimitOfPrivateServer}>
+            <Box component="span">
+              Purchase {formatRam(props.ram)} Cloud Server -&nbsp;
+              {reachLimitOfPrivateServer ? "Max" : <Money money={cost} forPurchase={true} />}
+            </Box>
           </Button>
         </span>
       </Tooltip>
@@ -60,18 +82,35 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
   const maxCloudRam = getCloudServerMaxRam();
   const serverLimit = getCloudServerLimit();
   const ownedServers = Player.purchasedServers.length;
-  const offersStarter2GbServer = props.loc.techVendorMinRam <= 2 && maxCloudRam >= props.loc.techVendorMinRam;
+  const offersStarter2GbServer =
+    serverLimit > 0 && props.loc.techVendorMinRam <= 2 && maxCloudRam >= props.loc.techVendorMinRam;
   const homeComputer = Player.getHomeComputer();
   const cores = Number.isFinite(homeComputer.cpuCores) && homeComputer.cpuCores >= 1 ? homeComputer.cpuCores : 1;
   const coreBonusPct = ((cores - 1) / 16) * 100;
+  const cloudServersDisabled = serverLimit <= 0 || maxCloudRam <= 0;
 
   const purchaseServerButtons: React.ReactNode[] = [];
-  for (let ram = props.loc.techVendorMinRam; ram <= props.loc.techVendorMaxRam; ram *= 2) {
-    if (ram > maxCloudRam) {
-      break;
+  if (!cloudServersDisabled) {
+    for (let ram = props.loc.techVendorMinRam; ram <= props.loc.techVendorMaxRam; ram *= 2) {
+      if (ram > maxCloudRam) {
+        break;
+      }
+      purchaseServerButtons.push(<ServerButton key={ram} ram={ram} rerender={rerender} />);
     }
-    purchaseServerButtons.push(<ServerButton key={ram} ram={ram} rerender={rerender} />);
   }
+
+  const ownedServerObjs = Player.purchasedServers
+    .map((hostname) => GetServer(hostname))
+    .filter((server): server is BaseServer => server !== null);
+  const totalUsedRam = ownedServerObjs.reduce(
+    (sum, s) => sum + (Number.isFinite(s.ramUsed) && s.ramUsed > 0 ? s.ramUsed : 0),
+    0,
+  );
+  const totalMaxRam = ownedServerObjs.reduce(
+    (sum, s) => sum + (Number.isFinite(s.maxRam) && s.maxRam > 0 ? s.maxRam : 0),
+    0,
+  );
+  const vendorMaxRam = Math.min(props.loc.techVendorMaxRam, maxCloudRam);
 
   return (
     <Box sx={{ pr: { md: "180px" } }}>
@@ -86,13 +125,122 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
         Cloud servers are private machines connected to 'home' that run your hacking scripts (unlike Hacknet Nodes,
         which only generate passive income). Note: Cloud servers are wiped when you install Augmentations.
       </Typography>
-      {offersStarter2GbServer && (
+      {cloudServersDisabled ? (
         <Typography variant="body2" sx={{ mb: 1, maxWidth: "75ch", color: "warning.main" }}>
-          Tip: A 2.00GB server only fits minimal scripts. For a full hack/grow/weaken script (~2.60GB) or multiple
-          threads, consider 4.00GB+ or upgrading 'home' RAM below.
+          Cloud servers are disabled in this BitNode.
         </Typography>
+      ) : purchaseServerButtons.length === 0 ? (
+        <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
+          This BitNode caps Cloud Servers at {formatRam(maxCloudRam)}, below {props.loc.name}&apos;s{" "}
+          {formatRam(props.loc.techVendorMinRam)} minimum. Visit a lower-tier Tech Vendor to purchase smaller servers.
+        </Typography>
+      ) : (
+        <>
+          {offersStarter2GbServer && (
+            <Typography variant="body2" sx={{ mb: 1, maxWidth: "75ch", color: "warning.main" }}>
+              Tip: A 2.00GB server only fits minimal scripts. For a full hack/grow/weaken script (~2.60GB) or multiple
+              threads, consider 4.00GB+ or upgrading 'home' RAM below.
+            </Typography>
+          )}
+          <Box sx={{ display: "grid", width: "fit-content", gap: 0.5 }}>{purchaseServerButtons}</Box>
+        </>
       )}
-      <Box sx={{ display: "grid", width: "fit-content" }}>{purchaseServerButtons}</Box>
+      {ownedServerObjs.length > 0 && (
+        <Paper sx={{ p: 1.25, mt: 1.5, maxWidth: "75ch" }}>
+          <Typography variant="subtitle1" color="primary">
+            Your Cloud Servers ({ownedServers} / {serverLimit} · {formatRam(totalUsedRam)} / {formatRam(totalMaxRam)}{" "}
+            RAM used)
+          </Typography>
+          <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
+            Upgrading in-place only pays the RAM cost difference and keeps running scripts intact.
+          </Typography>
+          <Box sx={{ maxHeight: "260px", overflowY: "auto", display: "grid", gap: 0.75 }}>
+            {ownedServerObjs.map((server) => {
+              let actionNode: React.ReactNode;
+              if (!Number.isFinite(server.maxRam) || server.maxRam <= 0 || !isPowerOfTwo(server.maxRam)) {
+                actionNode = (
+                  <Typography variant="body2" color="secondary">
+                    Custom RAM
+                  </Typography>
+                );
+              } else if (server.maxRam >= maxCloudRam) {
+                actionNode = (
+                  <Typography variant="body2" sx={{ color: "success.main" }}>
+                    Max RAM
+                  </Typography>
+                );
+              } else if (server.maxRam >= vendorMaxRam) {
+                actionNode = (
+                  <Typography variant="body2" color="secondary">
+                    At vendor limit ({formatRam(vendorMaxRam)}) — visit a higher-tier Tech Vendor or use
+                    ns.cloud.upgradeServer().
+                  </Typography>
+                );
+              } else {
+                const nextRam = server.maxRam * 2;
+                let upgradeCost = Infinity;
+                try {
+                  upgradeCost = getCloudServerUpgradeCost(server.hostname, nextRam);
+                } catch {
+                  upgradeCost = Infinity;
+                }
+                if (!Number.isFinite(upgradeCost)) {
+                  actionNode = (
+                    <Typography variant="body2" color="secondary">
+                      Upgrade unavailable
+                    </Typography>
+                  );
+                } else {
+                  const canAfford = Number.isFinite(Player.money) && Player.money >= upgradeCost;
+                  const tooltipTitle = canAfford
+                    ? `Upgrade ${server.hostname} in-place to ${formatRam(nextRam)} without stopping running scripts`
+                    : formatDeficitNote(upgradeCost);
+                  actionNode = (
+                    <Tooltip title={<Typography variant="body2">{tooltipTitle}</Typography>}>
+                      <span>
+                        <Button
+                          size="small"
+                          disabled={!canAfford}
+                          onClick={() => {
+                            try {
+                              upgradeCloudServer(server.hostname, nextRam);
+                              rerender();
+                            } catch (error) {
+                              dialogBoxCreate(String(error));
+                            }
+                          }}
+                        >
+                          <Box component="span">
+                            Upgrade -&gt; {formatRam(nextRam)} (<Money money={upgradeCost} forPurchase={true} />)
+                          </Box>
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  );
+                }
+              }
+
+              return (
+                <Box
+                  key={server.hostname}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 1,
+                  }}
+                >
+                  <Typography variant="body2">
+                    <b>{server.hostname}</b> — {formatRam(server.ramUsed)} / {formatRam(server.maxRam)}
+                  </Typography>
+                  {actionNode}
+                </Box>
+              );
+            })}
+          </Box>
+        </Paper>
+      )}
       <br />
       <Typography>
         <i>"You can order bigger cloud servers via scripts. We don't take custom orders in person."</i>

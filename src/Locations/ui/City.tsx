@@ -106,14 +106,19 @@ function getPrimaryLocationType(location: Location): LocationType | null {
   return null;
 }
 
+function isEmployedAtLocation(location: Location | undefined): boolean {
+  return Boolean(location && Object.prototype.hasOwnProperty.call(Player.jobs, location.name));
+}
+
 function getLocationTooltip(location: Location): string {
+  const employedSuffix = isEmployedAtLocation(location) ? " [Employed]" : "";
   if (location.types.includes(LocationType.TechVendor)) {
     const role = location.types.includes(LocationType.Company) ? "Tech Vendor & Company" : "Tech Vendor";
     const hasRamRange = location.techVendorMinRam > 0 && location.techVendorMaxRam >= location.techVendorMinRam;
     const ramRange = hasRamRange
       ? `Cloud Servers ${formatRam(location.techVendorMinRam)}–${formatRam(location.techVendorMaxRam)}`
       : "Cloud Servers";
-    return `${location.name} — ${role} (${ramRange}, Home RAM, TOR)`;
+    return `${location.name} — ${role} (${ramRange}, Home RAM, TOR)${employedSuffix}`;
   }
   if (location.types.includes(LocationType.TravelAgency)) {
     return `${location.name} — Travel to another city`;
@@ -138,13 +143,13 @@ function getLocationTooltip(location: Location): string {
   }
   if (location.types.includes(LocationType.Special)) {
     return location.types.includes(LocationType.Company)
-      ? `${location.name} — Company / Special`
+      ? `${location.name} — Company / Special${employedSuffix}`
       : `${location.name} — Special`;
   }
   if (location.types.includes(LocationType.Company)) {
-    return `${location.name} — Company (Jobs)`;
+    return `${location.name} — Company (Jobs)${employedSuffix}`;
   }
-  return location.name;
+  return `${location.name}${employedSuffix}`;
 }
 
 function LocationLetter(location: Location | undefined, className: string, key: string): React.ReactElement {
@@ -281,8 +286,9 @@ function ASCIICity(props: IProps): React.ReactElement {
 
 function getListCityAnnotation(loc: Location | undefined): string {
   if (!loc) return "";
+  const employedSuffix = isEmployedAtLocation(loc) ? " [Employed]" : "";
   if (loc.types.includes(LocationType.TechVendor)) {
-    return " — Tech Vendor (Servers / RAM / TOR)";
+    return ` — Tech Vendor (Servers / RAM / TOR)${employedSuffix}`;
   }
   if (loc.types.includes(LocationType.TravelAgency)) {
     return " — Travel Agency";
@@ -306,34 +312,54 @@ function getListCityAnnotation(loc: Location | undefined): string {
     return " — Casino";
   }
   if (loc.types.includes(LocationType.Company)) {
-    return " — Company (Jobs)";
+    return ` — Company (Jobs)${employedSuffix}`;
   }
-  return "";
+  return employedSuffix;
 }
 
 function ListCity(props: IProps): React.ReactElement {
   const locationButtons = props.city.locations.map((locName) => {
     const loc: Location | undefined = Locations[locName];
-    return (
-      <React.Fragment key={locName}>
-        <Button onClick={() => loc && toLocation(loc)}>
-          {locName}
-          {getListCityAnnotation(loc)}
-        </Button>
-        <br />
-      </React.Fragment>
+    const hasVendorRamRange =
+      loc !== undefined &&
+      loc.types.includes(LocationType.TechVendor) &&
+      loc.techVendorMinRam > 0 &&
+      loc.techVendorMaxRam >= loc.techVendorMinRam;
+    const button = (
+      <Button onClick={() => loc && toLocation(loc)} sx={{ justifyContent: "flex-start", textAlign: "left" }}>
+        {locName}
+        {getListCityAnnotation(loc)}
+      </Button>
     );
+    if (hasVendorRamRange) {
+      return (
+        <Box key={locName} sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          {button}
+          <Typography variant="body2" color="secondary">
+            ({formatRam(loc.techVendorMinRam)}–{formatRam(loc.techVendorMaxRam)})
+          </Typography>
+        </Box>
+      );
+    }
+    return <React.Fragment key={locName}>{button}</React.Fragment>;
   });
 
-  return <>{locationButtons}</>;
+  return (
+    <Box sx={{ display: "grid", width: "fit-content", maxWidth: "100%", gap: 0.75, mt: 1 }}>{locationButtons}</Box>
+  );
 }
 
 export function LocationCity(): React.ReactElement {
   const city = Cities[Player.city];
   return (
-    <>
-      <Typography>{city.name}</Typography>
+    <Box sx={{ pr: { md: "200px" } }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 1 }}>
+        <Typography variant="h4">{city.name}</Typography>
+        <Button size="small" onClick={() => Router.toPage(Page.Travel)}>
+          Travel Agency
+        </Button>
+      </Box>
       {Settings.DisableASCIIArt ? <ListCity city={city} /> : <ASCIICity city={city} />}
-    </>
+    </Box>
   );
 }
