@@ -16,9 +16,19 @@ interface BlackOpPageProps {
 
 export function BlackOpPage({ bladeburner }: BlackOpPageProps): React.ReactElement {
   const blackOperations = bladeburner.blackOperationArray.slice(0, bladeburner.numBlackOpsComplete + 1).reverse();
+  const completedCount = Number.isFinite(bladeburner.numBlackOpsComplete)
+    ? Math.max(0, Math.min(bladeburner.numBlackOpsComplete, numberOfBlackOperations))
+    : 0;
 
   return (
     <>
+      <Typography variant="h6" color="primary" sx={{ mb: 0.75 }}>
+        Completed {completedCount} / {numberOfBlackOperations} Black Operations
+      </Typography>
+      <Typography variant="body2" color="secondary" sx={{ mb: 1.5 }}>
+        Black Operations are unaffected by City Chaos and Synthoid Population — your stats, Bladeburner skills,
+        Augmentations, Team, Stamina, and Rank determine success.
+      </Typography>
       <Typography>
         Black Operations (Black Ops) are special, one-time covert operations. Each Black Op is unlocked by completing
         the one before it.

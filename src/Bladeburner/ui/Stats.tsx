@@ -24,6 +24,16 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
   useRerender(1000);
 
   const inFaction = bladeburner.rank >= BladeburnerConstants.RankNeededForFaction;
+  const isFactionMember = Factions[FactionName.Bladeburners].isMember;
+  const isFactionBanned = Factions[FactionName.Bladeburners].isBanned;
+  const factionReadyToJoin = inFaction && !isFactionMember && !isFactionBanned;
+
+  const staminaFactor = bladeburner.calculateStaminaPenalty();
+  const staminaPenaltyPct = Number.isFinite(staminaFactor)
+    ? Math.max(0, Math.min(100, (1 - staminaFactor) * 100))
+    : 100;
+  const staminaPenaltyColor =
+    staminaPenaltyPct >= 50 ? "error.main" : staminaPenaltyPct > 0 ? "warning.main" : undefined;
 
   function openFaction(): void {
     const success = bladeburner.joinFaction();
@@ -66,10 +76,30 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
           <Button onClick={() => setTravelOpen(true)} sx={{ width: "50%" }}>
             Travel
           </Button>
-          <Tooltip title={!inFaction ? <Typography>Rank 25 required.</Typography> : ""}>
+          <Tooltip
+            title={
+              !inFaction ? (
+                <Typography>Rank {BladeburnerConstants.RankNeededForFaction} required.</Typography>
+              ) : factionReadyToJoin ? (
+                <Typography>
+                  Rank {BladeburnerConstants.RankNeededForFaction} reached — join the Bladeburners faction!
+                </Typography>
+              ) : (
+                ""
+              )
+            }
+          >
             <span>
-              <Button disabled={!inFaction} onClick={openFaction} sx={{ width: "50%" }}>
-                Faction
+              <Button
+                disabled={!inFaction}
+                color={factionReadyToJoin ? "success" : "primary"}
+                onClick={openFaction}
+                sx={{
+                  width: "50%",
+                  ...(factionReadyToJoin ? { borderColor: "success.main", fontWeight: "bold" } : {}),
+                }}
+              >
+                {factionReadyToJoin ? "Faction (Join)" : "Faction"}
               </Button>
             </span>
           </Tooltip>
@@ -110,9 +140,20 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
             </Typography>
           </Tooltip>
         </Box>
-        <Typography>
-          Stamina Penalty: {formatNumberNoSuffix((1 - bladeburner.calculateStaminaPenalty()) * 100, 1)}%
-        </Typography>
+        <Box display="flex">
+          <Tooltip
+            title={
+              <Typography variant="body2">
+                Stamina below 50% penalizes Contract, Operation, and BlackOp success rates. Recover with Hyperbolic
+                Regeneration Chamber, or run 0-stamina actions (Field Analysis, Diplomacy).
+              </Typography>
+            }
+          >
+            <Typography sx={staminaPenaltyColor ? { color: staminaPenaltyColor } : undefined}>
+              Stamina Penalty: {formatNumberNoSuffix(staminaPenaltyPct, 1)}%
+            </Typography>
+          </Tooltip>
+        </Box>
         <br />
         <Typography>Team Size: {formatNumberNoSuffix(bladeburner.teamSize, 0)}</Typography>
         <Typography>Team Members Lost: {formatNumberNoSuffix(bladeburner.teamLost, 0)}</Typography>
@@ -135,7 +176,8 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
                 <Typography>
                   You should be careful with actions that decrease Synthoid population by percentage. Those actions can
                   kill a large number of Synthoids in a short amount of time. Low population count decreases the success
-                  chance of most actions. If the population count is too low, you will need to move to another city.
+                  chance of most actions. If the population count is too low, use free ($0) Travel to move to another
+                  city.
                 </Typography>
                 {populationWarning && (
                   <>
@@ -170,7 +212,8 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
               <Typography component="div">
                 <Typography>
                   Tensions and conflicts between humans and Synthoids increase the city's chaos level. High chaos level
-                  makes contracts and operations harder.
+                  makes contracts and operations harder. Use Diplomacy (General tab) to reduce chaos, or use free ($0)
+                  Travel to move to a calmer city.
                 </Typography>
                 {chaosWarning && (
                   <>
