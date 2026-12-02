@@ -134,13 +134,13 @@ function sanitizeScriptsMap(raw: unknown, serverHostname: string): JSONMap<Scrip
       allValid = false;
       continue;
     }
-    if (typeof v.filename !== "string") {
+    if (typeof v.filename !== "string" || v.filename.length === 0) {
       v.filename = k as ScriptFilePath;
     }
     if (typeof v.code !== "string") {
       v.code = "";
     }
-    if (typeof v.server !== "string") {
+    if (typeof v.server !== "string" || v.server.length === 0) {
       v.server = serverHostname;
     }
   }
@@ -167,7 +167,7 @@ function sanitizeTextFilesMap(raw: unknown): JSONMap<TextFilePath, TextFile> {
       allValid = false;
       continue;
     }
-    if (typeof v.filename !== "string") {
+    if (typeof v.filename !== "string" || v.filename.length === 0) {
       v.filename = k as TextFilePath;
     }
     if (typeof v.text !== "string") {
@@ -227,7 +227,7 @@ function migrateLegacyScripts(
     if (typeof entry.code !== "string") {
       entry.code = "";
     }
-    if (typeof entry.server !== "string") {
+    if (typeof entry.server !== "string" || entry.server.length === 0) {
       entry.server = serverHostname;
     }
     const rawFilename = typeof entry.filename === "string" ? entry.filename : "";
