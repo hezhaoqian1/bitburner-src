@@ -292,11 +292,19 @@ export class Corporation {
   }
 
   storeCycles(numCycles: number): void {
-    this.storedCycles += numCycles;
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
+    if (!Number.isFinite(numCycles) || numCycles <= 0) {
+      return;
+    }
+    this.storedCycles = Math.min(Number.MAX_SAFE_INTEGER, this.storedCycles + numCycles);
   }
 
   process(): void {
-    if (this.storedCycles < 0) this.storedCycles = 0;
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
 
     if (this.storedCycles >= corpConstants.gameCyclesPerCorpStateCycle) {
       const state = this.getNextState();

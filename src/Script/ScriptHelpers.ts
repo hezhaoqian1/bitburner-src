@@ -11,6 +11,13 @@ import { scriptKey } from "../utils/helpers/scriptKey";
 
 import type { ScriptFilePath } from "../Paths/ScriptFilePath";
 
+function addNonNegativeSaturated(current: number, delta: number): number {
+  const safeCurrent = Number.isFinite(current) && current >= 0 ? current : 0;
+  const safeDelta = Number.isFinite(delta) && delta > 0 ? delta : 0;
+  const sum = safeCurrent + safeDelta;
+  return Number.isFinite(sum) ? sum : Number.MAX_VALUE;
+}
+
 export function scriptCalculateOfflineProduction(
   runningScript: RunningScript,
   playerLastUpdate: number,
@@ -45,21 +52,27 @@ export function scriptCalculateOfflineProduction(
   // Money for offline script production is given to the player during engine load. In
   // this script we just update production records both of running scripts and in the
   // player data.
+  const timePassedMs = timePassed * 1000;
   let moneyGain =
     Number.isFinite(playerPlaytimeSinceLastAug) && playerPlaytimeSinceLastAug > 0
-      ? (runningScript.onlineMoneyMade / playerPlaytimeSinceLastAug) * timePassed * CONSTANTS.OfflineHackingIncome
+      ? (runningScript.onlineMoneyMade / playerPlaytimeSinceLastAug) * timePassedMs * CONSTANTS.OfflineHackingIncome
       : 0;
-  if (!Number.isFinite(moneyGain) || moneyGain < 0) {
+  if (!Number.isFinite(moneyGain) || moneyGain <= 0) {
     moneyGain = 0;
   }
-  Player.scriptProdSinceLastAug += moneyGain;
+  Player.scriptProdSinceLastAug = addNonNegativeSaturated(Player.scriptProdSinceLastAug, moneyGain);
 
   // Update script stats
-  runningScript.offlineRunningTime += timePassed;
-  runningScript.offlineExpGained += expGain;
-  runningScript.offlineMoneyMade += moneyGain;
+  runningScript.offlineRunningTime = addNonNegativeSaturated(runningScript.offlineRunningTime, timePassed);
+  runningScript.offlineExpGained = addNonNegativeSaturated(runningScript.offlineExpGained, expGain);
+  runningScript.offlineMoneyMade = addNonNegativeSaturated(runningScript.offlineMoneyMade, moneyGain);
 
   if (!hasValidOnlineTime) {
+    return;
+  }
+
+  const host = GetServer(runningScript.server);
+  if (host === null) {
     return;
   }
 
@@ -70,19 +83,12 @@ export function scriptCalculateOfflineProduction(
       continue;
     }
     const server = GetServer(hostname);
-    if (server == null) {
+    if (!(server instanceof Server)) {
       continue;
     }
     const rawTimesGrown = Math.round(((0.5 * growCount) / runningScript.onlineRunningTime) * timePassed);
     const timesGrown = Number.isFinite(rawTimesGrown) && rawTimesGrown >= 0 ? rawTimesGrown : 0;
     runningScript.log(`Called on ${server.hostname} ${timesGrown} times while offline`);
-    const host = GetServer(runningScript.server);
-    if (host === null) {
-      throw new Error("getServer of null key?");
-    }
-    if (!(server instanceof Server)) {
-      throw new Error("trying to grow a non-normal server");
-    }
     const growth = processSingleServerGrowth(server, timesGrown, host.cpuCores);
     runningScript.log(`'${server.hostname}' grown by ${formatPercent(growth - 1, 6)} while offline`);
   }
@@ -93,18 +99,14 @@ export function scriptCalculateOfflineProduction(
       continue;
     }
     const serv = GetServer(hostname);
-    if (serv == null) {
+    if (!(serv instanceof Server)) {
       continue;
     }
-
-    if (!(serv instanceof Server)) throw new Error("trying to weaken a non-normal server");
-    const host = GetServer(runningScript.server);
-    if (host === null) throw new Error("getServer of null key?");
     const rawTimesWeakened = Math.round(((0.5 * weakenCount) / runningScript.onlineRunningTime) * timePassed);
     const timesWeakened = Number.isFinite(rawTimesWeakened) && rawTimesWeakened >= 0 ? rawTimesWeakened : 0;
     runningScript.log(`Called weaken() on ${serv.hostname} ${timesWeakened} times while offline`);
-    const weakenAmount = getWeakenEffect(runningScript.threads, host.cpuCores);
-    serv.weaken(weakenAmount * timesWeakened);
+    const weakenAmount = getWeakenEffect(timesWeakened, host.cpuCores);
+    serv.weaken(weakenAmount);
   }
 }
 

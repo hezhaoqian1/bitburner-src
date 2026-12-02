@@ -288,7 +288,13 @@ export class Bladeburner implements OperationTeam {
   }
 
   storeCycles(numCycles = 0): void {
-    this.storedCycles = clampInteger(this.storedCycles + numCycles, 0);
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
+    if (!Number.isFinite(numCycles) || numCycles <= 0) {
+      return;
+    }
+    this.storedCycles = clampInteger(Math.min(Number.MAX_SAFE_INTEGER, this.storedCycles + numCycles), 0);
   }
 
   executeStartConsoleCommand(args: string[]): void {
