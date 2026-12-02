@@ -40,13 +40,28 @@ export class CompanyWork extends PlayerBaseWork {
   }
 
   process(cycles: number): boolean {
-    this.cyclesWorked += cycles;
+    if (!Number.isFinite(cycles) || cycles <= 0) {
+      return false;
+    }
+    if (!Number.isFinite(this.cyclesWorked) || this.cyclesWorked < 0) {
+      this.cyclesWorked = 0;
+    }
+    this.cyclesWorked = Math.min(Number.MAX_SAFE_INTEGER, this.cyclesWorked + cycles);
     const company = this.getCompany();
     const job = Player.jobs[this.companyName];
     if (!job) return true;
     const gains = this.getGainRates(job);
     applyWorkStats(Player, gains, cycles, "work");
-    company.playerReputation += gains.reputation * cycles;
+    if (!Number.isFinite(company.playerReputation)) {
+      company.playerReputation = 0;
+    }
+    const repGain = gains.reputation * cycles;
+    if (!Number.isNaN(repGain) && repGain > 0) {
+      company.playerReputation = Math.min(
+        Number.MAX_VALUE,
+        company.playerReputation + Math.min(Number.MAX_VALUE, repGain),
+      );
+    }
     influenceStockThroughCompanyWork(company, gains.reputation, cycles);
     return false;
   }
