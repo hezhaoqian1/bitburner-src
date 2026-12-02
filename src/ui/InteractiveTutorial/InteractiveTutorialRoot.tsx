@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 
-import { Paper, Typography, Button } from "@mui/material";
+import { Box, Paper, Typography, Button } from "@mui/material";
 import { ITutorialEvents } from "./ITutorialEvents";
 import { CopyableText } from "../React/CopyableText";
 
@@ -65,7 +65,7 @@ export function InteractiveTutorialRoot(): React.ReactElement {
       content: (
         <>
           <Typography>Let's start by heading to the Stats page. Click</Typography>
-          <ListItem>
+          <ListItem component="div">
             <EqualizerIcon color={"error"} />
             <Typography color={"error"}>Stats</Typography>
           </ListItem>
@@ -77,7 +77,7 @@ export function InteractiveTutorialRoot(): React.ReactElement {
     [iTutorialSteps.CharacterStatsDescription as number]: {
       content: (
         <>
-          <ListItem>
+          <ListItem component="div">
             <EqualizerIcon color={"primary"} />
             <Typography color={"primary"}>Stats</Typography>
           </ListItem>
@@ -92,7 +92,7 @@ export function InteractiveTutorialRoot(): React.ReactElement {
       content: (
         <>
           <Typography>Let's head to your computer's terminal by clicking</Typography>
-          <ListItem>
+          <ListItem component="div">
             <LastPageIcon color={"error"} />
             <Typography color={"error"}>Terminal</Typography>
           </ListItem>
@@ -104,7 +104,7 @@ export function InteractiveTutorialRoot(): React.ReactElement {
     [iTutorialSteps.TerminalIntro as number]: {
       content: (
         <>
-          <ListItem>
+          <ListItem component="div">
             <LastPageIcon color={"primary"} />
             <Typography color={"primary"}>Terminal</Typography>
           </ListItem>
@@ -401,7 +401,7 @@ export async function main(ns) {
             <br />
             Let's check out some statistics for our running scripts by clicking{" "}
           </Typography>
-          <ListItem>
+          <ListItem component="div">
             <StorageIcon color={"error"} />
             <Typography color={"error"}>Active Scripts</Typography>
           </ListItem>
@@ -425,7 +425,7 @@ export async function main(ns) {
             <br />
             Let's go back to
           </Typography>
-          <ListItem>
+          <ListItem component="div">
             <LastPageIcon color={"error"} />
             <Typography color={"error"}>Terminal</Typography>
           </ListItem>
@@ -460,7 +460,7 @@ export async function main(ns) {
             <br />
             This covers the basics of hacking. To learn more about writing scripts, select
           </Typography>
-          <ListItem>
+          <ListItem component="div">
             <HelpIcon color={"primary"} />
             <Typography color={"primary"}>Documentation</Typography>
           </ListItem>
@@ -481,7 +481,7 @@ export async function main(ns) {
             Hacking is not the only way to earn money. One other way to passively earn money is by purchasing and
             upgrading Hacknet Nodes. Let's go to
           </Typography>
-          <ListItem>
+          <ListItem component="div">
             <AccountTreeIcon color={"error"} />
             <Typography color={"error"}>Hacknet</Typography>
           </ListItem>
@@ -509,7 +509,7 @@ export async function main(ns) {
             <br />
             Let's go to
           </Typography>
-          <ListItem>
+          <ListItem component="div">
             <LocationCityIcon color={"error"} />
             <Typography color={"error"}>City</Typography>
           </ListItem>
@@ -528,7 +528,7 @@ export async function main(ns) {
             <br />
             Lastly, click on
           </Typography>
-          <ListItem>
+          <ListItem component="div">
             <HelpIcon color={"error"} />
             <Typography color={"error"}>Documentation</Typography>
           </ListItem>
@@ -593,6 +593,7 @@ export async function main(ns) {
     throw new Error(`Invalid step in the tutorial: ${step}`);
   }
   const isCompactStep = step === iTutorialSteps.ScriptEditorEditAndSave || step === iTutorialSteps.WorldDescription;
+  const canAdvance = content.canNext || Boolean(ITutorial.stepIsDone[step]);
   return (
     <Paper
       square
@@ -605,27 +606,36 @@ export async function main(ns) {
         p: 2,
       }}
     >
-      {content.content}
-      <br />
-      {step !== iTutorialSteps.DocumentationInfo && (
-        <>
-          {step !== iTutorialSteps.Start && (
-            <Button onClick={iTutorialPrevStep} aria-label="previous" style={{ marginRight: "1em" }}>
-              Previous
-            </Button>
-          )}
-          {(content.canNext || ITutorial.stepIsDone[step]) && (
-            <Button onClick={iTutorialNextStep} aria-label="next">
-              Next
-            </Button>
-          )}
-        </>
+      {step < iTutorialSteps.End && (
+        <Typography variant="caption" color="secondary" sx={{ display: "block", mb: 1 }}>
+          Step {step + 1} / {iTutorialSteps.End}
+        </Typography>
       )}
-      <br />
-      <br />
-      <Button onClick={iTutorialEnd}>
-        {step !== iTutorialSteps.DocumentationInfo ? "Exit Tutorial" : "Finish Tutorial"}
-      </Button>
+      {content.content}
+      {step !== iTutorialSteps.DocumentationInfo && !canAdvance && (
+        <Typography variant="body2" color="secondary" sx={{ mt: 1.5 }}>
+          Complete the instruction above to advance.
+        </Typography>
+      )}
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mt: 2 }}>
+        {step !== iTutorialSteps.DocumentationInfo && (
+          <>
+            {step !== iTutorialSteps.Start && (
+              <Button onClick={iTutorialPrevStep} aria-label="previous">
+                Previous
+              </Button>
+            )}
+            {canAdvance && (
+              <Button onClick={iTutorialNextStep} aria-label="next">
+                Next
+              </Button>
+            )}
+          </>
+        )}
+        <Button onClick={iTutorialEnd}>
+          {step !== iTutorialSteps.DocumentationInfo ? "Exit Tutorial" : "Finish Tutorial"}
+        </Button>
+      </Box>
     </Paper>
   );
 }

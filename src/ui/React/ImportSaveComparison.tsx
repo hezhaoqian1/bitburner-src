@@ -98,6 +98,62 @@ const useStyles = makeStyles()((theme: Theme) => ({
 // TODO: move to game constants and/or extract as an enum
 const playerSkills: (keyof Skills)[] = ["hacking", "strength", "defense", "dexterity", "agility", "charisma"];
 
+function isFiniteNonNeg(val: number | undefined): val is number {
+  return typeof val === "number" && Number.isFinite(val) && val >= 0;
+}
+
+function isValidSavedTimestamp(ts: number | undefined): ts is number {
+  return isFiniteNonNeg(ts) && (ts === 0 || !Number.isNaN(new Date(ts).getTime()));
+}
+
+function safePositiveInt(val: number | undefined, fallback = 1): number {
+  return typeof val === "number" && Number.isFinite(val) && val >= 1 ? Math.floor(val) : fallback;
+}
+
+function formatPlaytime(ms: number | undefined): string {
+  if (ms === undefined) {
+    return convertTimeMsToTimeElapsedString(0);
+  }
+  if (!Number.isFinite(ms) || ms < 0) {
+    return "Unknown";
+  }
+  return convertTimeMsToTimeElapsedString(ms);
+}
+
+function formatSavedOn(timestamp: number | undefined): string {
+  if (timestamp === undefined || timestamp === 0) {
+    return "n/a";
+  }
+  if (!Number.isFinite(timestamp) || timestamp < 0) {
+    return "Unknown";
+  }
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) {
+    return "Unknown";
+  }
+  return date.toLocaleString();
+}
+
+function formatSafeMoney(money: number | undefined): string {
+  if (money === undefined) {
+    return formatMoney(0);
+  }
+  if (!Number.isFinite(money)) {
+    return "Unknown";
+  }
+  return formatMoney(money);
+}
+
+function formatSafeSkill(val: number | undefined): string {
+  if (val === undefined) {
+    return formatNumberNoSuffix(0, 0);
+  }
+  if (!Number.isFinite(val)) {
+    return "Unknown";
+  }
+  return formatNumberNoSuffix(val, 0);
+}
+
 let activeComparisonCount = 0;
 let savedAutosaveInterval: number | null = null;
 
@@ -110,7 +166,18 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
   const [isOthersExpanded, { toggle: toggleOthersExpand }] = useBoolean(true);
   const [headBack, setHeadBack] = useState(false);
   const [syncSteamAchievements, setSyncSteamAchievements] = useState(true);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const hasAutosaveLockRef = useRef(false);
+  const isImportingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const releaseAutosaveLock = useCallback((): void => {
     if (!hasAutosaveLockRef.current) {
@@ -138,13 +205,32 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
   }, [releaseAutosaveLock]);
 
   const handleImport = async (): Promise<void> => {
-    let overrideSettings = undefined;
-    if (syncSteamAchievements !== importData?.playerData?.syncSteamAchievements) {
-      overrideSettings = {
-        SyncSteamAchievements: syncSteamAchievements,
-      };
+    if (isImportingRef.current) {
+      return;
     }
-    await importGame(props.saveData, overrideSettings);
+    isImportingRef.current = true;
+    setIsImporting(true);
+    setImportError(null);
+    try {
+      let overrideSettings = undefined;
+      if (syncSteamAchievements !== importData?.playerData?.syncSteamAchievements) {
+        overrideSettings = {
+          SyncSteamAchievements: syncSteamAchievements,
+        };
+      }
+      await importGame(props.saveData, overrideSettings);
+    } catch (error: unknown) {
+      if (isMountedRef.current) {
+        const msg = error instanceof Error ? error.message : String(error);
+        setImportError(`Failed to import save: ${msg}`);
+        closeImportModal();
+      }
+    } finally {
+      isImportingRef.current = false;
+      if (isMountedRef.current) {
+        setIsImporting(false);
+      }
+    }
   };
 
   useEffect(() => {
@@ -189,8 +275,8 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
           return;
         }
         handleGoBack();
-        // We cannot show dialog box in this screen (due to "withPopups = false"), so we will try showing it with a
-        // delay. 1 second is usually enough to go back to other normal screens that allow showing popups.
+        // Intentionally outlives the unmount triggered by handleGoBack(): we cannot show dialog boxes on
+        // this screen (due to "withPopups = false"), so we wait 1 second for Page.Terminal to mount first.
         setTimeout(() => {
           handleGetSaveDataInfoError(error);
         }, 1000);
@@ -201,7 +287,47 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
     };
   }, [props.saveData, handleGoBack]);
 
-  if (!importData || !currentData) return <></>;
+  if (!importData || !currentData) {
+    return (
+      <Box className={classes.root}>
+        <Typography variant="h4" sx={{ mb: 2 }}>
+          Import Save Comparison
+        </Typography>
+        <Typography sx={{ mb: 2 }}>Loading save comparison...</Typography>
+        <Button onClick={handleGoBack} startIcon={<ArrowBackIcon />} color="secondary">
+          Take me back!
+        </Button>
+      </Box>
+    );
+  }
+
+  const currentPlaytime = currentData.playerData?.totalPlaytime;
+  const importPlaytime = importData.playerData?.totalPlaytime;
+  const currentLastSave = currentData.playerData?.lastSave;
+  const importLastSave = importData.playerData?.lastSave;
+  const currentMoney = currentData.playerData?.money;
+  const importMoney = importData.playerData?.money;
+
+  const currentSourceFiles = isFiniteNonNeg(currentData.playerData?.sourceFiles)
+    ? currentData.playerData.sourceFiles
+    : 0;
+  const importSourceFiles = isFiniteNonNeg(importData.playerData?.sourceFiles) ? importData.playerData.sourceFiles : 0;
+  const currentBitNode = safePositiveInt(currentData.playerData?.bitNode, 1);
+  const importBitNode = safePositiveInt(importData.playerData?.bitNode, 1);
+  const currentBitNodeLevel = safePositiveInt(currentData.playerData?.bitNodeLevel, 1);
+  const importBitNodeLevel = safePositiveInt(importData.playerData?.bitNodeLevel, 1);
+  const showBitNodeProgress = !(
+    currentSourceFiles === 0 &&
+    importSourceFiles === 0 &&
+    currentBitNode === 1 &&
+    importBitNode === 1 &&
+    currentBitNodeLevel === 1 &&
+    importBitNodeLevel === 1
+  );
+
+  const currentExploits = isFiniteNonNeg(currentData.playerData?.exploits) ? currentData.playerData.exploits : 0;
+  const importExploits = isFiniteNonNeg(importData.playerData?.exploits) ? importData.playerData.exploits : 0;
+  const showExploits = currentExploits > 0 || importExploits > 0;
 
   return (
     <Box className={classes.root}>
@@ -218,7 +344,7 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
         <br />
         Please double check everything is fine before proceeding!
       </Typography>
-      <TableContainer color="secondary" component={Paper}>
+      <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -244,50 +370,36 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
             </TableRow>
             <TableRow>
               <TableCell>Playtime</TableCell>
-              <TableCell>{convertTimeMsToTimeElapsedString(currentData.playerData?.totalPlaytime ?? 0)}</TableCell>
-              <TableCell>{convertTimeMsToTimeElapsedString(importData.playerData?.totalPlaytime ?? 0)}</TableCell>
+              <TableCell>{formatPlaytime(currentPlaytime)}</TableCell>
+              <TableCell>{formatPlaytime(importPlaytime)}</TableCell>
               <TableCell>
-                {importData.playerData?.totalPlaytime !== currentData.playerData?.totalPlaytime && (
-                  <ComparisonIcon
-                    isBetter={
-                      (importData.playerData?.totalPlaytime ?? 0) > (currentData.playerData?.totalPlaytime ?? 0)
-                    }
-                  />
-                )}
+                {isFiniteNonNeg(currentPlaytime) &&
+                  isFiniteNonNeg(importPlaytime) &&
+                  importPlaytime !== currentPlaytime && <ComparisonIcon isBetter={importPlaytime > currentPlaytime} />}
               </TableCell>
             </TableRow>
 
             <TableRow>
               <TableCell>Saved On</TableCell>
+              <TableCell>{formatSavedOn(currentLastSave)}</TableCell>
+              <TableCell>{formatSavedOn(importLastSave)}</TableCell>
               <TableCell>
-                {(currentData.playerData?.lastSave ?? 0) > 0
-                  ? new Date(currentData.playerData?.lastSave ?? 0).toLocaleString()
-                  : "n/a"}
-              </TableCell>
-              <TableCell>
-                {(importData.playerData?.lastSave ?? 0) > 0
-                  ? new Date(importData.playerData?.lastSave ?? 0).toLocaleString()
-                  : "n/a"}
-              </TableCell>
-              <TableCell>
-                {importData.playerData?.lastSave !== currentData.playerData?.lastSave && (
-                  <ComparisonIcon
-                    isBetter={(importData.playerData?.lastSave ?? 0) > (currentData.playerData?.lastSave ?? 0)}
-                  />
-                )}
+                {isValidSavedTimestamp(currentLastSave) &&
+                  isValidSavedTimestamp(importLastSave) &&
+                  importLastSave !== currentLastSave && <ComparisonIcon isBetter={importLastSave > currentLastSave} />}
               </TableCell>
             </TableRow>
 
             <TableRow>
               <TableCell>Money</TableCell>
-              <TableCell>{formatMoney(currentData.playerData?.money ?? 0)}</TableCell>
-              <TableCell>{formatMoney(importData.playerData?.money ?? 0)}</TableCell>
+              <TableCell>{formatSafeMoney(currentMoney)}</TableCell>
+              <TableCell>{formatSafeMoney(importMoney)}</TableCell>
               <TableCell>
-                {importData.playerData?.money !== currentData.playerData?.money && (
-                  <ComparisonIcon
-                    isBetter={(importData.playerData?.money ?? 0) > (currentData.playerData?.money ?? 0)}
-                  />
-                )}
+                {typeof currentMoney === "number" &&
+                  Number.isFinite(currentMoney) &&
+                  typeof importMoney === "number" &&
+                  Number.isFinite(importMoney) &&
+                  importMoney !== currentMoney && <ComparisonIcon isBetter={importMoney > currentMoney} />}
               </TableCell>
             </TableRow>
 
@@ -306,15 +418,31 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
                     <TableBody>
                       <TableRow>{/* empty row to keep even/odd coloring */}</TableRow>
                       {playerSkills.map((skill) => {
-                        const currentSkill = currentData.playerData?.skills[skill] ?? 0;
-                        const importSkill = importData.playerData?.skills[skill] ?? 0;
+                        const rawCurrentSkill = currentData.playerData?.skills[skill];
+                        const rawImportSkill = importData.playerData?.skills[skill];
+                        const currentSkillFinite =
+                          typeof rawCurrentSkill === "number" && Number.isFinite(rawCurrentSkill)
+                            ? rawCurrentSkill
+                            : rawCurrentSkill === undefined
+                            ? 0
+                            : null;
+                        const importSkillFinite =
+                          typeof rawImportSkill === "number" && Number.isFinite(rawImportSkill)
+                            ? rawImportSkill
+                            : rawImportSkill === undefined
+                            ? 0
+                            : null;
                         return (
                           <TableRow key={skill}>
                             <TableCell className={classes.skillTitle}>{skill}</TableCell>
-                            <TableCell>{formatNumberNoSuffix(currentSkill, 0)}</TableCell>
-                            <TableCell>{formatNumberNoSuffix(importSkill, 0)}</TableCell>
+                            <TableCell>{formatSafeSkill(rawCurrentSkill)}</TableCell>
+                            <TableCell>{formatSafeSkill(rawImportSkill)}</TableCell>
                             <TableCell>
-                              {currentSkill !== importSkill && <ComparisonIcon isBetter={importSkill > currentSkill} />}
+                              {currentSkillFinite !== null &&
+                                importSkillFinite !== null &&
+                                currentSkillFinite !== importSkillFinite && (
+                                  <ComparisonIcon isBetter={importSkillFinite > currentSkillFinite} />
+                                )}
                             </TableCell>
                           </TableRow>
                         );
@@ -387,52 +515,50 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
                         </TableCell>
                       </TableRow>
 
-                      <TableRow>
-                        <Tooltip title="The total SF levels owned, except for SF-1 Exploit levels.">
-                          <TableCell>Source File Levels</TableCell>
-                        </Tooltip>
-                        <TableCell>{currentData.playerData?.sourceFiles}</TableCell>
-                        <TableCell>{importData.playerData?.sourceFiles}</TableCell>
-                        <TableCell>
-                          {importData.playerData?.sourceFiles !== currentData.playerData?.sourceFiles && (
-                            <ComparisonIcon
-                              isBetter={
-                                (importData.playerData?.sourceFiles ?? 0) > (currentData.playerData?.sourceFiles ?? 0)
-                              }
-                            />
-                          )}
-                        </TableCell>
-                      </TableRow>
+                      {showBitNodeProgress && (
+                        <TableRow>
+                          <Tooltip title="The total SF levels owned, except for SF-1 Exploit levels.">
+                            <TableCell>Source File Levels</TableCell>
+                          </Tooltip>
+                          <TableCell>{currentSourceFiles}</TableCell>
+                          <TableCell>{importSourceFiles}</TableCell>
+                          <TableCell>
+                            {importSourceFiles !== currentSourceFiles && (
+                              <ComparisonIcon isBetter={importSourceFiles > currentSourceFiles} />
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      )}
 
-                      <TableRow>
-                        <Tooltip title="Number of exploits owned.">
-                          <TableCell>Exploits</TableCell>
-                        </Tooltip>
-                        <TableCell>{currentData.playerData?.exploits}</TableCell>
-                        <TableCell>{importData.playerData?.exploits}</TableCell>
-                        <TableCell>
-                          {importData.playerData?.exploits !== currentData.playerData?.exploits && (
-                            <ComparisonIcon
-                              isBetter={
-                                (importData.playerData?.exploits ?? 0) > (currentData.playerData?.exploits ?? 0)
-                              }
-                            />
-                          )}
-                        </TableCell>
-                      </TableRow>
+                      {showExploits && (
+                        <TableRow>
+                          <Tooltip title="Number of exploits owned.">
+                            <TableCell>Exploits</TableCell>
+                          </Tooltip>
+                          <TableCell>{currentExploits}</TableCell>
+                          <TableCell>{importExploits}</TableCell>
+                          <TableCell>
+                            {importExploits !== currentExploits && (
+                              <ComparisonIcon isBetter={importExploits > currentExploits} />
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      )}
 
-                      <TableRow>
-                        <Tooltip title="The player's current BitNode.">
-                          <TableCell>BitNode</TableCell>
-                        </Tooltip>
-                        <TableCell>
-                          {currentData.playerData?.bitNode}-{currentData.playerData?.bitNodeLevel}
-                        </TableCell>
-                        <TableCell>
-                          {importData.playerData?.bitNode}-{importData.playerData?.bitNodeLevel}
-                        </TableCell>
-                        <TableCell></TableCell>
-                      </TableRow>
+                      {showBitNodeProgress && (
+                        <TableRow>
+                          <Tooltip title="The player's current BitNode.">
+                            <TableCell>BitNode</TableCell>
+                          </Tooltip>
+                          <TableCell>
+                            {currentBitNode}-{currentBitNodeLevel}
+                          </TableCell>
+                          <TableCell>
+                            {importBitNode}-{importBitNodeLevel}
+                          </TableCell>
+                          <TableCell></TableCell>
+                        </TableRow>
+                      )}
                     </TableBody>
                   </Table>
                 </Collapse>
@@ -455,6 +581,10 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
         }
       />
 
+      {importError !== null && (
+        <Typography sx={{ color: "error.main", fontWeight: 600, mt: 1.5 }}>{importError}</Typography>
+      )}
+
       <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
         <ButtonGroup>
           <Tooltip title="Continue with current save">
@@ -462,19 +592,25 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
               Take me back!
             </Button>
           </Tooltip>
-          <Tooltip title="Import newer save and reload">
-            <Button onClick={openImportModal} sx={{ my: 2 }} startIcon={<DirectionsRunIcon />} color="warning">
-              Proceed with import
-            </Button>
+          <Tooltip title={props.automatic ? "Import newer save and reload" : "Import selected save and reload"}>
+            <span>
+              <Button
+                disabled={isImporting}
+                onClick={openImportModal}
+                sx={{ my: 2 }}
+                startIcon={<DirectionsRunIcon />}
+                color="warning"
+              >
+                {isImporting ? "Importing..." : "Proceed with import"}
+              </Button>
+            </span>
           </Tooltip>
         </ButtonGroup>
         <ConfirmationModal
           open={isImportModalOpen}
           onClose={closeImportModal}
           onConfirm={() => {
-            handleImport().catch((error) => {
-              console.error(error);
-            });
+            void handleImport();
           }}
           confirmationText={
             <>

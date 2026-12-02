@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { Typography, Link, Button, ButtonGroup, Tooltip, Box, Paper, TextField } from "@mui/material";
 import { Settings } from "../../Settings/Settings";
@@ -53,10 +53,6 @@ function exportCrashReport(crashReportBody: string): void {
   downloadContentAsFile(crashReportBody, `CRASH_REPORT_BITBURNER_${Date.now()}.txt`);
 }
 
-const debouncedExportSaveFile = debounce(exportSaveFile, 1000);
-
-const debouncedExportCrashReport = debounce(exportCrashReport, 2000);
-
 /**
  * The recovery screen can be activated in 2 ways:
  * - Call ActivateRecoveryMode() [1].
@@ -70,13 +66,73 @@ const debouncedExportCrashReport = debounce(exportCrashReport, 2000);
  * src\ui\ErrorBoundary.tsx.
  */
 export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): React.ReactElement {
+  const [copiedReport, setCopiedReport] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  const debouncedExportSaveFile = useMemo(() => debounce(exportSaveFile, 1000), []);
+  const debouncedExportCrashReport = useMemo(() => debounce(exportCrashReport, 2000), []);
+
+  useEffect(() => {
+    Settings.AutosaveInterval = 0;
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      debouncedExportSaveFile.cancel();
+      debouncedExportCrashReport.cancel();
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, [debouncedExportSaveFile, debouncedExportCrashReport]);
+
   function recover(): void {
     if (resetError) resetError();
     RecoveryMode = false;
     sourceError = undefined;
     Router.toPage(Page.Terminal);
   }
-  Settings.AutosaveInterval = 0;
+
+  function copyBugReport(reportBody: string): void {
+    const clipboard = navigator.clipboard;
+    if (!clipboard || !("writeText" in clipboard)) {
+      setCopyError("Clipboard API is unavailable in this environment.");
+      return;
+    }
+    setCopyError(null);
+    try {
+      void Promise.resolve(clipboard.writeText(reportBody)).then(
+        () => {
+          if (!isMountedRef.current) {
+            return;
+          }
+          setCopiedReport(true);
+          if (copyTimerRef.current !== null) {
+            clearTimeout(copyTimerRef.current);
+          }
+          copyTimerRef.current = setTimeout(() => {
+            if (!isMountedRef.current) {
+              return;
+            }
+            setCopiedReport(false);
+            copyTimerRef.current = null;
+          }, 2000);
+        },
+        () => {
+          if (isMountedRef.current) {
+            setCopyError("Failed to copy bug report to clipboard.");
+          }
+        },
+      );
+    } catch {
+      setCopyError("Failed to copy bug report to clipboard.");
+    }
+  }
 
   // This happens in [1] mentioned above. crashReport is undefined, so we need to parse sourceError to get crashReport.
   if (crashReport == null && sourceError) {
@@ -99,7 +155,7 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
     if (crashReport && (crashReport.metadata.reactErrorInfo || crashReport.metadata.page === Page.LoadingScreen)) {
       debouncedExportCrashReport(crashReport.body);
     }
-  }, [crashReport]);
+  }, [crashReport, debouncedExportSaveFile, debouncedExportCrashReport]);
 
   let instructions;
   if (sourceError instanceof UnsupportedSaveData) {
@@ -225,6 +281,7 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
                 multiline
                 fullWidth
                 spellCheck={false}
+                InputProps={{ readOnly: true }}
               />
             </Paper>
           )}
@@ -243,24 +300,35 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
                 fullWidth
                 rows={40}
                 spellCheck={false}
+                InputProps={{ readOnly: true }}
                 sx={{
                   "& .MuiOutlinedInput-root": { color: Settings.theme.secondary },
                   "& .MuiOutlinedInput-input": { scrollbarWidth: "thin" },
                 }}
               />
             </Box>
-            <Tooltip title="Submitting an issue to GitHub really helps us improve the game!">
-              <Button
-                component={Link}
-                startIcon={<GitHubIcon />}
-                color="info"
-                sx={{ px: 2 }}
-                href={crashReport.issueUrl ?? newIssueUrl}
-                target={"_blank"}
-              >
-                Submit Issue to GitHub
+            {copyError !== null && (
+              <Typography variant="body2" sx={{ color: "warning.main", mb: 1 }}>
+                {copyError}
+              </Typography>
+            )}
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              <Button onClick={() => copyBugReport(crashReport.body)}>
+                {copiedReport ? "Copied!" : "Copy Bug Report"}
               </Button>
-            </Tooltip>
+              <Tooltip title="Submitting an issue to GitHub really helps us improve the game!">
+                <Button
+                  component={Link}
+                  startIcon={<GitHubIcon />}
+                  color="info"
+                  sx={{ px: 2 }}
+                  href={crashReport.issueUrl ?? newIssueUrl}
+                  target={"_blank"}
+                >
+                  Submit Issue to GitHub
+                </Button>
+              </Tooltip>
+            </Box>
           </Paper>
         </>
       )}

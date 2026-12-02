@@ -433,13 +433,13 @@ export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }
   const { classes } = useStyles();
   const [open, setOpen] = useState(Settings.IsSidebarOpened);
   const toggleDrawer = useCallback((): void => {
-    setOpen((old) => {
-      Settings.IsSidebarOpened = !old;
-      return !old;
-    });
-  }, []);
+    const nextOpen = !open;
+    Settings.IsSidebarOpened = nextOpen;
+    setOpen(nextOpen);
+  }, [open]);
   const li_classes = useMemo(() => ({ root: classes.listitem }), [classes.listitem]);
   const ChevronOpenClose = open ? ChevronLeftIcon : ChevronRightIcon;
+  const toggleLabel = open ? "Collapse sidebar" : "Expand sidebar";
 
   // Explicitly useMemo() to save rerendering deep chunks of this tree.
   // memo() can't be (easily) used on components like <List>, because the
@@ -449,9 +449,11 @@ export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }
       {useMemo(
         () => (
           <ListItem classes={li_classes} disablePadding>
-            <ListItemButton onClick={toggleDrawer}>
+            <ListItemButton onClick={toggleDrawer} aria-label={toggleLabel}>
               <ListItemIcon>
-                <ChevronOpenClose color={"primary"} />
+                <Tooltip title={toggleLabel}>
+                  <ChevronOpenClose color={"primary"} />
+                </Tooltip>
               </ListItemIcon>
               <ListItemText
                 primary={
@@ -463,7 +465,7 @@ export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }
             </ListItemButton>
           </ListItem>
         ),
-        [ChevronOpenClose, li_classes, toggleDrawer],
+        [ChevronOpenClose, li_classes, toggleDrawer, toggleLabel],
       )}
       <Divider />
       <List>
