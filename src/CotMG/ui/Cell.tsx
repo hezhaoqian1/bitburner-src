@@ -27,6 +27,7 @@ interface IProps {
   onMouseEnter?: () => void;
   onClick?: () => void;
   color: string;
+  isBooster?: boolean;
   borderBottom?: number;
   borderRight?: number;
   borderTop?: number;
@@ -37,6 +38,7 @@ export function Cell(cellProps: IProps): React.ReactElement {
   return (
     <TableCell
       style={{
+        position: "relative",
         backgroundColor: cellProps.color,
         borderBottomWidth: cellProps.borderBottom,
         borderRightWidth: cellProps.borderRight,
@@ -45,6 +47,26 @@ export function Cell(cellProps: IProps): React.ReactElement {
       }}
       onMouseEnter={cellProps.onMouseEnter}
       onClick={cellProps.onClick}
-    ></TableCell>
+    >
+      {cellProps.isBooster && (
+        <span
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontWeight: 700,
+            color: "#000",
+            fontSize: "0.9rem",
+            lineHeight: 1,
+            pointerEvents: "none",
+            userSelect: "none",
+          }}
+        >
+          +
+        </span>
+      )}
+    </TableCell>
   );
 }
