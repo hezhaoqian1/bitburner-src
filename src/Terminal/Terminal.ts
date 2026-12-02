@@ -15,6 +15,7 @@ import { iTutorialNextStep, iTutorialSteps, ITutorial } from "../InteractiveTuto
 import { parseCommand, parseCommands } from "./Parser";
 import { Settings } from "../Settings/Settings";
 import { createProgressBarText } from "../utils/helpers/createProgressBarText";
+import { scheduleSafeTimeout } from "../Netscript/SafeTimeout";
 import { Directory, resolveDirectory, root } from "../Paths/Directory";
 import { FilePath, isBasicFilePath, resolveFilePath } from "../Paths/FilePath";
 import { hasTextExtension } from "../Paths/TextFilePath";
@@ -176,7 +177,8 @@ export class Terminal {
 
   timedAction(durationSec: number, name: string, onDone: () => void): TerminalAction {
     const safeDurationSec = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
-    const durationMs = safeDurationSec * 1000;
+    const rawDurationMs = safeDurationSec * 1000;
+    const durationMs = Number.isFinite(rawDurationMs) ? rawDurationMs : 0;
     const start = performance.now();
     const progress = (p = durationMs > 0 ? (performance.now() - start) / durationMs : 1) =>
       createProgressBarText({
@@ -190,13 +192,13 @@ export class Terminal {
       let settled = false;
       try {
         await new Promise<void>((resolve, reject) => {
-          const timeoutId = setTimeout(() => {
+          const timeoutHandle = scheduleSafeTimeout(() => {
             settled = true;
             resolve();
           }, durationMs);
           cancel = () => {
             if (cancelled || settled) return;
-            clearTimeout(timeoutId);
+            timeoutHandle.cancel();
             cancelled = true;
             reject(new Cancellation(name));
           };
