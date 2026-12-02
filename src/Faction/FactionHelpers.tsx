@@ -105,11 +105,14 @@ function checkIfPlayerCanPurchaseAugmentation(faction: Faction, augmentation: Au
   }
 
   const augCosts = getAugCost(augmentation);
-  if (augCosts.moneyCost !== 0 && Player.money < augCosts.moneyCost) {
+  if (
+    augCosts.moneyCost !== 0 &&
+    (!Number.isFinite(augCosts.moneyCost) || augCosts.moneyCost < 0 || !(Player.money >= augCosts.moneyCost))
+  ) {
     return { success: false, message: `You don't have enough money to purchase ${augmentation.name}.` };
   }
 
-  if (faction.playerReputation < augCosts.repCost) {
+  if (!Number.isFinite(augCosts.repCost) || augCosts.repCost < 0 || !(faction.playerReputation >= augCosts.repCost)) {
     return { success: false, message: `You don't have enough faction reputation to purchase ${augmentation.name}.` };
   }
 
