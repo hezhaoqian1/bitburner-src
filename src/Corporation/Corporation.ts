@@ -322,11 +322,15 @@ export class Corporation {
       }
 
       // Process cooldowns
-      if (this.shareSaleCooldown > 0) {
-        this.shareSaleCooldown -= gameCycles;
+      if (!Number.isFinite(this.shareSaleCooldown) || this.shareSaleCooldown <= 0) {
+        this.shareSaleCooldown = 0;
+      } else {
+        this.shareSaleCooldown = Math.max(0, this.shareSaleCooldown - gameCycles);
       }
-      if (this.issueNewSharesCooldown > 0) {
-        this.issueNewSharesCooldown -= gameCycles;
+      if (!Number.isFinite(this.issueNewSharesCooldown) || this.issueNewSharesCooldown <= 0) {
+        this.issueNewSharesCooldown = 0;
+      } else {
+        this.issueNewSharesCooldown = Math.max(0, this.issueNewSharesCooldown - gameCycles);
       }
 
       //At the start of a new cycle, calculate profits from previous cycle

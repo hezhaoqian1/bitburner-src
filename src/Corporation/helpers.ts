@@ -211,7 +211,7 @@ export function sellSharesFailureReason(corp: Corporation, numShares: number): s
   else if (numShares > MAX_SHARES_PER_TRANSACTION)
     return `Cannot sell more than ${formatShares(MAX_SHARES_PER_TRANSACTION)} shares at a time.`;
   else if (!corp.public) return "Cannot sell shares before going public.";
-  else if (corp.shareSaleCooldown)
+  else if (corp.shareSaleCooldown > 0)
     return `Cannot sell shares for another ${corp.convertCooldownToString(corp.shareSaleCooldown)}.`;
   return "";
 }
