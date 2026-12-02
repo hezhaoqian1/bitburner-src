@@ -75,7 +75,7 @@ export function buyDarkwebItem(itemName: string): void {
   }
 
   // return if the player doesn't have enough money
-  if (Player.money < item.price) {
+  if (!(Player.money >= item.price)) {
     Terminal.error(
       `Not enough money to purchase ${item.program} (costs ${formatMoney(item.price)}, you have ${formatMoney(
         Player.money,
@@ -110,28 +110,23 @@ export function buyDarkwebItem(itemName: string): void {
 }
 
 export function buyAllDarkwebItems(): void {
-  const itemsToBuy: DarkWebItem[] = [];
-
-  for (const key of Object.keys(DarkWebItems) as (keyof typeof DarkWebItems)[]) {
-    const item = DarkWebItems[key];
-    if (!Player.hasProgram(item.program)) {
-      itemsToBuy.push(item);
-      if (item.price > Player.money) {
-        Terminal.error("Need " + formatMoney(item.price - Player.money) + " more to purchase " + item.program);
-        return;
-      } else {
-        buyDarkwebItem(item.program);
-      }
-    }
-  }
+  const itemsToBuy = Object.values(DarkWebItems)
+    .filter((item) => !Player.hasProgram(item.program))
+    .sort((a, b) => a.price - b.price);
 
   if (itemsToBuy.length === 0) {
     Terminal.print("All available programs have been purchased already.");
     return;
   }
 
-  if (itemsToBuy.length > 0) {
-    Terminal.print("All programs have been purchased.");
-    return;
+  for (const item of itemsToBuy) {
+    if (!(Player.money >= item.price)) {
+      const needed = Number.isFinite(Player.money) ? item.price - Player.money : item.price;
+      Terminal.error("Need " + formatMoney(needed) + " more to purchase " + item.program);
+      return;
+    }
+    buyDarkwebItem(item.program);
   }
+
+  Terminal.print("All programs have been purchased.");
 }

@@ -64,23 +64,43 @@ function executeScanAnalyzeCommand(depth: number, all: boolean): void {
     return true;
   };
 
-  const makeNode = (root: BaseServer = Player.getCurrentServer()) => {
-    // Keep track of previously seen servers to prevent backtracking (since darknet can be cyclical)
-    const seenServers = [root.hostname];
-    const populateNode = (s: BaseServer = root, path: string[] = [root.hostname], d = 1): Node => {
-      seenServers.push(s.hostname);
-      return {
-        hostname: s.hostname,
-        path,
-        children: s.serversOnNetwork
-          .filter((h) => !seenServers.includes(h))
-          .map((s) => GetServer(s))
-          .filter((v) => v != null)
-          .filter((v) => showServer(v, d))
-          .map((h) => populateNode(h, [...path, h.hostname], d + 1)),
-      };
+  const makeNode = (root: BaseServer = Player.getCurrentServer()): Node => {
+    const rootNode: Node = {
+      hostname: root.hostname,
+      path: [root.hostname],
+      children: [],
     };
-    return populateNode();
+    // Build a BFS spanning tree with a Set so cyclic graphs (e.g. Darknet) visit each server at most once
+    // in O(V + E) time and always preserve shortest AutoLink paths.
+    const seenServers = new Set<string>([root.hostname]);
+    const queue: Array<{ server: BaseServer; node: Node; nextDepth: number }> = [
+      { server: root, node: rootNode, nextDepth: 1 },
+    ];
+    let head = 0;
+    while (head < queue.length) {
+      const current = queue[head++];
+      if (current.nextDepth > depth) {
+        continue;
+      }
+      for (const neighborHostname of current.server.serversOnNetwork) {
+        if (seenServers.has(neighborHostname)) {
+          continue;
+        }
+        const neighbor = GetServer(neighborHostname);
+        if (neighbor == null || seenServers.has(neighbor.hostname) || !showServer(neighbor, current.nextDepth)) {
+          continue;
+        }
+        seenServers.add(neighbor.hostname);
+        const childNode: Node = {
+          hostname: neighbor.hostname,
+          path: [...current.node.path, neighbor.hostname],
+          children: [],
+        };
+        current.node.children.push(childNode);
+        queue.push({ server: neighbor, node: childNode, nextDepth: current.nextDepth + 1 });
+      }
+    }
+    return rootNode;
   };
 
   const root = makeNode();

@@ -50,9 +50,10 @@ export function ls(args: (string | number | boolean)[], server: BaseServer): und
     | { type: FileType.TextFile; segments: TextFilePath[] };
 
   interface LSFlags {
-    ["-l"]: boolean;
-    ["-h"]: boolean;
-    ["--grep"]: string;
+    _: string[];
+    ["-l"]?: boolean;
+    ["-h"]?: boolean;
+    ["--grep"]?: string;
   }
   let flags: LSFlags;
   try {
@@ -64,7 +65,7 @@ export function ls(args: (string | number | boolean)[], server: BaseServer): und
         "--grep": String,
         "-g": "--grep",
       },
-      { argv: args },
+      { argv: args.map(String) },
     );
   } catch (e) {
     // catch passing only -g / --grep with no string to use as the search
@@ -78,14 +79,15 @@ export function ls(args: (string | number | boolean)[], server: BaseServer): und
     Terminal.error("Incorrect usage of ls command. Usage: ls [dir] [-l] [-h] [-g, --grep pattern]");
   }
 
-  if (numArgs > 5) {
+  if (numArgs > 5 || flags._.length > 1) {
     return incorrectUsage();
   }
 
   let baseDirectory = Terminal.currDir;
-  // Parse first argument which should be a directory.
-  if (args[0] && typeof args[0] == "string" && !args[0].startsWith("-")) {
-    const directory = resolveDirectory(args[0], args[0].startsWith("/") ? root : Terminal.currDir);
+  // Parse optional positional directory argument from libarg's positional list.
+  if (flags._.length === 1) {
+    const targetDir = flags._[0];
+    const directory = resolveDirectory(targetDir, targetDir.startsWith("/") ? root : Terminal.currDir);
     if (directory !== null && directoryExistsOnServer(directory, server)) {
       baseDirectory = directory;
     } else return incorrectUsage();
