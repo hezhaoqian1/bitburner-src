@@ -31,6 +31,7 @@ import type { ProgramFilePath } from "../Paths/ProgramFilePath";
 import { exportMaterial, upgradeWarehouseCost } from "../Corporation/Actions";
 import { hasLegacyArrayDivisions, type Corporation } from "../Corporation/Corporation";
 import { defaultMultipliers } from "../PersonObjects/Multipliers";
+import { consumeLegacyNfgLevelSum } from "../PersonObjects/Player/PlayerObject";
 import { isMember } from "./EnumHelper";
 import { getGoSave, loadGo } from "../Go/SaveLoad";
 import { showAPIBreaks } from "./APIBreaks/APIBreak";
@@ -328,6 +329,7 @@ function ensurePlayerSourceFilesAndOptions(anyPlayer: Record<string, unknown>): 
 export async function evaluateVersionCompatibility(ver: string | number): Promise<void> {
   // We have to do this because ts won't let us otherwise
   const anyPlayer = Player as any;
+  const legacyNfgSum = consumeLegacyNfgLevelSum(Player);
   if (typeof ver === "string" || (typeof ver === "number" && ver < 52)) {
     sanitizeServerFileMaps();
   }
@@ -596,9 +598,14 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     const newNFG = new PlayerOwnedAugmentation(AugmentationName.NeuroFluxGovernor);
     newNFG.level = 0;
 
-    for (const nfg of ownedNFGs) {
-      if (typeof nfg.level === "number" && Number.isFinite(nfg.level) && nfg.level > 0) {
-        newNFG.level += nfg.level;
+    if (legacyNfgSum !== undefined) {
+      const v2Bonus = ver < 2 ? 10 : 0;
+      newNFG.level = Math.min(Number.MAX_SAFE_INTEGER, legacyNfgSum + v2Bonus);
+    } else {
+      for (const nfg of ownedNFGs) {
+        if (typeof nfg.level === "number" && Number.isFinite(nfg.level) && nfg.level > 0) {
+          newNFG.level = Math.min(Number.MAX_SAFE_INTEGER, newNFG.level + nfg.level);
+        }
       }
     }
 
@@ -613,9 +620,27 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   if (ver < 21) {
     // 2.0.0 work rework
     sanitizePlayerAugmentations(anyPlayer);
+    ensurePlayerSourceFilesAndOptions(anyPlayer);
+    if (!isRecordObject(anyPlayer.skills)) {
+      anyPlayer.skills = {
+        hacking: 1,
+        strength: 1,
+        defense: 1,
+        dexterity: 1,
+        agility: 1,
+        charisma: 1,
+        intelligence: 0,
+      };
+    }
+    if (!isRecordObject(anyPlayer.mults)) {
+      anyPlayer.mults = defaultMultipliers();
+    }
+    if (!Array.isArray(anyPlayer.factions)) {
+      anyPlayer.factions = [];
+    }
     AwardNFG(10);
     const create: unknown = anyPlayer.createProgramName;
-    if (typeof create === "string" && create) {
+    if (typeof create === "string" && isMember("CompletedProgramName", create)) {
       const home = GetServer("home");
       if (home && typeof home.pushProgram === "function") {
         home.pushProgram(create as ProgramFilePath);
@@ -624,10 +649,16 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     const graft = anyPlayer.graftAugmentationName;
     if (typeof graft === "string" && isMember("AugmentationName", graft)) {
       const isRepeatable = graft === AugmentationName.NeuroFluxGovernor || graft === AugmentationName.TheThread;
-      if (isRepeatable || !Player.augmentations.some((aug) => aug.name === graft)) {
+      const existing = Player.augmentations.find((aug) => aug.name === graft);
+      if (isRepeatable && existing) {
+        existing.level = Math.min(Number.MAX_SAFE_INTEGER, existing.level + 1);
+      } else if (!existing) {
         Player.augmentations.push({ name: graft, level: 1 });
       }
     }
+    v22PlayerBreak();
+    Player.reapplyAllAugmentations();
+    Player.reapplyAllSourceFiles();
   }
   if (ver < 22) {
     if (!isRecordObject(anyPlayer.skills)) {

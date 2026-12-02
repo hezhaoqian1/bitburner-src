@@ -181,12 +181,22 @@ function normalizeAugmentationName(rawName: unknown): AugmentationName | null {
   return isMember("AugmentationName", rawName) ? rawName : null;
 }
 
-function sanitizeInstalledAugmentations(raw: unknown): PlayerOwnedAugmentation[] {
+const legacyNfgLevelSums = new WeakMap<PlayerObject, number>();
+
+export function consumeLegacyNfgLevelSum(player: PlayerObject): number | undefined {
+  const sum = legacyNfgLevelSums.get(player);
+  legacyNfgLevelSums.delete(player);
+  return sum;
+}
+
+function sanitizeInstalledAugmentations(raw: unknown, player?: PlayerObject): PlayerOwnedAugmentation[] {
   if (!Array.isArray(raw)) {
     return [];
   }
   const result: PlayerOwnedAugmentation[] = [];
   const indexByName = new Map<AugmentationName, number>();
+  let nfgCount = 0;
+  let nfgSum = 0;
   for (const entry of raw) {
     if (!isPlainObject(entry) || !Object.hasOwn(entry, "name")) {
       continue;
@@ -198,6 +208,10 @@ function sanitizeInstalledAugmentations(raw: unknown): PlayerOwnedAugmentation[]
     const rawLevel: unknown = Object.hasOwn(entry, "level") ? entry.level : undefined;
     const validLevel = isValidAugmentationLevel(normalizedName, rawLevel);
     const level = validLevel ? rawLevel : 1;
+    if (normalizedName === AugmentationName.NeuroFluxGovernor) {
+      nfgCount += 1;
+      nfgSum = Math.min(Number.MAX_SAFE_INTEGER, nfgSum + level);
+    }
     const existingIndex = indexByName.get(normalizedName);
     if (existingIndex !== undefined) {
       const isRepeatable =
@@ -213,6 +227,9 @@ function sanitizeInstalledAugmentations(raw: unknown): PlayerOwnedAugmentation[]
     } else {
       result.push({ name: normalizedName, level });
     }
+  }
+  if (player && nfgCount >= 2) {
+    legacyNfgLevelSums.set(player, nfgSum);
   }
   return result;
 }
@@ -652,7 +669,7 @@ export class PlayerObject extends Person implements IPlayer {
     }
 
     // Just remove from the save file any augs that have invalid name or corrupt shape
-    player.augmentations = sanitizeInstalledAugmentations(player.augmentations);
+    player.augmentations = sanitizeInstalledAugmentations(player.augmentations, player);
     player.queuedAugmentations = sanitizeQueuedAugmentations(player.queuedAugmentations, player.augmentations);
     player.updateSkillLevels();
     if (player.bladeburner && player.bladeburner.needsStaminaRecalc()) {
