@@ -1,5 +1,5 @@
 // React Component for displaying Corporation Overview info
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { LevelableUpgrade } from "./LevelableUpgrade";
 import { Unlock } from "./Unlock";
 import { BribeFactionModal } from "./modals/BribeFactionModal";
@@ -13,6 +13,13 @@ import { Factions } from "../../Faction/Factions";
 
 import * as corpConstants from "../data/Constants";
 import { CorpUnlocks } from "../data/CorporationUnlocks";
+import { IndustriesData } from "../data/IndustryData";
+import {
+  CorpGuidanceEvents,
+  getCorporationOnboardingChecklist,
+  isCorpGuideHidden,
+  setCorpGuideDismissed,
+} from "../corpGuidance";
 
 import { CONSTANTS } from "../../Constants";
 import { formatCorpMultiplier, formatNumber, formatPercent, formatShares } from "../../ui/formatNumber";
@@ -25,6 +32,7 @@ import { useCorporation } from "./Context";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import Grid from "@mui/material/Grid";
 import { MultiplierButtons } from "./MultiplierButtons";
@@ -40,9 +48,71 @@ import { MathNotationOutput } from "../../Documentation/ui/MathNotationOutput";
 
 interface IProps {
   rerender: () => void;
+  onOpenExpand?: () => void;
 }
 
-export function Overview({ rerender }: IProps): React.ReactElement {
+function SetupGuideBanner({ onOpenExpand }: { onOpenExpand?: () => void }): React.ReactElement {
+  const corp = useCorporation();
+  const [, setGuideRevision] = useState(0);
+
+  useEffect(() => {
+    return CorpGuidanceEvents.subscribe(() => setGuideRevision((v) => v + 1));
+  }, []);
+
+  const checklist = getCorporationOnboardingChecklist(corp, IndustriesData);
+  const hidden = isCorpGuideHidden(checklist.autoCollapsed);
+
+  if (hidden) {
+    return (
+      <Box sx={{ my: 1 }}>
+        <Button size="small" onClick={() => setCorpGuideDismissed(false)}>
+          Show Guide ({checklist.completedCount}/{checklist.totalCount})
+        </Button>
+      </Box>
+    );
+  }
+
+  return (
+    <Paper sx={{ p: 1.5, my: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+        <Typography variant="h6" color="primary">
+          Corporation Setup Guide ({checklist.completedCount}/{checklist.totalCount})
+        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          {corp.divisions.size === 0 && onOpenExpand && (
+            <Button size="small" onClick={onOpenExpand}>
+              Create First Division
+            </Button>
+          )}
+          <Button size="small" onClick={() => setCorpGuideDismissed(true)}>
+            Hide Guide
+          </Button>
+        </Box>
+      </Box>
+      {checklist.nextStep ? (
+        <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+          Next step: <b>{checklist.nextStep.label}</b> — {checklist.nextStep.detail}
+        </Typography>
+      ) : (
+        <Typography variant="body2" sx={{ color: "success.main", mt: 0.5 }}>
+          Core setup complete! Scale production, research, and investor rounds at your own pace.
+        </Typography>
+      )}
+      <Box sx={{ mt: 1, display: "grid", gap: 0.5 }}>
+        {checklist.steps.map((step) => (
+          <Typography key={step.id} variant="body2" sx={{ color: step.done ? "success.main" : "primary.main" }}>
+            {step.done ? "[x]" : "[ ]"} <b>{step.label}</b>{" "}
+            <Box component="span" sx={{ color: "secondary.main" }}>
+              — {step.detail}
+            </Box>
+          </Typography>
+        ))}
+      </Box>
+    </Paper>
+  );
+}
+
+export function Overview({ rerender, onOpenExpand }: IProps): React.ReactElement {
   const corp = useCorporation();
   const profit: number = corp.revenue - corp.expenses;
 
@@ -63,6 +133,7 @@ export function Overview({ rerender }: IProps): React.ReactElement {
 
   return (
     <>
+      <SetupGuideBanner onOpenExpand={onOpenExpand} />
       <StatsTable
         rows={[
           ["Total Funds:", <Money key="funds" money={corp.funds} />],
@@ -128,7 +199,7 @@ export function Overview({ rerender }: IProps): React.ReactElement {
       </div>
       <div>{corp.public ? <PublicButtons rerender={rerender} /> : <PrivateButtons rerender={rerender} />}</div>
       <br />
-      <Upgrades rerender={rerender} />
+      <Upgrades rerender={rerender} onOpenExpand={onOpenExpand} />
     </>
   );
 }
@@ -175,9 +246,10 @@ function PrivateButtons({ rerender }: IPrivateButtonsProps): React.ReactElement 
 
 interface IUpgradeProps {
   rerender: () => void;
+  onOpenExpand?: () => void;
 }
 // Render the UI for Corporation upgrades
-function Upgrades({ rerender }: IUpgradeProps): React.ReactElement {
+function Upgrades({ rerender, onOpenExpand }: IUpgradeProps): React.ReactElement {
   const [purchaseMultiplier, setPurchaseMultiplier] = useState<PositiveInteger | "MAX">(
     corpConstants.PurchaseMultipliers.x1,
   );
@@ -185,7 +257,16 @@ function Upgrades({ rerender }: IUpgradeProps): React.ReactElement {
   const corp = useCorporation();
   // Don't show upgrades
   if (corp.divisions.size === 0) {
-    return <Typography variant="h4">Upgrades are unlocked once you create an industry.</Typography>;
+    return (
+      <Box sx={{ my: 1 }}>
+        <Typography variant="h4">Upgrades are unlocked once you create an industry.</Typography>
+        {onOpenExpand && (
+          <Button sx={{ mt: 1 }} onClick={onOpenExpand}>
+            Create First Division
+          </Button>
+        )}
+      </Box>
+    );
   }
 
   const unlocksNotOwned = Object.values(CorpUnlocks)

@@ -42,9 +42,14 @@ interface IAutoAssignProps {
   rerender: () => void;
 }
 
-function EmployeeCount(props: { num: number; next: number }): React.ReactElement {
+function EmployeeCount(props: { num: number; next: number; color?: string }): React.ReactElement {
   return (
-    <Typography display="flex" alignItems="center" justifyContent="flex-end">
+    <Typography
+      display="flex"
+      alignItems="center"
+      justifyContent="flex-end"
+      sx={props.color ? { color: props.color } : undefined}
+    >
       {props.num === props.next ? null : props.num}
       {props.num === props.next ? null : <ArrowForwardIcon fontSize="inherit" />}
       {props.next}
@@ -162,31 +167,66 @@ function AutoManagement(props: OfficeProps): React.ReactElement {
     />
   );
 
+  const hasUnassigned = nextUna > 0;
+  const hasEmployees = props.office.numEmployees > 0;
+  const lowMorale = hasEmployees && Number.isFinite(props.office.avgMorale) && props.office.avgMorale < 90;
+  const lowEnergy = hasEmployees && Number.isFinite(props.office.avgEnergy) && props.office.avgEnergy < 90;
+  const unassignedTooltip = hasUnassigned ? (
+    <Typography variant="body2">
+      Assign employees to Operations, Engineer, Business, Management, or R&amp;D so they contribute to production.
+    </Typography>
+  ) : (
+    ""
+  );
+  const lowMoraleEnergyTooltip = (
+    <Typography variant="body2">
+      Low morale/energy reduces employee productivity — buy Tea / throw Parties or assign Interns.
+    </Typography>
+  );
+
   return (
     <Table padding="none">
       <TableBody>
         <TableRow>
           <TableCell>
-            <Typography>Unassigned Employees:</Typography>
+            <Tooltip title={unassignedTooltip}>
+              <Typography sx={hasUnassigned ? { color: "warning.main" } : undefined}>Unassigned Employees:</Typography>
+            </Tooltip>
           </TableCell>
           <TableCell>
-            <EmployeeCount num={currUna} next={nextUna} />
+            <Tooltip title={unassignedTooltip}>
+              <span>
+                <EmployeeCount num={currUna} next={nextUna} color={hasUnassigned ? "warning.main" : undefined} />
+              </span>
+            </Tooltip>
           </TableCell>
         </TableRow>
         <TableRow>
           <TableCell>
-            <Typography>Avg Employee Morale:</Typography>
+            <Tooltip title={lowMorale ? lowMoraleEnergyTooltip : ""}>
+              <Typography sx={lowMorale ? { color: "warning.main" } : undefined}>Avg Employee Morale:</Typography>
+            </Tooltip>
           </TableCell>
           <TableCell align="right">
-            <Typography>{formatCorpStat(props.office.avgMorale)}</Typography>
+            <Tooltip title={lowMorale ? lowMoraleEnergyTooltip : ""}>
+              <Typography sx={lowMorale ? { color: "warning.main" } : undefined}>
+                {formatCorpStat(props.office.avgMorale)} / {formatCorpStat(props.office.maxMorale)}
+              </Typography>
+            </Tooltip>
           </TableCell>
         </TableRow>
         <TableRow>
           <TableCell>
-            <Typography>Avg Employee Energy:</Typography>
+            <Tooltip title={lowEnergy ? lowMoraleEnergyTooltip : ""}>
+              <Typography sx={lowEnergy ? { color: "warning.main" } : undefined}>Avg Employee Energy:</Typography>
+            </Tooltip>
           </TableCell>
           <TableCell align="right">
-            <Typography>{formatCorpStat(props.office.avgEnergy)}</Typography>
+            <Tooltip title={lowEnergy ? lowMoraleEnergyTooltip : ""}>
+              <Typography sx={lowEnergy ? { color: "warning.main" } : undefined}>
+                {formatCorpStat(props.office.avgEnergy)} / {formatCorpStat(props.office.maxEnergy)}
+              </Typography>
+            </Tooltip>
           </TableCell>
         </TableRow>
         <TableRow>
