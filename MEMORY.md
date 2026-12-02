@@ -1,5 +1,29 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Wave Q15–Q16 收官（12 项存档迁移/离线收益 + 8 份真实 `.gz` E2E）& Wave U9-B1..U12-A 合入（2026-12-02 11:36）
+
+- **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `436b742`，本交接提交后累计 `461` 提交，本地领先 `github` `81` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
+- **硬性低内存串行红线（2026-12-02 用户最新指令）**：
+  - 全场任意时刻最多 **1 个重型 Node 进程**（`prettier`/`eslint`/`tsc`/`jest`/`webpack` 严禁并发，必须严格串行）。
+  - 当前主机空闲内存仅 ~1.x GB：**本轮只跑定向 `--runInBand`，暂停全仓 Jest**；待内存宽松后全仓 Jest 强制仅用 **`--maxWorkers=1 --workerIdleMemoryLimit=1GB`**。
+- **Wave Q15（6 个真 Bug）+ Wave Q16（12 个真 Bug + 8 份真实旧存档 E2E）全部红队 `APPROVE` 闭环 -> 累计 199 个 Q 系列真 Bug 清零**：
+  - `Q15-1`（`458c133`/`79e4d00`）：`GameRoot` 强杀防僵尸与保留暗网 `blockedRam`；`killServerScripts` 接入 Terminal `killall`、`ns.killall`、`ns.cloud.deleteServer` 清理挂起 `ns.spawn`。
+  - `Q15-2`（`56827fd`/`834cf89`）：`SaveObject.ts` `AliasesSave`/`GlobalAliasesSave` 可选化 + `reconcilePlayerPurchasedServers()`；`Player.purchasedServers` `.toWellFormed()` 去重；`StylesSchema` `exclusiveMinimum: 0`；`Bladeburner.jsonReviver` 按 `skill.maxLvl` 截断。
+  - `Q16-A`（`193d9f5`/`41e5bc2`）：`Engine.load`/`Engine.start` 非有限 `lastUpdate`/负离线收益/`Infinity` 派系声望饱和 `MAX_VALUE`；`Go.storeCycles`/`waitCycle` 防 `-1` 下溢；`StaneksGift.process(0)` 不烧奖励周期。
+  - `Q16-B`（`853fb56`/`53c3bbc`）：`ScriptHelpers.ts` **1,000× ms/s 离线脚本收益修复** + **离线 `weaken` `threads²` 修复** + `dataMap` 非普通服容错；`NetscriptWorker.ts` 隔离 `home` autoexec；`Sleeve`/`Corporation`/`Bladeburner` 离线周期加固。
+  - `Q16-C`（`7e55cf3`/`1307fed`）：`CreateProgramWork`/`GraftingWork` 离线周期封顶（含 1-ULP 兜底）闭环 4,320× 智力经验漏洞；`CompanyWork`/`FactionWork`/`ClassWork`/`GraftingWork` 封堵非有限/负周期（付费课程退款/`Infinity` 声望）。
+  - `Q16-D`（`1fdc0c9`/`555efd0`）：`v2APIBreak.ts` 移除中途 `exportGame()`（消 1 条 SCC 环边）+ `getScriptIncome` 正则；`PlayerObject.ts` `WeakMap` + `SaveDataMigrationUtils.ts` 保 pre-v17 堆叠 NFG 与 pre-v21 重复嫁接/校验/幂等 `v22PlayerBreak`/重算倍率；`BaseServer.ts` pre-v2.3 文件碰撞唯一命名与 `rawOldName`；`applyEntropy` `0/0` HP `NaN`。
+  - `Q16-E`（`436b742`）：`test/lab/auditQ16e.realLegacySavesOfflineE2E.regression.test.ts` 实测全部 8 份真实 `.gz` 旧存档 1 小时离线导入与二次存读全绿（`v3.0.1.gz` 与 `v2.8.1_SF1.1_SF10.3.gz` 脚本产钱与引擎离线黑客收益精确 `1.0000000000` 1:1 比例、`v3.0.1.gz` 0 周期零烧损 0% 漂移）。
+- **搭档 `oss-bitburner-2` 合入状态（`ai-lab/bitburner-ux` 领先 `0`）**：已全部审合 `U9-B1+0fc8080+U10` (`2d7921b`, `192/192`), `U9-B2` (`3fd5401`, `195/195`), `U11-A` (`9d16472`, `197/197`), `U11-B` (`4fe401a`, `--maxWorkers=1` `199/199` / `5,831` passed), `U12-A` (`d54bf62`, 定向 `8/8` / `69/69` 绿) 并全部回执 `SYNC.md`。搭档下一步推进 Wave U12-B (`Bladeburner/ui`)，与我方 Wave Q17 完全零交集。
+- **下一阶段队列**：
+  1. **Wave Q17（暗网 8 个真 Bug，由 `86597f59` 核实；股市 26 文件审计 0 未修 P0/P1）**：
+     - `Q17-A`（5 `src/` 文件，4× P0）：`src/NetscriptFunctions/Singularity.ts` (`installBackdoor` 冻结暗网绕过)、`src/Terminal/commands/run.ts` (`*.cache` 鉴权/冻结/4s 活服，同步更新 `test/lab/darknet.openCache.regression.test.ts:522,551`)、`src/Terminal/commands/grep.ts` (读及 `-O` 写暗网守卫)、`src/Terminal/commands/{cat,download}.ts` (暗网守卫与 `exportScripts` zip 后重验)。
+     - `Q17-B`（5 `src/` 文件，4× P1）：`src/DarkNet/controllers/NetworkGenerator.ts` (`5 - NET_WIDTH = -3` 行 0/1 播种与 `clearDarknet` 孤立节点)、`src/DarkNet/controllers/ServerGenerator.ts` (`parseSimpleArithmeticExpression` 科学计数法 46× 算错)、`src/DarkNet/effects/effects.ts` + `src/NetscriptFunctions/Darknet.ts` (`induceServerMigration`/`chargeServerMigration` 静滞/冻结误清充能与虚报迁移)、`src/DarkNet/effects/authentication.ts` + `src/NetscriptFunctions/Darknet.ts` (`ns.dnet.authenticate` `Infinity` 挂死 / 吞 `451 NotEnoughCharisma` / 1/50 XP 日志)。
+  2. **4-Pillar 剩余项**：`NaN`/精度（`formatNumber` `1e33`、`AugmentationHelpers`/`augmentationPlanning`、`Corporation/helpers` `MAX`、`skill.ts`、`HacknetNodes`/`HacknetServers`、`Share`/`PlayerObjectGeneralMethods`）、7 个 Sleeve Work reviver (`C1-3`)、5Hz UI 掉帧（`C4-1..5`，避开搭档 `Bladeburner/ui`）。
+- **活跃长期子代理（均 `inherit` 健康复用）**：`f7fffff9`（编码）、`1c037947`（红队）、`86597f59`（审计）；15m 后台心跳 `task-1224`。
+
+---
+
 ## Wave Q14 收官 + Wave U9-A3 合入 + 4-Pillar & Wave Q15 队列（2026-12-02 06:14）
 
 - **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `45688d9`，本交接提交后累计 `429` 提交，本地领先 `github` `49` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
