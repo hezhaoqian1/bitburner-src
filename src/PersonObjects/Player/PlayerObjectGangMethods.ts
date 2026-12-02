@@ -54,16 +54,16 @@ export function hasGangWith(this: PlayerObject, facName: FactionName): boolean {
 }
 
 export function startGang(this: PlayerObject, factionName: FactionName, hacking: boolean): void {
+  const fac = Factions[factionName];
+  if (fac == null) {
+    throw new Error(`Invalid faction name when creating gang: ${factionName}`);
+  }
+
   if (isFactionWork(this.currentWork) && this.currentWork.factionName === factionName) {
     this.finishWork(true);
   }
 
   this.gang = new Gang(factionName, hacking);
-
-  const fac = Factions[factionName];
-  if (fac == null) {
-    throw new Error(`Invalid faction name when creating gang: ${factionName}`);
-  }
   fac.playerReputation = 0;
 }
 

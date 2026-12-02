@@ -76,7 +76,7 @@ export class GraftingWork extends PlayerBaseWork {
     return this.unitCompleted >= needed;
   }
 
-  finish(cancelled: boolean): void {
+  finish(cancelled: boolean, suppressDialog?: boolean): void {
     const augName = this.augmentation;
     if (!cancelled) {
       const alreadyInstalled = Player.hasAugmentation(augName, true);
@@ -97,7 +97,7 @@ export class GraftingWork extends PlayerBaseWork {
         Player.applyEntropy(Player.entropy);
       }
 
-      if (!alreadyInstalled && !this.singularity) {
+      if (!alreadyInstalled && !this.singularity && !suppressDialog) {
         dialogBoxCreate(
           <>
             You've finished grafting {augName}.<br />
@@ -106,7 +106,7 @@ export class GraftingWork extends PlayerBaseWork {
           </>,
         );
       }
-    } else if (cancelled && !this.singularity) {
+    } else if (cancelled && !this.singularity && !suppressDialog) {
       dialogBoxCreate(
         <>
           You cancelled the grafting of {augName}.

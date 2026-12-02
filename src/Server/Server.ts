@@ -91,8 +91,16 @@ export class Server extends BaseServer {
 
   /** Ensures that the server's difficulty (server security) doesn't get too high */
   capDifficulty(): void {
-    if (this.hackDifficulty < this.minDifficulty) {
-      this.hackDifficulty = this.minDifficulty;
+    const safeMin =
+      typeof this.minDifficulty === "number" && Number.isFinite(this.minDifficulty)
+        ? Math.min(100, Math.max(1, this.minDifficulty))
+        : 1;
+    if (typeof this.hackDifficulty !== "number" || Number.isNaN(this.hackDifficulty)) {
+      this.hackDifficulty = safeMin;
+      return;
+    }
+    if (this.hackDifficulty < safeMin) {
+      this.hackDifficulty = safeMin;
     }
     if (this.hackDifficulty < 1) {
       this.hackDifficulty = 1;
@@ -111,14 +119,17 @@ export class Server extends BaseServer {
    * @param perc - Whether it should be changed by a percentage, or a flat value
    */
   changeMinimumSecurity(n: number, perc = false): void {
-    if (perc) {
-      this.minDifficulty *= n;
-    } else {
-      this.minDifficulty += n;
+    if (!Number.isFinite(n)) {
+      return;
+    }
+    const nextMin = perc ? this.minDifficulty * n : this.minDifficulty + n;
+    if (!Number.isFinite(nextMin)) {
+      return;
     }
 
-    // Server security cannot go below 1
-    this.minDifficulty = Math.max(1, this.minDifficulty);
+    // Server security cannot go below 1 or above 100
+    this.minDifficulty = Math.min(100, Math.max(1, nextMin));
+    this.capDifficulty();
   }
 
   /**
@@ -146,12 +157,18 @@ export class Server extends BaseServer {
 
   /** Strengthens a server's security level (difficulty) by the specified amount */
   fortify(amt: number): void {
+    if (Number.isNaN(amt)) {
+      return;
+    }
     this.hackDifficulty += amt;
     this.capDifficulty();
   }
 
   /** Lowers the server's security level (difficulty) by the specified amount) */
   weaken(amt: number): void {
+    if (Number.isNaN(amt)) {
+      return;
+    }
     this.hackDifficulty -= amt;
     this.capDifficulty();
   }
@@ -170,15 +187,25 @@ export class Server extends BaseServer {
     if (server.moneyAvailable <= 0) {
       server.moneyAvailable = 0;
     }
-    if (server.minDifficulty < 1) {
+    if (
+      typeof server.minDifficulty !== "number" ||
+      !Number.isFinite(server.minDifficulty) ||
+      server.minDifficulty < 1
+    ) {
       server.minDifficulty = 1;
+    } else if (server.minDifficulty > 100) {
+      server.minDifficulty = 100;
     }
-    if (server.baseDifficulty < 1) {
+    if (
+      typeof server.baseDifficulty !== "number" ||
+      !Number.isFinite(server.baseDifficulty) ||
+      server.baseDifficulty < 1
+    ) {
       server.baseDifficulty = 1;
+    } else if (server.baseDifficulty > 100) {
+      server.baseDifficulty = 100;
     }
-    if (server.hackDifficulty < 1) {
-      server.hackDifficulty = Math.max(1, server.minDifficulty);
-    }
+    server.capDifficulty();
     if (server.serverGrowth <= 0) {
       server.serverGrowth = 0;
     }

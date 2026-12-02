@@ -109,6 +109,15 @@ export class Script extends ContentFile {
 
   static jsonReviver(value: IReviverValue): Script {
     const script = Generic_fromJSON(Script, value.data, Script.includedKeys);
+    if (typeof script.code !== "string") {
+      script.code = "";
+    }
+    if (typeof script.filename !== "string") {
+      script.filename = "" as ScriptFilePath;
+    }
+    if (typeof script.server !== "string") {
+      script.server = "";
+    }
     if (!(script.metadata instanceof FileMetadata)) {
       script.metadata = new FileMetadata();
     }

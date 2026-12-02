@@ -1,4 +1,5 @@
 import { makeSerializable } from "../utils/GenericReviver";
+import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 
 export class FileMetadata {
   /** Time of Access */
@@ -35,5 +36,22 @@ export class FileMetadata {
     };
   }
 
-  static includedKeys = makeSerializable("FileMetadata", FileMetadata);
+  static jsonReviver(value: IReviverValue): FileMetadata {
+    const meta = Generic_fromJSON(FileMetadata, value.data, FileMetadata.includedKeys);
+    const now = Date.now();
+    const sanitizeTime = (t: unknown): number => {
+      if (typeof t !== "number" || !Number.isFinite(t) || t < 0) {
+        return now;
+      }
+      return t === 0 ? 0 : t;
+    };
+    meta.atime = sanitizeTime(meta.atime);
+    meta.mtime = sanitizeTime(meta.mtime);
+    meta.btime = sanitizeTime(meta.btime);
+    return meta;
+  }
+
+  static includedKeys = ["atime", "mtime", "btime"] as const;
 }
+
+makeSerializable("FileMetadata", FileMetadata);
