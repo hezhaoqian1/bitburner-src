@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Explore, Info, LastPage, LocalPolice, NewReleases, Report, SportsMma } from "@mui/icons-material";
 import { Box, Button, Container, Paper, Tooltip, Typography, useTheme } from "@mui/material";
 
@@ -7,6 +7,10 @@ import { AugmentationName, FactionName, FactionDiscovery } from "@enums";
 
 import { Augmentations } from "../../Augmentation/Augmentations";
 import { getAugCost } from "../../Augmentation/AugmentationHelpers";
+import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
+import { Companies } from "../../Company/Companies";
+import { HacknetServer } from "../../Hacknet/HacknetServer";
+import { GetAllServers, GetServer } from "../../Server/AllServers";
 import { Settings } from "../../Settings/Settings";
 import { formatFavor, formatReputation } from "../../ui/formatNumber";
 import { Page, Router } from "../../ui/Router";
@@ -24,6 +28,7 @@ import {
   matchesFactionFocusFilter,
   type FactionAugmentationGuidance,
   type FactionFocusFilter,
+  type FactionJoinProgress,
 } from "../factionGuidance";
 import { getFactionAugmentationsFiltered, joinFaction } from "../FactionHelpers";
 import { Factions } from "../Factions";
@@ -68,7 +73,12 @@ const WorkTypesOffered = (props: { faction: Faction }): React.ReactElement => {
   );
 };
 
-const JoinChecklist = (props: { faction: Faction }): React.ReactElement => {
+interface JoinChecklistProps {
+  faction: Faction;
+  checklistSignature: string;
+}
+
+const JoinChecklist = React.memo(function JoinChecklist(props: JoinChecklistProps): React.ReactElement {
   const info = props.faction.getInfo();
   return (
     <>
@@ -83,7 +93,102 @@ const JoinChecklist = (props: { faction: Faction }): React.ReactElement => {
       })}
     </>
   );
-};
+});
+
+function buildOwnedAugsSignature(): string {
+  let sig = "";
+  for (let i = 0; i < Player.augmentations.length; ++i) {
+    const aug = Player.augmentations[i];
+    sig += `${aug.name}:${aug.level};`;
+  }
+  sig += "|";
+  for (let i = 0; i < Player.queuedAugmentations.length; ++i) {
+    const aug = Player.queuedAugmentations[i];
+    sig += `${aug.name}:${aug.level};`;
+  }
+  return sig;
+}
+
+function buildJoinConditionsPlayerSignature(ownedSig: string): string {
+  let jobsSig = "";
+  for (const [company, title] of Object.entries(Player.jobs)) {
+    jobsSig += `${company}:${title};`;
+  }
+
+  let sfSig = "";
+  for (const [n, lvl] of Player.sourceFiles) {
+    sfSig += `${n}:${lvl};`;
+  }
+  sfSig += "/";
+  for (const [n, lvl] of Player.bitNodeOptions.sourceFileOverrides) {
+    sfSig += `${n}:${lvl};`;
+  }
+
+  let hacknetRam = 0;
+  let hacknetCores = 0;
+  let hacknetLevels = 0;
+  for (let i = 0; i < Player.hacknetNodes.length; ++i) {
+    const node = Player.hacknetNodes[i];
+    if (typeof node === "string") {
+      const server = GetServer(node);
+      if (server instanceof HacknetServer) {
+        hacknetRam += server.maxRam;
+        hacknetCores += server.cores;
+        hacknetLevels += server.level;
+      }
+    } else {
+      hacknetRam += node.ram;
+      hacknetCores += node.cores;
+      hacknetLevels += node.level;
+    }
+  }
+
+  let companyRepSig = "";
+  for (const company of Object.values(Companies)) {
+    if (company.playerReputation > 0) {
+      companyRepSig += `${company.name}:${company.playerReputation};`;
+    }
+  }
+
+  let backdoorSig = "";
+  for (const server of GetAllServers()) {
+    if (server.backdoorInstalled) {
+      backdoorSig += `${server.hostname};`;
+    }
+  }
+
+  const messagesSig = Player.getHomeComputer().messages.join("\0");
+  const skills = Player.skills;
+
+  return [
+    Player.money,
+    Player.city,
+    Player.karma,
+    Player.numPeopleKilled,
+    Player.bitNodeN,
+    currentNodeMults.DaedalusAugsRequirement,
+    Player.factions.join("\0"),
+    Player.factionInvitations.join("\0"),
+    Player.bladeburner?.rank ?? 0,
+    skills.hacking,
+    skills.strength,
+    skills.defense,
+    skills.dexterity,
+    skills.agility,
+    skills.charisma,
+    skills.intelligence,
+    ownedSig,
+    jobsSig,
+    sfSig,
+    Player.hacknetNodes.length,
+    hacknetRam,
+    hacknetCores,
+    hacknetLevels,
+    companyRepSig,
+    backdoorSig,
+    messagesSig,
+  ].join("|");
+}
 
 function getStylesForFactionName(faction: Faction, showChecklistCue: boolean): React.CSSProperties {
   return {
@@ -105,12 +210,29 @@ function getStylesForFactionName(faction: Faction, showChecklistCue: boolean): R
 interface FactionElementProps {
   faction: Faction;
   guidance: FactionAugmentationGuidance | null;
+  joinProgress: FactionJoinProgress | null;
+  isMember: boolean;
+  alreadyInvited: boolean;
+  isBanned: boolean;
+  discovery: FactionDiscovery;
+  favor: number;
+  playerReputation: number;
+  favorToDonate: number;
+  hasGang: boolean;
+  isWorkingHere: boolean;
+  knownEnemiesKey: string;
+  checklistSignature: string;
   /** Rerender function to force the entire FactionsRoot to rerender */
   rerender: () => void;
 }
-const FactionElement = (props: FactionElementProps): React.ReactElement => {
+const FactionElement = React.memo(function FactionElement(props: FactionElementProps): React.ReactElement {
   const facInfo = props.faction.getInfo();
-  const revealed = isFactionInfoRevealed(props.faction);
+  const revealed = isFactionInfoRevealed({
+    isMember: props.isMember,
+    alreadyInvited: props.alreadyInvited,
+    discovery: props.discovery,
+    favor: props.favor,
+  });
   const guidance = revealed ? props.guidance : null;
   const augsLeft = guidance?.unownedCount ?? 0;
   const augsLeftLabel =
@@ -124,28 +246,21 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
   const repRange =
     guidance && guidance.unownedCount > 0 ? formatRepRange(guidance.minRep, guidance.maxRep, formatReputation) : null;
 
-  const hasSavedFavorOnly =
-    !props.faction.isMember &&
-    !props.faction.alreadyInvited &&
-    Number.isFinite(props.faction.favor) &&
-    props.faction.favor > 0;
-  const showRightMetrics = props.faction.isMember || hasSavedFavorOnly;
-  const favorToDonate = favorNeededToDonate();
+  const hasSavedFavorOnly = !props.isMember && !props.alreadyInvited && Number.isFinite(props.favor) && props.favor > 0;
+  const showRightMetrics = props.isMember || hasSavedFavorOnly;
   const canDonate =
-    !props.faction.isBanned &&
+    !props.isBanned &&
     facInfo.offersWork() &&
-    !Player.hasGangWith(props.faction.name) &&
-    Number.isFinite(favorToDonate) &&
-    favorToDonate >= 0 &&
-    props.faction.favor >= favorToDonate;
-  const isWorkingHere = isFactionWork(Player.currentWork) && Player.currentWork.factionName === props.faction.name;
+    !props.hasGang &&
+    Number.isFinite(props.favorToDonate) &&
+    props.favorToDonate >= 0 &&
+    props.favor >= props.favorToDonate;
 
-  const isUnjoinedKnown = !props.faction.isMember && !props.faction.alreadyInvited && revealed;
-  const joinProgress =
-    isUnjoinedKnown && !props.faction.isBanned ? getFactionJoinProgress(facInfo.inviteReqs, Player) : null;
+  const isUnjoinedKnown = !props.isMember && !props.alreadyInvited && revealed;
+  const joinProgress = isUnjoinedKnown && !props.isBanned ? props.joinProgress : null;
 
   let inviteRivalryNode: React.ReactNode = null;
-  if (!props.faction.isMember && props.faction.alreadyInvited) {
+  if (!props.isMember && props.alreadyInvited) {
     if (facInfo.enemies.length === 0) {
       inviteRivalryNode = (
         <Typography
@@ -156,10 +271,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
         </Typography>
       );
     } else {
-      const knownEnemies = facInfo.enemies.filter((enemy) => {
-        const enemyFac = Factions[enemy];
-        return enemyFac != null && isFactionInfoRevealed(enemyFac);
-      });
+      const knownEnemies = props.knownEnemiesKey ? props.knownEnemiesKey.split("\0") : [];
       const unknownCount = facInfo.enemies.length - knownEnemies.length;
       const lockoutText =
         knownEnemies.length > 0
@@ -196,7 +308,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
     props.rerender();
   }
 
-  const showChecklistCue = revealed && !props.faction.isMember && !props.faction.isBanned;
+  const showChecklistCue = revealed && !props.isMember && !props.isBanned;
   const visibleMissing = joinProgress ? joinProgress.missingLabels.slice(0, 2) : [];
   const extraMissingCount = joinProgress ? Math.max(0, joinProgress.missingLabels.length - visibleMissing.length) : 0;
   const missingSummary = visibleMissing.join(", ") + (extraMissingCount > 0 ? ` (+${extraMissingCount} more)` : "");
@@ -213,7 +325,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
       }}
     >
       <Box display="flex" sx={{ alignItems: "center", minWidth: 0 }}>
-        {props.faction.isMember ? (
+        {props.isMember ? (
           <Box
             display="grid"
             sx={{
@@ -228,7 +340,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
             <Button onClick={() => openFaction(props.faction)}>Details</Button>
             <Button onClick={() => openFactionAugPage(props.faction)}>Augments</Button>
           </Box>
-        ) : props.faction.alreadyInvited ? (
+        ) : props.alreadyInvited ? (
           <Button
             sx={{ height: "48px", mr: 1, flexShrink: 0 }}
             onClick={(e) => acceptInvitation(e, props.faction.name)}
@@ -251,7 +363,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
                 title={
                   <>
                     <Typography sx={{ textAlign: "center" }}>{props.faction.name}</Typography>
-                    <JoinChecklist faction={props.faction} />
+                    <JoinChecklist faction={props.faction} checklistSignature={props.checklistSignature} />
                   </>
                 }
               >
@@ -266,7 +378,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
             )}
 
             <span style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
-              {Player.hasGangWith(props.faction.name) && (
+              {props.hasGang && (
                 <Tooltip title="You have a gang with this Faction">
                   <SportsMma sx={{ color: Settings.theme.hp, ml: 1 }} />
                 </Tooltip>
@@ -288,7 +400,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
                           <li key={enemy}>{enemy}</li>
                         ))}
                       </ul>
-                      {!props.faction.isMember && (
+                      {!props.isMember && (
                         <>
                           Joining this Faction will prevent you from joining its
                           <br />
@@ -307,21 +419,19 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           {revealed ? (
             <>
               <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1, rowGap: 0.25 }}>
-                {!Player.hasGangWith(props.faction.name) && (
+                {!props.hasGang && (
                   <Box component="span" sx={{ display: "inline-flex", alignItems: "center" }}>
                     <WorkTypesOffered faction={props.faction} />
                   </Box>
                 )}
                 <Typography variant="body2" sx={{ display: "inline-flex", whiteSpace: "normal" }}>
-                  {!props.faction.isMember && props.faction.alreadyInvited ? inviteAugsLabel : augsLeftLabel}
+                  {!props.isMember && props.alreadyInvited ? inviteAugsLabel : augsLeftLabel}
                 </Typography>
-                {!(!props.faction.isMember && props.faction.alreadyInvited) &&
-                  guidance &&
-                  guidance.exclusiveCount > 0 && (
-                    <Typography variant="body2" sx={{ color: "info.main", whiteSpace: "nowrap" }}>
-                      ({guidance.exclusiveCount} exclusive)
-                    </Typography>
-                  )}
+                {!(!props.isMember && props.alreadyInvited) && guidance && guidance.exclusiveCount > 0 && (
+                  <Typography variant="body2" sx={{ color: "info.main", whiteSpace: "nowrap" }}>
+                    ({guidance.exclusiveCount} exclusive)
+                  </Typography>
+                )}
               </Box>
               {guidance && guidance.focusTags.length > 0 && (
                 <Typography
@@ -351,7 +461,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           {inviteRivalryNode}
 
           {isUnjoinedKnown &&
-            (props.faction.isBanned ? (
+            (props.isBanned ? (
               <Typography variant="body2" sx={{ color: "warning.main", mt: 0.25, overflowWrap: "break-word" }}>
                 {facInfo.enemies.length > 0 ? "Locked out this run (rival joined)" : "Unavailable this run"}
               </Typography>
@@ -373,7 +483,7 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
         </Box>
       </Box>
 
-      {props.faction.isMember && (
+      {props.isMember && (
         <Box
           display="grid"
           sx={{
@@ -386,17 +496,17 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           }}
         >
           <Typography sx={{ color: Settings.theme.rep, whiteSpace: "nowrap" }}>
-            {formatFavor(props.faction.favor)} favor
+            {formatFavor(props.favor)} favor
           </Typography>
           <Typography sx={{ color: Settings.theme.rep, whiteSpace: "nowrap" }}>
-            {formatReputation(props.faction.playerReputation)} rep
+            {formatReputation(props.playerReputation)} rep
           </Typography>
           {canDonate && (
             <Typography variant="body2" sx={{ color: "success.main", whiteSpace: "nowrap" }}>
               Donations unlocked
             </Typography>
           )}
-          {isWorkingHere && (
+          {props.isWorkingHere && (
             <Typography variant="body2" sx={{ color: "info.main", whiteSpace: "nowrap" }}>
               Working
             </Typography>
@@ -416,9 +526,9 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
           }}
         >
           <Typography sx={{ color: Settings.theme.rep, whiteSpace: "nowrap" }}>
-            {formatFavor(props.faction.favor)} favor
+            {formatFavor(props.favor)} favor
           </Typography>
-          {props.faction.isBanned ? (
+          {props.isBanned ? (
             <Typography variant="body2" sx={{ color: Settings.theme.disabled, whiteSpace: "nowrap" }}>
               Unavailable this run
             </Typography>
@@ -428,14 +538,14 @@ const FactionElement = (props: FactionElementProps): React.ReactElement => {
             </Typography>
           ) : facInfo.offersWork() ? (
             <Typography variant="body2" color="secondary" sx={{ whiteSpace: "nowrap" }}>
-              +{formatFavor(props.faction.favor)}% rep gain
+              +{formatFavor(props.favor)}% rep gain
             </Typography>
           ) : null}
         </Box>
       )}
     </Paper>
   );
-};
+});
 
 export function FactionsRoot(): React.ReactElement {
   const theme = useTheme();
@@ -448,41 +558,122 @@ export function FactionsRoot(): React.ReactElement {
     });
   }, []);
 
-  const ownedOrQueuedAugs = new Set<AugmentationName>();
-  for (const aug of Player.augmentations) {
-    ownedOrQueuedAugs.add(aug.name);
-  }
-  for (const aug of Player.queuedAugmentations) {
-    ownedOrQueuedAugs.add(aug.name);
+  const allFactions = Object.values(Factions);
+  const ownedAugsSig = buildOwnedAugsSignature();
+  let revealedSig = "";
+  let unjoinedKnownSig = "";
+  for (let i = 0; i < allFactions.length; ++i) {
+    const f = allFactions[i];
+    if (isFactionInfoRevealed(f)) {
+      revealedSig += `${f.name}:${f.augmentations.length};`;
+      if (!f.isMember && !f.alreadyInvited && !f.isBanned) {
+        unjoinedKnownSig += `${f.name};`;
+      }
+    }
   }
 
-  const guidanceByFaction = new Map<FactionName, FactionAugmentationGuidance>();
-  const getGuidanceForFaction = (faction: Faction): FactionAugmentationGuidance | null => {
-    if (!isFactionInfoRevealed(faction)) {
-      return null;
+  const guidanceSignature = `${ownedAugsSig}|${Player.bitNodeN}|${Player.activeSourceFileLvl(
+    Player.bitNodeN,
+  )}|${Player.getGangName()}|${currentNodeMults.AugmentationRepCost}|${currentNodeMults.GangUniqueAugs}|${revealedSig}`;
+
+  const guidanceByFaction = useMemo(() => {
+    const map = new Map<FactionName, FactionAugmentationGuidance>();
+    if (!guidanceSignature) {
+      return map;
     }
-    const cached = guidanceByFaction.get(faction.name);
-    if (cached) {
-      return cached;
+    const ownedOrQueuedAugs = new Set<AugmentationName>();
+    for (const aug of Player.augmentations) {
+      ownedOrQueuedAugs.add(aug.name);
     }
-    const computed = getFactionAugmentationGuidance({
-      factionName: faction.name,
-      availableAugs: getFactionAugmentationsFiltered(faction),
-      augmentations: Augmentations,
-      getRepCost: (aug) => getAugCost(aug).repCost,
-      ownedOrQueuedAugs,
-    });
-    guidanceByFaction.set(faction.name, computed);
-    return computed;
+    for (const aug of Player.queuedAugmentations) {
+      ownedOrQueuedAugs.add(aug.name);
+    }
+    for (const faction of Object.values(Factions)) {
+      if (!isFactionInfoRevealed(faction)) {
+        continue;
+      }
+      map.set(
+        faction.name,
+        getFactionAugmentationGuidance({
+          factionName: faction.name,
+          availableAugs: getFactionAugmentationsFiltered(faction),
+          augmentations: Augmentations,
+          getRepCost: (aug) => getAugCost(aug).repCost,
+          ownedOrQueuedAugs,
+        }),
+      );
+    }
+    return map;
+  }, [guidanceSignature]);
+
+  const playerJoinSig = buildJoinConditionsPlayerSignature(ownedAugsSig);
+  const joinProgressSignature = `${unjoinedKnownSig}#${playerJoinSig}`;
+
+  const joinProgressByFaction = useMemo(() => {
+    const map = new Map<FactionName, FactionJoinProgress>();
+    if (!joinProgressSignature) {
+      return map;
+    }
+    for (const faction of Object.values(Factions)) {
+      if (faction.isMember || faction.alreadyInvited || faction.isBanned || !isFactionInfoRevealed(faction)) {
+        continue;
+      }
+      map.set(faction.name, getFactionJoinProgress(faction.getInfo().inviteReqs, Player));
+    }
+    return map;
+  }, [joinProgressSignature]);
+
+  const getGuidanceForFaction = (faction: Faction): FactionAugmentationGuidance | null =>
+    guidanceByFaction.get(faction.name) ?? null;
+
+  const favorToDonate = favorNeededToDonate();
+  const activeFactionWorkName = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : null;
+
+  const renderFactionCard = (faction: Faction, withGuidance: boolean): React.ReactElement => {
+    let knownEnemiesKey = "";
+    if (!faction.isMember && faction.alreadyInvited) {
+      const enemies = faction.getInfo().enemies;
+      if (enemies.length > 0) {
+        const revealedEnemies: string[] = [];
+        for (let i = 0; i < enemies.length; ++i) {
+          const enemy = enemies[i];
+          const enemyFac = Factions[enemy];
+          if (enemyFac != null && isFactionInfoRevealed(enemyFac)) {
+            revealedEnemies.push(enemy);
+          }
+        }
+        knownEnemiesKey = revealedEnemies.join("\0");
+      }
+    }
+    return (
+      <FactionElement
+        key={faction.name}
+        faction={faction}
+        guidance={withGuidance ? getGuidanceForFaction(faction) : null}
+        joinProgress={joinProgressByFaction.get(faction.name) ?? null}
+        isMember={faction.isMember}
+        alreadyInvited={faction.alreadyInvited}
+        isBanned={faction.isBanned}
+        discovery={faction.discovery}
+        favor={faction.favor}
+        playerReputation={faction.playerReputation}
+        favorToDonate={favorToDonate}
+        hasGang={Player.hasGangWith(faction.name)}
+        isWorkingHere={activeFactionWorkName === faction.name}
+        knownEnemiesKey={knownEnemiesKey}
+        checklistSignature={playerJoinSig}
+        rerender={rerender}
+      />
+    );
   };
 
   // Display joined factions in the standard order
-  const joinedFactions = Object.values(Factions).filter((faction) => faction.isMember);
+  const joinedFactions = allFactions.filter((faction) => faction.isMember);
   // Display invitations and rumors in the order they were received
   const invitedFactions = Player.factionInvitations.map((facName) => Factions[facName]).filter((faction) => !!faction);
   const invitedSet = new Set<FactionName>(Player.factionInvitations);
   // Display previously joined factions that hold permanent Favor so players can track Favor & re-join criteria after resets
-  const savedFavorFactions = Object.values(Factions)
+  const savedFavorFactions = allFactions
     .filter(
       (faction) =>
         Number.isFinite(faction.favor) &&
@@ -493,7 +684,7 @@ export function FactionsRoot(): React.ReactElement {
     )
     .sort((a, b) => b.favor - a.favor || a.name.localeCompare(b.name));
   // Display known unjoined zero-favor factions separately from unrevealed rumors
-  const knownFactions = Object.values(Factions)
+  const knownFactions = allFactions
     .filter(
       (faction) =>
         !faction.isMember &&
@@ -632,16 +823,7 @@ export function FactionsRoot(): React.ReactElement {
             <Typography variant="h5" color="primary">
               Faction Invitations
             </Typography>
-            <Box>
-              {filteredInvitedFactions.map((faction) => (
-                <FactionElement
-                  key={faction.name}
-                  faction={faction}
-                  guidance={getGuidanceForFaction(faction)}
-                  rerender={rerender}
-                />
-              ))}
-            </Box>
+            <Box>{filteredInvitedFactions.map((faction) => renderFactionCard(faction, true))}</Box>
           </span>
         )}
 
@@ -652,14 +834,7 @@ export function FactionsRoot(): React.ReactElement {
                 <Typography variant="h5" color="primary">
                   Your Gang
                 </Typography>
-                <Box>
-                  <FactionElement
-                    key={gangFaction.name}
-                    faction={gangFaction}
-                    guidance={getGuidanceForFaction(gangFaction)}
-                    rerender={rerender}
-                  />
-                </Box>
+                <Box>{renderFactionCard(gangFaction, true)}</Box>
               </>
             )}
             {(focusFilter === "all" || filteredNonGangJoined.length > 0) && (
@@ -669,14 +844,7 @@ export function FactionsRoot(): React.ReactElement {
                 </Typography>
                 <Box>
                   {filteredNonGangJoined.length > 0 ? (
-                    filteredNonGangJoined.map((faction) => (
-                      <FactionElement
-                        key={faction.name}
-                        faction={faction}
-                        guidance={getGuidanceForFaction(faction)}
-                        rerender={rerender}
-                      />
-                    ))
+                    filteredNonGangJoined.map((faction) => renderFactionCard(faction, true))
                   ) : (
                     <Typography>You have not yet joined any Factions.</Typography>
                   )}
@@ -696,14 +864,7 @@ export function FactionsRoot(): React.ReactElement {
             its re-join requirements.
           </Typography>
           <Box sx={{ display: "grid", gap: 1, gridAutoRows: "minmax(70px, auto)" }}>
-            {filteredSavedFavorFactions.map((faction) => (
-              <FactionElement
-                key={faction.name}
-                faction={faction}
-                guidance={getGuidanceForFaction(faction)}
-                rerender={rerender}
-              />
-            ))}
+            {filteredSavedFavorFactions.map((faction) => renderFactionCard(faction, true))}
           </Box>
         </Box>
       )}
@@ -716,14 +877,7 @@ export function FactionsRoot(): React.ReactElement {
             Factions you have previously encountered. Hover a faction name for its full join checklist.
           </Typography>
           <Box sx={{ display: "grid", gap: 1, gridAutoRows: "minmax(70px, auto)" }}>
-            {filteredKnownFactions.map((faction) => (
-              <FactionElement
-                key={faction.name}
-                faction={faction}
-                guidance={getGuidanceForFaction(faction)}
-                rerender={rerender}
-              />
-            ))}
+            {filteredKnownFactions.map((faction) => renderFactionCard(faction, true))}
           </Box>
         </Box>
       )}
@@ -740,9 +894,7 @@ export function FactionsRoot(): React.ReactElement {
               Rumors
             </Typography>
             <Box style={{ display: "grid", gap: 1, gridAutoRows: "minmax(70px, auto)" }}>
-              {visibleRumoredFactions.map((faction) => (
-                <FactionElement key={faction.name} faction={faction} guidance={null} rerender={rerender} />
-              ))}
+              {visibleRumoredFactions.map((faction) => renderFactionCard(faction, false))}
             </Box>
           </>
         )}

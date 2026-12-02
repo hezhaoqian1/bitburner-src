@@ -157,6 +157,48 @@ function isFactionKnownToPlayer(faction: Faction): boolean {
   );
 }
 
+function compareKnownFactionNames(a: FactionName, b: FactionName, preferredFactionName?: FactionName): number {
+  if (preferredFactionName) {
+    if (a === preferredFactionName && b !== preferredFactionName) return -1;
+    if (b === preferredFactionName && a !== preferredFactionName) return 1;
+  }
+  const aMember = Factions[a].isMember ? 0 : 1;
+  const bMember = Factions[b].isMember ? 0 : 1;
+  if (aMember !== bMember) return aMember - bMember;
+  return a.localeCompare(b);
+}
+
+/**
+ * Builds a single inverted index mapping each augmentation offered by any known faction to its
+ * sorted list of known offering factions (respecting BitNode exclusions such as BN15 Daedalus / The Red Pill).
+ */
+export function buildKnownFactionsByAugMap(
+  player: PlayerObject,
+  preferredFactionName?: FactionName,
+): Map<AugmentationName, FactionName[]> {
+  const knownFactions = Object.values(Factions)
+    .filter(isFactionKnownToPlayer)
+    .sort((a, b) => compareKnownFactionNames(a.name, b.name, preferredFactionName));
+  const map = new Map<AugmentationName, FactionName[]>();
+  for (const faction of knownFactions) {
+    const augs = getFactionAugmentationsFiltered(faction);
+    for (let i = 0; i < augs.length; ++i) {
+      const augName = augs[i];
+      if (player.bitNodeN === 15 && faction.name === FactionName.Daedalus && augName === AugmentationName.TheRedPill) {
+        continue;
+      }
+      let list = map.get(augName);
+      if (!list) {
+        list = [faction.name];
+        map.set(augName, list);
+      } else if (list[list.length - 1] !== faction.name) {
+        list.push(faction.name);
+      }
+    }
+  }
+  return map;
+}
+
 /**
  * Returns only factions already known to the player that currently offer `augName`
  * (respecting BitNode exclusions such as BN15 Daedalus / The Red Pill).
@@ -178,16 +220,7 @@ export function getKnownFactionsOfferingAug(
       knownFactions.push(faction.name);
     }
   }
-  knownFactions.sort((a, b) => {
-    if (preferredFactionName) {
-      if (a === preferredFactionName && b !== preferredFactionName) return -1;
-      if (b === preferredFactionName && a !== preferredFactionName) return 1;
-    }
-    const aMember = Factions[a].isMember ? 0 : 1;
-    const bMember = Factions[b].isMember ? 0 : 1;
-    if (aMember !== bMember) return aMember - bMember;
-    return a.localeCompare(b);
-  });
+  knownFactions.sort((a, b) => compareKnownFactionNames(a, b, preferredFactionName));
   return knownFactions;
 }
 
@@ -594,6 +627,7 @@ export function getAugmentationBlockers(
   faction: Faction | undefined,
   player: PlayerObject,
   isSleeve = false,
+  knownFactionsByAug?: ReadonlyMap<AugmentationName, readonly FactionName[]>,
 ): AugmentationBlockers {
   const aug = Augmentations[augName];
   if (!aug) {
@@ -627,9 +661,12 @@ export function getAugmentationBlockers(
     const ownedOrQueued = getOwnedOrQueuedSet(player);
     for (const prereqName of aug.prereqs) {
       if (!ownedOrQueued.has(prereqName)) {
+        const knownFactions = knownFactionsByAug
+          ? [...(knownFactionsByAug.get(prereqName) ?? [])]
+          : getKnownFactionsOfferingAug(prereqName, player, faction?.name);
         missingPrereqs.push({
           name: prereqName,
-          knownFactions: getKnownFactionsOfferingAug(prereqName, player, faction?.name),
+          knownFactions,
         });
       }
     }
