@@ -4,6 +4,7 @@
  * all/portfolio mode, etc)
  */
 import * as React from "react";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import Button from "@mui/material/Button";
@@ -17,7 +18,12 @@ export enum TickerDisplayMode {
 
 interface IProps {
   changeDisplayMode: () => void;
-  changeWatchlistFilter: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  filterText: string;
+  onFilterChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onClearFilter: () => void;
+  portfolioCount: number;
+  shownCount: number;
+  totalCount: number;
   tickerDisplayMode: TickerDisplayMode;
 }
 
@@ -28,7 +34,7 @@ function DisplayModeButton(props: IProps): React.ReactElement {
     txt = "Switch to 'All Stocks' Mode";
     tooltip = "Displays all stocks on the WSE";
   } else {
-    txt = "Switch to 'Portfolio' Mode";
+    txt = `Switch to 'Portfolio' Mode (${props.portfolioCount})`;
     tooltip = "Displays only the stocks for which you have shares or orders";
   }
 
@@ -41,15 +47,40 @@ function DisplayModeButton(props: IProps): React.ReactElement {
 
 export function StockTickersConfig(props: IProps): React.ReactElement {
   return (
-    <>
-      <DisplayModeButton {...props} />
-      <br />
+    <Box sx={{ mb: 1 }}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 1,
+          mb: 0.75,
+        }}
+      >
+        <DisplayModeButton {...props} />
+        <Typography variant="body2" color="secondary">
+          Showing {props.shownCount} / {props.totalCount} stocks
+        </Typography>
+      </Box>
       <TextField
         sx={{ width: "100%" }}
-        onChange={props.changeWatchlistFilter}
-        placeholder="Filter Stocks by symbol (comma-separated list)"
+        value={props.filterText}
+        onChange={props.onFilterChange}
+        placeholder="Filter by symbol or name (e.g. ecp, mega)"
         type="text"
+        InputProps={
+          props.filterText.length > 0
+            ? {
+                endAdornment: (
+                  <Button size="small" onClick={props.onClearFilter}>
+                    Clear
+                  </Button>
+                ),
+              }
+            : undefined
+        }
       />
-    </>
+    </Box>
   );
 }

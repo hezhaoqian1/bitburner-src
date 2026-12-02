@@ -11,12 +11,17 @@ interface IProps {
   onClick: () => void;
   text: string;
   tooltip?: JSX.Element | null;
+  disabled?: boolean;
 }
 
 export function StockTickerTxButton(props: IProps): React.ReactElement {
   return (
     <Tooltip title={props.tooltip != null ? <Typography>{props.tooltip}</Typography> : ""}>
-      <Button onClick={props.onClick}>{props.text}</Button>
+      <span>
+        <Button disabled={props.disabled} onClick={props.onClick}>
+          {props.text}
+        </Button>
+      </span>
     </Tooltip>
   );
 }

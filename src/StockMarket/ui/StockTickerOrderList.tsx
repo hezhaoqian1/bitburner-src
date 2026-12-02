@@ -4,6 +4,9 @@
  */
 import * as React from "react";
 
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+
 import { StockTickerOrder } from "./StockTickerOrder";
 
 import { Order } from "../Order";
@@ -12,20 +15,26 @@ import { Stock } from "../Stock";
 interface IProps {
   orders: Order[];
   stock: Stock;
+  rerenderAllTickers?: () => void;
 }
 
 export function StockTickerOrderList(props: IProps): React.ReactElement {
-  const orders: React.ReactElement[] = [];
   if (!Array.isArray(props.orders)) {
-    return <>{orders}</>;
+    return <></>;
   }
-  for (let i = 0; i < props.orders.length; ++i) {
-    const o = props.orders[i];
-    if (!(o instanceof Order)) {
-      continue;
-    }
-    orders.push(<StockTickerOrder order={o} key={i} />);
+  const validOrders = props.orders.filter((o): o is Order => o instanceof Order);
+  if (validOrders.length === 0) {
+    return <></>;
   }
 
-  return <>{orders}</>;
+  return (
+    <Box sx={{ mt: 1 }}>
+      <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600 }}>
+        Active Orders ({validOrders.length}):
+      </Typography>
+      {validOrders.map((o, i) => (
+        <StockTickerOrder order={o} key={i} onCancel={props.rerenderAllTickers} />
+      ))}
+    </Box>
+  );
 }

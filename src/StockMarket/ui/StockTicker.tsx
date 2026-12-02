@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { StockTickerHeaderText } from "./StockTickerHeaderText";
 import { StockTickerOrderList } from "./StockTickerOrderList";
@@ -8,13 +8,15 @@ import { PlaceOrderModal } from "./PlaceOrderModal";
 
 import { Order } from "../Order";
 import { Stock } from "../Stock";
+import { StockMarketConstants } from "../data/Constants";
 import { getBuyTransactionCost, getSellTransactionGain, calculateBuyMaxAmount } from "../StockMarketHelpers";
+import { getTradeCommissionWarning } from "../stockGuidance";
 import { PositionType, OrderType } from "@enums";
 import { placeOrder } from "../StockMarket";
 import { buyStock, shortStock, sellStock, sellShort } from "../BuyingAndSelling";
 
 import { Player } from "@player";
-import { formatShares } from "../../ui/formatNumber";
+import { formatMoney, formatShares } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
@@ -22,6 +24,7 @@ import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
 import Select, { SelectChangeEvent } from "@mui/material/Select";
+import Typography from "@mui/material/Typography";
 
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
@@ -43,6 +46,43 @@ interface IProps {
   stock: Stock;
 }
 
+function parseShareQuantity(raw: string): number {
+  const trimmed = raw.trim().replace(/,/g, "");
+  if (trimmed === "") {
+    return Number.NaN;
+  }
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(trimmed)) {
+    return Number.NaN;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) {
+    return Number.NaN;
+  }
+  return Math.round(parsed);
+}
+
+/** Matches OrderProcessing.tsx:57-92 shouldExecuteOrder() 1:1 */
+function getOrderTriggerDescription(orderType: OrderType, pos: PositionType): string {
+  switch (orderType) {
+    case OrderType.LimitBuy:
+      return pos === PositionType.Long
+        ? "Triggers when stock price falls to or below your target price (<= target)."
+        : "Triggers when stock price rises to or above your target price (>= target).";
+    case OrderType.LimitSell:
+      return pos === PositionType.Long
+        ? "Triggers when stock price rises to or above your target price (>= target)."
+        : "Triggers when stock price falls to or below your target price (<= target).";
+    case OrderType.StopBuy:
+      return pos === PositionType.Long
+        ? "Triggers when stock price rises to or above your target price (>= target)."
+        : "Triggers when stock price falls to or below your target price (<= target).";
+    case OrderType.StopSell:
+      return pos === PositionType.Long
+        ? "Triggers when stock price falls to or below your target price (<= target)."
+        : "Triggers when stock price rises to or above your target price (>= target).";
+  }
+}
+
 /** React Component for a single stock ticker in the Stock Market UI */
 export function StockTicker(props: IProps): React.ReactElement {
   const [orderType, setOrderType] = useState(SelectorOrderType.Market);
@@ -54,61 +94,196 @@ export function StockTicker(props: IProps): React.ReactElement {
   const [modalProps, setModalProps] = useState<{
     text: string;
     placeText: string;
+    triggerDescription: string;
     place: (n: number) => boolean;
   }>({
     text: "",
     placeText: "",
+    triggerDescription: "",
     place: () => false,
   });
 
-  function getBuyTransactionCostContent(): JSX.Element | null {
-    const stock = props.stock;
-    const qty: number = getQuantity();
-    if (!Number.isFinite(qty)) {
-      return null;
-    }
+  // Whether the player has access to orders besides market orders (limit/stop)
+  const canPlaceOrders = Player.bitNodeN === 8 || Player.activeSourceFileLvl(8) >= 3;
+  // Whether the player has access to shorting stocks
+  const canShort = Player.bitNodeN === 8 || Player.activeSourceFileLvl(8) >= 2;
 
-    const cost = getBuyTransactionCost(stock, qty, position);
-    if (cost == null) {
+  const safePosition = !canShort && position === PositionType.Short ? PositionType.Long : position;
+  const safeOrderType =
+    !canPlaceOrders && orderType !== SelectorOrderType.Market ? SelectorOrderType.Market : orderType;
+
+  useEffect(() => {
+    if (safePosition !== position) {
+      setPosition(safePosition);
+    }
+  }, [safePosition, position]);
+
+  useEffect(() => {
+    if (safeOrderType !== orderType) {
+      setOrderType(safeOrderType);
+    }
+  }, [safeOrderType, orderType]);
+
+  function getQuantity(): number {
+    return parseShareQuantity(qty);
+  }
+
+  const stock = props.stock;
+  const commission = StockMarketConstants.StockMarketCommission;
+  const posLabel = safePosition === PositionType.Long ? "Long" : "Short";
+  const parsedQty = getQuantity();
+  const validQty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : null;
+  const hasInvalidQtyInput = qty.trim() !== "" && validQty === null;
+
+  const safeMaxShares = Number.isFinite(stock.maxShares) && stock.maxShares > 0 ? Math.floor(stock.maxShares) : 0;
+  const safeLongShares = Number.isFinite(stock.playerShares) && stock.playerShares > 0 ? stock.playerShares : 0;
+  const safeShortShares =
+    Number.isFinite(stock.playerShortShares) && stock.playerShortShares > 0 ? stock.playerShortShares : 0;
+  const ownedSharesInPos = safePosition === PositionType.Long ? safeLongShares : safeShortShares;
+
+  const isMarketOrder = safeOrderType === SelectorOrderType.Market;
+  const remainingCapacity = Math.max(0, Math.floor(safeMaxShares - safeLongShares - safeShortShares));
+  const buyShareCap = isMarketOrder ? remainingCapacity : safeMaxShares;
+  const exceedsBuyCap = validQty !== null && validQty > buyShareCap;
+
+  const buyUnitPrice = safePosition === PositionType.Long ? stock.getAskPrice() : stock.getBidPrice();
+  const buyCost = validQty !== null && !exceedsBuyCap ? getBuyTransactionCost(stock, validQty, safePosition) : null;
+  const buyCommissionWarning =
+    validQty !== null && !exceedsBuyCap ? getTradeCommissionWarning(validQty, buyUnitPrice, false) : null;
+  const validOrderCount = Array.isArray(props.orders) ? props.orders.filter((o) => o instanceof Order).length : 0;
+
+  const sellGain =
+    validQty !== null && validQty <= ownedSharesInPos ? getSellTransactionGain(stock, validQty, safePosition) : null;
+  const sellCommissionWarning =
+    validQty !== null && sellGain != null && sellGain > 0
+      ? getTradeCommissionWarning(validQty, (sellGain + commission) / validQty, true)
+      : null;
+
+  const buyMaxShares = Math.min(calculateBuyMaxAmount(stock, safePosition, Player.money), remainingCapacity);
+  const buyMaxCost =
+    Number.isFinite(buyMaxShares) && buyMaxShares > 0 ? getBuyTransactionCost(stock, buyMaxShares, safePosition) : null;
+  const buyMaxDisabled = !isMarketOrder || !Number.isFinite(buyMaxShares) || buyMaxShares <= 0;
+
+  const sellAllDisabled = !isMarketOrder || ownedSharesInPos <= 0;
+  const sellAllGain = ownedSharesInPos > 0 ? getSellTransactionGain(stock, ownedSharesInPos, safePosition) : null;
+
+  function getBuyTransactionCostContent(): JSX.Element | null {
+    if (validQty === null) {
+      return hasInvalidQtyInput ? <>Enter a valid positive share quantity.</> : null;
+    }
+    if (exceedsBuyCap) {
+      return <>Exceeds share limit ({formatShares(buyShareCap)} max available)</>;
+    }
+    if (buyCost == null) {
       return null;
     }
 
     return (
       <>
-        Purchasing {formatShares(qty)} shares ({position === PositionType.Long ? "Long" : "Short"}
-        ) will cost <Money money={cost} />.
+        Purchasing {formatShares(validQty)} shares ({posLabel}) will cost <Money money={buyCost} />.
+        {buyCommissionWarning !== null && (
+          <>
+            <br />
+            {buyCommissionWarning.message}
+          </>
+        )}
       </>
     );
   }
 
-  function getQuantity(): number {
-    return Math.round(parseFloat(qty));
-  }
-
   function getSellTransactionCostContent(): JSX.Element | null {
-    const stock = props.stock;
-    const qty: number = getQuantity();
-    if (!Number.isFinite(qty)) {
+    if (validQty === null) {
+      return hasInvalidQtyInput ? <>Enter a valid positive share quantity.</> : null;
+    }
+
+    if (validQty > ownedSharesInPos) {
+      return <>You do not have this many shares in the {posLabel} position</>;
+    }
+
+    if (sellGain == null) {
       return null;
     }
 
-    if (position === PositionType.Long) {
-      if (qty > stock.playerShares) {
-        return <>You do not have this many shares in the Long position</>;
-      }
-    } else if (qty > stock.playerShortShares) {
-      return <>You do not have this many shares in the Short position</>;
+    if (sellGain < 0) {
+      return (
+        <>
+          Selling {formatShares(validQty)} shares ({posLabel}) will result in a NET LOSS of{" "}
+          {formatMoney(Math.abs(sellGain))} after the {formatMoney(commission)} commission fee!
+        </>
+      );
     }
 
-    const cost = getSellTransactionGain(stock, qty, position);
-    if (cost == null) {
-      return null;
+    if (sellGain === 0) {
+      return (
+        <>
+          Selling {formatShares(validQty)} shares ({posLabel}) will yield {formatMoney(0)} net — the{" "}
+          {formatMoney(commission)} commission fee eats the entire sale!
+        </>
+      );
     }
 
     return (
       <>
-        Selling {formatShares(qty)} shares ({position === PositionType.Long ? "Long" : "Short"}) will result in a gain
-        of <Money money={cost} />.
+        Selling {formatShares(validQty)} shares ({posLabel}) will yield <Money money={sellGain} /> after the{" "}
+        {formatMoney(commission)} commission fee.
+        {sellCommissionWarning !== null && (
+          <>
+            <br />
+            {sellCommissionWarning.message}
+          </>
+        )}
+      </>
+    );
+  }
+
+  function getBuyMaxTooltipContent(): JSX.Element {
+    if (!isMarketOrder) {
+      return <>Only available for Market orders</>;
+    }
+    if (remainingCapacity <= 0) {
+      return <>Maximum shares reached ({formatShares(safeMaxShares)} max)</>;
+    }
+    if (!Number.isFinite(buyMaxShares) || buyMaxShares <= 0 || buyMaxCost == null) {
+      return <>Need more cash to buy at least 1 share (includes {formatMoney(commission)} commission)</>;
+    }
+    return (
+      <>
+        Buy {formatShares(buyMaxShares)} shares ({posLabel}) for <Money money={buyMaxCost} /> (includes{" "}
+        {formatMoney(commission)} commission).
+      </>
+    );
+  }
+
+  function getSellAllTooltipContent(): JSX.Element {
+    if (!isMarketOrder) {
+      return <>Only available for Market orders</>;
+    }
+    if (ownedSharesInPos <= 0) {
+      return <>You do not own any {posLabel} shares to sell</>;
+    }
+    if (sellAllGain == null) {
+      return <>Sell all {formatShares(ownedSharesInPos)} shares</>;
+    }
+    if (sellAllGain < 0) {
+      return (
+        <>
+          Selling all {formatShares(ownedSharesInPos)} shares ({posLabel}) will result in a NET LOSS of{" "}
+          {formatMoney(Math.abs(sellAllGain))} after the {formatMoney(commission)} commission fee!
+        </>
+      );
+    }
+    if (sellAllGain === 0) {
+      return (
+        <>
+          Selling all {formatShares(ownedSharesInPos)} shares ({posLabel}) will yield {formatMoney(0)} net — the{" "}
+          {formatMoney(commission)} commission fee eats the entire sale!
+        </>
+      );
+    }
+    return (
+      <>
+        Sell all {formatShares(ownedSharesInPos)} shares ({posLabel}) for <Money money={sellAllGain} /> net (after{" "}
+        {formatMoney(commission)} commission).
       </>
     );
   }
@@ -120,9 +295,9 @@ export function StockTicker(props: IProps): React.ReactElement {
       return;
     }
 
-    switch (orderType) {
+    switch (safeOrderType) {
       case SelectorOrderType.Market: {
-        if (position === PositionType.Short) {
+        if (safePosition === PositionType.Short) {
           shortStock(props.stock, shares);
         } else {
           buyStock(props.stock, shares);
@@ -135,8 +310,9 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Limit Order",
           placeText: "Place Buy Limit Order",
+          triggerDescription: getOrderTriggerDescription(OrderType.LimitBuy, safePosition),
           place: (price: number) => {
-            const placed = placeOrder(props.stock, shares, price, OrderType.LimitBuy, position);
+            const placed = placeOrder(props.stock, shares, price, OrderType.LimitBuy, safePosition);
             props.rerenderAllTickers();
             return placed;
           },
@@ -148,8 +324,9 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Stop Order",
           placeText: "Place Buy Stop Order",
+          triggerDescription: getOrderTriggerDescription(OrderType.StopBuy, safePosition),
           place: (price: number) => {
-            const placed = placeOrder(props.stock, shares, price, OrderType.StopBuy, position);
+            const placed = placeOrder(props.stock, shares, price, OrderType.StopBuy, safePosition);
             props.rerenderAllTickers();
             return placed;
           },
@@ -164,20 +341,28 @@ export function StockTicker(props: IProps): React.ReactElement {
   function handleBuyMaxButtonClick(): void {
     const playerMoney: number = Player.money;
 
-    const stock = props.stock;
-    const remainingCapacity = Math.max(0, Math.floor(stock.maxShares - stock.playerShares - stock.playerShortShares));
-    let maxShares = calculateBuyMaxAmount(stock, position, playerMoney);
-    maxShares = Math.min(maxShares, remainingCapacity);
+    const currentStock = props.stock;
+    const maxCap =
+      Number.isFinite(currentStock.maxShares) && currentStock.maxShares > 0 ? Math.floor(currentStock.maxShares) : 0;
+    const curLong =
+      Number.isFinite(currentStock.playerShares) && currentStock.playerShares > 0 ? currentStock.playerShares : 0;
+    const curShort =
+      Number.isFinite(currentStock.playerShortShares) && currentStock.playerShortShares > 0
+        ? currentStock.playerShortShares
+        : 0;
+    const cap = Math.max(0, Math.floor(maxCap - curLong - curShort));
+    let maxShares = calculateBuyMaxAmount(currentStock, safePosition, playerMoney);
+    maxShares = Math.min(maxShares, cap);
 
-    switch (orderType) {
+    switch (safeOrderType) {
       case SelectorOrderType.Market: {
         if (!Number.isFinite(maxShares) || maxShares <= 0) {
           return;
         }
-        if (position === PositionType.Short) {
-          shortStock(stock, maxShares);
+        if (safePosition === PositionType.Short) {
+          shortStock(currentStock, maxShares);
         } else {
-          buyStock(stock, maxShares);
+          buyStock(currentStock, maxShares);
         }
         props.rerenderAllTickers();
         break;
@@ -228,9 +413,9 @@ export function StockTicker(props: IProps): React.ReactElement {
       return;
     }
 
-    switch (orderType) {
+    switch (safeOrderType) {
       case SelectorOrderType.Market: {
-        if (position === PositionType.Short) {
+        if (safePosition === PositionType.Short) {
           sellShort(props.stock, shares);
         } else {
           sellStock(props.stock, shares);
@@ -243,8 +428,9 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Limit Order",
           placeText: "Place Sell Limit Order",
+          triggerDescription: getOrderTriggerDescription(OrderType.LimitSell, safePosition),
           place: (price: number) => {
-            const placed = placeOrder(props.stock, shares, price, OrderType.LimitSell, position);
+            const placed = placeOrder(props.stock, shares, price, OrderType.LimitSell, safePosition);
             props.rerenderAllTickers();
             return placed;
           },
@@ -256,8 +442,9 @@ export function StockTicker(props: IProps): React.ReactElement {
         setModalProps({
           text: "Enter the price for your Stop Order",
           placeText: "Place Sell Stop Order",
+          triggerDescription: getOrderTriggerDescription(OrderType.StopSell, safePosition),
           place: (price: number) => {
-            const placed = placeOrder(props.stock, shares, price, OrderType.StopSell, position);
+            const placed = placeOrder(props.stock, shares, price, OrderType.StopSell, safePosition);
             props.rerenderAllTickers();
             return placed;
           },
@@ -270,14 +457,14 @@ export function StockTicker(props: IProps): React.ReactElement {
   }
 
   function handleSellAllButtonClick(): void {
-    const stock = props.stock;
+    const currentStock = props.stock;
 
-    switch (orderType) {
+    switch (safeOrderType) {
       case SelectorOrderType.Market: {
-        if (position === PositionType.Short) {
-          sellShort(stock, stock.playerShortShares);
+        if (safePosition === PositionType.Short) {
+          sellShort(currentStock, currentStock.playerShortShares);
         } else {
-          sellStock(stock, stock.playerShares);
+          sellStock(currentStock, currentStock.playerShares);
         }
         props.rerenderAllTickers();
         break;
@@ -289,34 +476,24 @@ export function StockTicker(props: IProps): React.ReactElement {
     }
   }
 
-  // Whether the player has access to orders besides market orders (limit/stop)
-  function hasOrderAccess(): boolean {
-    return Player.bitNodeN === 8 || Player.activeSourceFileLvl(8) >= 3;
-  }
-
-  // Whether the player has access to shorting stocks
-  function hasShortAccess(): boolean {
-    return Player.bitNodeN === 8 || Player.activeSourceFileLvl(8) >= 2;
-  }
-
   return (
     <Box component={Paper}>
       <ListItemButton onClick={() => setTicketOpen((old) => !old)}>
-        <ListItemText primary={<StockTickerHeaderText stock={props.stock} />} />
+        <ListItemText primary={<StockTickerHeaderText stock={props.stock} orderCount={validOrderCount} />} />
         {tickerOpen ? <ExpandLess color="primary" /> : <ExpandMore color="primary" />}
       </ListItemButton>
       <Collapse in={tickerOpen} unmountOnExit>
-        <Box sx={{ mx: 4 }}>
-          <Box display="flex" alignItems="center">
+        <Box sx={{ mx: 4, pb: 1.5 }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75, mt: 0.5 }}>
             <TextField onChange={handleQuantityChange} placeholder="Quantity (Shares)" value={qty} />
-            <Select onChange={handlePositionTypeChange} value={position}>
+            <Select onChange={handlePositionTypeChange} value={safePosition}>
               <MenuItem value={PositionType.Long}>Long</MenuItem>
-              {hasShortAccess() && <MenuItem value={PositionType.Short}>Short</MenuItem>}
+              {canShort && <MenuItem value={PositionType.Short}>Short</MenuItem>}
             </Select>
-            <Select onChange={handleOrderTypeChange} value={orderType}>
+            <Select onChange={handleOrderTypeChange} value={safeOrderType}>
               <MenuItem value={SelectorOrderType.Market}>{SelectorOrderType.Market}</MenuItem>
-              {hasOrderAccess() && <MenuItem value={SelectorOrderType.Limit}>{SelectorOrderType.Limit}</MenuItem>}
-              {hasOrderAccess() && <MenuItem value={SelectorOrderType.Stop}>{SelectorOrderType.Stop}</MenuItem>}
+              {canPlaceOrders && <MenuItem value={SelectorOrderType.Limit}>{SelectorOrderType.Limit}</MenuItem>}
+              {canPlaceOrders && <MenuItem value={SelectorOrderType.Stop}>{SelectorOrderType.Stop}</MenuItem>}
             </Select>
 
             <StockTickerTxButton onClick={handleBuyButtonClick} text={"Buy"} tooltip={getBuyTransactionCostContent()} />
@@ -325,14 +502,76 @@ export function StockTicker(props: IProps): React.ReactElement {
               text={"Sell"}
               tooltip={getSellTransactionCostContent()}
             />
-            <StockTickerTxButton onClick={handleBuyMaxButtonClick} text={"Buy MAX"} />
-            <StockTickerTxButton onClick={handleSellAllButtonClick} text={"Sell ALL"} />
+            <StockTickerTxButton
+              disabled={buyMaxDisabled}
+              onClick={handleBuyMaxButtonClick}
+              text={"Buy MAX"}
+              tooltip={getBuyMaxTooltipContent()}
+            />
+            <StockTickerTxButton
+              disabled={sellAllDisabled}
+              onClick={handleSellAllButtonClick}
+              text={"Sell ALL"}
+              tooltip={getSellAllTooltipContent()}
+            />
           </Box>
 
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+          {hasInvalidQtyInput && (
+            <Typography variant="body2" sx={{ color: "error.main", mt: 0.5 }}>
+              Enter a valid positive number of shares.
+            </Typography>
+          )}
+
+          {validQty !== null && (exceedsBuyCap || buyCost != null || sellGain != null) && (
+            <Box sx={{ mt: 0.5, mb: 0.5, display: "flex", flexDirection: "column", gap: 0.25 }}>
+              {exceedsBuyCap ? (
+                <Typography variant="body2" sx={{ color: "warning.main" }}>
+                  Buy limit ({posLabel}): Exceeds share limit ({formatShares(buyShareCap)} max available).
+                </Typography>
+              ) : (
+                buyCost != null && (
+                  <Typography variant="body2" color="secondary">
+                    Buy preview ({formatShares(validQty)} {posLabel}): <Money money={buyCost} />
+                    {buyCommissionWarning !== null && (
+                      <Box component="span" sx={{ color: "warning.main", ml: 1 }}>
+                        — {buyCommissionWarning.message}
+                      </Box>
+                    )}
+                  </Typography>
+                )
+              )}
+              {sellGain != null &&
+                (sellGain < 0 ? (
+                  <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600 }}>
+                    Sell warning ({formatShares(validQty)} {posLabel}): NET LOSS of {formatMoney(Math.abs(sellGain))}{" "}
+                    after {formatMoney(commission)} commission!
+                  </Typography>
+                ) : sellGain === 0 ? (
+                  <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600 }}>
+                    Sell warning ({formatShares(validQty)} {posLabel}): yields {formatMoney(0)} net — the{" "}
+                    {formatMoney(commission)} commission fee eats the entire sale!
+                  </Typography>
+                ) : (
+                  <Typography variant="body2" color="secondary">
+                    Sell preview ({formatShares(validQty)} {posLabel}): <Money money={sellGain} /> net
+                    {sellCommissionWarning !== null && (
+                      <Box component="span" sx={{ color: "warning.main", ml: 1 }}>
+                        — {sellCommissionWarning.message}
+                      </Box>
+                    )}
+                  </Typography>
+                ))}
+            </Box>
+          )}
+
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>
             <Box>
               <StockTickerPositionText stock={props.stock} />
-              <StockTickerOrderList orders={props.orders} stock={props.stock} />
+              <StockTickerOrderList
+                orders={props.orders}
+                rerenderAllTickers={props.rerenderAllTickers}
+                stock={props.stock}
+              />
             </Box>
             <Box sx={{ flex: "1 1 450px" }}>
               <PriceHistoryChart stock={props.stock} />
@@ -340,6 +579,8 @@ export function StockTicker(props: IProps): React.ReactElement {
           </Box>
 
           <PlaceOrderModal
+            currentPrice={props.stock.price}
+            triggerDescription={modalProps.triggerDescription}
             text={modalProps.text}
             placeText={modalProps.placeText}
             place={modalProps.place}
