@@ -11,6 +11,7 @@ import { hasContractExtension } from "../../Paths/ContractFilePath";
 import { hasProgramExtension } from "../../Paths/ProgramFilePath";
 import { hasCacheExtension } from "../../Paths/CacheFilePath";
 import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { getRewardFromCache } from "../../DarkNet/api/DarknetEngineApi";
 
 function formatContractError(error: unknown): string {
@@ -129,14 +130,45 @@ export function run(args: (string | number | boolean)[], server: BaseServer): un
     runProgram(path, args, server);
     return;
   } else if (hasCacheExtension(path)) {
-    if (!(server instanceof DarknetServer) || !server.caches.includes(path)) {
+    if (!(server instanceof DarknetServer)) {
       Terminal.error(`Cache file not found: ${path} on server ${server.hostname}`);
       return;
     }
+    const targetHostname = server.hostname;
+    if (targetHostname !== SpecialServers.DarkWeb) {
+      if (!server.hasAdminRights) {
+        Terminal.error(
+          `You do not have admin rights on Darknet server '${targetHostname}'. Authenticate with it first.`,
+        );
+        return;
+      }
+      if (!(server.maxRam > 0)) {
+        Terminal.error(`Cannot open cache on frozen or offline Darknet server '${targetHostname}'.`);
+        return;
+      }
+    }
+    if (!server.caches.includes(path)) {
+      Terminal.error(`Cache file not found: ${path} on server ${targetHostname}`);
+      return;
+    }
     return Terminal.timedAction(4, "run", () => {
+      if (server.hostname !== targetHostname || GetServer(targetHostname) !== server) {
+        Terminal.error(`Failed to open cache '${path}': Darknet server '${targetHostname}' is no longer active.`);
+        return;
+      }
+      if (targetHostname !== SpecialServers.DarkWeb) {
+        if (!server.hasAdminRights) {
+          Terminal.error(`Failed to open cache '${path}': Admin rights on '${targetHostname}' were lost.`);
+          return;
+        }
+        if (!(server.maxRam > 0)) {
+          Terminal.error(`Failed to open cache '${path}': Darknet server '${targetHostname}' is frozen or offline.`);
+          return;
+        }
+      }
       // Check again, it may have been used
       if (!server.caches.includes(path)) {
-        Terminal.error(`Cache file not found: ${path} on server ${server.hostname}`);
+        Terminal.error(`Cache file not found: ${path} on server ${targetHostname}`);
         return;
       }
       server.caches = server.caches.filter((cache) => cache !== path);

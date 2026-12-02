@@ -19,7 +19,6 @@ import { Player } from "@player";
 import {
   getLabyrinthChaRequirement,
   getLabyrinthDetails,
-  getLabyrinthServerNames,
   getNetDepth,
   isLabyrinthServer,
   isSpecialStationaryDarknetServer,
@@ -29,7 +28,6 @@ import { DarknetServer, type DarknetServerConstructorParams } from "../../Server
 import { MAX_NET_DEPTH, ModelIds, NET_WIDTH, SERVER_DENSITY } from "../Enums";
 import { type DarknetServerOptions, DnetServerBuilder } from "../models/DarknetServerOptions";
 import { getAllDarknetServers, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
-import { getDarknetServer } from "../utils/darknetServerUtils";
 import { JSONMap } from "../../Types/Jsonable";
 import type { ScriptFilePath } from "../../Paths/ScriptFilePath";
 import type { Script } from "../../Script/Script";
@@ -89,9 +87,11 @@ export const populateDarknet = () => {
 
   clearDarknet();
   addLabyrinth();
-  addRandomDarknetServers(getNetDepth() * NET_WIDTH * SERVER_DENSITY - 10);
-  addRandomDarknetServers(5 - DarknetState.Network[0].length);
-  addRandomDarknetServers(5 - DarknetState.Network[1].length);
+  addRandomDarknetServers(Math.floor(getNetDepth() * NET_WIDTH * SERVER_DENSITY) - 10);
+  const row0Count = DarknetState.Network[0].filter((s) => s !== null).length;
+  const row1Count = DarknetState.Network[1].filter((s) => s !== null).length;
+  addRandomDarknetServers(Math.max(0, 5 - row0Count), 0, true);
+  addRandomDarknetServers(Math.max(0, 5 - row1Count), 1, true);
   balanceDarknetServers();
 
   const updatedServers = getAllMovableDarknetServers();
@@ -105,23 +105,18 @@ export const populateDarknet = () => {
 
 export const clearDarknet = () => {
   movePlayerIfNeeded();
+  for (const server of getAllDarknetServers()) {
+    if (server.hostname === SpecialServers.DarkWeb) continue;
+    deleteDarknetServer(server, true);
+  }
   for (let i = 0; i < MAX_NET_DEPTH; i++) {
     for (let j = 0; j < NET_WIDTH; j++) {
-      const server = DarknetState.Network[i]?.[j];
-      if (!server) continue;
-      deleteDarknetServer(server, true);
       DarknetState.Network[i][j] = null;
     }
   }
   const darkwebRoot = GetServer(SpecialServers.DarkWeb);
   if (darkwebRoot) {
     darkwebRoot.serversOnNetwork = Player.hasTorRouter() ? [Player.getHomeComputer().hostname] : [];
-  }
-
-  for (const lab of getLabyrinthServerNames()) {
-    const labyrinth = getDarknetServer(lab);
-    if (!labyrinth) continue;
-    deleteDarknetServer(labyrinth, true);
   }
 
   DarknetState.labyrinth = null;

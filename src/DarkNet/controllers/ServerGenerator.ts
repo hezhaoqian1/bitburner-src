@@ -495,29 +495,39 @@ export const parseSimpleArithmeticExpression = (expression: string): number => {
   let remainingExpression = tokens.join("");
 
   // breakdown and explanation for this regex: https://regex101.com/r/mZhiBn/1
-  const multiplicationDivisionRegex = /(-?\d*\.?\d+) *([*/]) *(-?\d*\.?\d+)/;
+  const multiplicationDivisionRegex =
+    /(-?Infinity|NaN|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?) *([*/]) *(-?Infinity|NaN|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/;
   let match = remainingExpression.match(multiplicationDivisionRegex);
 
   while (match) {
     const [__, left, operator, right] = match;
     const result = operator === "*" ? parseFloat(left) * parseFloat(right) : parseFloat(left) / parseFloat(right);
-    const resultString = Math.abs(result) < 0.000001 ? result.toFixed(20) : result.toString();
-    remainingExpression = remainingExpression.replace(match[0], resultString);
+    if (!Number.isFinite(result)) {
+      return result;
+    }
+    remainingExpression = remainingExpression.replace(match[0], result.toString());
     match = remainingExpression.match(multiplicationDivisionRegex);
   }
 
   // handle addition and subtraction
-  const additionSubtractionRegex = /(-?\d*\.?\d+) *([+-]) *(-?\d*\.?\d+)/;
+  const additionSubtractionRegex =
+    /(-?Infinity|NaN|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?) *([+-]) *(-?Infinity|NaN|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/;
   match = remainingExpression.match(additionSubtractionRegex);
 
   while (match) {
     const [__, left, operator, right] = match;
     const result = operator === "+" ? parseFloat(left) + parseFloat(right) : parseFloat(left) - parseFloat(right);
+    if (!Number.isFinite(result)) {
+      return result;
+    }
     remainingExpression = remainingExpression.replace(match[0], result.toString());
     match = remainingExpression.match(additionSubtractionRegex);
   }
 
-  const [__, leftover] = remainingExpression.match(/(-?\d*\.?\d+)/) ?? ["", ""];
+  const [__, leftover] = remainingExpression.match(/(-?Infinity|NaN|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/) ?? [
+    "",
+    "",
+  ];
 
   return parseFloat(leftover);
 };
