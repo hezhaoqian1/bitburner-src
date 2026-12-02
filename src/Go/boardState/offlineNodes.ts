@@ -121,7 +121,7 @@ function addDeadCorner(board: Board, random: rand, size: number) {
   let currentSize = size;
   for (let i = 0; i < size && i < currentSize; i++) {
     random(0, 1) && currentSize--;
-    board[i].forEach((point, index) => index < currentSize && point && (board[point.x][point.y] = null));
+    board[i].forEach((point, index) => index < currentSize && point && (board[i][index] = null));
   }
   return board;
 }
