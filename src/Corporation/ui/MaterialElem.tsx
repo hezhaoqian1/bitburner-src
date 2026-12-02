@@ -13,6 +13,7 @@ import { Money } from "../../ui/React/Money";
 import { useCorporation, useDivision } from "./Context";
 import { LimitMaterialProductionModal } from "./modals/LimitMaterialProductionModal";
 import { StatsTable } from "../../ui/React/StatsTable";
+import { isSellAmountActive, isSellPriceDiscarding, isSellPriceMissingOrZero } from "../corpGuidance";
 
 interface IMaterialProps {
   warehouse: Warehouse;
@@ -52,27 +53,82 @@ export function MaterialElem(props: IMaterialProps): React.ReactElement {
   const purchaseButtonText = `Buy (${formatBigNumber(mat.buyAmount)})`;
 
   // Sell material button
+  const sellActive = isSellAmountActive(mat.desiredSellAmount);
+  const taOverride = mat.marketTa1 || mat.marketTa2;
+  const isDiscarding = sellActive && !taOverride && isSellPriceDiscarding(mat.desiredSellPrice);
+  const isEmptyPrice =
+    sellActive && !taOverride && typeof mat.desiredSellPrice === "string" && mat.desiredSellPrice.trim() === "";
+  const isInvalidPrice =
+    sellActive && !taOverride && !isDiscarding && !isEmptyPrice && isSellPriceMissingOrZero(mat.desiredSellPrice);
+  const isUnsoldOutput =
+    division.producedMaterials.includes(props.mat.name) && (!sellActive || isEmptyPrice || isInvalidPrice);
+
   let sellButtonText: JSX.Element;
-  if (mat.desiredSellAmount) {
-    if (typeof mat.desiredSellAmount === "string") {
-      sellButtonText = (
-        <>
-          Sell ({formatBigNumber(mat.actualSellAmount)}/{mat.desiredSellAmount})
-        </>
+  let sellButtonTooltip: React.ReactNode = "";
+  if (sellActive) {
+    const amtLabel =
+      typeof mat.desiredSellAmount === "string" ? mat.desiredSellAmount.trim() : formatBigNumber(mat.desiredSellAmount);
+    const priceLabel = mat.marketTa2
+      ? "TA.II"
+      : mat.marketTa1
+      ? "TA.I"
+      : isDiscarding
+      ? "$0"
+      : isEmptyPrice
+      ? "no price"
+      : isInvalidPrice
+      ? "invalid price"
+      : String(mat.desiredSellPrice).trim();
+
+    sellButtonText = (
+      <Box component="span">
+        Sell ({formatBigNumber(mat.actualSellAmount)}/{amtLabel} @ {priceLabel})
+      </Box>
+    );
+
+    if (isDiscarding) {
+      sellButtonTooltip = (
+        <Typography variant="body2">
+          Selling at $0 discards this material for free — set price to MP to earn revenue!
+        </Typography>
+      );
+    } else if (isEmptyPrice) {
+      sellButtonTooltip = (
+        <Typography variant="body2">
+          No sell price set — click to set price (tip: set MAX at MP to start earning revenue).
+        </Typography>
+      );
+    } else if (isInvalidPrice) {
+      sellButtonTooltip = (
+        <Typography variant="body2">
+          Invalid sell price — click to set a positive price (tip: set MAX at MP to start earning revenue).
+        </Typography>
+      );
+    } else if (Number.isFinite(mat.uiMarketPrice) && mat.uiMarketPrice > 0) {
+      sellButtonTooltip = (
+        <Typography variant="body2">
+          Selling {amtLabel} @ {priceLabel} (effective price: <Money money={mat.uiMarketPrice} />)
+        </Typography>
       );
     } else {
-      sellButtonText = (
-        <>
-          Sell ({formatBigNumber(mat.actualSellAmount)}/{formatBigNumber(mat.desiredSellAmount)})
-        </>
+      sellButtonTooltip = (
+        <Typography variant="body2">
+          Selling {amtLabel} @ {priceLabel}
+        </Typography>
       );
     }
-    <>
-      {sellButtonText} @ <Money money={mat.uiMarketPrice} />
-    </>;
   } else {
-    sellButtonText = <>Sell (0.000/0.000)</>;
+    sellButtonText = <Box component="span">Sell (0)</Box>;
+    if (isUnsoldOutput) {
+      sellButtonTooltip = (
+        <Typography variant="body2">
+          Click to configure selling (tip: set MAX at MP to start earning revenue)
+        </Typography>
+      );
+    }
   }
+
+  const sellButtonColor = isDiscarding ? "warning" : isUnsoldOutput ? "error" : "primary";
 
   // Limit Production button
   let limitMaterialButtonText = "Limit Material Production";
@@ -153,18 +209,18 @@ export function MaterialElem(props: IMaterialProps): React.ReactElement {
             </>
           )}
 
-          <Button
-            color={division.producedMaterials.includes(props.mat.name) && !mat.desiredSellAmount ? "error" : "primary"}
-            onClick={() => setSellMaterialOpen(true)}
-          >
-            {sellButtonText}
-          </Button>
+          <Tooltip title={sellButtonTooltip}>
+            <Button color={sellButtonColor} onClick={() => setSellMaterialOpen(true)}>
+              {sellButtonText}
+            </Button>
+          </Tooltip>
           <SellMaterialModal
             key={`SellMaterialModal-${division.name}-${city}-${mat.name}`}
             mat={mat}
             div={division}
             open={sellMaterialOpen}
             onClose={() => setSellMaterialOpen(false)}
+            rerender={props.rerender}
           />
           {props.isOutputMaterial && (
             <>

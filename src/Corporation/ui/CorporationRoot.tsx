@@ -8,6 +8,7 @@ import { Player } from "@player";
 import { Context } from "./Context";
 import { Overview } from "./Overview";
 
+import Box from "@mui/material/Box";
 import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import { useCycleRerender } from "../../ui/React/hooks";
@@ -36,19 +37,23 @@ export function CorporationRoot(): React.ReactElement {
       : "Overview";
 
   return (
-    <Context.Corporation.Provider value={corporation}>
-      <Tabs variant="scrollable" value={activeTab} onChange={handleChange} scrollButtons>
-        <Tab label={corporation.name} value={"Overview"} />
-        {[...corporation.divisions.values()].map((div) => (
-          <Tab key={div.name} label={div.name} value={div.name} />
-        ))}
-        {canExpand && <Tab label={"Expand"} value={-1} />}
-      </Tabs>
-      {activeTab === "Overview" && <Overview rerender={rerender} />}
-      {activeTab === -1 && <NewDivisionTab setDivisionName={setDivisionName} />}
-      {typeof activeTab === "string" && activeTab !== "Overview" && (
-        <MainPanel rerender={rerender} divisionName={activeTab + ""} />
-      )}
-    </Context.Corporation.Provider>
+    <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
+      <Context.Corporation.Provider value={corporation}>
+        <Tabs variant="scrollable" value={activeTab} onChange={handleChange} scrollButtons>
+          <Tab label={corporation.name} value={"Overview"} />
+          {[...corporation.divisions.values()].map((div) => (
+            <Tab key={div.name} label={div.name} value={div.name} />
+          ))}
+          {canExpand && <Tab label={"Expand"} value={-1} />}
+        </Tabs>
+        {activeTab === "Overview" && (
+          <Overview rerender={rerender} onOpenExpand={canExpand ? () => setDivisionName(-1) : undefined} />
+        )}
+        {activeTab === -1 && <NewDivisionTab setDivisionName={setDivisionName} />}
+        {typeof activeTab === "string" && activeTab !== "Overview" && (
+          <MainPanel rerender={rerender} divisionName={activeTab + ""} />
+        )}
+      </Context.Corporation.Provider>
+    </Box>
   );
 }

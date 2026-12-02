@@ -15,6 +15,8 @@ import { formatBigNumber, formatMaterialSize, formatNumber } from "../../ui/form
 
 import { Corporation } from "../Corporation";
 import { Division } from "../Division";
+import { IndustriesData } from "../data/IndustryData";
+import { getDivisionDiagnostics } from "../corpGuidance";
 import { MoneyCost } from "./MoneyCost";
 import { isRelevantMaterial } from "./Helpers";
 import { IndustryProductEquation } from "./IndustryProductEquation";
@@ -129,6 +131,8 @@ function WarehouseRoot(props: WarehouseProps): React.ReactElement {
   const breakdown =
     breakdownItems.length > 0 ? <StatsTable rows={breakdownItems} paddingLeft="1em" /> : <>No items in storage.</>;
 
+  const diagnostics = getDivisionDiagnostics(corp, division, props.currentCity, IndustriesData);
+
   return (
     <Paper>
       <Box display="flex" alignItems="center">
@@ -170,6 +174,36 @@ function WarehouseRoot(props: WarehouseProps): React.ReactElement {
             warehouse={props.warehouse}
           />
         </>
+      )}
+      {diagnostics.warehouseFull && (
+        <Box sx={{ my: 0.75, p: 1, border: 1, borderColor: "error.main" }}>
+          <Typography variant="body2" sx={{ color: "error.main" }}>
+            Warehouse is full! Production is stalled — set Sell orders (MAX @ MP) or upgrade warehouse size.
+          </Typography>
+        </Box>
+      )}
+      {diagnostics.smartSupplyUnlockedButOff && (
+        <Box sx={{ my: 0.75, p: 1, border: 1, borderColor: "info.main" }}>
+          <Typography variant="body2" sx={{ color: "info.main" }}>
+            Smart Supply is unlocked but disabled in this city — enable it above to auto-buy exact input materials
+            without overflowing.
+          </Typography>
+        </Box>
+      )}
+      {diagnostics.discardingOutputs.length > 0 && (
+        <Box sx={{ my: 0.75, p: 1, border: 1, borderColor: "warning.main" }}>
+          <Typography variant="body2" sx={{ color: "warning.main" }}>
+            Warning: {diagnostics.discardingOutputs.join(", ")} set to sell at $0 (discarding for free!).
+          </Typography>
+        </Box>
+      )}
+      {diagnostics.missingSellOutputs.length > 0 && (
+        <Box sx={{ my: 0.75, p: 1, border: 1, borderColor: "warning.main" }}>
+          <Typography variant="body2" sx={{ color: "warning.main" }}>
+            No Sell order set for: {diagnostics.missingSellOutputs.join(", ")} — click Sell &rarr; Set MAX / MP to earn
+            revenue.
+          </Typography>
+        </Box>
       )}
 
       {mats}

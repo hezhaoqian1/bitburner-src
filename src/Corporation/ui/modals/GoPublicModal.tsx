@@ -11,6 +11,7 @@ import Box from "@mui/material/Box";
 import { KEY } from "../../../utils/KeyboardEventKey";
 import { isPositiveInteger } from "../../../types";
 import * as actions from "../../Actions";
+import * as corpConstants from "../../data/Constants";
 
 interface IProps {
   open: boolean;
@@ -25,6 +26,7 @@ export function GoPublicModal(props: IProps): React.ReactElement {
 
   const ceoOwnership = (corp.numShares - (shares || 0)) / corp.totalShares;
   const initialSharePrice = corp.getTargetSharePrice(ceoOwnership);
+  const remainingRounds = Math.max(0, corpConstants.fundingRoundShares.length - corp.fundingRound);
 
   const disabledText =
     shares >= corp.numShares
@@ -64,6 +66,12 @@ export function GoPublicModal(props: IProps): React.ReactElement {
         </ul>
         You can issue some, but not all, of your {formatShares(corp.numShares)} shares.
       </Typography>
+      {remainingRounds > 0 && (
+        <Typography variant="body2" sx={{ color: "warning.main", mt: 1 }}>
+          Going public permanently forfeits {remainingRounds} remaining private investor round(s). Most players take
+          early investor funding before going public.
+        </Typography>
+      )}
       <br />
       <Box display="flex" alignItems="center">
         <NumberInput
