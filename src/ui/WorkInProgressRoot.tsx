@@ -2,7 +2,7 @@ import React from "react";
 import { Box, Button, Container, Paper, Table, TableBody, Tooltip, Typography } from "@mui/material";
 
 import { Player } from "@player";
-import { AugmentationName, FactionWorkType, LocationName } from "@enums";
+import { AugmentationName, CompanyName, FactionWorkType, LocationName } from "@enums";
 
 import { Money } from "./React/Money";
 import { MoneyRate } from "./React/MoneyRate";
@@ -13,10 +13,17 @@ import { StatsRow } from "./React/StatsRow";
 import { useCycleRerender } from "./React/hooks";
 
 import { Companies } from "../Company/Companies";
+import type { CompanyPosition } from "../Company/CompanyPosition";
 import { CompanyPositions } from "../Company/CompanyPositions";
+import { getNextOfferedCompanyPosition } from "../Company/GetNextCompanyPosition";
+import { calculateEffectiveRequiredReputation } from "../Company/utils";
 import { CONSTANTS } from "../Constants";
+import { Factions } from "../Faction/Factions";
 import { getFactionAugmentationProgress } from "../Faction/FactionHelpers";
 import { Locations } from "../Locations/Locations";
+import { GetServer } from "../Server/AllServers";
+import { SpecialServers } from "../Server/data/SpecialServers";
+import { isBackdoorInstalled, isBackdoorInstalledInCompanyServer } from "../Server/ServerHelpers";
 import { Settings } from "../Settings/Settings";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
 import { filterTruthy } from "../utils/helpers/ArrayHelpers";
@@ -30,7 +37,7 @@ import { isGraftingWork } from "../Work/GraftingWork";
 import { isFactionWork } from "../Work/FactionWork";
 import { isCompanyWork } from "../Work/CompanyWork";
 import { Page, Router } from "./Router";
-import { formatExp, formatPercent } from "./formatNumber";
+import { formatExp, formatPercent, formatReputation } from "./formatNumber";
 
 const CYCLES_PER_SEC = 1000 / CONSTANTS.MilliPerCycle;
 
@@ -489,6 +496,127 @@ export function WorkInProgressRoot(): React.ReactElement {
       const position = Player.jobs[Player.currentWork.companyName];
       if (!position) return <></>;
       const gains = Player.currentWork.getGainRates(position);
+      const repRatePerSec = gains.reputation * CYCLES_PER_SEC;
+      const safeCompanyRep = Number.isFinite(companyRep) && companyRep > 0 ? companyRep : 0;
+      const formatCompanyRepEta = (repRemaining: number): string => {
+        if (
+          !Number.isFinite(repRemaining) ||
+          repRemaining <= 0 ||
+          !Number.isFinite(repRatePerSec) ||
+          repRatePerSec <= 0
+        ) {
+          return "";
+        }
+        const etaMs = (repRemaining / repRatePerSec) * 1000;
+        if (!Number.isFinite(etaMs) || etaMs <= 0 || etaMs >= 1e15) {
+          return "";
+        }
+        return `, ~${convertTimeMsToTimeElapsedString(etaMs)}`;
+      };
+
+      const currentPosObj = CompanyPositions[position];
+      const immediateNextPos = getNextOfferedCompanyPosition(comp, currentPosObj);
+      let promotionTargetNode: React.ReactNode = null;
+      if (immediateNextPos !== null) {
+        if (Player.isQualified(comp, immediateNextPos)) {
+          let promoted: CompanyPosition = immediateNextPos;
+          const visited = new Set([promoted.name]);
+          let candidate = getNextOfferedCompanyPosition(comp, promoted);
+          while (candidate !== null && !visited.has(candidate.name)) {
+            if (!Player.isQualified(comp, candidate)) break;
+            visited.add(candidate.name);
+            promoted = candidate;
+            candidate = getNextOfferedCompanyPosition(comp, promoted);
+          }
+          promotionTargetNode = (
+            <Box component="span" sx={{ display: "block", mt: 0.5, color: Settings.theme.success }}>
+              Promotion ready! Visit Company / Jobs to claim <b>{promoted.name}</b>.
+            </Box>
+          );
+        } else {
+          const effectivePromoRep = calculateEffectiveRequiredReputation(
+            comp.name,
+            immediateNextPos.requiredReputation,
+          );
+          const promoRepLeft = Math.max(0, effectivePromoRep - safeCompanyRep);
+          const reqSkills = immediateNextPos.requiredSkills(comp.jobStatReqOffset);
+          const missingSkills: string[] = [];
+          for (const [skillName, reqVal] of Object.entries(reqSkills) as [keyof typeof reqSkills, number][]) {
+            if (reqVal > 0 && !(Player.skills[skillName] >= reqVal)) {
+              const label = `${skillName.charAt(0).toUpperCase()}${skillName.slice(1)}`;
+              missingSkills.push(`${label} ${reqVal}`);
+            }
+          }
+          const parts: string[] = [];
+          if (promoRepLeft > 0) {
+            parts.push(`${formatReputation(promoRepLeft)} rep left${formatCompanyRepEta(promoRepLeft)}`);
+          }
+          if (missingSkills.length > 0) {
+            parts.push(`needs ${missingSkills.join(", ")}`);
+          }
+          promotionTargetNode = (
+            <Box component="span" sx={{ display: "block", mt: 0.5, color: Settings.theme.secondary }}>
+              Next promotion: <b>{immediateNextPos.name}</b>
+              {parts.length > 0 ? ` (${parts.join("; ")})` : ""}
+            </Box>
+          );
+        }
+      }
+
+      let corpFactionNode: React.ReactNode = null;
+      if (comp.relatedFaction) {
+        const relatedFac = Factions[comp.relatedFaction];
+        if (relatedFac && !relatedFac.isMember && !relatedFac.isBanned) {
+          if (relatedFac.alreadyInvited) {
+            corpFactionNode = (
+              <Box component="span" sx={{ display: "block", mt: 0.5, color: Settings.theme.success }}>
+                Faction invitation received — check Factions to join!
+              </Box>
+            );
+          } else {
+            const effectiveCorpRep = calculateEffectiveRequiredReputation(
+              comp.name,
+              CONSTANTS.CorpFactionRepRequirement,
+            );
+            const corpRepLeft = Math.max(0, effectiveCorpRep - safeCompanyRep);
+            const serverBackdoored = isBackdoorInstalledInCompanyServer(comp.name);
+            const fulcrumSecretServer =
+              comp.name === CompanyName.FulcrumTechnologies
+                ? GetServer(SpecialServers.FulcrumSecretTechnologies)
+                : null;
+            const needsFulcrumSecretBackdoor =
+              comp.name === CompanyName.FulcrumTechnologies &&
+              !(fulcrumSecretServer !== null && isBackdoorInstalled(fulcrumSecretServer));
+            if (corpRepLeft <= 0) {
+              corpFactionNode = (
+                <Box
+                  component="span"
+                  sx={{
+                    display: "block",
+                    mt: 0.5,
+                    color: needsFulcrumSecretBackdoor ? Settings.theme.warning : Settings.theme.success,
+                  }}
+                >
+                  {needsFulcrumSecretBackdoor
+                    ? `Faction invitation reputation met (${formatReputation(
+                        effectiveCorpRep,
+                      )} rep) — also requires backdooring Fulcrum's hidden server.`
+                    : `Faction invitation reputation met (${formatReputation(effectiveCorpRep)} rep)!`}
+                </Box>
+              );
+            } else {
+              corpFactionNode = (
+                <Box component="span" sx={{ display: "block", mt: 0.5, color: Settings.theme.secondary }}>
+                  Faction invitation at <Reputation reputation={effectiveCorpRep} /> rep
+                  {serverBackdoored ? " (25% backdoor discount)" : ""} (<Reputation reputation={corpRepLeft} /> left
+                  {formatCompanyRepEta(corpRepLeft)})
+                </Box>
+              );
+            }
+          }
+        }
+      }
+
       workInfo = {
         buttons: {
           cancel: () => {
@@ -508,6 +636,8 @@ export function WorkInProgressRoot(): React.ReactElement {
         description: (
           <>
             Current Company Reputation: <Reputation reputation={companyRep} />
+            {promotionTargetNode}
+            {corpFactionNode}
           </>
         ),
         gains: [

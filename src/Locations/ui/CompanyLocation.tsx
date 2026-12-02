@@ -3,7 +3,7 @@
  *
  * This subcomponent renders all of the buttons for applying to jobs at a company
  */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Paper, Box, Tooltip, Button, Typography } from "@mui/material";
 
 import { Locations } from "../Locations";
@@ -13,15 +13,21 @@ import { Companies } from "../../Company/Companies";
 import type { CompanyPosition } from "../../Company/CompanyPosition";
 import { CompanyPositions } from "../../Company/CompanyPositions";
 import { getNextOfferedCompanyPosition } from "../../Company/GetNextCompanyPosition";
+import { CONSTANTS } from "../../Constants";
+import { Factions } from "../../Faction/Factions";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { isBackdoorInstalled, isBackdoorInstalledInCompanyServer } from "../../Server/ServerHelpers";
 
 import { Reputation } from "../../ui/React/Reputation";
 import { Favor } from "../../ui/React/Favor";
+import { formatReputation } from "../../ui/formatNumber";
 import { Page, Router } from "../../ui/Router";
 import { Player } from "@player";
 import { QuitJobModal } from "../../Company/ui/QuitJobModal";
 import { CompanyWork } from "../../Work/CompanyWork";
 import { useCycleRerender } from "../../ui/React/hooks";
-import { companyNameAsLocationName } from "../../Company/utils";
+import { calculateEffectiveRequiredReputation, companyNameAsLocationName } from "../../Company/utils";
 import { JobSummary } from "../../Company/ui/JobSummary";
 import { StatsTable } from "../../ui/React/StatsTable";
 import { JobListings } from "../../Company/ui/JobListings";
@@ -31,9 +37,11 @@ import { Settings } from "../../Settings/Settings";
 
 interface IProps {
   companyName: CompanyName;
+  embedded?: boolean;
 }
 
 export function CompanyLocation(props: IProps): React.ReactElement {
+  const embedded = props.embedded ?? false;
   const [quitOpen, setQuitOpen] = useState(false);
   const rerender = useCycleRerender();
 
@@ -59,7 +67,11 @@ export function CompanyLocation(props: IProps): React.ReactElement {
    */
   const currentPosition = jobTitle ? CompanyPositions[jobTitle] : null;
 
-  Player.gotoLocation(companyNameAsLocationName(props.companyName));
+  useEffect(() => {
+    if (Router.page() === Page.Location) {
+      Player.gotoLocation(companyNameAsLocationName(props.companyName));
+    }
+  }, [props.companyName]);
 
   function startInfiltration(e: React.MouseEvent<HTMLElement>): void {
     if (!e.isTrusted) {
@@ -117,6 +129,20 @@ export function CompanyLocation(props: IProps): React.ReactElement {
       ? getJobRequirements(company, immediateNextPosition).filter((req) => !req.isSatisfied(Player))
       : [];
 
+  const serverBackdoored = isBackdoorInstalledInCompanyServer(company.name);
+  const relatedFaction = company.relatedFaction ? Factions[company.relatedFaction] : null;
+  const baseCorpFactionRep = CONSTANTS.CorpFactionRepRequirement;
+  const effectiveCorpFactionRep = calculateEffectiveRequiredReputation(company.name, baseCorpFactionRep);
+  const backdooredCorpFactionRep = baseCorpFactionRep * CONSTANTS.CompanyRequiredReputationMultiplier;
+  const safeCompanyRep =
+    Number.isFinite(company.playerReputation) && company.playerReputation > 0 ? company.playerReputation : 0;
+  const corpFactionRepRemaining = Math.max(0, effectiveCorpFactionRep - safeCompanyRep);
+  const fulcrumSecretServer =
+    company.name === CompanyName.FulcrumTechnologies ? GetServer(SpecialServers.FulcrumSecretTechnologies) : null;
+  const needsFulcrumSecretBackdoor =
+    company.name === CompanyName.FulcrumTechnologies &&
+    !(fulcrumSecretServer !== null && isBackdoorInstalled(fulcrumSecretServer));
+
   const infiltrationFloors = location.infiltrationData?.maxClearanceLevel;
   const infiltrationTooltip =
     "Real-time keyboard minigame gauntlet" +
@@ -125,7 +151,19 @@ export function CompanyLocation(props: IProps): React.ReactElement {
 
   return (
     <>
-      <Box sx={{ display: "grid", width: "fit-content", minWidth: "25em", pr: { md: "180px" } }}>
+      <Box
+        sx={{
+          display: "grid",
+          width: embedded ? "100%" : "fit-content",
+          minWidth: embedded ? 0 : "25em",
+          pr: embedded ? 0 : { md: "180px" },
+        }}
+      >
+        {serverBackdoored && (
+          <Typography variant="body2" sx={{ color: "success.main", mt: 1 }}>
+            25% backdoor reputation discount active
+          </Typography>
+        )}
         {isEmployedHere && (
           <Paper sx={{ p: "0.5em 1em", mt: 2, mb: 2 }}>
             <JobSummary company={company} position={currentPosition} />
@@ -167,6 +205,47 @@ export function CompanyLocation(props: IProps): React.ReactElement {
               Reputation unlocks promotions (apply again once qualified) and becomes permanent Company Favor after
               resets.{company.relatedFaction ? " High reputation here can also earn a faction invitation." : ""}
             </Typography>
+            {relatedFaction &&
+              (relatedFaction.isMember ? (
+                <Typography variant="body2" sx={{ color: "success.main", mt: 0.75, maxWidth: "48ch" }}>
+                  Member of {relatedFaction.name}
+                </Typography>
+              ) : relatedFaction.isBanned ? (
+                <Typography variant="body2" sx={{ color: "warning.main", mt: 0.75, maxWidth: "48ch" }}>
+                  Related corporation faction is unavailable this run.
+                </Typography>
+              ) : relatedFaction.alreadyInvited ? (
+                <Typography variant="body2" sx={{ color: "success.main", mt: 0.75, maxWidth: "48ch" }}>
+                  Faction invitation received — check Factions to join!
+                </Typography>
+              ) : (
+                <Box sx={{ mt: 0.75, maxWidth: "48ch" }}>
+                  <Typography variant="body2" color="secondary">
+                    {serverBackdoored
+                      ? `Faction invitation at ${formatReputation(
+                          effectiveCorpFactionRep,
+                        )} rep (25% backdoor discount active)`
+                      : `Faction invitation at ${formatReputation(effectiveCorpFactionRep)} rep (${formatReputation(
+                          backdooredCorpFactionRep,
+                        )} with server backdoor)`}
+                  </Typography>
+                  {corpFactionRepRemaining <= 0 ? (
+                    <Typography
+                      variant="body2"
+                      sx={{ color: needsFulcrumSecretBackdoor ? "warning.main" : "success.main" }}
+                    >
+                      {needsFulcrumSecretBackdoor
+                        ? "Reputation requirement met — also requires backdooring Fulcrum's hidden company server."
+                        : "Reputation requirement met — invitation pending!"}
+                    </Typography>
+                  ) : (
+                    <Typography variant="body2" color="secondary">
+                      Current: {formatReputation(safeCompanyRep)} / {formatReputation(effectiveCorpFactionRep)} —{" "}
+                      {formatReputation(corpFactionRepRemaining)} remaining
+                    </Typography>
+                  )}
+                </Box>
+              ))}
             {targetPromotionPosition !== null &&
               (isQualifiedForNextPosition ? (
                 <Typography variant="body2" sx={{ color: Settings.theme.success, mt: 1 }}>

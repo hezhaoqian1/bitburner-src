@@ -7,9 +7,13 @@ import { CompletedProgramName } from "@enums";
 import { Page, Router } from "../../ui/Router";
 import { Settings } from "../../Settings/Settings";
 
-import { Programs } from "../Programs";
+import { DarkWebItems } from "../../DarkWeb/DarkWebItems";
+import { buyDarkwebItem } from "../../DarkWeb/DarkWeb";
+import { getEffectiveHackingLevelRequirement, Programs } from "../Programs";
 import { CreateProgramWork, isCreateProgramWork } from "../../Work/CreateProgramWork";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { Money } from "../../ui/React/Money";
+import { formatMoney } from "../../ui/formatNumber";
 import { Factions } from "../../Faction/Factions";
 import { calculateIntelligenceBonus } from "../../PersonObjects/formulas/intelligence";
 import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
@@ -17,7 +21,7 @@ import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFuncti
 export const ProgramsSeen = new Set<string>();
 
 export function ProgramsRoot(): React.ReactElement {
-  useCycleRerender();
+  const rerender = useCycleRerender();
 
   const programs = [...Object.values(Programs)]
     .filter((prog) => {
@@ -34,14 +38,15 @@ export function ProgramsRoot(): React.ReactElement {
       return (a.create?.level ?? 0) - (b.create?.level ?? 0);
     });
 
+  const visibleProgramNamesKey = programs.map((p) => p.name).join("|");
   useEffect(() => {
-    programs.forEach((p) => {
-      ProgramsSeen.add(p.name);
-    });
-  });
+    for (const name of visibleProgramNamesKey.split("|")) {
+      if (name) ProgramsSeen.add(name);
+    }
+  }, [visibleProgramNamesKey]);
 
   const getHackingLevelRemaining = (lvl: number): number => {
-    return Math.ceil(Math.max(lvl - (Player.skills.hacking + Player.skills.intelligence / 2), 0));
+    return Math.ceil(Math.max(getEffectiveHackingLevelRequirement(lvl) - Player.skills.hacking, 0));
   };
 
   const getProgCompletion = (name: string): number => {
@@ -90,15 +95,29 @@ export function ProgramsRoot(): React.ReactElement {
         </Typography>
       )}
 
-      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", my: 1 }}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" },
+          gap: 1.5,
+          my: 1.5,
+        }}
+      >
         {programs.map((program) => {
           const create = program.create;
           if (create === null) return <></>;
+          const isOwned = Player.hasProgram(program.name);
           const curCompletion = getProgCompletion(program.name);
           const hackingLevelRemaining = getHackingLevelRemaining(create.level);
           const isWorkingOnThis =
             isCreateProgramWork(Player.currentWork) && Player.currentWork.programName === program.name;
-          const isUnlockedUnowned = !Player.hasProgram(program.name) && create.req();
+          const isUnlockedUnowned = !isOwned && create.req();
+          const darkWebItem = !isOwned
+            ? Object.values(DarkWebItems).find((item) => item.program === program.name)
+            : undefined;
+          const hasTor = Player.hasTorRouter();
+          const canAffordDarkWeb = darkWebItem !== undefined && Player.canAfford(darkWebItem.price);
+          const darkWebDeficit = darkWebItem !== undefined ? Math.max(0, darkWebItem.price - Player.money) : 0;
           let estMs = 0;
           if (isUnlockedUnowned) {
             const reqLvl = Math.max(1, Number.isFinite(create.level) ? create.level : 1);
@@ -118,15 +137,12 @@ export function ProgramsRoot(): React.ReactElement {
           }
 
           return (
-            <Box
-              component={Paper}
-              sx={{ p: 1, opacity: Player.hasProgram(program.name) ? 0.75 : 1 }}
-              key={program.name}
-            >
+            <Box component={Paper} sx={{ p: 1.25, opacity: isOwned ? 0.75 : 1 }} key={program.name}>
               <>
                 <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-                  {(Player.hasProgram(program.name) && <Check sx={{ mr: 1 }} />) ||
-                    (create.req() && <Create sx={{ mr: 1 }} />) || <Lock sx={{ mr: 1 }} />}
+                  {(isOwned && <Check sx={{ mr: 1 }} />) || (create.req() && <Create sx={{ mr: 1 }} />) || (
+                    <Lock sx={{ mr: 1 }} />
+                  )}
                   {program.name}
                 </Typography>
                 {isUnlockedUnowned &&
@@ -159,14 +175,46 @@ export function ProgramsRoot(): React.ReactElement {
                       {curCompletion !== -1 ? "Resume program" : "Create program"}
                     </Button>
                   ))}
-                {Player.hasProgram(program.name) || hackingLevelRemaining === 0 || (
+                {darkWebItem !== undefined && (
+                  <Box sx={{ mt: isUnlockedUnowned ? 0 : 1, mb: 0.75 }}>
+                    <Typography variant="body2" color="secondary">
+                      <b>Dark Web:</b> <Money money={darkWebItem.price} forPurchase={true} /> (instant, no Hacking req)
+                    </Typography>
+                    {hasTor && (
+                      <Tooltip
+                        title={
+                          canAffordDarkWeb
+                            ? `Purchase ${program.name} immediately from the Dark Web`
+                            : Number.isFinite(darkWebDeficit) && darkWebDeficit > 0
+                            ? `Need ${formatMoney(darkWebDeficit)} more`
+                            : "Not enough money"
+                        }
+                      >
+                        <span style={{ display: "block", width: "100%" }}>
+                          <Button
+                            sx={{ mt: 0.5, width: "100%" }}
+                            disabled={!canAffordDarkWeb}
+                            onClick={() => {
+                              if (!Player.hasTorRouter()) return;
+                              buyDarkwebItem(program.name);
+                              rerender();
+                            }}
+                          >
+                            Buy ({formatMoney(darkWebItem.price)})
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    )}
+                  </Box>
+                )}
+                {isOwned || hackingLevelRemaining === 0 || (
                   <Tooltip title={<>Unlocks after you gain {hackingLevelRemaining} more hacking levels</>}>
                     <Typography color={Settings.theme.hack}>
                       <b>Unlocks at hacking level:</b> {Player.skills.hacking + hackingLevelRemaining}
                     </Typography>
                   </Tooltip>
                 )}
-                {!Player.hasProgram(program.name) && !isWorkingOnThis && curCompletion !== -1 && (
+                {!isOwned && !isWorkingOnThis && curCompletion !== -1 && (
                   <Typography color={Settings.theme.infolight}>
                     <b>Current completion:</b> {curCompletion}%
                   </Typography>

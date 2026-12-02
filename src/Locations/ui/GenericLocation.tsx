@@ -40,14 +40,14 @@ interface IProps {
  * Determine what needs to be rendered for this location based on the locations
  * type. Returns an array of React components that should be rendered
  */
-function getLocationSpecificContent(location: Location): React.ReactNode[] {
+function getLocationSpecificContent(location: Location, showBackButton: boolean): React.ReactNode[] {
   const content: React.ReactNode[] = [];
 
   if (location.types.includes(LocationType.Company)) {
     if (!getEnumHelper("CompanyName").isMember(location.name)) {
       throw new Error(`Location name ${location.name} is for a company but is not a company name.`);
     }
-    content.push(<CompanyLocation key="CompanyLocation" companyName={location.name} />);
+    content.push(<CompanyLocation key="CompanyLocation" companyName={location.name} embedded={!showBackButton} />);
   }
 
   if (location.types.includes(LocationType.Gym)) {
@@ -104,7 +104,7 @@ export function GenericLocation({ location, showBackButton }: IProps): React.Rea
     }, 100);
     return <></>;
   }
-  const locationContent: React.ReactNode[] = getLocationSpecificContent(location);
+  const locationContent: React.ReactNode[] = getLocationSpecificContent(location, showBackButton);
   const serverMeta = serverMetadata.find((s) => s.specialName === location.name);
   const server = GetServer(serverMeta ? serverMeta.hostname : "");
 
@@ -113,7 +113,7 @@ export function GenericLocation({ location, showBackButton }: IProps): React.Rea
   return (
     <>
       {showBackButton && <Button onClick={() => Router.toPage(Page.City)}>Return to World</Button>}
-      <Typography variant="h4" sx={{ mt: 1 }}>
+      <Typography variant="h4" sx={{ mt: 1, pr: showBackButton ? { md: "200px" } : 0 }}>
         {backdoorInstalled && serverMeta ? (
           <Tooltip title={`Backdoor installed on ${serverMeta.hostname}.`}>
             <span>

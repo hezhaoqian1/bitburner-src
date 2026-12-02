@@ -29,7 +29,7 @@ import TableBody from "@mui/material/TableBody";
 import Table from "@mui/material/Table";
 import TableRow from "@mui/material/TableRow";
 import Tooltip from "@mui/material/Tooltip";
-import { formatRam } from "../../ui/formatNumber";
+import { formatMoney, formatRam } from "../../ui/formatNumber";
 import { calculateMoneyGainRate } from "../formulas/HacknetNodes";
 import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
 
@@ -46,6 +46,14 @@ export function formatHacknetPayback(cost: number, rateIncrease: number): string
   return convertTimeMsToTimeElapsedString(paybackMs);
 }
 
+function formatUnaffordableNote(cost: number): string {
+  const deficit = cost - Player.money;
+  if (Number.isFinite(deficit) && deficit > 0) {
+    return `Not enough money (need ${formatMoney(deficit)} more)`;
+  }
+  return "Not enough money";
+}
+
 interface IProps {
   node: HacknetNode;
   purchaseMultiplier: number | "MAX";
@@ -56,44 +64,66 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
   const node = props.node;
   const purchaseMult = props.purchaseMultiplier;
   const rerender = props.rerender;
+  const hasFiniteMoney = Number.isFinite(Player.money) && Player.money > 0;
 
   // Upgrade Level Button
   let upgradeLevelButton;
   if (node.level >= HacknetNodeConstants.MaxLevel) {
     upgradeLevelButton = <Button disabled>MAX LEVEL</Button>;
   } else {
-    let multiplier = 0;
+    let displayCount = 1;
+    let isUnaffordable = false;
     if (purchaseMult === "MAX") {
-      multiplier = getMaxNumberLevelUpgrades(node, HacknetNodeConstants.MaxLevel);
+      const maxUpgrades = hasFiniteMoney ? getMaxNumberLevelUpgrades(node, HacknetNodeConstants.MaxLevel) : 0;
+      if (maxUpgrades <= 0) {
+        displayCount = 1;
+        isUnaffordable = true;
+      } else {
+        displayCount = maxUpgrades;
+      }
     } else {
       const levelsToMax = HacknetNodeConstants.MaxLevel - node.level;
-      multiplier = Math.min(levelsToMax, purchaseMult);
+      displayCount = Math.max(1, Math.min(levelsToMax, purchaseMult));
     }
 
     const increase =
-      calculateMoneyGainRate(node.level + multiplier, node.ram, node.cores, Player.mults.hacknet_node_money) -
+      calculateMoneyGainRate(node.level + displayCount, node.ram, node.cores, Player.mults.hacknet_node_money) -
       node.moneyGainRatePerSecond;
-    const upgradeLevelCost = node.calculateLevelUpgradeCost(multiplier, Player.mults.hacknet_node_level_cost);
+    const upgradeLevelCost = node.calculateLevelUpgradeCost(displayCount, Player.mults.hacknet_node_level_cost);
+    const disabled = isUnaffordable || !Player.canAfford(upgradeLevelCost);
     const levelPayback = formatHacknetPayback(upgradeLevelCost, increase);
     upgradeLevelButton = (
       <Tooltip
         title={
-          <Typography>
+          <Typography component="div">
             +<MoneyRate money={increase} />
             {levelPayback ? ` (Payback: ~${levelPayback})` : ""}
+            {disabled && (
+              <>
+                <br />
+                {formatUnaffordableNote(upgradeLevelCost)}
+              </>
+            )}
           </Typography>
         }
       >
-        <Button onClick={upgradeLevelOnClick}>
-          +{multiplier} -&nbsp;
-          <Money money={upgradeLevelCost} forPurchase={true} />
-        </Button>
+        <span>
+          <Button disabled={disabled} onClick={upgradeLevelOnClick}>
+            +{displayCount} -&nbsp;
+            <Money money={upgradeLevelCost} forPurchase={true} />
+          </Button>
+        </span>
       </Tooltip>
     );
   }
   function upgradeLevelOnClick(): void {
     const numUpgrades =
-      purchaseMult === "MAX" ? getMaxNumberLevelUpgrades(node, HacknetNodeConstants.MaxLevel) : purchaseMult;
+      purchaseMult === "MAX"
+        ? hasFiniteMoney
+          ? getMaxNumberLevelUpgrades(node, HacknetNodeConstants.MaxLevel)
+          : 0
+        : purchaseMult;
+    if (numUpgrades <= 0) return;
     purchaseLevelUpgrade(node, numUpgrades);
     rerender();
   }
@@ -102,49 +132,75 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
   if (node.ram >= HacknetNodeConstants.MaxRam) {
     upgradeRAMButton = <Button disabled>MAX RAM</Button>;
   } else {
-    let multiplier = 0;
+    let displayCount = 1;
+    let isUnaffordable = false;
     if (purchaseMult === "MAX") {
-      multiplier = getMaxNumberRamUpgrades(node, HacknetNodeConstants.MaxRam);
+      const maxUpgrades = hasFiniteMoney ? getMaxNumberRamUpgrades(node, HacknetNodeConstants.MaxRam) : 0;
+      if (maxUpgrades <= 0) {
+        displayCount = 1;
+        isUnaffordable = true;
+      } else {
+        displayCount = maxUpgrades;
+      }
     } else {
       const levelsToMax = Math.round(Math.log2(HacknetNodeConstants.MaxRam / node.ram));
-      multiplier = Math.min(levelsToMax, purchaseMult);
+      displayCount = Math.max(1, Math.min(levelsToMax, purchaseMult));
     }
 
     const increase =
       calculateMoneyGainRate(
         node.level,
-        node.ram * Math.pow(2, multiplier),
+        node.ram * Math.pow(2, displayCount),
         node.cores,
         Player.mults.hacknet_node_money,
       ) - node.moneyGainRatePerSecond;
-    const upgradeRamCost = node.calculateRamUpgradeCost(multiplier, Player.mults.hacknet_node_ram_cost);
+    const upgradeRamCost = node.calculateRamUpgradeCost(displayCount, Player.mults.hacknet_node_ram_cost);
+    const disabled = isUnaffordable || !Player.canAfford(upgradeRamCost);
     const ramPayback = formatHacknetPayback(upgradeRamCost, increase);
     upgradeRAMButton = (
       <Tooltip
         title={
-          <Typography>
+          <Typography component="div">
             +<MoneyRate money={increase} />
             {ramPayback ? ` (Payback: ~${ramPayback})` : ""}
+            {disabled && (
+              <>
+                <br />
+                {formatUnaffordableNote(upgradeRamCost)}
+              </>
+            )}
           </Typography>
         }
       >
-        <Button onClick={upgradeRamOnClick}>
-          +{multiplier} -&nbsp;
-          <Money money={upgradeRamCost} forPurchase={true} />
-        </Button>
+        <span>
+          <Button disabled={disabled} onClick={upgradeRamOnClick}>
+            +{displayCount} -&nbsp;
+            <Money money={upgradeRamCost} forPurchase={true} />
+          </Button>
+        </span>
       </Tooltip>
     );
   }
   function upgradeRamOnClick(): void {
     const numUpgrades =
-      purchaseMult === "MAX" ? getMaxNumberRamUpgrades(node, HacknetNodeConstants.MaxRam) : purchaseMult;
+      purchaseMult === "MAX"
+        ? hasFiniteMoney
+          ? getMaxNumberRamUpgrades(node, HacknetNodeConstants.MaxRam)
+          : 0
+        : purchaseMult;
+    if (numUpgrades <= 0) return;
     purchaseRamUpgrade(node, numUpgrades);
     rerender();
   }
 
   function upgradeCoresOnClick(): void {
     const numUpgrades =
-      purchaseMult === "MAX" ? getMaxNumberCoreUpgrades(node, HacknetNodeConstants.MaxCores) : purchaseMult;
+      purchaseMult === "MAX"
+        ? hasFiniteMoney
+          ? getMaxNumberCoreUpgrades(node, HacknetNodeConstants.MaxCores)
+          : 0
+        : purchaseMult;
+    if (numUpgrades <= 0) return;
     purchaseCoreUpgrade(node, numUpgrades);
     rerender();
   }
@@ -152,32 +208,48 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
   if (node.cores >= HacknetNodeConstants.MaxCores) {
     upgradeCoresButton = <Button disabled>MAX CORES</Button>;
   } else {
-    let multiplier = 0;
+    let displayCount = 1;
+    let isUnaffordable = false;
     if (purchaseMult === "MAX") {
-      multiplier = getMaxNumberCoreUpgrades(node, HacknetNodeConstants.MaxCores);
+      const maxUpgrades = hasFiniteMoney ? getMaxNumberCoreUpgrades(node, HacknetNodeConstants.MaxCores) : 0;
+      if (maxUpgrades <= 0) {
+        displayCount = 1;
+        isUnaffordable = true;
+      } else {
+        displayCount = maxUpgrades;
+      }
     } else {
       const levelsToMax = HacknetNodeConstants.MaxCores - node.cores;
-      multiplier = Math.min(levelsToMax, purchaseMult);
+      displayCount = Math.max(1, Math.min(levelsToMax, purchaseMult));
     }
 
     const increase =
-      calculateMoneyGainRate(node.level, node.ram, node.cores + multiplier, Player.mults.hacknet_node_money) -
+      calculateMoneyGainRate(node.level, node.ram, node.cores + displayCount, Player.mults.hacknet_node_money) -
       node.moneyGainRatePerSecond;
-    const upgradeCoreCost = node.calculateCoreUpgradeCost(multiplier, Player.mults.hacknet_node_core_cost);
+    const upgradeCoreCost = node.calculateCoreUpgradeCost(displayCount, Player.mults.hacknet_node_core_cost);
+    const disabled = isUnaffordable || !Player.canAfford(upgradeCoreCost);
     const corePayback = formatHacknetPayback(upgradeCoreCost, increase);
     upgradeCoresButton = (
       <Tooltip
         title={
-          <Typography>
+          <Typography component="div">
             +<MoneyRate money={increase} />
             {corePayback ? ` (Payback: ~${corePayback})` : ""}
+            {disabled && (
+              <>
+                <br />
+                {formatUnaffordableNote(upgradeCoreCost)}
+              </>
+            )}
           </Typography>
         }
       >
-        <Button onClick={upgradeCoresOnClick}>
-          +{multiplier} -&nbsp;
-          <Money money={upgradeCoreCost} forPurchase={true} />
-        </Button>
+        <span>
+          <Button disabled={disabled} onClick={upgradeCoresOnClick}>
+            +{displayCount} -&nbsp;
+            <Money money={upgradeCoreCost} forPurchase={true} />
+          </Button>
+        </span>
       </Tooltip>
     );
   }
