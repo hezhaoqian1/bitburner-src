@@ -220,8 +220,13 @@ export function gainMoney(this: PlayerObject, money: number, source: MoneySource
     console.error("NaN passed into Player.gainMoney()");
     return;
   }
+  const nextMoney = this.money + money;
+  if (Number.isNaN(nextMoney)) {
+    console.error("NaN result in Player.gainMoney()");
+    return;
+  }
 
-  this.money = this.money + money;
+  this.money = nextMoney;
   this.recordMoneySource(money, source);
 }
 
@@ -230,8 +235,13 @@ export function loseMoney(this: PlayerObject, money: number, source: MoneySource
     console.error("NaN passed into Player.loseMoney()");
     return;
   }
-  if (this.money === Infinity && money === Infinity) return;
-  this.money = this.money - money;
+  if ((this.money === Infinity && money === Infinity) || (this.money === -Infinity && money === -Infinity)) return;
+  const nextMoney = this.money - money;
+  if (Number.isNaN(nextMoney)) {
+    console.error("NaN result in Player.loseMoney()");
+    return;
+  }
+  this.money = nextMoney;
   this.recordMoneySource(-1 * money, source);
 }
 
@@ -266,8 +276,8 @@ export function stopFocusing(this: PlayerObject): void {
 
 // Returns true if hospitalized, false otherwise
 export function takeDamage(this: PlayerObject, amt: number): boolean {
-  if (typeof amt !== "number") {
-    console.warn(`Player.takeDamage() called without a numeric argument: ${amt}`);
+  if (typeof amt !== "number" || Number.isNaN(amt) || amt < 0) {
+    console.warn(`Player.takeDamage() called with invalid argument: ${amt}`);
     return false;
   }
 
