@@ -400,12 +400,31 @@ export function reconcilePlayerHacknetNodes(): void {
         validServerHostnames.push(node);
       }
     }
-    if (
+    const listChanged =
       !Array.isArray(Player.hacknetNodes) ||
       validServerHostnames.length !== originalNodes.length ||
-      validServerHostnames.some((hostname, idx) => originalNodes[idx] !== hostname)
-    ) {
+      validServerHostnames.some((hostname, idx) => originalNodes[idx] !== hostname);
+    if (listChanged) {
       Player.hacknetNodes = validServerHostnames;
+    }
+
+    let totalServerCapacity = 0;
+    for (const hserver of seenServers) {
+      if (Number.isFinite(hserver.hashCapacity) && hserver.hashCapacity > 0) {
+        totalServerCapacity += hserver.hashCapacity;
+      }
+    }
+    const minPossibleServerCapacity = Math.min(totalServerCapacity, seenServers.size * 64);
+    const maxPossibleServerCapacity = seenServers.size * 32 * Math.pow(2, HacknetServerConstants.MaxCache);
+    const currentCapacity = Player.hashManager instanceof HashManager ? Player.hashManager.capacity : NaN;
+    const capacityOutOfSync =
+      !(Player.hashManager instanceof HashManager) ||
+      !Number.isFinite(currentCapacity) ||
+      (seenServers.size === 0 && currentCapacity !== 0) ||
+      (totalServerCapacity > 0 && currentCapacity < minPossibleServerCapacity) ||
+      currentCapacity > maxPossibleServerCapacity;
+
+    if (listChanged || capacityOutOfSync) {
       updateHashManagerCapacity();
     }
   } else {
