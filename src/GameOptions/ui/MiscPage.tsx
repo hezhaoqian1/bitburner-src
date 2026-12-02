@@ -50,7 +50,7 @@ export const MiscPage = (): React.ReactElement => {
           <>
             This setting is only used when opening a file through ways that do not determine the editor mode. Using
             'nano' or 'vim' will set the editor mode for the specified files, while 'ls' will open the file using the
-            the value from this setting.
+            value from this setting.
           </>
         }
       />

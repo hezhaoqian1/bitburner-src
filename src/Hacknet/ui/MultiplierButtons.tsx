@@ -6,7 +6,9 @@
 import React from "react";
 
 import { PurchaseMultipliers } from "../data/Constants";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Typography from "@mui/material/Typography";
 
 interface IMultiplierProps {
   disabled: boolean;
@@ -16,7 +18,25 @@ interface IMultiplierProps {
 
 function MultiplierButton(props: IMultiplierProps): React.ReactElement {
   return (
-    <Button disabled={props.disabled} onClick={props.onClick}>
+    <Button
+      size="small"
+      disabled={props.disabled}
+      aria-pressed={props.disabled}
+      onClick={props.onClick}
+      sx={
+        props.disabled
+          ? {
+              borderColor: "primary.main",
+              fontWeight: 700,
+              "&.Mui-disabled": {
+                color: "primary.main",
+                borderColor: "primary.main",
+                opacity: 1,
+              },
+            }
+          : undefined
+      }
+    >
       {props.text}
     </Button>
   );
@@ -46,5 +66,12 @@ export function MultiplierButtons(props: IProps): React.ReactElement {
     buttons.push(<MultiplierButton key={mult} {...btnProps} />);
   }
 
-  return <>{buttons}</>;
+  return (
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5 }}>
+      <Typography variant="body2" color="secondary" sx={{ mr: 0.5 }}>
+        Upgrade amount:
+      </Typography>
+      {buttons}
+    </Box>
+  );
 }

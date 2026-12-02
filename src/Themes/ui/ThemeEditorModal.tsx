@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Modal } from "../../ui/React/Modal";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import ButtonGroup from "@mui/material/ButtonGroup";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import Paper from "@mui/material/Paper";
@@ -17,8 +17,8 @@ import { defaultTheme, type ITheme } from "../Themes";
 import { UserInterfaceTheme } from "@nsdefs";
 import { Page, Router } from "../../ui/Router";
 import { ThemeCollaborate } from "./ThemeCollaborate";
-import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { assertAndSanitizeMainTheme } from "../../JsonSchema/JSONSchemaAssertion";
+import { themeHexColorRegex } from "../../JsonSchema/Data/ThemeSchema";
 
 interface IProps {
   open: boolean;
@@ -33,87 +33,172 @@ interface IColorEditorProps {
 }
 
 function ColorEditor({ name, onColorChange, color, defaultColor }: IColorEditorProps): React.ReactElement {
-  if (color === undefined) {
-    console.error(`color ${name} was undefined, reverting to default`);
-    color = defaultColor;
-  }
+  const safeColor = color ?? defaultColor;
+  const [draft, setDraft] = useState(safeColor);
+
+  useEffect(() => {
+    setDraft(safeColor);
+  }, [safeColor]);
+
+  const trimmedDraft = draft.trim();
+  const isInvalid = trimmedDraft !== safeColor && !themeHexColorRegex.test(trimmedDraft);
 
   return (
-    <>
-      <TextField
-        sx={{ mx: 1 }}
-        label={name}
-        value={color}
-        InputProps={{
-          startAdornment: (
-            <>
-              <ColorPicker
-                hideTextfield
-                deferred
-                value={color}
-                onChange={(newColor: Color) => onColorChange(name, "#" + newColor.hex)}
-                disableAlpha
-              />
-            </>
-          ),
-          endAdornment: (
-            <>
-              <IconButton onClick={() => onColorChange(name, defaultColor)}>
-                <ReplyIcon color="primary" />
-              </IconButton>
-            </>
-          ),
-        }}
-      />
-    </>
+    <TextField
+      sx={{ mx: 1 }}
+      label={name}
+      value={draft}
+      error={isInvalid}
+      helperText={isInvalid ? "Use #RGB or #RRGGBB" : undefined}
+      onChange={(event) => {
+        const nextValue = event.target.value;
+        setDraft(nextValue);
+        const trimmed = nextValue.trim();
+        if (themeHexColorRegex.test(trimmed)) {
+          onColorChange(name, trimmed);
+        }
+      }}
+      onBlur={() => {
+        if (!themeHexColorRegex.test(draft.trim())) {
+          setDraft(safeColor);
+        }
+      }}
+      InputProps={{
+        startAdornment: (
+          <ColorPicker
+            hideTextfield
+            deferred
+            value={safeColor}
+            onChange={(newColor: Color) => onColorChange(name, "#" + newColor.hex)}
+            disableAlpha
+          />
+        ),
+        endAdornment: (
+          <Tooltip title={`Reset ${name} to default (${defaultColor})`}>
+            <IconButton aria-label={`Reset ${name} to default`} onClick={() => onColorChange(name, defaultColor)}>
+              <ReplyIcon color="primary" />
+            </IconButton>
+          </Tooltip>
+        ),
+      }}
+    />
   );
 }
 
 export function ThemeEditorModal(props: IProps): React.ReactElement {
-  const [customTheme, setCustomTheme] = useState<Record<keyof ITheme, string | undefined>>({
+  const [customTheme, setCustomTheme] = useState<ITheme>(() => ({
+    ...defaultTheme,
     ...Settings.theme,
-  });
+  }));
+  const [jsonDraft, setJsonDraft] = useState<string>(() =>
+    JSON.stringify({ ...defaultTheme, ...Settings.theme }, undefined, 2),
+  );
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [copiedJson, setCopiedJson] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!props.open) {
+      return;
+    }
+    const snapshot: ITheme = { ...defaultTheme, ...Settings.theme };
+    setCustomTheme(snapshot);
+    setJsonDraft(JSON.stringify(snapshot, undefined, 2));
+    setJsonError(null);
+    setCopiedJson(false);
+  }, [props.open]);
 
   function setTheme(theme: UserInterfaceTheme): void {
-    setCustomTheme(theme);
-    Object.assign(Settings.theme, theme);
+    const cloned: ITheme = { ...defaultTheme, ...Settings.theme, ...theme };
+    Settings.theme = cloned;
+    setCustomTheme({ ...cloned });
+    setJsonDraft(JSON.stringify(cloned, undefined, 2));
+    setJsonError(null);
     ThemeEvents.emit();
   }
 
-  function onThemeChange(event: React.ChangeEvent<HTMLInputElement>): void {
+  function applyJsonTheme(): void {
     let themeData: unknown;
     try {
-      themeData = JSON.parse(event.target.value);
+      themeData = JSON.parse(jsonDraft);
       assertAndSanitizeMainTheme(themeData);
-    } catch (error) {
-      console.error(error);
-      console.error("Theme data is invalid. Data:", event.target.value);
-      dialogBoxCreate(`Invalid theme. Errors: ${error}.`);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      setJsonError(`Invalid theme JSON: ${msg}`);
       return;
     }
-    Object.assign(Settings.theme, themeData);
+    const nextTheme: ITheme = { ...defaultTheme, ...Settings.theme, ...themeData };
+    Settings.theme = nextTheme;
+    setCustomTheme({ ...nextTheme });
+    setJsonDraft(JSON.stringify(nextTheme, undefined, 2));
+    setJsonError(null);
     ThemeEvents.emit();
-    setCustomTheme(Settings.theme);
+  }
+
+  function copyJsonTheme(): void {
+    const clipboard = navigator.clipboard;
+    if (!clipboard || !("writeText" in clipboard)) {
+      setJsonError("Clipboard API is unavailable in this environment.");
+      return;
+    }
+    try {
+      void Promise.resolve(clipboard.writeText(jsonDraft)).then(
+        () => {
+          if (!isMountedRef.current) {
+            return;
+          }
+          setCopiedJson(true);
+          if (copyTimerRef.current !== null) {
+            clearTimeout(copyTimerRef.current);
+          }
+          copyTimerRef.current = setTimeout(() => {
+            if (!isMountedRef.current) {
+              return;
+            }
+            setCopiedJson(false);
+            copyTimerRef.current = null;
+          }, 2000);
+        },
+        () => {
+          if (isMountedRef.current) {
+            setJsonError("Failed to copy theme JSON to clipboard.");
+          }
+        },
+      );
+    } catch {
+      setJsonError("Failed to copy theme JSON to clipboard.");
+    }
   }
 
   function onColorChange(name: keyof ITheme, value: string): void {
-    setCustomTheme((old: Record<string, string | undefined>) => {
-      old[name] = value;
-      return old;
-    });
-
-    Settings.theme[name] = value;
+    const nextTheme: ITheme = { ...defaultTheme, ...Settings.theme, ...customTheme, [name]: value };
+    Settings.theme = nextTheme;
+    setCustomTheme({ ...nextTheme });
+    setJsonDraft(JSON.stringify(nextTheme, undefined, 2));
+    setJsonError(null);
     ThemeEvents.emit();
   }
 
   function setTemplateTheme(theme: UserInterfaceTheme): void {
-    setTheme(theme);
+    setTheme({ ...theme });
   }
 
   return (
     <Modal open={props.open} onClose={props.onClose}>
       <Paper sx={{ px: 1, py: 1, my: 1 }}>
-        <Tooltip open={true} placement={"top"} title={<Typography>Example tooltip</Typography>}>
+        <Tooltip placement={"top"} title={<Typography>Example tooltip</Typography>}>
           <Button color="primary" size="small">
             primary button
           </Button>
@@ -146,7 +231,7 @@ export function ThemeEditorModal(props: IProps): React.ReactElement {
           text with error color
         </Typography>
         <br />
-        <TextField value={"Text field"} size="small" />
+        <TextField value={"Text field"} size="small" InputProps={{ readOnly: true }} />
       </Paper>
 
       <Paper sx={{ py: 1, my: 1 }}>
@@ -385,25 +470,47 @@ export function ThemeEditorModal(props: IProps): React.ReactElement {
           fullWidth
           maxRows={10}
           label={"import / export theme"}
-          value={JSON.stringify(customTheme, undefined, 2)}
-          onChange={onThemeChange}
+          value={jsonDraft}
+          error={jsonError !== null}
+          helperText={jsonError ?? undefined}
+          onChange={(event) => {
+            setJsonDraft(event.target.value);
+            if (jsonError !== null) {
+              setJsonError(null);
+            }
+          }}
         />
-        <>
-          <Typography sx={{ my: 1 }}>Backup your theme or share it with others by copying the string above.</Typography>
-          <ThemeCollaborate />
-          <ButtonGroup>
-            <Tooltip title="Reverts all modification back to the default theme. This is permanent.">
-              <Button onClick={() => setTemplateTheme(defaultTheme)} startIcon={<HistoryIcon />}>
-                Revert to Default
-              </Button>
-            </Tooltip>
-            <Tooltip title="Move over to the theme browser's page to use one of our predefined themes.">
-              <Button startIcon={<PaletteSharpIcon />} onClick={() => Router.toPage(Page.ThemeBrowser)}>
-                See more themes
-              </Button>
-            </Tooltip>
-          </ButtonGroup>
-        </>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 1 }}>
+          <Button size="small" onClick={applyJsonTheme}>
+            Apply JSON
+          </Button>
+          <Button size="small" onClick={copyJsonTheme}>
+            {copiedJson ? "Copied JSON!" : "Copy JSON"}
+          </Button>
+        </Box>
+        <Typography sx={{ my: 1 }}>Backup your theme or share it with others by copying the string above.</Typography>
+        <ThemeCollaborate />
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+          <Tooltip title="Reverts all modifications back to the default theme. This is permanent.">
+            <Button onClick={() => setTemplateTheme(defaultTheme)} startIcon={<HistoryIcon />}>
+              Revert to Default
+            </Button>
+          </Tooltip>
+          <Tooltip title="Move over to the theme browser's page to use one of our predefined themes.">
+            <Button
+              startIcon={<PaletteSharpIcon />}
+              onClick={() => {
+                props.onClose();
+                Router.toPage(Page.ThemeBrowser);
+              }}
+            >
+              See more themes
+            </Button>
+          </Tooltip>
+          <Button onClick={props.onClose} sx={{ ml: "auto" }}>
+            Close
+          </Button>
+        </Box>
       </Paper>
     </Modal>
   );

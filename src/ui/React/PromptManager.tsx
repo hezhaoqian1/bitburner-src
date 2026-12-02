@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { EventEmitter } from "../../utils/EventEmitter";
 import { Modal } from "./Modal";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import Select, { SelectChangeEvent } from "@mui/material/Select";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import MenuItem from "@mui/material/MenuItem";
 import { KEY } from "../../utils/KeyboardEventKey";
 import { Terminal } from "../../Terminal";
@@ -19,38 +21,41 @@ interface Prompt {
   pid?: number;
 }
 
+function resolvePromptWithDefaultValue(currentPrompt: Prompt): void {
+  if (["text", "select"].includes(currentPrompt.options?.type ?? "")) {
+    currentPrompt.resolve("");
+  } else {
+    currentPrompt.resolve(false);
+  }
+}
+
 export function PromptManager({ hidden }: { hidden: boolean }): React.ReactElement {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
-
-  const resolveCurrentPromptWithDefaultValue = (currentPrompt: Prompt) => {
-    if (["text", "select"].includes(currentPrompt.options?.type ?? "")) {
-      currentPrompt.resolve("");
-    } else {
-      currentPrompt.resolve(false);
-    }
-  };
+  const promptRef = useRef<Prompt | null>(null);
 
   useEffect(() => {
     return PromptEvent.subscribe((newPrompt: Prompt) => {
-      setPrompt((currentPrompt) => {
-        if (currentPrompt) {
-          resolveCurrentPromptWithDefaultValue(currentPrompt);
-        }
-        return newPrompt;
-      });
+      const previousPrompt = promptRef.current;
+      promptRef.current = newPrompt;
+      setPrompt(newPrompt);
+      if (previousPrompt) {
+        resolvePromptWithDefaultValue(previousPrompt);
+      }
     });
   }, []);
 
   useEffect(() => {
     return PromptCancelEvent.subscribe((pid: number) => {
-      setPrompt((currentPrompt) => {
-        if (currentPrompt && currentPrompt.pid === pid) {
-          return null;
-        }
-        return currentPrompt;
-      });
+      if (promptRef.current && promptRef.current.pid === pid) {
+        promptRef.current = null;
+        setPrompt(null);
+      }
     });
   }, []);
+
+  useEffect(() => {
+    Terminal.nsPromptApiOpen = !hidden && prompt !== null;
+  }, [hidden, prompt]);
 
   useEffect(() => {
     return () => {
@@ -59,11 +64,13 @@ export function PromptManager({ hidden }: { hidden: boolean }): React.ReactEleme
   }, []);
 
   function close(): void {
-    if (prompt === null) {
+    const current = promptRef.current;
+    if (current === null) {
       return;
     }
-    resolveCurrentPromptWithDefaultValue(prompt);
+    promptRef.current = null;
     setPrompt(null);
+    resolvePromptWithDefaultValue(current);
   }
 
   const types: Record<string, (props: IContentProps) => React.ReactElement> = {
@@ -76,20 +83,18 @@ export function PromptManager({ hidden }: { hidden: boolean }): React.ReactEleme
     PromptContent = types[prompt.options.type];
   }
   const resolve = (value: boolean | string): void => {
-    prompt?.resolve(value);
+    const current = promptRef.current;
+    promptRef.current = null;
     setPrompt(null);
+    current?.resolve(value);
   };
-
-  Terminal.nsPromptApiOpen = !hidden && prompt !== null;
 
   return (
     <Modal open={!hidden && prompt !== null} onClose={close}>
       {prompt && (
         <>
-          <pre>
-            <Typography>{prompt.txt}</Typography>
-          </pre>
-          <PromptContent prompt={prompt} resolve={resolve} />
+          <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "break-word", mb: 1 }}>{prompt.txt}</Typography>
+          <PromptContent prompt={prompt} resolve={resolve} cancel={close} />
         </>
       )}
     </Modal>
@@ -99,6 +104,7 @@ export function PromptManager({ hidden }: { hidden: boolean }): React.ReactEleme
 interface IContentProps {
   prompt: Prompt;
   resolve: (value: boolean | string) => void;
+  cancel: () => void;
 }
 
 function PromptMenuBoolean({ resolve }: IContentProps): React.ReactElement {
@@ -106,18 +112,16 @@ function PromptMenuBoolean({ resolve }: IContentProps): React.ReactElement {
   const no = (): void => resolve(false);
 
   return (
-    <>
-      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", paddingTop: "10px" }}>
-        <Button style={{ marginRight: "auto" }} onClick={yes}>
-          Yes
-        </Button>
-        <Button onClick={no}>No</Button>
-      </div>
-    </>
+    <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", pt: 1.25 }}>
+      <Button sx={{ mr: "auto" }} onClick={yes}>
+        Yes
+      </Button>
+      <Button onClick={no}>No</Button>
+    </Box>
   );
 }
 
-function PromptMenuText({ prompt, resolve }: IContentProps): React.ReactElement {
+function PromptMenuText({ prompt, resolve, cancel }: IContentProps): React.ReactElement {
   const [value, setValue] = useState("");
 
   const submit = (): void => {
@@ -133,7 +137,10 @@ function PromptMenuText({ prompt, resolve }: IContentProps): React.ReactElement 
     setValue(event.target.value);
   };
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === KEY.ESC) {
+      return;
+    }
     event.stopPropagation();
 
     if (event.key === KEY.ENTER) {
@@ -143,24 +150,23 @@ function PromptMenuText({ prompt, resolve }: IContentProps): React.ReactElement 
   };
 
   return (
-    <>
-      <div style={{ display: "flex", alignItems: "center", paddingTop: "10px" }}>
-        <TextField
-          autoFocus
-          value={value}
-          onInput={onInput}
-          onKeyDown={onKeyDown}
-          style={{ flex: "1 0 auto" }}
-          InputProps={{
-            endAdornment: <Button onClick={submit}>Confirm</Button>,
-          }}
-        />
-      </div>
-    </>
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, pt: 1.25 }}>
+      <TextField
+        autoFocus
+        value={value}
+        onInput={onInput}
+        onKeyDown={onKeyDown}
+        sx={{ flex: "1 0 auto" }}
+        InputProps={{
+          endAdornment: <Button onClick={submit}>Confirm</Button>,
+        }}
+      />
+      <Button onClick={cancel}>Cancel</Button>
+    </Box>
   );
 }
 
-function PromptMenuSelect({ prompt, resolve }: IContentProps): React.ReactElement {
+function PromptMenuSelect({ prompt, resolve, cancel }: IContentProps): React.ReactElement {
   const [value, setValue] = useState("");
 
   const submit = (): void => {
@@ -189,23 +195,45 @@ function PromptMenuSelect({ prompt, resolve }: IContentProps): React.ReactElemen
   };
 
   if (!Array.isArray(prompt.options?.choices)) {
-    return <Typography>Error: Please provide an array of string choices</Typography>;
+    return (
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 1 }}>
+        <Typography>Error: Please provide an array of string choices</Typography>
+        <Box>
+          <Button onClick={cancel}>Cancel</Button>
+        </Box>
+      </Box>
+    );
   }
 
+  const choices = prompt.options.choices;
+  if (choices.length === 0) {
+    return (
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 1 }}>
+        <Typography variant="body2" color="secondary">
+          No options available.
+        </Typography>
+        <Box>
+          <Button onClick={cancel}>Cancel</Button>
+        </Box>
+      </Box>
+    );
+  }
+
+  const hasSelection = choices.includes(value);
+
   return (
-    <>
-      <div style={{ display: "flex", alignItems: "center", paddingTop: "10px" }}>
-        <Select
-          onChange={onChange}
-          value={prompt.options?.choices.includes(value) ? value : ""}
-          style={{ flex: "1 0 auto" }}
-        >
-          {getItems(prompt.options?.choices || [])}
-        </Select>
-        <Button onClick={submit} disabled={value === ""}>
-          Confirm
-        </Button>
-      </div>
-    </>
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, pt: 1.25 }}>
+      <Select onChange={onChange} value={hasSelection ? value : ""} sx={{ flex: "1 0 auto", minWidth: "160px" }}>
+        {getItems(choices)}
+      </Select>
+      <Tooltip title={!hasSelection ? <Typography>Select an option first</Typography> : ""}>
+        <span>
+          <Button onClick={submit} disabled={!hasSelection}>
+            Confirm
+          </Button>
+        </span>
+      </Tooltip>
+      <Button onClick={cancel}>Cancel</Button>
+    </Box>
   );
 }

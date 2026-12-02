@@ -10,6 +10,7 @@ import { MultiplierButtons } from "./MultiplierButtons";
 import { PlayerInfo } from "./PlayerInfo";
 import { PurchaseButton } from "./PurchaseButton";
 import { PurchaseMultipliers } from "../data/Constants";
+import { getHashCapacityStatus } from "../hacknetGuidance";
 
 import {
   getCostOfNextHacknetNode,
@@ -22,10 +23,10 @@ import { Player } from "@player";
 import { GetServer } from "../../Server/AllServers";
 
 import Typography from "@mui/material/Typography";
-import Grid from "@mui/material/Grid";
 import Button from "@mui/material/Button";
 import { Box } from "@mui/material";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { formatNumber } from "../../ui/formatNumber";
 
 /** Root React Component for the Hacknet Node UI */
 export function HacknetRoot(): React.ReactElement {
@@ -44,18 +45,22 @@ export function HacknetRoot(): React.ReactElement {
   let totalProduction = 0;
   for (let i = 0; i < Player.hacknetNodes.length; ++i) {
     const node = Player.hacknetNodes[i];
-    if (hasHacknetServers()) {
+    if (hasServers) {
       if (node instanceof HacknetNode) throw new Error("node was hacknet node"); // should never happen
       const hserver = GetServer(node);
       if (!(hserver instanceof HacknetServer)) throw new Error("node was not hacknet server"); // should never happen
       if (hserver) {
-        totalProduction += hserver.hashRate;
+        if (Number.isFinite(hserver.hashRate) && hserver.hashRate > 0) {
+          totalProduction += hserver.hashRate;
+        }
       } else {
         console.warn(`Could not find Hacknet Server object in AllServers map (i=${i})`);
       }
     } else {
       if (typeof node === "string") throw new Error("node was ip string"); // should never happen
-      totalProduction += node.moneyGainRatePerSecond;
+      if (Number.isFinite(node.moneyGainRatePerSecond) && node.moneyGainRatePerSecond > 0) {
+        totalProduction += node.moneyGainRatePerSecond;
+      }
     }
   }
 
@@ -64,13 +69,8 @@ export function HacknetRoot(): React.ReactElement {
     rerender();
   }
 
-  // Cost to purchase a new Hacknet Node
-  let purchaseCost;
-  if (hasHacknetServers()) {
-    purchaseCost = getCostOfNextHacknetServer();
-  } else {
-    purchaseCost = getCostOfNextHacknetNode();
-  }
+  // Cost to purchase a new Hacknet Node / Server
+  const purchaseCost = hasServers ? getCostOfNextHacknetServer() : getCostOfNextHacknetNode();
 
   // onClick event handlers for purchase multiplier buttons
   const purchaseMultiplierOnClicks = [
@@ -82,7 +82,7 @@ export function HacknetRoot(): React.ReactElement {
 
   // HacknetNode components
   const nodes = Player.hacknetNodes.map((node: string | HacknetNode) => {
-    if (hasHacknetServers()) {
+    if (hasServers) {
       if (node instanceof HacknetNode) throw new Error("node was hacknet node"); // should never happen
       const hserver = GetServer(node);
       if (hserver == null) {
@@ -105,10 +105,14 @@ export function HacknetRoot(): React.ReactElement {
     }
   });
 
+  const hashStatus = hasServers
+    ? getHashCapacityStatus(Player.hashManager.hashes, Player.hashManager.capacity, totalProduction)
+    : null;
+
   return (
-    <Box sx={{ pr: { md: "180px" } }}>
-      <Typography variant="h4">Hacknet {hasHacknetServers() ? "Servers" : "Nodes"}</Typography>
-      <GeneralInfo hasHacknetServers={hasHacknetServers()} />
+    <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
+      <Typography variant="h4">Hacknet {hasServers ? "Servers" : "Nodes"}</Typography>
+      <GeneralInfo hasHacknetServers={hasServers} />
 
       <br />
 
@@ -116,31 +120,45 @@ export function HacknetRoot(): React.ReactElement {
 
       <br />
 
-      {hasHacknetServers() && (
-        <>
-          {/* 
+      {hasServers && hashStatus !== null && (
+        <Box sx={{ mb: 1.5 }}>
+          {/*
           The usage of focusRipple in this button is intentional. Without it, after closing the modal by pressing the
           Esc button, this button has a weird ripple effect (only on Chrome).
           The documentation says that focusRipple is false by default, but I have to explicitly set it to false to fix
           this weird ripple effect.
           */}
           <Button focusRipple={false} onClick={() => setOpen(true)}>
-            Spend Hashes on Upgrades
+            Spend Hashes on Upgrades ({formatNumber(hashStatus.hashes, 2)} / {formatNumber(hashStatus.capacity, 2)}
+            {hashStatus.isFull ? " · Full" : ""})
           </Button>
-          <br />
-        </>
+        </Box>
       )}
 
-      <Grid container spacing={2}>
-        <Grid item xs={6}>
-          <PurchaseButton cost={purchaseCost} multiplier={purchaseMultiplier} onClick={handlePurchaseButtonClick} />
-        </Grid>
-        <Grid item xs={6}>
-          <MultiplierButtons onClicks={purchaseMultiplierOnClicks} purchaseMultiplier={purchaseMultiplier} />
-        </Grid>
-      </Grid>
+      <Box
+        sx={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1.5,
+          my: 1.5,
+        }}
+      >
+        <PurchaseButton cost={purchaseCost} multiplier={purchaseMultiplier} onClick={handlePurchaseButtonClick} />
+        <MultiplierButtons onClicks={purchaseMultiplierOnClicks} purchaseMultiplier={purchaseMultiplier} />
+      </Box>
 
-      <Box sx={{ display: "grid", width: "100%", gridTemplateColumns: "repeat(auto-fit, 30em)" }}>{nodes}</Box>
+      <Box
+        sx={{
+          display: "grid",
+          width: "100%",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 28em), 1fr))",
+          gap: 1.5,
+        }}
+      >
+        {nodes}
+      </Box>
       {hasServers && open && <HashUpgradeModal open={open} onClose={handleCloseModal} />}
     </Box>
   );
