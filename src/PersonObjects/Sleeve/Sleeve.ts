@@ -385,6 +385,9 @@ export class Sleeve extends Person implements SleevePerson {
     this.applyAugmentation(aug);
     this.augmentations.push({ name: aug.name, level: 1 });
     this.updateSkillLevels();
+    if (aug.name === AugmentationName.ZOE && Player && Player.sleeves.includes(this)) {
+      Player.applyEntropy(Player.entropy);
+    }
   }
 
   /** Called on every sleeve for a Source File Prestige */

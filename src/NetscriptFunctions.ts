@@ -950,12 +950,12 @@ export const ns: InternalAPI<NSFull> = {
       levelCost: Player.mults.hacknet_node_level_cost,
     };
   },
-  getBitNodeMultipliers: (ctx, _n = Player.bitNodeN, _lvl = Player.activeSourceFileLvl(Player.bitNodeN) + 1) => {
+  getBitNodeMultipliers: (ctx, _n = Player.bitNodeN, _lvl?) => {
     if (!canAccessBitNodeFeature(5)) {
       throw helpers.errorMessage(ctx, "Requires Source-File 5 to run.");
     }
     const n = helpers.positiveInteger(ctx, "n", _n);
-    const lvl = helpers.positiveInteger(ctx, "lvl", _lvl);
+    const lvl = helpers.positiveInteger(ctx, "lvl", _lvl ?? Player.activeSourceFileLvl(n) + 1);
     if (!validBitNodes.includes(n)) {
       throw new Error(`Invalid BitNode: ${n}.`);
     }
@@ -1088,7 +1088,11 @@ export const ns: InternalAPI<NSFull> = {
   serverExists: (ctx, _host) => {
     const host = helpers.string(ctx, "host", _host);
     const server = GetServer(host);
-    return server !== null && (server.serversOnNetwork.length > 0 || server instanceof DarknetServer);
+    return (
+      server !== null &&
+      (server.serversOnNetwork.length > 0 ||
+        (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb))
+    );
   },
   fileExists: (ctx, _filename, _host?) => {
     const filename = helpers.string(ctx, "filename", _filename);

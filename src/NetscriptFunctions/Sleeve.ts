@@ -14,7 +14,6 @@ import { lazyCancellableWorkerPromise } from "../Netscript/WorkerPromise";
 import { getAugCost } from "../Augmentation/AugmentationHelpers";
 import { Factions } from "../Faction/Factions";
 import { SleeveWorkType } from "../PersonObjects/Sleeve/Work/Work";
-import { canAccessBitNodeFeature } from "../BitNode/BitNodeUtils";
 import { Crimes } from "../Crime/Crimes";
 import {
   getSleeveCost,
@@ -49,15 +48,6 @@ export const checkSleeveNumber = function (ctx: NetscriptContext, sleeveNumber: 
 };
 
 export function NetscriptSleeve(): InternalAPI<NetscriptSleeve> {
-  const checkSleeveAPIAccess = function (ctx: NetscriptContext) {
-    if (!canAccessBitNodeFeature(10)) {
-      throw helpers.errorMessage(
-        ctx,
-        "You do not have access to the Sleeve API. This is either because you are not in BitNode-10 or because you do not have Source-File 10.",
-      );
-    }
-  };
-
   const checkSleeveNumber = function (ctx: NetscriptContext, sleeveNumber: number) {
     if (sleeveNumber >= Player.sleeves.length || sleeveNumber < 0) {
       const msg = `Invalid sleeve number: ${sleeveNumber}`;
