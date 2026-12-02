@@ -260,16 +260,26 @@ export function loadAllRunningScripts(): void {
 
       const rsList = server.savedScripts;
       server.savedScripts = undefined;
-      if (skipScriptLoad || !rsList) {
+      if (skipScriptLoad) {
         // Start game with no scripts
         continue;
       }
       if (server.hostname === "home") {
-        // Push autoexec script onto the front of the list
-        const runningScript = createAutoexec(server);
-        if (runningScript) {
-          rsList.unshift(runningScript);
+        // Launch autoexec script without attributing offline production to it
+        const autoexecScript = createAutoexec(server);
+        if (autoexecScript) {
+          try {
+            startWorkerScript(autoexecScript, server);
+          } catch (error) {
+            console.error(
+              `Failed to load autoexec script '${autoexecScript.filename}' on server '${server.hostname}':`,
+              error,
+            );
+          }
         }
+      }
+      if (!rsList) {
+        continue;
       }
       for (const runningScript of rsList) {
         try {

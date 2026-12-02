@@ -424,9 +424,15 @@ export class Sleeve extends Person implements SleevePerson {
    * transferred to all other sleeves
    */
   process(numCycles = 1): void {
+    if (!Number.isFinite(this.storedCycles) || this.storedCycles < 0) {
+      this.storedCycles = 0;
+    }
+    if (!Number.isFinite(numCycles) || numCycles <= 0) {
+      return;
+    }
     // Only process once every second (5 cycles)
     const CyclesPerSecond = 1000 / CONSTANTS.MilliPerCycle;
-    this.storedCycles += numCycles;
+    this.storedCycles = Math.min(Number.MAX_SAFE_INTEGER, this.storedCycles + numCycles);
     if (this.storedCycles < CyclesPerSecond || !this.currentWork) return;
     const cyclesUsed = Math.min(this.storedCycles, 15);
     this.shock = Math.max(
@@ -434,7 +440,7 @@ export class Sleeve extends Person implements SleevePerson {
       this.shock - 0.0001 * calculateIntelligenceBonus(this.skills.intelligence, 0.75) * cyclesUsed,
     );
     this.currentWork.process(this, cyclesUsed);
-    this.storedCycles -= cyclesUsed;
+    this.storedCycles = Math.max(0, this.storedCycles - cyclesUsed);
   }
 
   shockRecovery(): boolean {
