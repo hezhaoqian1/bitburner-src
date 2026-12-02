@@ -1,5 +1,7 @@
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import { hasTextExtension } from "../../Paths/TextFilePath";
 import { ContentFile, ContentFilePath, allContentFiles } from "../../Paths/ContentFile";
 import { Settings } from "../../Settings/Settings";
@@ -418,6 +420,17 @@ export function grep(args: (string | number | boolean)[], server: BaseServer): u
 
   const [otherArgs, options, params] = new Args(args).splitOptsAndArgs();
   if (options.isHelp) return help(["grep"]);
+  const touchesServerFiles = !options.isPipeIn || params.outfile !== "" || options.isSearchAll || otherArgs.length > 1;
+  if (touchesServerFiles && server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!server.hasAdminRights) {
+      return Terminal.error(
+        `You do not have admin rights on Darknet server '${server.hostname}'. Authenticate with it first.`,
+      );
+    }
+    if (!(server.maxRam > 0)) {
+      return Terminal.error(`Cannot access files on frozen or offline Darknet server '${server.hostname}'.`);
+    }
+  }
   if (!otherArgs.length) return Terminal.error(ERR.noArgs);
 
   const contextParams: Array<[string, string]> = [

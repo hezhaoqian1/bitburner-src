@@ -533,6 +533,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         throw helpers.errorMessage(ctx, "Cannot backdoor this kind of server.");
       }
       const server = baseserver;
+      const targetHostname = server.hostname;
       const installTime = (calculateHackingTime(server, Player) / 4) * 1000;
 
       if (server instanceof Server) {
@@ -543,18 +544,24 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
         }
       } else {
         if (server.purchasedByPlayer) {
-          throw helpers.errorMessage(ctx, `Cannot backdoor ${server.hostname} server because it is your server`);
+          throw helpers.errorMessage(ctx, `Cannot backdoor ${targetHostname} server because it is your server`);
         }
         if (!server.hasAdminRights) {
           throw helpers.errorMessage(
             ctx,
-            `Cannot backdoor Darknet server '${server.hostname}' because you do not have admin rights. Authenticate with it first.`,
+            `Cannot backdoor Darknet server '${targetHostname}' because you do not have admin rights. Authenticate with it first.`,
+          );
+        }
+        if (targetHostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+          throw helpers.errorMessage(
+            ctx,
+            `Cannot backdoor Darknet server '${targetHostname}' because it is frozen or offline.`,
           );
         }
         if (server.requiredHackingSkill && server.requiredHackingSkill > Player.skills.hacking) {
           throw helpers.errorMessage(
             ctx,
-            `Cannot backdoor ${server.hostname} server because your hacking skill (${Player.skills.hacking}) is not high enough (requires ${server.requiredHackingSkill}).`,
+            `Cannot backdoor ${targetHostname} server because your hacking skill (${Player.skills.hacking}) is not high enough (requires ${server.requiredHackingSkill}).`,
           );
         }
       }
@@ -569,14 +576,20 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       }
       helpers.log(
         ctx,
-        () => `Installing backdoor on '${server.hostname}' in ${convertTimeMsToTimeElapsedString(installTime, true)}`,
+        () => `Installing backdoor on '${targetHostname}' in ${convertTimeMsToTimeElapsedString(installTime, true)}`,
       );
 
       return helpers.netscriptDelay(ctx, installTime).then(function () {
-        if (server instanceof DarknetServer && (!server.hasAdminRights || GetServer(server.hostname) !== server)) {
+        if (
+          server instanceof DarknetServer &&
+          (server.hostname !== targetHostname ||
+            GetServer(targetHostname) !== server ||
+            !server.hasAdminRights ||
+            (targetHostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)))
+        ) {
           throw helpers.errorMessage(
             ctx,
-            `Failed to install backdoor on '${server.hostname}' because admin rights or server connection were lost.`,
+            `Failed to install backdoor on '${targetHostname}' because admin rights or server connection were lost.`,
           );
         }
         helpers.log(ctx, () => `Successfully installed backdoor on '${server.hostname}'`);
