@@ -5,30 +5,46 @@ import { getErrorMessageWithStackAndCause } from "./ErrorHelper";
 
 import { DisplayError } from "../ErrorHandling/DisplayError";
 
+function safeFormatUnknownValue(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "symbol") {
+    return value.toString();
+  }
+  try {
+    return String(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
+}
+
 /** Generate an error dialog when workerscript is known */
 export function handleUnknownError(e: unknown, ws: WorkerScript | null = null, initialText = "") {
   if (e instanceof ScriptDeath) {
     // No dialog for ScriptDeath
     return;
   }
-  if (ws && typeof e === "string") {
-    /**
-     * - Attempt to strip out the error type, if present.
-     * - Extract error text by skipping:
-     *   - Error type
-     *   - Script name and PID
-     *
-     * Error example:
-     * "RUNTIME ERROR\ntest.js@home (PID - 1)\n\ngetServer: Invalid hostname: 'invalid'\n\nStack:\ntest.js:L5@main"
-     *
-     * - errorType: "RUNTIME"
-     * - errorText: "getServer: Invalid hostname: 'invalid'\n\nStack:\ntest.js:L5@main"
-     */
-    const errorType = e.match(/^(\w+) ERROR/)?.[1];
-    if (errorType) {
-      const errorText = e.split(/\n/).slice(3).join("\n");
-      DisplayError(initialText + errorText, errorType, ws);
-      return;
+  if (typeof e === "string") {
+    if (ws) {
+      /**
+       * - Attempt to strip out the error type, if present.
+       * - Extract error text by skipping:
+       *   - Error type
+       *   - Script name and PID
+       *
+       * Error example:
+       * "RUNTIME ERROR\ntest.js@home (PID - 1)\n\ngetServer: Invalid hostname: 'invalid'\n\nStack:\ntest.js:L5@main"
+       *
+       * - errorType: "RUNTIME"
+       * - errorText: "getServer: Invalid hostname: 'invalid'\n\nStack:\ntest.js:L5@main"
+       */
+      const errorType = e.match(/^(\w+) ERROR/)?.[1];
+      if (errorType) {
+        const errorText = e.split(/\n/).slice(3).join("\n");
+        DisplayError(initialText + errorText, errorType, ws);
+        return;
+      }
     }
     DisplayError(initialText + e, "RUNTIME", ws);
   } else if (e instanceof SyntaxError) {
@@ -49,10 +65,12 @@ export function handleUnknownError(e: unknown, ws: WorkerScript | null = null, i
      */
     console.error(e);
     DisplayError(initialText + getErrorMessageWithStackAndCause(e), getErrorType(e.stack) ?? "RUNTIME", ws);
-  } else if (typeof e !== "string") {
+  } else {
     console.error("Unexpected error:", e);
     const msg = `Unexpected type of error thrown. This error was likely thrown manually within a script.
-        Error has been logged to the console.\n\nType of error: ${typeof e}\nValue of error: ${e}`;
+        Error has been logged to the console.\n\nType of error: ${typeof e}\nValue of error: ${safeFormatUnknownValue(
+      e,
+    )}`;
     DisplayError(msg, "UNKNOWN", ws);
   }
 }
@@ -60,7 +78,7 @@ export function handleUnknownError(e: unknown, ws: WorkerScript | null = null, i
 /** Use this handler to handle the error when we call getSaveData function or getSaveInfo function */
 export function handleGetSaveDataInfoError(error: unknown, fromGetSaveInfo = false) {
   console.error(error);
-  let errorMessage = `Cannot get save ${fromGetSaveInfo ? "info" : "data"}. Error: ${error}.`;
+  let errorMessage = `Cannot get save ${fromGetSaveInfo ? "info" : "data"}. Error: ${safeFormatUnknownValue(error)}.`;
   if (error instanceof RangeError) {
     errorMessage += " This may be because the save data is too large.";
   }

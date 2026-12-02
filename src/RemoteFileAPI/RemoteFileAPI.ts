@@ -25,6 +25,7 @@ export function closeRemoteFileApiConnection(): void {
     return;
   }
   server.stopConnection();
+  server = undefined;
 }
 
 export function isRemoteFileApiConnectionLive(): boolean {

@@ -32,6 +32,7 @@ export class Remote {
     // connection will retry on its own if needed.
     timeOutIds.forEach((id) => window.clearTimeout(id));
     timeOutIds.clear();
+    this.reconnecting = false;
 
     if (this.connection) {
       this.connection.intentionallyClosed = true;
@@ -49,8 +50,10 @@ export class Remote {
     try {
       this.connection = new WebSocket(address);
     } catch (error) {
+      this.reconnecting = false;
       console.error(error);
       showErrorMessage(address, String(error));
+      RemoteFileApiConnectionEvents.emit("Offline");
       return;
     }
 
@@ -65,6 +68,7 @@ export class Remote {
 
     this.connection.addEventListener("open", () => {
       successfullyConnected = true;
+      this.reconnecting = false;
 
       SnackbarEvents.emit(
         `Remote API connection established on ${this.ipaddr}:${this.port}`,
@@ -115,22 +119,75 @@ export class Remote {
   }
 }
 
-function handleMessageEvent(this: WebSocket, e: MessageEvent): void {
-  /**
-   * Validating e.data and the result of JSON.parse() is too troublesome, so we typecast them here. If the data is
-   * invalid, it means the RFA "client" (the tool that the player is using) is buggy, but that's not our problem.
-   */
-  const msg = JSON.parse(e.data as string) as RFARequest;
+function safeSend(ws: WebSocket, payload: string): void {
+  if (ws.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  try {
+    ws.send(payload);
+  } catch (error) {
+    console.error(error);
+  }
+}
 
-  if (!msg.method || !RFARequestHandler[msg.method]) {
-    const response = new RFAErrorResponse({ error: "Unknown message received", id: msg.id });
-    this.send(JSON.stringify(response));
+function handleMessageEvent(this: WebSocket, e: MessageEvent): void {
+  let rawMsg: unknown;
+  try {
+    if (typeof e.data !== "string") {
+      throw new Error("Invalid Remote File API message payload");
+    }
+    rawMsg = JSON.parse(e.data);
+  } catch (error) {
+    console.error(error);
+    const response = new RFAErrorResponse({
+      error: error instanceof Error ? error.message : String(error),
+      id: -1,
+    });
+    safeSend(this, JSON.stringify(response));
     return;
   }
-  const response = RFARequestHandler[msg.method](msg);
-  if (response instanceof Promise) {
-    void response.then((data) => this.send(JSON.stringify(data)));
+
+  if (typeof rawMsg !== "object" || rawMsg === null || Array.isArray(rawMsg)) {
+    const response = new RFAErrorResponse({ error: "Invalid Remote File API message object", id: -1 });
+    safeSend(this, JSON.stringify(response));
     return;
   }
-  this.send(JSON.stringify(response));
+
+  const msg = rawMsg as RFARequest;
+  const msgId = typeof msg.id === "number" ? msg.id : -1;
+
+  if (
+    typeof msg.method !== "string" ||
+    !Object.hasOwn(RFARequestHandler, msg.method) ||
+    typeof RFARequestHandler[msg.method] !== "function"
+  ) {
+    const response = new RFAErrorResponse({ error: "Unknown message received", id: msgId });
+    safeSend(this, JSON.stringify(response));
+    return;
+  }
+
+  try {
+    const response = RFARequestHandler[msg.method](msg);
+    if (response instanceof Promise) {
+      void response
+        .then((data) => safeSend(this, JSON.stringify(data)))
+        .catch((error: unknown) => {
+          console.error(error);
+          const errResp = new RFAErrorResponse({
+            error: error instanceof Error ? error.message : String(error),
+            id: msgId,
+          });
+          safeSend(this, JSON.stringify(errResp));
+        });
+      return;
+    }
+    safeSend(this, JSON.stringify(response));
+  } catch (error) {
+    console.error(error);
+    const errResp = new RFAErrorResponse({
+      error: error instanceof Error ? error.message : String(error),
+      id: msgId,
+    });
+    safeSend(this, JSON.stringify(errResp));
+  }
 }
