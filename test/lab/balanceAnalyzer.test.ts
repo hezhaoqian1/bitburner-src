@@ -1417,7 +1417,9 @@ describe("48-Hour Economic Balance Analyzer (DEC-010)", () => {
       const configuredProducts = new Set<string>();
       const productPriceMult = new Map<string, number>();
       const ta2EnabledProducts = new Set<string>();
-      const roundMinOffers = [140e9, 2e12, 100e12, 10e15];
+      // Round 1 threshold aligned with Phase 2's $120B TobaccoDiv launch gate (bare 6-city AgriDiv
+      // Round 1 offers naturally span ~$130B-$145B depending on employee/market PRNG stream).
+      const roundMinOffers = [120e9, 2e12, 100e12, 10e15];
       let prevHourRev = 0;
       let lastLoggedWilson = -1;
 

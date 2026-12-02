@@ -153,51 +153,57 @@ interface GoldenRecord {
  */
 const GOLDEN_HASHES: GoldenRecord = {
   syntheticEndgame100Ticks: {
-    // Updated in Audit Wave Q12-B (`FactionHelpers.joinFaction`, Q12-CF-1): Scenario A's setup
-    // loops `joinFaction` over both mutual enemies `Sector-12` and `Volhaven` (lines 387–395).
-    // Previously `joinFaction(Volhaven)` bypassed `Volhaven.isBanned === true`; it now cleanly
-    // refuses the banned enemy faction. All 6 other Scenario A subsystem hashes, `hotPathDigest`,
-    // and 100% of Scenario B (`v3.0.1.gz`) remained bit-for-bit identical (prior hashes:
-    // `PlayerSave`: `6478e8e10e84a7094576551cc6d09ad974173e013882f7020490b3d113259f05`,
-    // `FactionsSave`: `70f8434f18054d18eb6d63bb4d11378e35744cccb0df3a9da5700bbdaae4dca0`).
-    PlayerSave: "eaecf89616d43cc6e59bbca0a7ea2941ab41d934985f282572f7fa0e496f5cc7",
-    AllServersSave: "442c14072afb3c01ad1f3720061d4207c02903df2192077e318737f5e27c72a0",
+    // Updated after Darknet seeding fixes in Wave Q17-B (`8439e9d`, `NetworkGenerator.ts` `populateDarknet`
+    // row-0/1 occupied-slot count) and Wave Q20-C (`18d9d08`, `NetworkMovement.ts` `addLowLevelServersRecursive`
+    // excluding `depth === -1` servers and adding `return;` after row-0 recursion). Both fixes seed the
+    // missing low-level Darknet servers during `b1tflum3(1)`, changing Darknet server entries in
+    // `AllServersSave` / `hotPathDigest.allHosts` and advancing the shared seeded `Math.random()` stream
+    // for subsequent Gang/Stock/Player ticks. `CompaniesSave`, `DarknetSave`, `FactionsSave`, and
+    // `StaneksGiftSave` stayed 100% bit-for-bit identical, and reverting solely those two Darknet files
+    // restores all 10 prior digests bit-for-bit (prior hashes:
+    // `PlayerSave`: `eaecf89616d43cc6e59bbca0a7ea2941ab41d934985f282572f7fa0e496f5cc7`,
+    // `AllServersSave`: `442c14072afb3c01ad1f3720061d4207c02903df2192077e318737f5e27c72a0`,
+    // `AllGangsSave`: `ea26481da185b78fbe7db8466eaf423b72fd15a1d5742e6571c4fcbce5038a30`,
+    // `StockMarketSave`: `b376e49c1a21c6b5f232baadded72942357a88363aee66197b4a5d7b94e64df1`,
+    // `hotPathDigest`: `a7860bd271b4cc9051259fc53981e2a669d67efc924eb1decd1baad3dbc3748b`,
+    // `overallStateHash`: `b2b88f52bfdf16790680ed3f4fb40231edcdc1f859628ba8233c2a67662dde21`).
+    PlayerSave: "c64266dd4d67f58ab834d172ae81725c400ba3096aa0e091eb77f15636de65c2",
+    AllServersSave: "dbd262ccdd660b2932c9cbf3a50ec0762fb171642534bca2ff681403b25cc7c6",
     FactionsSave: "cbeba87757044962fa01bbe679cc663d956bd6a3950ad7602797b437797dc3cb",
-    // Updated in Audit Wave Q12-A (`Work/Formulas.ts` `calculateCompanyWorkStats`, Q12-SW-2):
-    // Scenario A sets SF15 = 3 (`Player.exp.charisma = 1e8`) with Sleeves 1/4/7 doing
-    // `SleeveCompanyWork` (`MegaCorp`, `ECorp`, `KuaiGongInternational`). Previously `sf15Mult`
-    // was passed as a dead `repMult` arg and dropped on line 156; those 3 companies now receive
-    // the documented SF15 L2 charisma reputation multiplier (`BitNode.tsx:549`). All 7 other
-    // Scenario A subsystem hashes, `hotPathDigest`, and 100% of Scenario B (`v3.0.1.gz`)
-    // remained bit-for-bit identical (prior hash: `5b3701dbfb6c467a47f7a1ac403326fa3936c64279ddd96992197a0b29dcb6aa`).
     CompaniesSave: "289c7b60d1a036f4f636ad353e42a8bc19d1d52f6960fc2575d006227addf209",
-    AllGangsSave: "ea26481da185b78fbe7db8466eaf423b72fd15a1d5742e6571c4fcbce5038a30",
-    StockMarketSave: "b376e49c1a21c6b5f232baadded72942357a88363aee66197b4a5d7b94e64df1",
+    AllGangsSave: "1490e1ab465c5faf9604627bd56802aa922ddbd7cef4e0259f00889d8e23cdb5",
+    StockMarketSave: "bb087ca4ada3e5b3ba0ba5f222a69cb8bb5ca03847f12791ef149cf8109864fe",
     DarknetSave: "74755b486abd56213486deb64baea1336e46afcbd639c28aefde39a05bad5fe0",
     StaneksGiftSave: "2fa2209b582cef40608fbf9b73e8708b504a7dad0148d82a9e856210f77b0dee",
-    hotPathDigest: "a7860bd271b4cc9051259fc53981e2a669d67efc924eb1decd1baad3dbc3748b",
-    overallStateHash: "b2b88f52bfdf16790680ed3f4fb40231edcdc1f859628ba8233c2a67662dde21",
+    hotPathDigest: "baa1ede15d8d5c662484407e0a1d5590c81f68f77de8434c6aa7abb4d2f52954",
+    overallStateHash: "704aa13c157917c86d8494d6145d4af43c32ec0b10838cda0ee4b0e0d3c0bf03",
   },
   legacyV301Save100Ticks: {
-    PlayerSave: "a165ba2ebf47fd31ea6bb19b0925fe98352b96a2015c226e238b2d038c34dbe5",
-    // Updated at Commit #24 (`a2f30a8`, PR #5A `APIBreak.ts`): the sole script `home/foo.js` in
-    // `v3.0.1.gz` now preserves its genuine saved `metadata.mtime` (1788791715740) instead of being
-    // rewritten to `startTimeMs` (1712100000000); all 7 other subsystem hashes + `hotPathDigest`
-    // remained 100% bit-identical at `a2f30a8` (prior hash: `f9b878798b14e0515a743d15444fc4aab287609294e030488e57902d0825a0ea`).
-    AllServersSave: "c4889be2b99bdc977ef339e2d6f418752fb309f256c40b9944b608bbecc910b5",
-    // Updated in Audit Wave R1A (`loadFactions` reset fix, Bug 1.1): previously `loadFactions()`
-    // never reset `Factions[name].discovery` before loading, so Scenario A's joined factions leaked
-    // `discovery: "known"` into Scenario B's `v3.0.1.gz` save (`1d7055b8...`). Running Scenario B
-    // standalone on a clean process produces `dfcc08a4...` identically; all 7 other subsystem hashes,
-    // `hotPathDigest`, and 100% of Scenario A remained bit-for-bit identical.
+    // Updated after Wave Q20-C (`18d9d08`, `NetworkMovement.ts` `addLowLevelServersRecursive`):
+    // `v3.0.1.gz` contains 9 `depth === -1` servers (`darkweb` + 8 labyrinth), 3 `depth === 0` servers,
+    // and 15 `depth 0..3` servers. Previously `loadDarknet() -> balanceDarknetServers()` miscounted
+    // the 9 `depth === -1` servers toward low-level density (`(15+2+9)/60 = 0.433 >= 0.3`) and stopped
+    // after adding 2 row-0 servers; it now sees `(15+2)/60 = 0.283 < 0.3` and seeds 2 additional
+    // low-level servers, shifting `AllServersSave`, `hotPathDigest.allHosts`, and the subsequent
+    // seeded `Math.random()` stream for Gang/Stock/Player ticks. `CompaniesSave`, `DarknetSave`,
+    // `FactionsSave`, and `StaneksGiftSave` stayed 100% bit-for-bit identical, and reverting solely
+    // `NetworkMovement.ts` restores all 10 prior digests bit-for-bit (prior hashes:
+    // `PlayerSave`: `a165ba2ebf47fd31ea6bb19b0925fe98352b96a2015c226e238b2d038c34dbe5`,
+    // `AllServersSave`: `c4889be2b99bdc977ef339e2d6f418752fb309f256c40b9944b608bbecc910b5`,
+    // `AllGangsSave`: `64b526c59b91b39f925ecb9f5b2fc4a87c2eeddad5907178a450769e7507200b`,
+    // `StockMarketSave`: `7593be911550a1d9414c707e406e0926ad8f87848b54d01f65f367c5d72aa832`,
+    // `hotPathDigest`: `2048c1482a80e74b80ef76b8a71fe0d112551e0558ca9ab3f2183573eac56a69`,
+    // `overallStateHash`: `3ae52f1d35dde9cbb0bf27ed234cf1f7ccfbf49834993f9fe4a716600b8afe66`).
+    PlayerSave: "0c284fb2b8ef7d9cb460c22ddfd8d0212d1d7ba230c7692d772b25682b8131d0",
+    AllServersSave: "cba3c2f6eeceeeb0af49299bd5977f3608e86b8d9b445fbcdf5c013d10464a4c",
     FactionsSave: "dfcc08a4a83ba5d0313bec1b9373c6ef4a3693454315252a0f7950e15aeb3d85",
     CompaniesSave: "d2a52a77916bf179788a6126a011e3fa85749e073a8221943e859b7082e40c32",
-    AllGangsSave: "64b526c59b91b39f925ecb9f5b2fc4a87c2eeddad5907178a450769e7507200b",
-    StockMarketSave: "7593be911550a1d9414c707e406e0926ad8f87848b54d01f65f367c5d72aa832",
+    AllGangsSave: "3aacea7a24cf30e28626f5e578f327c13f89b5e602f0f77f4853d6c036dd7470",
+    StockMarketSave: "4ef08c62fc161c05a3e74eefe91601fdb9e341f7365ef66947f06b53ccfa2f64",
     DarknetSave: "8735fbf26db357e9d733e0d9a6d03496a3a3a808fbae11994732e4de5f3b2961",
     StaneksGiftSave: "0041a2763f9e1a8093ec54f358c95a0e8a835a7ef3f52b64cd261a169938eaec",
-    hotPathDigest: "2048c1482a80e74b80ef76b8a71fe0d112551e0558ca9ab3f2183573eac56a69",
-    overallStateHash: "3ae52f1d35dde9cbb0bf27ed234cf1f7ccfbf49834993f9fe4a716600b8afe66",
+    hotPathDigest: "25c7b42398b39622b945802d14fec294000316dcc26a7a0c98d8d712c6d3f3a4",
+    overallStateHash: "93d1af962bd0312c7fd5e9854417cb859ca77f1c261019d54f090165f1c77ba6",
   },
 };
 

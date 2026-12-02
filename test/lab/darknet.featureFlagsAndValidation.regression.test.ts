@@ -759,10 +759,11 @@ describe("Darknet Convergence PR-D1 (DEC-027) — Feature Flags, Layer-2 Metadat
         const nsHome = getNS(SpecialServers.Home);
         const nsLabNeighbor = getNS(labNeighborHost);
 
-        // Flag OFF: no Site #6 crash ("Server home is not a darknet server."), vanilla behavior reaches moveDarknetServer
+        // Flag OFF: no Site #6 crash ("Server home is not a darknet server."), reaches moveDarknetServer
+        // which refuses to move darkweb (exceptionAlert x1) and reports Forbidden (Wave Q17-B migrated check)
         const offResult = await nsHome.dnet.induceServerMigration(darkweb.ip);
-        expect(offResult.success).toStrictEqual(true);
-        expect(offResult.code).toStrictEqual(ResponseCodeEnum.Success);
+        expect(offResult.success).toStrictEqual(false);
+        expect(offResult.code).toStrictEqual(ResponseCodeEnum.Forbidden);
         expect(exceptionAlertSpy).toHaveBeenCalledTimes(1);
 
         // Flag OFF on corrupted lab from unconnected home returns DirectConnectionRequired (vanilla)
