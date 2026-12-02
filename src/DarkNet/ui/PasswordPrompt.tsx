@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState, useRef } from "react";
-import { Button, Container, Card, TextField, Typography } from "@mui/material";
+import { Box, Button, Container, Card, TextField, Typography } from "@mui/material";
+import { Player } from "@player";
 import { getPasswordType } from "../controllers/ServerGenerator";
 import { dnetStyles } from "./dnetStyles";
 import type { DarknetResult } from "@nsdefs";
@@ -40,17 +41,15 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
   if (isLabServer && !canEnterLabManually) {
     return (
       <>
-        <div className={classes.inlineFlexBox}>
-          <div style={{ width: "50%", marginLeft: "60%" }}>
-            <Container disableGutters>
-              <div style={{ color: Settings.theme.maplocation }}>
-                <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>
-                  <span className={classes.serverDetailsText}>Required charisma:</span> {server.requiredCharismaSkill}
-                </pre>
-              </div>
-            </Container>
-          </div>
-        </div>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", width: "100%" }}>
+          <Container disableGutters sx={{ width: "auto", mx: 0 }}>
+            <div style={{ color: Settings.theme.maplocation }}>
+              <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>
+                <span className={classes.serverDetailsText}>Required charisma:</span> {server.requiredCharismaSkill}
+              </pre>
+            </div>
+          </Container>
+        </Box>
         <br />
         <br />
         <Typography>
@@ -167,7 +166,7 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
           <br />
           {!isLabServer && (
             <Typography variant="caption" color="secondary">
-              Logs scraped via <pre style={{ display: "inline" }}>ns.dnet.heartbleed</pre>:
+              Logs scraped via <code>ns.dnet.heartbleed</code>:
             </Typography>
           )}
         </div>
@@ -200,6 +199,13 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
                   <span className={classes.serverDetailsText}>Format:</span> {getPasswordType(server.password)}
                   <br />
                   <span className={classes.serverDetailsText}>Model:</span> {server.modelId}
+                  <br />
+                  <span className={classes.serverDetailsText}>IP:</span> {server.ip}
+                  <br />
+                  <span className={classes.serverDetailsText}>Required charisma:</span> {server.requiredCharismaSkill}
+                  {server.depth > 1 && Player.skills.charisma <= server.requiredCharismaSkill
+                    ? " (below recommended charisma)"
+                    : ""}
                   <br />
                 </pre>
               </div>

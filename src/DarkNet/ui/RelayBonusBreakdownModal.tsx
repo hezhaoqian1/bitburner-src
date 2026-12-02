@@ -74,8 +74,13 @@ export function RelayBonusBreakdownModal({
   const enabledPillars = pillars.filter((p) => p.enabled);
   const disabledPillars = pillars.filter((p) => !p.enabled);
   const effectiveSelectedHost = selectedNode?.hostname ?? "";
-  const timeoutReductionPct = Math.max(0, Math.min(40, (1 - network.timeoutReductionMult) * 100));
-  const backdoorReliefPct = Math.max(0, Math.min(50, (1 - network.backdoorReliefMult) * 100));
+  const timeoutReductionPct = Number.isFinite(network.timeoutReductionMult)
+    ? Math.max(0, Math.min(40, (1 - network.timeoutReductionMult) * 100))
+    : 0;
+  const backdoorReliefPct = Number.isFinite(network.backdoorReliefMult)
+    ? Math.max(0, Math.min(50, (1 - network.backdoorReliefMult) * 100))
+    : 0;
+  const safeBackdoorSurplus = Number.isFinite(network.backdoorSurplus) ? network.backdoorSurplus : 0;
 
   const handleSelectChange = (event: SelectChangeEvent<string>): void => {
     setSelectedHost(event.target.value);
@@ -83,7 +88,7 @@ export function RelayBonusBreakdownModal({
 
   return (
     <Modal open={open} onClose={onClose} removeFocus={false} sx={{ zIndex: logBoxBaseZIndex - 1 }}>
-      <Container maxWidth="md" disableGutters sx={{ minWidth: "480px" }}>
+      <Container maxWidth="md" disableGutters sx={{ width: "min(760px, 75vw)", maxWidth: "100%" }}>
         <Typography variant="h6" sx={{ fontWeight: "bold", mb: 1 }}>
           Darknet Relay Bonus Breakdown
         </Typography>
@@ -104,7 +109,7 @@ export function RelayBonusBreakdownModal({
           </Typography>
           <Typography variant="body2">
             Backdoor Auth Debuff: {formatMultiplier(network.backdoorBaseDebuff)} -&gt;{" "}
-            {formatMultiplier(network.backdoorEffectiveDebuff)} (surplus {network.backdoorSurplus.toFixed(1)}, -
+            {formatMultiplier(network.backdoorEffectiveDebuff)} (surplus {safeBackdoorSurplus.toFixed(1)}, -
             {backdoorReliefPct.toFixed(1)}% surplus, cap -50.0%)
           </Typography>
         </Box>
@@ -225,6 +230,9 @@ export function RelayBonusBreakdownModal({
               </Box>
             </>
           )}
+        </Box>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2 }}>
+          <Button onClick={onClose}>Close</Button>
         </Box>
       </Container>
     </Modal>

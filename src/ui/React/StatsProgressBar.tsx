@@ -42,58 +42,97 @@ function isSkill(name: string): name is keyof typeof skillNameMap {
   return name in skillNameMap;
 }
 
+function clampPercent(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+}
+
 // This part is extracted so that the outer table parts don't need to get
 // rerendered on every refresh.
 function StatsProgressBarInner({ name, color }: InnerProps): React.ReactElement {
   const domRef: React.Ref<HTMLElement> = useRef(null);
-  const [progress, setProgress] = useState(calculateSkillProgress(0));
+  const [progress, setProgress] = useState(() =>
+    calculateSkillProgress(Player.exp[skillNameMap[name]], skillMultUpdaters[name]()),
+  );
+  const prevProgressRef = useRef(progress);
+
+  // Sync visual bar transform on mount/skill change without 600ms 0% flash
+  useEffect(() => {
+    const initial = calculateSkillProgress(Player.exp[skillNameMap[name]], skillMultUpdaters[name]());
+    prevProgressRef.current = initial;
+    setProgress(initial);
+    const ele = domRef.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!ele) return;
+    const pct = clampPercent(initial.progress);
+    if (typeof ele.animate === "function") {
+      ele.animate([{ transform: `translateX(${pct - 100}%)` }], { fill: "forwards", duration: 0 });
+    } else {
+      ele.style.transform = `translateX(${pct - 100}%)`;
+    }
+  }, [name]);
+
   useEffect(() => {
     const clearSubscription = OverviewEventEmitter.subscribe(() => {
       const mult = skillMultUpdaters[name]();
-      // Since this creates a new object every time, it normally causes a rerender every time.
       const newProgress = calculateSkillProgress(Player.exp[skillNameMap[name]], mult);
-      setProgress((progress) => {
-        if (progress.progress === newProgress.progress) {
-          // Nothing has changed, return the original object for no rerender.
-          return progress;
-        }
-        // This takes place in the state updater for progress.
-        const ele = domRef.current?.firstElementChild;
-        if (!ele) return newProgress;
+      const prev = prevProgressRef.current;
+      if (prev.progress === newProgress.progress && prev.currentSkill === newProgress.currentSkill) {
+        return;
+      }
+      prevProgressRef.current = newProgress;
+      setProgress(newProgress);
 
-        const isWrapping =
-          newProgress.currentSkill === progress.currentSkill + 1 && newProgress.progress < progress.progress;
-        const sameLevel =
-          newProgress.currentSkill === progress.currentSkill && newProgress.progress > progress.progress;
-        const keyframes = [
-          { transform: `translateX(${progress.progress - 100}%)`, offset: 0 },
-          { transform: `translateX(${newProgress.progress - 100}%)`, offset: 1 },
+      const ele = domRef.current?.firstElementChild as HTMLElement | null | undefined;
+      if (!ele) return;
+
+      const prevPct = clampPercent(prev.progress);
+      const nextPct = clampPercent(newProgress.progress);
+      const isWrapping = newProgress.currentSkill === prev.currentSkill + 1 && nextPct < prevPct;
+      const sameLevel = newProgress.currentSkill === prev.currentSkill && nextPct > prevPct;
+
+      if (typeof ele.animate === "function") {
+        const keyframes: Keyframe[] = [
+          { transform: `translateX(${prevPct - 100}%)`, offset: 0 },
+          { transform: `translateX(${nextPct - 100}%)`, offset: 1 },
         ];
         if (isWrapping) {
-          const offset = (100 - progress.progress) / (100 + newProgress.progress - progress.progress);
-          keyframes.splice(1, 0, { transform: "translateX(0%)", offset }, { transform: "translateX(-100%)", offset });
+          const denom = 100 + nextPct - prevPct;
+          const offset = denom > 0 ? (100 - prevPct) / denom : Number.NaN;
+          if (Number.isFinite(offset) && offset > 0 && offset < 1) {
+            keyframes.splice(1, 0, { transform: "translateX(0%)", offset }, { transform: "translateX(-100%)", offset });
+          }
         }
         // Use an instant animation for large or backward jumps, which is the
         // same as no animation at all.
         ele.animate(keyframes, { fill: "forwards", duration: isWrapping || sameLevel ? 400 : 0 });
-        return newProgress;
-      });
+      } else {
+        ele.style.transform = `translateX(${nextPct - 100}%)`;
+      }
     });
 
     return clearSubscription;
   }, [name]);
 
+  const safeProgressPct = clampPercent(progress.progress);
+  const rawLevelExp = progress.nextExperience - progress.baseExperience;
+  const safeLevelExp = Number.isFinite(rawLevelExp) && rawLevelExp > 0 ? rawLevelExp : 0;
+  const safeCurrentExp =
+    Number.isFinite(progress.currentExperience) && progress.currentExperience >= 0 ? progress.currentExperience : 0;
+  const safeRemainingExp =
+    Number.isFinite(progress.remainingExperience) && progress.remainingExperience >= 0
+      ? progress.remainingExperience
+      : 0;
+
   const tooltip = (
     <Typography sx={{ textAlign: "right" }}>
       <strong>Progress:</strong>&nbsp;
-      {formatExp(progress.currentExperience)} ({progress.progress.toFixed(2)}%)
+      {formatExp(safeCurrentExp)} ({safeProgressPct.toFixed(2)}%)
       <br />
       <strong>Remaining:</strong>&nbsp;
-      {formatExp(progress.remainingExperience)} / {formatExp(progress.nextExperience - progress.baseExperience)}
+      {formatExp(safeRemainingExp)} / {formatExp(safeLevelExp)}
     </Typography>
   );
   // We keep this component fixed (never rerender it) and manipulate it
-  // strictly through the animate() API.
+  // strictly through the animate() API (or inline transform fallback).
   const bar = useMemo(
     () => (
       <LinearProgress
@@ -125,7 +164,7 @@ export function StatsProgressBar({ name, color }: IProps): React.ReactElement {
       <TableCell
         component="th"
         scope="row"
-        colSpan={2}
+        colSpan={3}
         classes={{ root: classes.cellNone }}
         style={{ paddingBottom: "2px", position: "relative", top: "-3px" }}
       >

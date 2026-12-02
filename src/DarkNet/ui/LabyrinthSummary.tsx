@@ -162,6 +162,9 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
               </Typography>
               <Typography>Current Surroundings:</Typography>
               <pre className={classes.maze}>{surroundings}</pre>
+              <Typography variant="caption" color="secondary" sx={{ display: "block", mb: 0.5 }}>
+                @ = You &middot; X = Exit &middot; █ = Wall &middot; Commands: n / e / s / w
+              </Typography>
               <Typography>
                 Current Coordinates: {x},{y}
               </Typography>
@@ -170,7 +173,7 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
         </div>
         <div style={{ width: "50%" }}>
           <Typography variant="caption" color="secondary">
-            Logs scraped via <pre style={{ display: "inline" }}>ns.dnet.heartbleed</pre>:
+            Logs scraped via <code>ns.dnet.heartbleed</code>:
           </Typography>
           <Card style={{ padding: "8px", minHeight: "270px", marginBottom: "8px" }}>
             <div style={{ color: Settings.theme.maplocation }}>
@@ -191,7 +194,7 @@ export const LabyrinthSummary = ({ isAuthenticating }: LabyrinthSummaryProps): R
 
       <br />
       <br />
-      <div style={{ display: "inline-flex", alignItems: "left", gap: "8px" }}>
+      <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
         <Typography>Script/perspective to follow: </Typography>
         {getMenu()}
       </div>
