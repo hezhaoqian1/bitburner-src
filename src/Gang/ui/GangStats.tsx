@@ -3,6 +3,7 @@
  * money per second.
  */
 import React from "react";
+import { GangTaskNameEnum } from "@enums";
 import { Factions } from "../../Faction/Factions";
 
 import { formatNumberNoSuffix, formatRespect, formatWanted } from "../../ui/formatNumber";
@@ -43,6 +44,19 @@ export function GangStats(): React.ReactElement {
     ""
   );
 
+  const rawWantedPenalty = gang.getWantedPenalty();
+  const wantedPenaltyPct = Number.isFinite(rawWantedPenalty)
+    ? Math.max(0, Math.min(100, (1 - rawWantedPenalty) * 100))
+    : 0;
+  const wantedAboveMin = Number.isFinite(gang.wanted) && gang.wanted > 1;
+  const wantedPenaltyColor =
+    wantedAboveMin && wantedPenaltyPct >= 35
+      ? "error.main"
+      : wantedAboveMin && wantedPenaltyPct >= 10
+      ? "warning.main"
+      : undefined;
+  const reduceWantedTask = gang.isHackingGang ? GangTaskNameEnum.EthicalHacking : GangTaskNameEnum.VigilanteJustice;
+
   return (
     <>
       <Box display="flex">
@@ -79,9 +93,16 @@ export function GangStats(): React.ReactElement {
       </Box>
 
       <Box display="flex">
-        <Tooltip title={<Typography>Penalty for respect and money gain rates due to Wanted Level</Typography>}>
-          <Typography>
-            Wanted Level Penalty: -{formatNumberNoSuffix((1 - gang.getWantedPenalty()) * 100, 2)}%
+        <Tooltip
+          title={
+            <Typography variant="body2">
+              Reduces Money and Respect gain rates due to Wanted Level. Assign a member to {reduceWantedTask} to lower
+              Wanted Level back toward the minimum of 1.
+            </Typography>
+          }
+        >
+          <Typography sx={wantedPenaltyColor ? { color: wantedPenaltyColor } : undefined}>
+            Wanted Level Penalty: -{formatNumberNoSuffix(wantedPenaltyPct, 2)}%
           </Typography>
         </Tooltip>
       </Box>

@@ -2,7 +2,7 @@
  * React Component for the middle part of the gang member accordion. Contains
  * the task selector as well as some stats.
  */
-import React, { useState } from "react";
+import React from "react";
 import { useGang } from "./Context";
 import { TaskDescription } from "./TaskDescription";
 
@@ -21,18 +21,13 @@ interface IProps {
 
 export function TaskSelector(props: IProps): React.ReactElement {
   const gang = useGang();
-  const [currentTask, setCurrentTask] = useState(props.member.task);
-
-  const contextMember = gang.members.find((member) => member.name == props.member.name);
-  if (contextMember && contextMember.task != currentTask) {
-    setCurrentTask(contextMember.task);
-  }
+  const contextMember = gang.members.find((member) => member.name === props.member.name);
+  const currentTask = contextMember ? contextMember.task : props.member.task;
 
   function onChange(event: SelectChangeEvent): void {
     // This assertion is safe because all Select options have valid GangTaskName values.
     const task = event.target.value as GangTaskName;
     props.member.assignToTask(task);
-    setCurrentTask(task);
     props.onTaskChange();
   }
 

@@ -3,7 +3,7 @@ import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 
 import { GangMember } from "../GangMember";
-import { formatPreciseMultiplier, formatRespect } from "../../ui/formatNumber";
+import { formatNumberNoSuffix, formatPreciseMultiplier, formatRespect } from "../../ui/formatNumber";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { Modal } from "../../ui/React/Modal";
 import { useGang } from "./Context";
@@ -67,17 +67,39 @@ export function AscensionModal({ open, onClose, member, onAscend }: AscensionMod
   const preAscend = member.getCurrentAscensionMults();
   const postAscend = member.getAscensionMultsAfterAscend();
 
+  const safeRespect = Number.isFinite(gang.respect) && gang.respect > 1 ? gang.respect : 1;
+  const safeEarnedRespect =
+    Number.isFinite(member.earnedRespect) && member.earnedRespect > 0 ? member.earnedRespect : 0;
+  const postRespect = Math.max(1, safeRespect - safeEarnedRespect);
+  const actualRespectLost = Math.max(0, safeRespect - postRespect);
+  const safeWanted = Number.isFinite(gang.wanted) && gang.wanted > 0 ? gang.wanted : 1;
+  const postWantedPenaltyPct =
+    actualRespectLost > 0 ? Math.max(0, Math.min(100, (1 - postRespect / (postRespect + safeWanted)) * 100)) : null;
+  const largeRespectLoss = actualRespectLost > 0 && actualRespectLost >= 0.25 * safeRespect;
+
   return (
     <Modal open={open} onClose={onClose}>
-      <Typography>
-        Are you sure you want to ascend this member? They will lose all of
+      <Typography component="div">
+        Are you sure you want to ascend this member? Their stats will reset back to 1.
         <br />
-        their non-Augmentation upgrades and their stats will reset back to 1.
+        Non-Augmentation Equipment (Weapons, Armor, Vehicles, Rootkits) is lost on Ascension, while{" "}
+        <b>Gang Augmentations persist</b>.
         <br />
-        {member.earnedRespect > 0 && (
+        {safeEarnedRespect > 0 && (
           <div>
             <br />
-            Furthermore, your gang will lose {formatRespect(member.earnedRespect)} respect.
+            Furthermore, your gang will lose {formatRespect(safeEarnedRespect)} respect (post-ascend Respect:{" "}
+            {formatRespect(postRespect)}
+            {postWantedPenaltyPct !== null
+              ? `; post-ascend Wanted Penalty: -${formatNumberNoSuffix(postWantedPenaltyPct, 2)}%`
+              : ""}
+            ).
+            {largeRespectLoss && (
+              <Typography variant="body2" sx={{ color: "warning.main", mt: 0.75 }}>
+                Warning: Ascending this member removes a large share of your Gang&apos;s Respect and will increase
+                Wanted Penalty!
+              </Typography>
+            )}
             <br />
           </div>
         )}

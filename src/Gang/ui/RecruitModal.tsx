@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Modal } from "../../ui/React/Modal";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { useGang } from "./Context";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import TextField from "@mui/material/TextField";
 import Button from "@mui/material/Button";
@@ -14,17 +15,45 @@ interface IRecruitPopupProps {
   onRecruit: () => void;
 }
 
+function findSuggestedMemberName(existingNames: Set<string>): string | null {
+  for (let i = 0; i < 200; ++i) {
+    const candidate = `member-${i}`;
+    if (!existingNames.has(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /** React Component for the popup used to recruit new gang members. */
 export function RecruitModal(props: IRecruitPopupProps): React.ReactElement {
   const gang = useGang();
   const [name, setName] = useState("");
 
-  const disabled = name === "" || gang.canRecruitMember() !== RecruitmentResult.Success;
+  useEffect(() => {
+    if (!props.open) {
+      setName("");
+    }
+  }, [props.open]);
+
+  const trimmedName = name.trim();
+  const existingNames = new Set(gang.members.map((m) => m.name));
+  const isDuplicate = trimmedName !== "" && existingNames.has(trimmedName);
+  const canRecruitStatus = gang.canRecruitMember();
+  const disabled = trimmedName === "" || isDuplicate || canRecruitStatus !== RecruitmentResult.Success;
+  const suggestedName =
+    name === "" && canRecruitStatus === RecruitmentResult.Success ? findSuggestedMemberName(existingNames) : null;
+
+  function handleClose(): void {
+    setName("");
+    props.onClose();
+  }
+
   function recruit(): void {
     if (disabled) {
       return;
     }
-    const result = gang.recruitMember(name);
+    const result = gang.recruitMember(trimmedName);
     if (result !== RecruitmentResult.Success) {
       dialogBoxCreate(result);
       return;
@@ -44,11 +73,12 @@ export function RecruitModal(props: IRecruitPopupProps): React.ReactElement {
   }
 
   return (
-    <Modal open={props.open} onClose={props.onClose}>
+    <Modal open={props.open} onClose={handleClose}>
       <Typography>Enter a name for your new Gang Member:</Typography>
       <br />
       <TextField
         autoFocus
+        value={name}
         onKeyUp={onKeyUp}
         onChange={onChange}
         type="text"
@@ -62,6 +92,26 @@ export function RecruitModal(props: IRecruitPopupProps): React.ReactElement {
           ),
         }}
       />
+      {isDuplicate && (
+        <Typography variant="body2" sx={{ color: "error.main", mt: 1 }}>
+          A gang member named &apos;{trimmedName}&apos; already exists.
+        </Typography>
+      )}
+      {!isDuplicate && canRecruitStatus !== RecruitmentResult.Success && (
+        <Typography variant="body2" sx={{ color: "warning.main", mt: 1 }}>
+          {canRecruitStatus}
+        </Typography>
+      )}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1.5, flexWrap: "wrap" }}>
+        {suggestedName !== null && (
+          <Button size="small" onClick={() => setName(suggestedName)}>
+            Use {suggestedName}
+          </Button>
+        )}
+        <Button size="small" onClick={handleClose}>
+          Cancel
+        </Button>
+      </Box>
     </Modal>
   );
 }
