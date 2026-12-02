@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from "react";
+import { Augmentations } from "../../Augmentation/Augmentations";
+import { getAugCost } from "../../Augmentation/AugmentationHelpers";
+import { formatRepRange, getFactionAugmentationGuidance, isFactionInfoRevealed } from "../factionGuidance";
 import { getFactionAugmentationsFiltered, joinFaction } from "../FactionHelpers";
 import { Modal } from "../../ui/React/Modal";
 import { EventEmitter } from "../../utils/EventEmitter";
@@ -7,11 +10,11 @@ import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import { Report } from "@mui/icons-material";
 import { Settings } from "../../Settings/Settings";
-import { AugmentationName, FactionDiscovery, FactionName } from "@enums";
+import { AugmentationName, FactionName } from "@enums";
 import { Player } from "@player";
 import { Factions } from "../Factions";
 import { Favor } from "../../ui/React/Favor";
-import { formatFavor } from "../../ui/formatNumber";
+import { formatFavor, formatReputation } from "../../ui/formatNumber";
 
 type NewInvitation = {
   type: "New";
@@ -94,11 +97,29 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
   const totalInvitations = queue.batchTotal;
   const currentInvitationIdx = queue.shownIndex;
 
-  const unownedUniqueAugs = faction
-    ? getFactionAugmentationsFiltered(faction).filter(
-        (aug) => aug !== AugmentationName.NeuroFluxGovernor && !Player.hasAugmentation(aug),
-      ).length
-    : 0;
+  const ownedOrQueuedAugs = new Set<AugmentationName>();
+  if (faction) {
+    for (const aug of Player.augmentations) {
+      ownedOrQueuedAugs.add(aug.name);
+    }
+    for (const aug of Player.queuedAugmentations) {
+      ownedOrQueuedAugs.add(aug.name);
+    }
+  }
+
+  const guidance = faction
+    ? getFactionAugmentationGuidance({
+        factionName: faction.name,
+        availableAugs: getFactionAugmentationsFiltered(faction),
+        augmentations: Augmentations,
+        getRepCost: (aug) => getAugCost(aug).repCost,
+        ownedOrQueuedAugs,
+      })
+    : null;
+  const unownedUniqueAugs = guidance?.unownedCount ?? 0;
+  const exclusiveAugs = guidance?.exclusiveCount ?? 0;
+  const repRange =
+    guidance && guidance.unownedCount > 0 ? formatRepRange(guidance.minRep, guidance.maxRep, formatReputation) : null;
 
   const workTypes: string[] = [];
   if (factionInfo?.offerHackingWork) workTypes.push("Hacking");
@@ -128,9 +149,19 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
         <Box sx={{ mt: 1 }}>
           <Typography variant="body2" color="secondary">
             {unownedUniqueAugs > 0
-              ? `Unowned Augmentations: ${unownedUniqueAugs}`
+              ? `Unowned Augmentations: ${unownedUniqueAugs}${exclusiveAugs > 0 ? ` (${exclusiveAugs} exclusive)` : ""}`
               : "All unique Augmentations already owned"}
           </Typography>
+          {guidance && guidance.focusTags.length > 0 && (
+            <Typography variant="body2" color="secondary">
+              Focus: {guidance.focusTags.join(" · ")}
+            </Typography>
+          )}
+          {repRange !== null && (
+            <Typography variant="body2" color="secondary">
+              Rep range: {repRange}
+            </Typography>
+          )}
           {Number.isFinite(faction.favor) && faction.favor > 0 && (
             <Typography variant="body2" color="secondary">
               Saved Favor: <Favor favor={faction.favor} />
@@ -140,6 +171,11 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
           {workTypes.length > 0 && (
             <Typography variant="body2" color="secondary">
               Work types: {workTypes.join(", ")}
+            </Typography>
+          )}
+          {enemies.length === 0 && (
+            <Typography variant="body2" sx={{ color: "success.main", mt: 0.5 }}>
+              No rival lockouts — safe to join anytime.
             </Typography>
           )}
         </Box>
@@ -152,26 +188,28 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
           {faction?.name} is enemies with:
           {enemies.map((enemy) => {
             const enemyFaction = Factions[enemy];
-            const isKnownEnemy =
-              enemyFaction &&
-              (enemyFaction.discovery === FactionDiscovery.known ||
-                enemyFaction.isMember ||
-                enemyFaction.alreadyInvited ||
-                enemyFaction.favor > 0);
-            const enemyUnownedCount = isKnownEnemy
-              ? getFactionAugmentationsFiltered(enemyFaction).filter(
-                  (aug) => aug !== AugmentationName.NeuroFluxGovernor && !Player.hasAugmentation(aug),
-                ).length
-              : 0;
+            const isKnownEnemy = Boolean(enemyFaction && isFactionInfoRevealed(enemyFaction));
+            const enemyGuidance =
+              isKnownEnemy && enemyFaction
+                ? getFactionAugmentationGuidance({
+                    factionName: enemyFaction.name,
+                    availableAugs: getFactionAugmentationsFiltered(enemyFaction),
+                    augmentations: Augmentations,
+                    getRepCost: (aug) => getAugCost(aug).repCost,
+                    ownedOrQueuedAugs,
+                  })
+                : null;
             return (
-              <Typography key={enemy} sx={{ display: "flex", alignItems: "center" }}>
+              <Typography key={enemy} sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
                 <Report sx={{ marginLeft: 2, marginRight: 1, color: Settings.theme.error }} />
                 {enemy}
-                {isKnownEnemy && enemyUnownedCount > 0 && (
+                {isKnownEnemy && enemyGuidance && enemyGuidance.unownedCount > 0 && (
                   <>
                     {" "}
                     <Box component="span" sx={{ color: "secondary.main", ml: 0.75, fontSize: "0.9em" }}>
-                      ({enemyUnownedCount} unowned {enemyUnownedCount === 1 ? "aug" : "augs"})
+                      ({enemyGuidance.unownedCount} unowned {enemyGuidance.unownedCount === 1 ? "aug" : "augs"})
+                      {enemyGuidance.exclusiveCount > 0 ? `, ${enemyGuidance.exclusiveCount} exclusive` : ""}
+                      {enemyGuidance.focusTags.length > 0 ? ` · ${enemyGuidance.focusTags.join(" · ")}` : ""}
                     </Box>
                   </>
                 )}
