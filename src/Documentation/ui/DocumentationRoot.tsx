@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useState } from "react";
 
 import Button from "@mui/material/Button";
 import Box from "@mui/material/Box";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 
 import { MD } from "../../ui/MD/MD";
 import {
@@ -84,12 +86,28 @@ export function DocumentationRoot({ docPage }: { docPage?: string }): React.Reac
         alignItems="center"
         sx={{ gap: 1, pr: { md: "200px" }, boxSizing: "border-box" }}
       >
-        <Button onClick={() => history.pop()} disabled={history.pages.length === 0}>
-          Back
-        </Button>
-        <Button onClick={() => history.home()} disabled={history.pages.length === 0}>
-          Home
-        </Button>
+        <Tooltip
+          title={<Typography>{history.pages.length === 0 ? "Already at the start of history" : "Go back"}</Typography>}
+        >
+          <span>
+            <Button onClick={() => history.pop()} disabled={history.pages.length === 0}>
+              Back
+            </Button>
+          </span>
+        </Tooltip>
+        <Tooltip
+          title={
+            <Typography>
+              {history.pages.length === 0 ? "Already on Documentation Home" : "Return to Documentation Home"}
+            </Typography>
+          }
+        >
+          <span>
+            <Button onClick={() => history.home()} disabled={history.pages.length === 0}>
+              Home
+            </Button>
+          </span>
+        </Tooltip>
         <DocumentationAutocomplete
           sx={{ marginLeft: "10px" }}
           onChange={(path, external) => {

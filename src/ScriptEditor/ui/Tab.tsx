@@ -139,9 +139,11 @@ export function Tab({ provided, tabId, isActive, isExternal, isUnsaved, onClick,
           <SyncIcon fontSize="small" />
         </Button>
       </Tooltip>
-      <Button onClick={onClose} style={iconButtonStyle}>
-        <CloseIcon fontSize="small" />
-      </Button>
+      <Tooltip title="Close tab">
+        <Button aria-label={`Close ${tabId}`} onClick={onClose} style={iconButtonStyle}>
+          <CloseIcon fontSize="small" />
+        </Button>
+      </Tooltip>
     </div>
   );
 }

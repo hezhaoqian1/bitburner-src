@@ -60,7 +60,7 @@ export const ServerAccordion = React.memo(function ServerAccordion({
 
   return (
     <Paper>
-      <ListItemButton onClick={() => setOpen((old) => !old)}>
+      <ListItemButton aria-expanded={open} onClick={() => setOpen((old) => !old)}>
         <ListItemText
           primary={
             <Typography style={HEADER_TYPOGRAPHY_STYLE}>

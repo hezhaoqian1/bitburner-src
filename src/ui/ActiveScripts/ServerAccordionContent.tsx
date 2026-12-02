@@ -6,7 +6,7 @@ import type { WorkerScript } from "../../Netscript/WorkerScript";
 import { workerScripts } from "../../Netscript/WorkerScripts";
 import { WorkerScriptAccordion } from "./WorkerScriptAccordion";
 import { matchesScriptArgs } from "./activeScriptsHelpers";
-import { IconButton, List, Typography } from "@mui/material";
+import { IconButton, List, Tooltip, Typography } from "@mui/material";
 import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage } from "@mui/icons-material";
 import { useRerender } from "../React/hooks";
 
@@ -74,18 +74,38 @@ export function ServerAccordionContent({
           component="span"
           marginRight="auto"
         >{`Displaying scripts ${firstScriptNumber}-${lastScriptNumber} of ${scripts.length}`}</Typography>
-        <IconButton onClick={() => changePage(0)} disabled={safePage === 0}>
-          <FirstPage />
-        </IconButton>
-        <IconButton onClick={() => changePage(safePage - 1)} disabled={safePage === 0}>
-          <KeyboardArrowLeft />
-        </IconButton>
-        <IconButton onClick={() => changePage(safePage + 1)} disabled={safePage === lastPage}>
-          <KeyboardArrowRight />
-        </IconButton>
-        <IconButton onClick={() => changePage(lastPage)} disabled={safePage === lastPage}>
-          <LastPage />
-        </IconButton>
+        <Tooltip title="First page">
+          <span>
+            <IconButton aria-label="First page" onClick={() => changePage(0)} disabled={safePage === 0}>
+              <FirstPage />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Previous page">
+          <span>
+            <IconButton aria-label="Previous page" onClick={() => changePage(safePage - 1)} disabled={safePage === 0}>
+              <KeyboardArrowLeft />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Next page">
+          <span>
+            <IconButton
+              aria-label="Next page"
+              onClick={() => changePage(safePage + 1)}
+              disabled={safePage === lastPage}
+            >
+              <KeyboardArrowRight />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Last page">
+          <span>
+            <IconButton aria-label="Last page" onClick={() => changePage(lastPage)} disabled={safePage === lastPage}>
+              <LastPage />
+            </IconButton>
+          </span>
+        </Tooltip>
       </div>
       <List dense disablePadding>
         {pageScripts.map((ws) => (

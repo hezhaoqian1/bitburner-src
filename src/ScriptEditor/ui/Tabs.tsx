@@ -75,7 +75,13 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
   }
 
   return (
-    <Box display="flex" flexGrow="0" flexDirection="row" alignItems="center" sx={{ pr: { md: "180px" } }}>
+    <Box
+      display="flex"
+      flexGrow="0"
+      flexDirection="row"
+      alignItems="center"
+      sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}
+    >
       <Tooltip
         title={"Search Open Scripts"}
         open={isSearchTooltipOpen}
@@ -87,13 +93,14 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
             <TextField
               value={filter}
               onChange={handleFilterChange}
+              placeholder="Filter tabs..."
               autoFocus
               sx={{ minWidth: searchWidth, maxWidth: searchWidth }}
               InputProps={{
                 startAdornment: <SearchIcon />,
                 spellCheck: false,
                 endAdornment: (
-                  <IconButton onClick={toggleSearch}>
+                  <IconButton aria-label="Close script search" onClick={toggleSearch}>
                     <CloseIcon />
                   </IconButton>
                 ),
@@ -121,7 +128,7 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
                 backgroundColor: snapshot.isDraggingOver
                   ? Settings.theme.backgroundsecondary
                   : Settings.theme.backgroundprimary,
-                overflowX: "scroll",
+                overflowX: "auto",
               }}
               onWheel={handleScroll}
               onMouseUp={(e) => {

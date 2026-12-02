@@ -1,4 +1,4 @@
-import { Paper, Table, TableBody, Box, IconButton, Typography, Container, Tooltip } from "@mui/material";
+import { Paper, Table, TableBody, Box, Button, IconButton, Typography, Container, Tooltip } from "@mui/material";
 import { MoreHoriz, Info } from "@mui/icons-material";
 import React, { useState } from "react";
 import { BitNodes } from "../BitNode/BitNode";
@@ -7,6 +7,7 @@ import { BitNodeMultipliersDisplay } from "../BitNode/ui/BitnodeMultipliersDescr
 import { HacknetServerConstants } from "../Hacknet/data/Constants";
 import { getCloudServerLimit } from "../Server/ServerPurchases";
 import { Settings } from "../Settings/Settings";
+import { getRecordKeys } from "../Types/Record";
 import { MoneySourceTracker } from "../utils/MoneySourceTracker";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
 import { Player } from "@player";
@@ -20,21 +21,33 @@ import { getMaxRep } from "../Go/effects/effect";
 import { canAccessBitNodeFeature, getBitNodeLevel, knowAboutBitverse } from "../BitNode/BitNodeUtils";
 import { hasDarknetAccess } from "../DarkNet/api/DarknetEngineApi";
 
+function formatSafePlaytime(ms: number): string {
+  return Number.isFinite(ms) && ms >= 0 ? convertTimeMsToTimeElapsedString(ms) : "Unknown";
+}
+
 interface EmployersModalProps {
   open: boolean;
   onClose: () => void;
 }
 
 const EmployersModal = ({ open, onClose }: EmployersModalProps): React.ReactElement => {
+  const companies = getRecordKeys(Player.jobs);
   return (
     <Modal open={open} onClose={onClose}>
       <>
         <Typography variant="h5">All Employers</Typography>
         <ul>
-          {Object.keys(Player.jobs).map((j) => (
-            <Typography key={j}>* {j}</Typography>
+          {companies.map((company) => (
+            <li key={company}>
+              <Typography component="span">
+                <b>{company}</b> — {Player.jobs[company]}
+              </Typography>
+            </li>
           ))}
         </ul>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1.5 }}>
+          <Button onClick={onClose}>Close</Button>
+        </Box>
       </>
     </Modal>
   );
@@ -84,16 +97,19 @@ function MultiplierTable(props: MultTableProps): React.ReactElement {
             mult
           );
 
-          if (effValue !== null && effValue !== value && canAccessBitNodeFeature(5)) {
+          const safeValue = Number.isFinite(value) ? value : 0;
+          const safeEffValue = effValue !== null && Number.isFinite(effValue) ? effValue : null;
+
+          if (safeEffValue !== null && safeEffValue !== safeValue && canAccessBitNodeFeature(5)) {
             return (
               <StatsRow key={mult} name={multText} color={color} data={{}}>
                 <>
                   <Typography color={color}>
                     {data.isNumber ? (
-                      formatNumber(value, 0)
+                      formatNumber(safeValue, 0)
                     ) : (
                       <>
-                        <span style={{ opacity: 0.5 }}>{formatPercent(value)}</span> {formatPercent(effValue)}
+                        <span style={{ opacity: 0.5 }}>{formatPercent(safeValue)}</span> {formatPercent(safeEffValue)}
                       </>
                     )}
                   </Typography>
@@ -106,7 +122,7 @@ function MultiplierTable(props: MultTableProps): React.ReactElement {
               key={mult}
               name={multText}
               color={color}
-              data={{ content: data.isNumber ? formatNumber(value, 0) : formatPercent(value) }}
+              data={{ content: data.isNumber ? formatNumber(safeValue, 0) : formatPercent(safeValue) }}
             />
           );
         })}
@@ -117,14 +133,17 @@ function MultiplierTable(props: MultTableProps): React.ReactElement {
 
 function CurrentBitNode(): React.ReactElement {
   if (knowAboutBitverse()) {
-    const index = "BitNode" + Player.bitNodeN;
+    const bn = BitNodes["BitNode" + Player.bitNodeN];
+    if (!bn) {
+      return <></>;
+    }
     return (
       <Paper sx={{ mb: 1, p: 1 }}>
         <Typography variant="h5">
-          BitNode {Player.bitNodeN}: {BitNodes[index].name} (Level {getBitNodeLevel()})
+          BitNode {Player.bitNodeN}: {bn.name} (Level {getBitNodeLevel()})
         </Typography>
         <Typography component="div" sx={{ whiteSpace: "pre-wrap", overflowWrap: "break-word" }}>
-          {BitNodes[index].info}
+          {bn.info}
         </Typography>
       </Paper>
     );
@@ -232,6 +251,9 @@ function MoneyModal({ open, onClose }: IMoneyModalProps): React.ReactElement {
   return (
     <Modal open={open} onClose={onClose}>
       {content}
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1.5 }}>
+        <Button onClick={onClose}>Close</Button>
+      </Box>
     </Modal>
   );
 }
@@ -241,16 +263,14 @@ export function CharacterStats(): React.ReactElement {
   const [employersOpen, setEmployersOpen] = useState(false);
   useCycleRerender();
 
-  const timeRows = [
-    ["Since last Augmentation installation", convertTimeMsToTimeElapsedString(Player.playtimeSinceLastAug)],
-  ];
+  const timeRows = [["Since last Augmentation installation", formatSafePlaytime(Player.playtimeSinceLastAug)]];
   if (knowAboutBitverse()) {
-    timeRows.push(["Since last Bitnode destroyed", convertTimeMsToTimeElapsedString(Player.playtimeSinceLastBitnode)]);
+    timeRows.push(["Since last Bitnode destroyed", formatSafePlaytime(Player.playtimeSinceLastBitnode)]);
   }
-  timeRows.push(["Total", convertTimeMsToTimeElapsedString(Player.totalPlaytime)]);
+  timeRows.push(["Total", formatSafePlaytime(Player.totalPlaytime)]);
 
   return (
-    <Container maxWidth="lg" disableGutters sx={{ mx: 0, pr: { md: "180px" } }}>
+    <Container maxWidth="lg" disableGutters sx={{ mx: 0, pr: { md: "200px" }, boxSizing: "border-box" }}>
       <Typography variant="h4">Stats</Typography>
       <Box
         sx={{
@@ -269,9 +289,15 @@ export function CharacterStats(): React.ReactElement {
               <StatsRow name="Money" color={Settings.theme.money} data={{}}>
                 <>
                   <Money money={Player.money} />
-                  <IconButton onClick={() => setMoneyOpen(true)} sx={{ p: 0 }}>
-                    <MoreHoriz color="info" />
-                  </IconButton>
+                  <Tooltip title="View money sources breakdown">
+                    <IconButton
+                      aria-label="View money sources breakdown"
+                      onClick={() => setMoneyOpen(true)}
+                      sx={{ p: 0 }}
+                    >
+                      <MoreHoriz color="info" />
+                    </IconButton>
+                  </Tooltip>
                 </>
               </StatsRow>
 
@@ -279,9 +305,11 @@ export function CharacterStats(): React.ReactElement {
                 <StatsRow name="All Employers" color={Settings.theme.primary} data={{}}>
                   <>
                     <span style={{ color: Settings.theme.primary }}>{Object.keys(Player.jobs).length} total</span>
-                    <IconButton onClick={() => setEmployersOpen(true)} sx={{ p: 0 }}>
-                      <MoreHoriz color="info" />
-                    </IconButton>
+                    <Tooltip title="View all employers">
+                      <IconButton aria-label="View all employers" onClick={() => setEmployersOpen(true)} sx={{ p: 0 }}>
+                        <MoreHoriz color="info" />
+                      </IconButton>
+                    </Tooltip>
                   </>
                 </StatsRow>
               ) : (
@@ -640,8 +668,8 @@ export function CharacterStats(): React.ReactElement {
         </Paper>
       )}
 
-      <MoneyModal open={moneyOpen} onClose={() => setMoneyOpen(false)} />
-      <EmployersModal open={employersOpen} onClose={() => setEmployersOpen(false)} />
+      {moneyOpen && <MoneyModal open={moneyOpen} onClose={() => setMoneyOpen(false)} />}
+      {employersOpen && <EmployersModal open={employersOpen} onClose={() => setEmployersOpen(false)} />}
     </Container>
   );
 }
