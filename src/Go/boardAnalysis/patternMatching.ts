@@ -109,7 +109,7 @@ export async function findAnyMatchedPatterns(
 /**
   Returns false if any point does not match the pattern, and true if it matches fully.
  */
-function checkMatch(neighborhood: (PointState | null)[][], pattern: string[], player: GoColor) {
+function checkMatch(neighborhood: (PointState | null | undefined)[][], pattern: string[], player: GoColor) {
   const patternArr = pattern.join("").split("");
   const neighborhoodArray = neighborhood.flat();
   return patternArr.every((str, index) => matches(str, neighborhoodArray[index], player));
@@ -135,7 +135,7 @@ function getNeighborhood(board: Board, x: number, y: number) {
  * A space " " only matches the edge of the board
  * question mark "?" matches anything
  */
-function matches(stringPoint: string, point: PointState | null, player: GoColor) {
+function matches(stringPoint: string, point: PointState | null | undefined, player: GoColor) {
   const opponent = player === GoColor.white ? GoColor.black : GoColor.white;
   switch (stringPoint) {
     case "X": {
@@ -154,7 +154,7 @@ function matches(stringPoint: string, point: PointState | null, player: GoColor)
       return point?.color === GoColor.empty;
     }
     case " ": {
-      return point === null;
+      return point == null;
     }
     case "?": {
       return true;
