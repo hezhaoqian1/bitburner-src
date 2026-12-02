@@ -11,16 +11,21 @@ import Tooltip from "@mui/material/Tooltip";
 import { GraftingWork, isGraftingWork } from "../../../Work/GraftingWork";
 import { Augmentations } from "../../../Augmentation/Augmentations";
 import { CONSTANTS } from "../../../Constants";
-import { hasAugmentationPrereqs } from "../../../Faction/FactionHelpers";
 import { PurchaseAugmentationsOrderSetting } from "../../../Settings/SettingEnums";
 import { Settings } from "../../../Settings/Settings";
 import { Page, Router } from "../../../ui/Router";
 import { ConfirmationModal } from "../../../ui/React/ConfirmationModal";
 import { Money } from "../../../ui/React/Money";
-import { formatNumberNoSuffix } from "../../../ui/formatNumber";
+import { formatMoney, formatNumberNoSuffix } from "../../../ui/formatNumber";
 import { convertTimeMsToTimeElapsedString } from "../../../utils/StringHelperFunctions";
 import { GraftableAugmentation } from "../GraftableAugmentation";
 import { calculateGraftingTimeWithBonus, getGraftingAvailableAugs } from "../GraftingHelpers";
+import {
+  compareGraftCosts,
+  getEntropyPenaltyPercent,
+  getGraftDisabledReason,
+  getSafeEntropy,
+} from "../graftingGuidance";
 import { useCycleRerender } from "../../../ui/React/hooks";
 import type { Result } from "@nsdefs";
 import { dialogBoxCreate } from "../../../ui/React/DialogBox";
@@ -36,23 +41,22 @@ export const GraftableAugmentations = (): Record<string, GraftableAugmentation> 
 };
 
 const canGraft = (aug: GraftableAugmentation | undefined): Result => {
-  if (!aug) {
-    return { success: false, message: "No augmentation selected." };
-  }
-  if (Player.hasAugmentation(aug.augmentation.name)) {
-    return { success: false, message: "You already own or have queued this augmentation." };
-  }
-  if (isGraftingWork(Player.currentWork) && Player.currentWork.augmentation === aug.augmentation.name) {
-    return { success: false, message: "You are already grafting this augmentation." };
-  }
-  if (Player.city !== CityName.NewTokyo) {
-    return { success: false, message: "You must be in New Tokyo to begin grafting an augmentation." };
-  }
-  if (!Number.isFinite(aug.cost) || aug.cost < 0 || !(Player.money >= aug.cost)) {
-    return { success: false, message: "You do not have enough money." };
-  }
-  if (!hasAugmentationPrereqs(aug.augmentation)) {
-    return { success: false, message: "You do not have the pre-requisites augmentations." };
+  const missingPrereqs = aug ? aug.augmentation.prereqs.filter((preAug) => !Player.hasAugmentation(preAug)) : [];
+  const check = getGraftDisabledReason({
+    hasSelection: aug !== undefined,
+    alreadyOwned: aug !== undefined && Player.hasAugmentation(aug.augmentation.name),
+    alreadyGrafting:
+      aug !== undefined &&
+      isGraftingWork(Player.currentWork) &&
+      Player.currentWork.augmentation === aug.augmentation.name,
+    city: Player.city,
+    cost: aug ? aug.cost : Number.NaN,
+    money: Player.money,
+    missingPrereqs,
+    formatMoneyFn: formatMoney,
+  });
+  if (!check.canGraft) {
+    return { success: false, message: check.reason };
   }
   return { success: true };
 };
@@ -65,15 +69,24 @@ const AugPreReqsChecklist = (props: IProps): React.ReactElement => {
   const aug = props.aug;
 
   return (
-    <Typography color={Settings.theme.money}>
+    <Typography component="div" sx={{ mt: 1 }}>
       <b>Prerequisites:</b>
-      <br />
-      {aug.prereqs.map((preAug) => (
-        <span key={preAug} style={{ display: "flex", alignItems: "center" }}>
-          {Player.hasAugmentation(preAug) ? <CheckBox sx={{ mr: 1 }} /> : <CheckBoxOutlineBlank sx={{ mr: 1 }} />}
-          {preAug}
-        </span>
-      ))}
+      {aug.prereqs.map((preAug) => {
+        const hasPreAug = Player.hasAugmentation(preAug);
+        return (
+          <Box
+            key={preAug}
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              color: hasPreAug ? "success.main" : "warning.main",
+            }}
+          >
+            {hasPreAug ? <CheckBox sx={{ mr: 1 }} /> : <CheckBoxOutlineBlank sx={{ mr: 1 }} />}
+            <span>{preAug}</span>
+          </Box>
+        );
+      })}
     </Typography>
   );
 };
@@ -89,15 +102,16 @@ export const GraftingRoot = (): React.ReactElement => {
   const availableAugs = getGraftingAvailableAugs();
   const effectiveSelectedAug =
     selectedAug !== undefined && availableAugs.includes(selectedAug) ? selectedAug : availableAugs[0];
-  const selectedGraftableAug =
-    effectiveSelectedAug !== undefined ? graftableAugmentations[effectiveSelectedAug] : undefined;
-  const selectedAugmentation = effectiveSelectedAug !== undefined ? Augmentations[effectiveSelectedAug] : undefined;
 
-  const matches = (s1: string, s2: string) => s1.toLowerCase().includes(s2.toLowerCase());
-  const getAugsSorted = (): AugmentationName[] => {
+  const matches = (s1: unknown, s2: string): boolean =>
+    typeof s1 === "string" && s1.toLowerCase().includes(s2.toLowerCase());
+  const isCostOrder = Settings.PurchaseAugmentationsOrder === PurchaseAugmentationsOrderSetting.Cost;
+  const isDefaultOrder = !isCostOrder;
+
+  const filteredAugs: AugmentationName[] = (() => {
     const augs = [...availableAugs];
-    if (Settings.PurchaseAugmentationsOrder === PurchaseAugmentationsOrderSetting.Cost) {
-      augs.sort((a, b) => graftableAugmentations[a].cost - graftableAugmentations[b].cost);
+    if (isCostOrder) {
+      augs.sort((a, b) => compareGraftCosts(graftableAugmentations[a].cost, graftableAugmentations[b].cost));
     }
     if (filterText !== "") {
       return augs.filter(
@@ -108,7 +122,14 @@ export const GraftingRoot = (): React.ReactElement => {
       );
     }
     return augs;
-  };
+  })();
+
+  const displayedAug =
+    effectiveSelectedAug !== undefined && filteredAugs.includes(effectiveSelectedAug)
+      ? effectiveSelectedAug
+      : filteredAugs[0];
+  const selectedGraftableAug = displayedAug !== undefined ? graftableAugmentations[displayedAug] : undefined;
+  const selectedAugmentation = displayedAug !== undefined ? Augmentations[displayedAug] : undefined;
 
   const switchSortOrder = (newOrder: PurchaseAugmentationsOrderSetting): void => {
     Settings.PurchaseAugmentationsOrder = newOrder;
@@ -116,11 +137,50 @@ export const GraftingRoot = (): React.ReactElement => {
   };
 
   const checkResult = canGraft(selectedGraftableAug);
+  const activeGraftAug =
+    isGraftingWork(Player.currentWork) && Player.currentWork.augmentation !== displayedAug
+      ? Player.currentWork.augmentation
+      : null;
+
+  const graftTimeMs = selectedGraftableAug ? calculateGraftingTimeWithBonus(selectedGraftableAug) : Number.NaN;
+  const graftTimeText =
+    Number.isFinite(graftTimeMs) && graftTimeMs >= 0 ? convertTimeMsToTimeElapsedString(graftTimeMs) : "Unknown";
+
+  const safeEntropy = getSafeEntropy(Player.entropy);
+  const entropyPenaltyPercent = getEntropyPenaltyPercent(safeEntropy, CONSTANTS.EntropyEffect);
+  const hasInstalledCongruity = Player.hasAugmentation(AugmentationName.CongruityImplant, true);
+
+  const activeSortButtonSx = {
+    width: "100%",
+    borderColor: "primary.main",
+    color: "primary.main",
+    fontWeight: 700,
+  };
 
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, pr: { md: "200px" }, boxSizing: "border-box" }}>
       <Button onClick={() => Router.back()}>Back</Button>
       <Typography variant="h4">Grafting Laboratory</Typography>
+      {Player.city !== CityName.NewTokyo && (
+        <Paper
+          sx={{
+            p: 1.25,
+            my: 1.5,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1,
+          }}
+        >
+          <Typography sx={{ color: "warning.main", fontWeight: 600 }}>
+            You must be in New Tokyo to begin grafting an augmentation.
+          </Typography>
+          <Button size="small" onClick={() => Router.toPage(Page.Travel)}>
+            Go to Travel Agency
+          </Button>
+        </Paper>
+      )}
       <Typography>
         You find yourself in a secret laboratory, owned by a mysterious researcher.
         <br />
@@ -141,122 +201,173 @@ export const GraftingRoot = (): React.ReactElement => {
       <Box sx={{ my: 3 }}>
         <Paper sx={{ p: 1 }}>
           <Typography variant="h5">Graft Augmentations</Typography>
-          <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
-            <Button sx={{ width: "100%" }} onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Cost)}>
+          <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mt: 1 }}>
+            <Button
+              aria-pressed={isCostOrder}
+              sx={isCostOrder ? activeSortButtonSx : { width: "100%" }}
+              onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Cost)}
+            >
               Sort by Cost
             </Button>
-            <Button sx={{ width: "100%" }} onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Default)}>
+            <Button
+              aria-pressed={isDefaultOrder}
+              sx={isDefaultOrder ? activeSortButtonSx : { width: "100%" }}
+              onClick={() => switchSortOrder(PurchaseAugmentationsOrderSetting.Default)}
+            >
               Sort by Default Order
             </Button>
           </Box>
         </Paper>
-        {effectiveSelectedAug !== undefined && selectedGraftableAug && selectedAugmentation ? (
-          <Paper sx={{ mb: 1, width: "fit-content", display: "grid", gridTemplateColumns: "1fr 3fr" }}>
+        {availableAugs.length > 0 ? (
+          <Paper
+            sx={{
+              mb: 1,
+              width: "100%",
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "minmax(240px, 1fr) 2fr" },
+            }}
+          >
             <Box>
               <TextField
-                style={{ width: "100%" }}
+                fullWidth
+                placeholder="Search augmentations by name or effect..."
                 value={filterText}
                 onChange={(e) => {
                   setFilterText(e.target.value);
                 }}
-                InputProps={{ startAdornment: <Search /> }}
+                InputProps={{
+                  startAdornment: <Search sx={{ mr: 0.5 }} />,
+                  endAdornment:
+                    filterText !== "" ? (
+                      <Button size="small" onClick={() => setFilterText("")}>
+                        Clear
+                      </Button>
+                    ) : undefined,
+                }}
               />
-              <List sx={{ height: 400, overflowY: "scroll", borderRight: `1px solid ${Settings.theme.welllight}` }}>
-                {getAugsSorted().map((k, i) => (
-                  <ListItemButton key={i + 1} onClick={() => setSelectedAug(k)} selected={effectiveSelectedAug === k}>
-                    <Typography
-                      sx={{
-                        color: canGraft(graftableAugmentations[k]).success
-                          ? Settings.theme.primary
-                          : Settings.theme.disabled,
-                      }}
-                    >
-                      {k}
-                    </Typography>
-                  </ListItemButton>
-                ))}
+              <Typography variant="caption" color="secondary" sx={{ display: "block", px: 1, py: 0.5 }}>
+                Showing {filteredAugs.length} / {availableAugs.length}
+              </Typography>
+              <List
+                sx={{
+                  height: 400,
+                  overflowY: "auto",
+                  borderRight: { md: `1px solid ${Settings.theme.welllight}` },
+                }}
+              >
+                {filteredAugs.length > 0 ? (
+                  filteredAugs.map((k) => (
+                    <ListItemButton key={k} onClick={() => setSelectedAug(k)} selected={displayedAug === k}>
+                      <Typography
+                        sx={{
+                          color: canGraft(graftableAugmentations[k]).success
+                            ? Settings.theme.primary
+                            : Settings.theme.disabled,
+                        }}
+                      >
+                        {k}
+                      </Typography>
+                    </ListItemButton>
+                  ))
+                ) : (
+                  <Typography variant="body2" color="secondary" sx={{ p: 1.5 }}>
+                    No augmentations match "{filterText}".
+                  </Typography>
+                )}
               </List>
             </Box>
-            <Box sx={{ m: 1 }}>
-              <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-                <Construction sx={{ mr: 1 }} /> {effectiveSelectedAug}
-              </Typography>
-              <Tooltip title={checkResult.message}>
-                <span>
-                  <Button onClick={() => setGraftOpen(true)} sx={{ width: "100%" }} disabled={!checkResult.success}>
-                    Graft Augmentation (
-                    <Typography>
-                      <Money money={selectedGraftableAug.cost} forPurchase={true} />
-                    </Typography>
-                    )
-                  </Button>
-                </span>
-              </Tooltip>
-              <ConfirmationModal
-                open={graftOpen}
-                onClose={() => setGraftOpen(false)}
-                onConfirm={() => {
-                  const checkResult = canGraft(selectedGraftableAug);
-                  if (!checkResult.success) {
-                    setGraftOpen(false);
-                    dialogBoxCreate(checkResult.message);
-                    return;
-                  }
-                  Player.startWork(
-                    new GraftingWork({
-                      augmentation: effectiveSelectedAug,
-                      singularity: false,
-                    }),
-                  );
-                  Player.startFocusing();
-                  Router.toPage(Page.Work);
-                }}
-                confirmationText={
-                  <Typography component="div" paddingBottom="1rem">
-                    Cancelling grafting will <b>not</b> save grafting progress, and the money you spend will <b>not</b>{" "}
-                    be returned.
-                    {!Player.hasAugmentation(AugmentationName.CongruityImplant, true) &&
-                      effectiveSelectedAug !== AugmentationName.CongruityImplant && (
-                        <>
-                          <br />
-                          <br />
-                          Additionally, grafting an augmentation will increase the potency of the Entropy virus.
-                        </>
-                      )}
+            <Box sx={{ m: 1.5 }}>
+              {displayedAug !== undefined && selectedGraftableAug && selectedAugmentation ? (
+                <>
+                  <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+                    <Construction sx={{ mr: 1 }} /> {displayedAug}
                   </Typography>
-                }
-              />
-              <Box sx={{ maxHeight: 330, overflowY: "scroll" }}>
-                <Typography color={Settings.theme.info}>
-                  <b>Time to Graft:</b>{" "}
-                  {convertTimeMsToTimeElapsedString(calculateGraftingTimeWithBonus(selectedGraftableAug))}
-                  {/* Use formula so the displayed creation time is accurate to player bonus */}
-                </Typography>
-
-                {selectedAugmentation.prereqs.length > 0 && <AugPreReqsChecklist aug={selectedAugmentation} />}
-
-                <br />
-
-                <Typography whiteSpace={"pre-wrap"}>
-                  {(() => {
-                    const info =
-                      typeof selectedAugmentation.info === "string" ? (
-                        <span>{selectedAugmentation.info}</span>
-                      ) : (
-                        selectedAugmentation.info
+                  <Tooltip title={checkResult.message}>
+                    <span>
+                      <Button onClick={() => setGraftOpen(true)} sx={{ width: "100%" }} disabled={!checkResult.success}>
+                        Graft Augmentation (
+                        <Box component="span" sx={{ display: "inline" }}>
+                          <Money money={selectedGraftableAug.cost} forPurchase={true} />
+                        </Box>
+                        )
+                      </Button>
+                    </span>
+                  </Tooltip>
+                  <ConfirmationModal
+                    open={graftOpen}
+                    onClose={() => setGraftOpen(false)}
+                    onConfirm={() => {
+                      const confirmCheck = canGraft(selectedGraftableAug);
+                      if (!confirmCheck.success) {
+                        setGraftOpen(false);
+                        dialogBoxCreate(confirmCheck.message);
+                        return;
+                      }
+                      Player.startWork(
+                        new GraftingWork({
+                          augmentation: displayedAug,
+                          singularity: false,
+                        }),
                       );
-                    const tooltip = (
-                      <>
-                        {info}
-                        <br />
-                        <br />
-                        {selectedAugmentation.stats}
-                      </>
-                    );
-                    return tooltip;
-                  })()}
+                      Player.startFocusing();
+                      Router.toPage(Page.Work);
+                    }}
+                    confirmationText={
+                      <Typography component="div" paddingBottom="1rem">
+                        {activeGraftAug !== null && (
+                          <Typography sx={{ color: "warning.main", fontWeight: 600, mb: 1.5 }}>
+                            Warning: You are currently grafting {activeGraftAug}. Starting a new graft will cancel{" "}
+                            {activeGraftAug} without saving progress or refunding its cost.
+                          </Typography>
+                        )}
+                        Cancelling grafting will <b>not</b> save grafting progress, and the money you spend will{" "}
+                        <b>not</b> be returned.
+                        {!hasInstalledCongruity && displayedAug !== AugmentationName.CongruityImplant && (
+                          <>
+                            <br />
+                            <br />
+                            Additionally, grafting an augmentation will increase the potency of the Entropy virus.
+                          </>
+                        )}
+                      </Typography>
+                    }
+                  />
+                  <Box sx={{ maxHeight: 330, overflowY: "auto", mt: 1 }}>
+                    <Typography color={Settings.theme.info}>
+                      <b>Time to Graft:</b> {graftTimeText}
+                      {/* Use formula so the displayed creation time is accurate to player bonus */}
+                    </Typography>
+
+                    {selectedAugmentation.prereqs.length > 0 && <AugPreReqsChecklist aug={selectedAugmentation} />}
+
+                    <br />
+
+                    <Typography component="div" sx={{ whiteSpace: "pre-wrap" }}>
+                      {(() => {
+                        const info =
+                          typeof selectedAugmentation.info === "string" ? (
+                            <span>{selectedAugmentation.info}</span>
+                          ) : (
+                            selectedAugmentation.info
+                          );
+                        const tooltip = (
+                          <>
+                            {info}
+                            <br />
+                            <br />
+                            {selectedAugmentation.stats}
+                          </>
+                        );
+                        return tooltip;
+                      })()}
+                    </Typography>
+                  </Box>
+                </>
+              ) : (
+                <Typography variant="body2" color="secondary">
+                  No augmentations match "{filterText}". Clear the search to view available augmentations.
                 </Typography>
-              </Box>
+              )}
             </Box>
           </Paper>
         ) : (
@@ -269,11 +380,15 @@ export const GraftingRoot = (): React.ReactElement => {
 
         <Paper sx={{ my: 1, p: 1, width: "fit-content" }}>
           <Typography>
-            <b>Entropy strength:</b> {Player.entropy}
+            <b>Entropy strength:</b> {safeEntropy}
             <br />
-            <b>All multipliers decreased by:</b>{" "}
-            {formatNumberNoSuffix((1 - CONSTANTS.EntropyEffect ** Player.entropy) * 100, 3)}% (multiplicative)
+            <b>All multipliers decreased by:</b> {formatNumberNoSuffix(entropyPenaltyPercent, 3)}% (multiplicative)
           </Typography>
+          {hasInstalledCongruity && (
+            <Typography sx={{ color: "success.main", mt: 1 }}>
+              Protected by violet congruity implant — future grafts will not increase Entropy.
+            </Typography>
+          )}
         </Paper>
 
         <Typography>

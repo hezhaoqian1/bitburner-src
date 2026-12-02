@@ -11,6 +11,8 @@
  * properties
  */
 import React, { useCallback, useState, useEffect } from "react";
+import Box from "@mui/material/Box";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 
@@ -83,6 +85,69 @@ function SpecialLocationHint(bitNode: number): React.ReactElement {
   );
 }
 
+function CreateCorporation(): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  if (!Player.canAccessCorporation() || currentNodeMults.CorporationSoftcap < 0.15) {
+    return (
+      <>
+        <Typography>
+          <i>A businessman is yelling at a clerk. You should come back later.</i>
+        </Typography>
+        {SpecialLocationHint(3)}
+      </>
+    );
+  }
+  const hasCorporation = Boolean(Player.corporation);
+  const disabled = !Player.canAccessCorporation() || hasCorporation;
+  const disabledReason = hasCorporation
+    ? "You already own a Corporation."
+    : !Player.canAccessCorporation()
+    ? "Corporation is currently unavailable."
+    : "";
+  return (
+    <>
+      <Tooltip title={disabledReason ? <Typography>{disabledReason}</Typography> : ""}>
+        <span>
+          <Button disabled={disabled} onClick={() => setOpen(true)}>
+            Create a Corporation
+          </Button>
+        </span>
+      </Tooltip>
+      <CreateCorporationModal open={open} onClose={() => setOpen(false)} restart={false} />
+    </>
+  );
+}
+
+function RenderGlitch(): React.ReactElement {
+  // If the user stays here for ~25 seconds, silently warp them to The Void.
+  useEffect(() => {
+    let delay = 0;
+    // This is a sum of 25 exponential random variables, which is equivalent
+    // to one Erlang-distributed random variable with mean 25sec and stddev 5sec.
+    for (let i = 0; i < 25; ++i) {
+      delay += -1000 * Math.log(1 - Math.random());
+    }
+    const id = setTimeout(() => Router.toPage(Page.Location, { location: Locations[LocationName.Void] }), delay);
+    return () => clearTimeout(id);
+  }, []);
+
+  return (
+    <Typography>
+      <CorruptibleText content={"An eerie aura surrounds this area. You feel you should leave."} spoiler={false} />
+    </Typography>
+  );
+}
+
+function RenderVoid(): React.ReactElement {
+  useEffect(() => {
+    const id = setTimeout(() => {
+      Player.giveAchievement("THE_VOID");
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
+  return <></>;
+}
+
 export function SpecialLocation(props: SpecialLocationProps): React.ReactElement {
   const rerender = useRerender();
 
@@ -146,6 +211,11 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
       <>
         <br />
         <Button onClick={handleBladeburner}>{text}</Button>
+        {!Player.bladeburner && (
+          <Typography variant="body2" color="secondary" sx={{ mt: 0.75 }}>
+            Requires 100 in all combat stats (Strength, Defense, Dexterity, Agility).
+          </Typography>
+        )}
       </>
     );
   }
@@ -189,28 +259,6 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
       <>
         <br />
         <Button onClick={EatNoodles}>Eat noodles</Button>
-      </>
-    );
-  }
-
-  function CreateCorporation(): React.ReactElement {
-    const [open, setOpen] = useState(false);
-    if (!Player.canAccessCorporation() || currentNodeMults.CorporationSoftcap < 0.15) {
-      return (
-        <>
-          <Typography>
-            <i>A businessman is yelling at a clerk. You should come back later.</i>
-          </Typography>
-          {SpecialLocationHint(3)}
-        </>
-      );
-    }
-    return (
-      <>
-        <Button disabled={!Player.canAccessCorporation() || !!Player.corporation} onClick={() => setOpen(true)}>
-          Create a Corporation
-        </Button>
-        <CreateCorporationModal open={open} onClose={() => setOpen(false)} restart={false} />
       </>
     );
   }
@@ -367,45 +415,34 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
     );
   }
 
-  function RenderGlitch(): React.ReactElement {
-    // If the user stays here for ~25 seconds, silently warp them to The Void.
-    useEffect(() => {
-      let delay = 0;
-      // This is a sum of 25 exponential random variables, which is equivalent
-      // to one Erlang-distributed random variable with mean 25sec and stddev 5sec.
-      for (let i = 0; i < 25; ++i) {
-        delay += -1000 * Math.log(1 - Math.random());
-      }
-      const id = setTimeout(() => Router.toPage(Page.Location, { location: Locations[LocationName.Void] }), delay);
-      return () => clearTimeout(id);
-    });
-
-    return (
-      <>
-        <Typography>
-          <CorruptibleText content={"An eerie aura surrounds this area. You feel you should leave."} spoiler={false} />
-        </Typography>
-      </>
-    );
-  }
-
   function renderShadowedWalkway(): React.ReactElement {
+    const price = DarknetConstants.DarkscapeNavigatorDiscountedPrice;
     function handleDarknetNavigator(): void {
-      if (Player.money < DarknetConstants.DarkscapeNavigatorDiscountedPrice) {
+      if (hasDarknetAccess()) {
+        return;
+      }
+      if (!Number.isFinite(price) || price < 0 || !(Player.money >= price)) {
         dialogBoxCreate(`You don't have enough money to buy ${CompletedProgramName.darkscape}`);
         return;
       }
-      Player.loseMoney(DarknetConstants.DarkscapeNavigatorDiscountedPrice, "other");
+      Player.loseMoney(price, "other");
       getDarkscapeNavigator();
-      dialogBoxCreate(
-        `You bought ${CompletedProgramName.darkscape} for ${formatMoney(
-          DarknetConstants.DarkscapeNavigatorDiscountedPrice,
-        )}.`,
-      );
+      dialogBoxCreate(`You bought ${CompletedProgramName.darkscape} for ${formatMoney(price)}.`);
       rerender();
     }
-    const canBuyDarknetNavigator =
-      Player.money >= DarknetConstants.DarkscapeNavigatorDiscountedPrice && !hasDarknetAccess();
+    const owned = hasDarknetAccess();
+    const canAfford = Number.isFinite(price) && price >= 0 && Player.money >= price;
+    const canBuyDarknetNavigator = canAfford && !owned;
+    let disabledReason = "";
+    if (owned) {
+      disabledReason = `Already purchased — ${CompletedProgramName.darkscape} is installed.`;
+    } else if (!canAfford) {
+      const deficit = Number.isFinite(Player.money) && Number.isFinite(price) ? price - Player.money : Number.NaN;
+      disabledReason =
+        Number.isFinite(deficit) && deficit > 0
+          ? `Not enough money (need ${formatMoney(deficit)} more).`
+          : "Not enough money.";
+    }
     return (
       <>
         <Typography>
@@ -426,45 +463,52 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
             Resistance, change, & freedom: powered by privacy. Darkscape Navigator is the only way to escape the
             oppression of the Great Firewall.
           </i>
-          <br />
-          <br />
-          <br />
-          <Button onClick={handleDarknetNavigator} disabled={!canBuyDarknetNavigator}>
-            Buy {CompletedProgramName.darkscape}{" "}
-            {hasDarknetAccess()
-              ? " - Purchased"
-              : `(${formatMoney(DarknetConstants.DarkscapeNavigatorDiscountedPrice)})`}
-          </Button>
         </Typography>
+        <Box sx={{ mt: 2.5 }}>
+          <Tooltip title={disabledReason ? <Typography>{disabledReason}</Typography> : ""}>
+            <span>
+              <Button onClick={handleDarknetNavigator} disabled={!canBuyDarknetNavigator}>
+                Buy {CompletedProgramName.darkscape} {owned ? " - Purchased" : `(${formatMoney(price)})`}
+              </Button>
+            </span>
+          </Tooltip>
+        </Box>
       </>
     );
   }
 
+  let content: React.ReactElement | null = null;
   switch (props.loc.name) {
     case LocationName.NewTokyoVitaLife: {
-      return renderGrafting();
+      content = renderGrafting();
+      break;
     }
     case LocationName.Sector12CityHall: {
-      return <CreateCorporation />;
+      content = <CreateCorporation />;
+      break;
     }
     case LocationName.Sector12NSA: {
-      return renderBladeburner();
+      content = renderBladeburner();
+      break;
     }
     case LocationName.NewTokyoNoodleBar: {
-      return renderNoodleBar();
+      content = renderNoodleBar();
+      break;
     }
     case LocationName.ChongqingChurchOfTheMachineGod: {
-      return renderCotMG();
+      content = renderCotMG();
+      break;
     }
     case LocationName.IshimaGlitch: {
-      return <RenderGlitch />;
+      content = <RenderGlitch />;
+      break;
     }
     case LocationName.NewTokyoArcade: {
       return <ArcadeRoot />;
     }
     case LocationName.Sector12CIA:
     case LocationName.NewTokyoDefComm: {
-      return (
+      content = (
         <>
           <br />
           <br />
@@ -472,23 +516,19 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
           <Button onClick={() => Router.toPage(Page.Go)}>IPvGO Subnet Takeover</Button>
         </>
       );
+      break;
     }
     case LocationName.ChongqingShadowedWalkway: {
-      return renderShadowedWalkway();
+      content = renderShadowedWalkway();
+      break;
     }
     case LocationName.Void: {
-      // Reserved for special content such as easter eggs.
-      // Player.giveAchievement() may render a toast while React is rendering this component. This causes a state update
-      // during rendering, which triggers the following React warning: "Cannot update during an existing state
-      // transition (such as within `render`). Render methods should be a pure function of props and state."
-      // Therefore, we defer the call until after the current render completes.
-      setTimeout(() => {
-        Player.giveAchievement("THE_VOID");
-      }, 0);
-      return <></>;
+      return <RenderVoid />;
     }
     default:
       console.error(`Location ${props.loc.name} doesn't have any special properties`);
       return <></>;
   }
+
+  return <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>{content}</Box>;
 }

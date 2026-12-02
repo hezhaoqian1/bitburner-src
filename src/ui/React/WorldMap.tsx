@@ -36,7 +36,20 @@ function City(props: ICityProps): React.ReactElement {
         : `${props.city} — Click to travel`;
     return (
       <Tooltip title={<Typography>{travelNote}</Typography>}>
-        <span onClick={() => props.onTravel(props.city)} className={classes.travel}>
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label={travelNote}
+          onClick={() => props.onTravel(props.city)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              props.onTravel(props.city);
+            }
+          }}
+          className={classes.travel}
+          style={{ cursor: props.canAfford === false ? "not-allowed" : "pointer" }}
+        >
           {props.city[0]}
         </span>
       </Tooltip>

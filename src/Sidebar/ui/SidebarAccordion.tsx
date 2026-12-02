@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import Badge from "@mui/material/Badge";
 import Collapse from "@mui/material/Collapse";
 import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -60,6 +61,24 @@ export function SidebarAccordion({
   const [open, setOpen] = useState(true);
   const li_classes = useMemo(() => ({ root: classes.listitem }), [classes.listitem]);
 
+  let totalCount = 0;
+  let hasFlashingChild = false;
+  for (const x of items) {
+    if (typeof x !== "object") continue;
+    if (typeof x.count === "number" && Number.isFinite(x.count) && x.count > 0) {
+      totalCount += x.count;
+    }
+    if (flash !== null && (x.key_ === flash || (x.alternateKeys?.includes(flash) ?? false))) {
+      hasFlashingChild = true;
+    }
+  }
+
+  useEffect(() => {
+    if (hasFlashingChild) {
+      setOpen(true);
+    }
+  }, [hasFlashingChild, flash]);
+
   // Explicitly useMemo() to save rerendering deep chunks of this tree.
   // memo() can't be (easily) used on components like <List>, because the
   // props.children array will be a different object every time.
@@ -68,18 +87,20 @@ export function SidebarAccordion({
       {useMemo(
         () => (
           <ListItem classes={li_classes} disablePadding>
-            <ListItemButton onClick={() => setOpen((open) => !open)}>
+            <ListItemButton onClick={() => setOpen((prev) => !prev)} aria-expanded={open}>
               <ListItemIcon>
-                <Tooltip title={!sidebarOpen ? key_ : ""}>
-                  <Icon color={"primary"} />
-                </Tooltip>
+                <Badge badgeContent={!open && totalCount > 0 ? totalCount : undefined} color="error">
+                  <Tooltip title={!sidebarOpen ? `${key_} (${open ? "collapse" : "expand"})` : ""}>
+                    <Icon color={"primary"} />
+                  </Tooltip>
+                </Badge>
               </ListItemIcon>
               <ListItemText primary={<Typography>{key_}</Typography>} />
               {open ? <ExpandLessIcon color="primary" /> : <ExpandMoreIcon color="primary" />}
             </ListItemButton>
           </ListItem>
         ),
-        [li_classes, sidebarOpen, key_, open, Icon],
+        [li_classes, sidebarOpen, key_, open, Icon, totalCount],
       )}
       <Collapse in={open} timeout="auto" unmountOnExit>
         {items.map((x) => {
