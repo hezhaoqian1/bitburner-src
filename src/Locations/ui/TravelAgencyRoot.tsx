@@ -5,11 +5,19 @@
  */
 import React, { useState } from "react";
 
-import { CityName } from "@enums";
+import { AugmentationName, CityName, FactionName } from "@enums";
 import { TravelConfirmationModal } from "./TravelConfirmationModal";
 
+import { Augmentations } from "../../Augmentation/Augmentations";
+import { getAugCost } from "../../Augmentation/AugmentationHelpers";
 import { CONSTANTS } from "../../Constants";
 import { Player } from "@player";
+import {
+  getFactionAugmentationGuidance,
+  getFactionJoinProgress,
+  isFactionInfoRevealed,
+} from "../../Faction/factionGuidance";
+import { getFactionAugmentationsFiltered } from "../../Faction/FactionHelpers";
 import { Factions } from "../../Faction/Factions";
 import { Page, Router } from "../../ui/Router";
 import { Settings } from "../../Settings/Settings";
@@ -22,16 +30,17 @@ import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Paper from "@mui/material/Paper";
 import Tooltip from "@mui/material/Tooltip";
 import { useRerender } from "../../ui/React/hooks";
 
-const CITY_MAP_LEGEND: readonly { symbol: string; name: CityName }[] = [
-  { symbol: "S", name: CityName.Sector12 },
-  { symbol: "A", name: CityName.Aevum },
-  { symbol: "V", name: CityName.Volhaven },
-  { symbol: "C", name: CityName.Chongqing },
-  { symbol: "N", name: CityName.NewTokyo },
-  { symbol: "I", name: CityName.Ishima },
+const CITY_MAP_LEGEND: readonly { symbol: string; name: CityName; factionName: FactionName }[] = [
+  { symbol: "S", name: CityName.Sector12, factionName: FactionName.Sector12 },
+  { symbol: "A", name: CityName.Aevum, factionName: FactionName.Aevum },
+  { symbol: "V", name: CityName.Volhaven, factionName: FactionName.Volhaven },
+  { symbol: "C", name: CityName.Chongqing, factionName: FactionName.Chongqing },
+  { symbol: "N", name: CityName.NewTokyo, factionName: FactionName.NewTokyo },
+  { symbol: "I", name: CityName.Ishima, factionName: FactionName.Ishima },
 ];
 
 function isCityFactionBanned(city: CityName): boolean {
@@ -56,6 +65,13 @@ export function TravelAgencyRoot(): React.ReactElement {
 
   const canAffordTicket = Player.canAfford(CONSTANTS.TravelCost);
   const ticketCostLabel = formatMoney(CONSTANTS.TravelCost);
+  const ownedOrQueuedAugs = new Set<AugmentationName>();
+  for (const aug of Player.augmentations) {
+    ownedOrQueuedAugs.add(aug.name);
+  }
+  for (const aug of Player.queuedAugmentations) {
+    ownedOrQueuedAugs.add(aug.name);
+  }
 
   function startTravel(city: CityName): void {
     if (!Player.canAfford(CONSTANTS.TravelCost)) {
@@ -70,7 +86,7 @@ export function TravelAgencyRoot(): React.ReactElement {
   }
 
   return (
-    <Box sx={{ pr: { md: "180px" } }}>
+    <Box sx={{ pr: { md: "200px" }, mb: 4 }}>
       <Typography variant="h4">Travel Agency</Typography>
       <Box mx={2}>
         <Typography>
@@ -132,6 +148,116 @@ export function TravelAgencyRoot(): React.ReactElement {
             </Typography>
           </>
         )}
+
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="h6" color="primary">
+            City Faction Status (This Run)
+          </Typography>
+          <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
+            Rival city groups only lock each other out for this reset — installing Augmentations clears all City Faction
+            lockouts so you can join a different group next run.
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" },
+              gap: 1,
+            }}
+          >
+            {CITY_MAP_LEGEND.map(({ name: city, factionName }) => {
+              const faction = Factions[factionName];
+              const isHere = city === Player.city;
+              const revealed = faction != null && isFactionInfoRevealed(faction);
+              const guidance =
+                revealed && faction
+                  ? getFactionAugmentationGuidance({
+                      factionName: faction.name,
+                      availableAugs: getFactionAugmentationsFiltered(faction),
+                      augmentations: Augmentations,
+                      getRepCost: (aug) => getAugCost(aug).repCost,
+                      ownedOrQueuedAugs,
+                    })
+                  : null;
+              const joinProgress =
+                revealed && faction && !faction.isMember && !faction.alreadyInvited && !faction.isBanned
+                  ? getFactionJoinProgress(faction.getInfo().inviteReqs, Player)
+                  : null;
+              const augSummary =
+                guidance === null
+                  ? null
+                  : guidance.unownedCount === 0
+                  ? "All unique augs owned"
+                  : `${guidance.unownedCount} unowned ${guidance.unownedCount === 1 ? "aug" : "augs"}${
+                      guidance.exclusiveCount > 0 ? ` (${guidance.exclusiveCount} exclusive)` : ""
+                    }`;
+
+              return (
+                <Paper key={city} sx={{ p: 1 }}>
+                  <Typography variant="subtitle2" color="primary">
+                    {city}
+                    {isHere ? " (here)" : ""}
+                  </Typography>
+                  {faction?.isMember ? (
+                    <>
+                      <Typography variant="body2" sx={{ color: "success.main" }}>
+                        Joined{augSummary ? ` · ${augSummary}` : ""}
+                      </Typography>
+                      {guidance && guidance.focusTags.length > 0 && (
+                        <Typography variant="body2" color="secondary">
+                          Focus: {guidance.focusTags.join(" · ")}
+                        </Typography>
+                      )}
+                    </>
+                  ) : faction?.alreadyInvited ? (
+                    <>
+                      <Typography variant="body2" sx={{ color: "info.main" }}>
+                        Invited{augSummary ? ` · ${augSummary}` : ""}
+                      </Typography>
+                      {guidance && guidance.focusTags.length > 0 && (
+                        <Typography variant="body2" color="secondary">
+                          Focus: {guidance.focusTags.join(" · ")}
+                        </Typography>
+                      )}
+                    </>
+                  ) : faction?.isBanned ? (
+                    <Typography variant="body2" sx={{ color: "warning.main" }}>
+                      Locked out this run
+                    </Typography>
+                  ) : revealed ? (
+                    <>
+                      <Typography variant="body2" color="secondary">
+                        Available{augSummary ? ` · ${augSummary}` : ""}
+                      </Typography>
+                      {guidance && guidance.focusTags.length > 0 && (
+                        <Typography variant="body2" color="secondary">
+                          Focus: {guidance.focusTags.join(" · ")}
+                        </Typography>
+                      )}
+                      {joinProgress && joinProgress.totalCount > 0 && (
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            color: joinProgress.allMet ? "success.main" : Settings.theme.secondary,
+                            whiteSpace: "normal",
+                            overflowWrap: "break-word",
+                          }}
+                        >
+                          {joinProgress.allMet
+                            ? "Join requirements met — invitation pending!"
+                            : `Needs: ${joinProgress.missingLabels.join(", ")}`}
+                        </Typography>
+                      )}
+                    </>
+                  ) : (
+                    <Typography variant="body2" color="secondary">
+                      Available (unexplored)
+                    </Typography>
+                  )}
+                </Paper>
+              );
+            })}
+          </Box>
+        </Box>
       </Box>
       <TravelConfirmationModal
         city={destination}
