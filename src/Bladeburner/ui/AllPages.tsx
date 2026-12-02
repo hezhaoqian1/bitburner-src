@@ -1,8 +1,11 @@
 import type { Bladeburner } from "../Bladeburner";
+import type { BladeburnerTabIndex } from "../bladeburnerGuidance";
 
 import React from "react";
 import { Box, Tab, Tabs } from "@mui/material";
 
+import { formatBigNumber } from "../../ui/formatNumber";
+import { BLADEBURNER_TAB } from "../bladeburnerGuidance";
 import { GeneralActionPage } from "./GeneralActionPage";
 import { ContractPage } from "./ContractPage";
 import { OperationPage } from "./OperationPage";
@@ -11,14 +14,32 @@ import { SkillPage } from "./SkillPage";
 
 interface IProps {
   bladeburner: Bladeburner;
+  tab?: BladeburnerTabIndex;
+  onTabChange?: (tab: BladeburnerTabIndex) => void;
 }
 
-export function AllPages({ bladeburner }: IProps): React.ReactElement {
-  const [value, setValue] = React.useState(0);
+export function AllPages({ bladeburner, tab, onTabChange }: IProps): React.ReactElement {
+  const [internalTab, setInternalTab] = React.useState<BladeburnerTabIndex>(BLADEBURNER_TAB.General);
+  const value = tab ?? internalTab;
 
-  function handleChange(event: React.SyntheticEvent, tab: number): void {
-    setValue(tab);
+  function handleChange(_event: React.SyntheticEvent, nextTab: BladeburnerTabIndex): void {
+    if (onTabChange) {
+      onTabChange(nextTab);
+    } else {
+      setInternalTab(nextTab);
+    }
   }
+
+  const hasUnspentSp = Number.isFinite(bladeburner.skillPoints) && bladeburner.skillPoints > 0;
+  const skillsLabel = hasUnspentSp ? `Skills (${formatBigNumber(bladeburner.skillPoints)} SP)` : "Skills";
+
+  const nextBlackOp =
+    bladeburner.numBlackOpsComplete >= 0 && bladeburner.numBlackOpsComplete < bladeburner.blackOperationArray.length
+      ? bladeburner.blackOperationArray[bladeburner.numBlackOpsComplete]
+      : null;
+  const blackOpReady =
+    nextBlackOp !== null && Number.isFinite(bladeburner.rank) && bladeburner.rank >= nextBlackOp.reqdRank;
+  const blackOpsLabel = blackOpReady ? "BlackOps (Ready!)" : "BlackOps";
 
   return (
     <>
@@ -26,8 +47,8 @@ export function AllPages({ bladeburner }: IProps): React.ReactElement {
         <Tab label="General" />
         <Tab label="Contracts" />
         <Tab label="Operations" />
-        <Tab label="BlackOps" />
-        <Tab label="Skills" />
+        <Tab label={blackOpsLabel} />
+        <Tab label={skillsLabel} />
       </Tabs>
       <Box sx={{ p: 1 }}>
         {value === 0 && <GeneralActionPage bladeburner={bladeburner} />}
