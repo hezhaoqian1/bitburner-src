@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, MenuItem, Select, SelectChangeEvent, Tooltip, Typography } from "@mui/material";
 
 import { GoOpponent } from "@enums";
@@ -9,7 +9,6 @@ import { Modal } from "../../ui/React/Modal";
 import { getHandicap } from "../boardState/boardState";
 import { CorruptibleText } from "../../ui/React/CorruptibleText";
 import { Settings } from "../../Settings/Settings";
-import { getOpponentStats } from "../boardAnalysis/scoring";
 import { showWorldDemon } from "../boardAnalysis/goAI";
 
 interface IProps {
@@ -22,27 +21,39 @@ const boardSizeOptions = boardSizes.filter((size) => size !== 19);
 
 export const GoSubnetSearch = ({ open, search, cancel, showInstructions }: IProps): React.ReactElement => {
   const { classes } = boardStyles({});
-  const [opponent, setOpponent] = useState<GoOpponent>(Go.currentGame?.ai ?? GoOpponent.SlumSnakes);
-  const preselectedBoardSize =
-    opponent === GoOpponent.w0r1d_d43m0n ? 19 : Math.min(Go.currentGame?.board?.[0]?.length ?? 7, 13);
-  const [boardSize, setBoardSize] = useState(preselectedBoardSize);
+  const getInitialSize = (targetOpponent: GoOpponent): number => {
+    if (targetOpponent === GoOpponent.w0r1d_d43m0n) {
+      return 19;
+    }
+    const rawSize = Math.min(Go.currentGame?.board?.[0]?.length ?? 7, 13);
+    return boardSizeOptions.includes(rawSize) ? rawSize : 7;
+  };
+  const initialOpponent = Go.currentGame?.ai ?? GoOpponent.SlumSnakes;
+  const [opponent, setOpponent] = useState<GoOpponent>(initialOpponent);
+  const [boardSize, setBoardSize] = useState(() => getInitialSize(initialOpponent));
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const activeOpponent = Go.currentGame?.ai ?? GoOpponent.SlumSnakes;
+    setOpponent(activeOpponent);
+    setBoardSize(getInitialSize(activeOpponent));
+  }, [open]);
 
   const opponentFactions = Object.values(GoOpponent).filter(
-    (opponent) => opponent !== GoOpponent.w0r1d_d43m0n || showWorldDemon(),
+    (faction) => faction !== GoOpponent.w0r1d_d43m0n || showWorldDemon(),
   );
 
   const handicap = getHandicap(boardSize, opponent);
+  const hasActiveMatch = Go.currentGame.previousPlayer !== null && Go.currentGame.previousBoards.length > 0;
+  const currentWinStreak = hasActiveMatch ? Go.stats[Go.currentGame.ai]?.winStreak ?? 0 : 0;
 
   function changeOpponent(event: SelectChangeEvent): void {
     const newOpponent = event.target.value as GoOpponent;
     setOpponent(newOpponent);
     if (newOpponent === GoOpponent.w0r1d_d43m0n) {
       setBoardSize(19);
-
-      const stats = getOpponentStats(GoOpponent.w0r1d_d43m0n);
-      if (stats.wins + stats.losses === 0) {
-        Settings.GoTraditionalStyle = false;
-      }
     } else if (boardSize > 13) {
       setBoardSize(13);
     }
@@ -54,6 +65,12 @@ export const GoSubnetSearch = ({ open, search, cancel, showInstructions }: IProp
   }
 
   const onSearch = () => {
+    if (opponent === GoOpponent.w0r1d_d43m0n) {
+      const stats = Go.stats[GoOpponent.w0r1d_d43m0n];
+      if ((stats?.wins ?? 0) + (stats?.losses ?? 0) === 0) {
+        Settings.GoTraditionalStyle = false;
+      }
+    }
     search(boardSize, opponent);
   };
 
@@ -139,12 +156,26 @@ export const GoSubnetSearch = ({ open, search, cancel, showInstructions }: IProp
         </Box>
         <br />
         <br />
+        {hasActiveMatch && (
+          <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600, mb: 1.5 }}>
+            Starting a new subnet forfeits your active match, records a loss, and resets your win streak
+            {currentWinStreak > 0 ? ` (current win streak: ${currentWinStreak})` : ""}.
+          </Typography>
+        )}
         <Box className={`${classes.inlineFlexBox} ${classes.opponentTitle}`}>
-          <Button onClick={onSearch}>Search for Subnet</Button>
+          <Button color={hasActiveMatch ? "warning" : "primary"} onClick={onSearch}>
+            {hasActiveMatch ? "Forfeit & Start New Subnet" : "Search for Subnet"}
+          </Button>
           <Button onClick={cancel}>Cancel</Button>
         </Box>
         <Box className={`${classes.inlineFlexBox} ${classes.opponentTitle}`}>
-          <Typography onClick={showInstructions} className={classes.link}>
+          <Typography
+            onClick={() => {
+              cancel();
+              showInstructions();
+            }}
+            className={classes.link}
+          >
             How to Play
           </Typography>
         </Box>

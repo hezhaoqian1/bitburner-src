@@ -1,7 +1,7 @@
 import type { BoardState } from "../Types";
 
 import React, { useEffect, useState } from "react";
-import { Box, Button, Typography } from "@mui/material";
+import { Box, Button, Paper, Tooltip, Typography } from "@mui/material";
 
 import { GoColor, GoOpponent, GoPlayType, GoValidity, ToastVariant } from "@enums";
 import { Go, GoEvents } from "../Go";
@@ -26,6 +26,14 @@ import { CorruptibleText } from "../../ui/React/CorruptibleText";
 import { handleNextTurn, resetGoPromises } from "../boardAnalysis/goAI";
 import { GoScoreExplanation } from "./GoScoreExplanation";
 import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
+import {
+  computeGoGuidance,
+  GoGuidanceEvents,
+  isGoGuideHidden,
+  setGoGuideDismissed,
+  type GoAlertSeverity,
+} from "../goGuidance";
+import { getRecordValues } from "../../Types/Record";
 
 interface GoGameboardWrapperProps {
   showInstructions: () => void;
@@ -43,7 +51,12 @@ interface GoGameboardWrapperProps {
 export function GoGameboardWrapper({ showInstructions }: GoGameboardWrapperProps): React.ReactElement {
   const rerender = useRerender();
   useEffect(() => {
-    return GoEvents.subscribe(rerender);
+    const unsubGo = GoEvents.subscribe(rerender);
+    const unsubGuide = GoGuidanceEvents.subscribe(rerender);
+    return () => {
+      unsubGo();
+      unsubGuide();
+    };
   }, [rerender]);
 
   const boardState = Go.currentGame;
@@ -165,7 +178,28 @@ export function GoGameboardWrapper({ showInstructions }: GoGameboardWrapperProps
   const ongoingNoAiGame = boardState.ai === GoOpponent.none && boardState.previousPlayer;
   const manualTurnAvailable = ongoingNoAiGame || boardState.previousPlayer === GoColor.white;
   const endGameAvailable = manualTurnAvailable && boardState.passCount;
-  const noLegalMoves = manualTurnAvailable && !getAllValidMoves(boardState, currentPlayer).length;
+  const hasLegalMove = manualTurnAvailable ? getAllValidMoves(boardState, currentPlayer).length > 0 : true;
+  const noLegalMoves = manualTurnAvailable && !hasLegalMove;
+  const totalWins = getRecordValues(Go.stats).reduce(
+    (sum, stats) => sum + (Number.isFinite(stats.wins) && stats.wins > 0 ? stats.wins : 0),
+    0,
+  );
+  const guidance = computeGoGuidance({
+    opponent: boardState.ai,
+    boardSize,
+    komi: score[GoColor.white].komi,
+    blackScore: score[GoColor.black],
+    whiteScore: score[GoColor.white],
+    previousPlayer: boardState.previousPlayer,
+    passCount: boardState.passCount,
+    gameOver: boardState.previousPlayer === null,
+    hasLegalMove,
+    aiThinking: waitingOnAI,
+    totalWins,
+    storedCycles: Go.storedCycles,
+  });
+  const guideHidden = isGoGuideHidden(guidance.autoCollapsed);
+  const visibleAlerts = guideHidden ? guidance.alerts.filter((a) => a.critical) : guidance.alerts;
 
   const scoreBoxText = boardState.previousBoards.length
     ? `Score: Black: ${score[GoColor.black].sum} White: ${score[GoColor.white].sum}`
@@ -185,6 +219,35 @@ export function GoGameboardWrapper({ showInstructions }: GoGameboardWrapperProps
     return `Pass Turn${playerString}`;
   };
 
+  const passButtonTooltip = (() => {
+    if (boardState.previousPlayer === null) {
+      return "Open the final score and Node Power summary for this completed subnet.";
+    }
+    if (waitingOnAI) {
+      return "Waiting for the opponent to finish their move.";
+    }
+    if (endGameAvailable) {
+      return "The prior turn was a pass. Passing again ends and scores this subnet (two consecutive passes finish the match).";
+    }
+    if (noLegalMoves) {
+      return "No legal moves remain on this board. Pass your turn to move toward final scoring.";
+    }
+    return "Skip placing a router this turn. Two consecutive passes end and score the subnet.";
+  })();
+
+  const alertColor = (severity: GoAlertSeverity): string => {
+    switch (severity) {
+      case "error":
+        return "error.main";
+      case "warning":
+        return "warning.main";
+      case "success":
+        return "success.main";
+      default:
+        return "info.main";
+    }
+  };
+
   return (
     <>
       <GoSubnetSearch
@@ -202,66 +265,117 @@ export function GoGameboardWrapper({ showInstructions }: GoGameboardWrapperProps
         showScoreExplanation={() => setScoreExplanationOpen(true)}
       />
       <GoScoreExplanation onClose={() => setScoreExplanationOpen(false)} open={scoreExplanationOpen} />
-      <div className={classes.boardFrame}>
-        {traditional ? (
-          ""
-        ) : (
-          <div className={`${classes.background} ${boardSize === 19 ? classes.bitverseBackground : ""}`}>
-            {boardSize === 19 ? bitverseArt : weiArt}
-          </div>
-        )}
-        <Box className={`${classes.inlineFlexBox} ${classes.opponentTitle}`}>
-          <br />
-          <Typography variant={"h6"} className={classes.opponentLabel}>
-            {Go.currentGame.ai !== GoOpponent.none ? "Subnet owner: " : ""}{" "}
-            {Go.currentGame.ai === GoOpponent.w0r1d_d43m0n ? (
-              <CorruptibleText content={Go.currentGame.ai} spoiler={false} />
-            ) : (
-              Go.currentGame.ai
-            )}
-          </Typography>
-          <br />
-        </Box>
-        <div className={`${classes.gameboardWrapper} ${showPriorMove ? classes.translucent : ""}`}>
-          <GoGameboard
-            boardState={showPriorMove ? getPriorMove() : boardState}
-            traditional={traditional}
-            clickHandler={clickHandler}
-            hover={!showPriorMove}
-          />
-        </div>
-        <Box className={classes.inlineFlexBox}>
-          <Button onClick={() => setSearchOpen(true)} className={classes.resetBoard}>
-            Find New Subnet
-          </Button>
-          <Typography className={classes.scoreBox}>{scoreBoxText}</Typography>
-          <Button
-            disabled={waitingOnAI}
-            onClick={passPlayerTurn}
-            className={endGameAvailable || noLegalMoves ? classes.buttonHighlight : classes.resetBoard}
-          >
-            {getPassButtonLabel()}
-          </Button>
-        </Box>
-        <div className={classes.opponentLabel}>
-          <Box className={classes.inlineFlexBox}>
-            <br />
-            <OptionSwitch
-              checked={traditional}
-              onChange={(newValue) => setTraditional(newValue)}
-              text="Traditional Go look"
-              tooltip={<>Show stones and grid as if it was a standard Go board</>}
-            />
-            <OptionSwitch
-              checked={showPriorMove}
-              disabled={!boardState.previousBoards.length}
-              onChange={(newValue) => showPreviousMove(newValue)}
-              text="Show previous move"
-              tooltip={<>Show the board as it was before the last move</>}
-            />
+      <Paper sx={{ p: 1.5, mb: 1.5 }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 1.5, rowGap: 0.25 }}>
+            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 600 }}>
+              IPvGO Quick-Start
+            </Typography>
+            <Typography variant="body2" color="secondary">
+              {guidance.summaryLine}
+            </Typography>
           </Box>
+          <Button size="small" onClick={() => setGoGuideDismissed(!guideHidden)}>
+            {guideHidden ? "Show Guide" : "Hide Guide"}
+          </Button>
+        </Box>
+        {visibleAlerts.length > 0 && (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 0.75 }}>
+            {visibleAlerts.map((alert) => (
+              <Typography key={alert.id} variant="body2" sx={{ color: alertColor(alert.severity), fontWeight: 600 }}>
+                {alert.text}
+              </Typography>
+            ))}
+          </Box>
+        )}
+        {!guideHidden && (
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+              gap: 1,
+              mt: 1,
+            }}
+          >
+            {guidance.coreLoopSteps.map((step) => (
+              <Box key={step.title}>
+                <Typography variant="body2" color="primary" sx={{ fontWeight: 600 }}>
+                  {step.title}
+                </Typography>
+                <Typography variant="body2" color="secondary">
+                  {step.detail}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
+      </Paper>
+      <Box sx={{ maxWidth: "100%", overflowX: "auto" }}>
+        <div className={classes.boardFrame}>
+          {traditional ? (
+            ""
+          ) : (
+            <div className={`${classes.background} ${boardSize === 19 ? classes.bitverseBackground : ""}`}>
+              {boardSize === 19 ? bitverseArt : weiArt}
+            </div>
+          )}
+          <Box className={`${classes.inlineFlexBox} ${classes.opponentTitle}`}>
+            <br />
+            <Typography variant={"h6"} className={classes.opponentLabel}>
+              {Go.currentGame.ai !== GoOpponent.none ? "Subnet owner: " : ""}{" "}
+              {Go.currentGame.ai === GoOpponent.w0r1d_d43m0n ? (
+                <CorruptibleText content={Go.currentGame.ai} spoiler={false} />
+              ) : (
+                Go.currentGame.ai
+              )}
+            </Typography>
+            <br />
+          </Box>
+          <div className={`${classes.gameboardWrapper} ${showPriorMove ? classes.translucent : ""}`}>
+            <GoGameboard
+              boardState={showPriorMove ? getPriorMove() : boardState}
+              traditional={traditional}
+              clickHandler={clickHandler}
+              hover={!showPriorMove}
+            />
+          </div>
+          <Box className={classes.inlineFlexBox}>
+            <Button onClick={() => setSearchOpen(true)} className={classes.resetBoard}>
+              Find New Subnet
+            </Button>
+            <Typography className={classes.scoreBox}>{scoreBoxText}</Typography>
+            <Tooltip title={<Typography>{passButtonTooltip}</Typography>}>
+              <span>
+                <Button
+                  disabled={waitingOnAI}
+                  onClick={passPlayerTurn}
+                  className={endGameAvailable || noLegalMoves ? classes.buttonHighlight : classes.resetBoard}
+                >
+                  {getPassButtonLabel()}
+                </Button>
+              </span>
+            </Tooltip>
+          </Box>
+          <div className={classes.opponentLabel}>
+            <Box className={classes.inlineFlexBox}>
+              <br />
+              <OptionSwitch
+                checked={traditional}
+                onChange={(newValue) => setTraditional(newValue)}
+                text="Traditional Go look"
+                tooltip={<>Show stones and grid as if it was a standard Go board</>}
+              />
+              <OptionSwitch
+                checked={showPriorMove}
+                disabled={!boardState.previousBoards.length}
+                onChange={(newValue) => showPreviousMove(newValue)}
+                text="Show previous move"
+                tooltip={<>Show the board as it was before the last move</>}
+              />
+            </Box>
+          </div>
         </div>
-      </div>
+      </Box>
     </>
   );
 }

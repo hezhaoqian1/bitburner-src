@@ -21,15 +21,18 @@ export const GoScorePowerSummary = ({ finalScore, opponent }: Props) => {
   const { classes } = boardStyles({});
   const status = getOpponentStats(opponent);
   const winStreak = status.winStreak;
-  const oldWinStreak = status.winStreak;
+  const oldWinStreak = status.oldWinStreak;
   const nodePower = formatNumber(status.nodePower, 2);
   const blackScore = finalScore[GoColor.black];
   const whiteScore = finalScore[GoColor.white];
   const faction = getEnumHelper("FactionName").getMember(opponent);
 
-  const difficultyMultiplier = getDifficultyMultiplier(whiteScore.komi, Go.currentGame.board[0].length);
+  const boardSize = Go.currentGame.board[0]?.length ?? 7;
+  const difficultyMultiplier = getDifficultyMultiplier(whiteScore.komi, boardSize);
   const winstreakMultiplier = getWinstreakMultiplier(winStreak, oldWinStreak);
   const nodePowerIncrease = formatNumber(blackScore.sum * difficultyMultiplier * winstreakMultiplier, 2);
+  const maxRep = getMaxRep();
+  const convertedRep = status.rep ?? 0;
   const showFavorGain = faction && winStreak > 0 && winStreak % 2 === 0 && Player.factions.includes(faction);
 
   return (
@@ -109,7 +112,14 @@ export const GoScorePowerSummary = ({ finalScore, opponent }: Props) => {
         >
           <Typography className={`${classes.inlineFlexBox} ${classes.keyText}`}>
             <span>Winstreak Bonus: </span>
-            <span>{getMaxRep() / 200} reputation converted to favor</span>
+            <span>
+              {convertedRep >= maxRep
+                ? `Favor cap reached (${formatNumber(convertedRep, 0)} / ${formatNumber(maxRep, 0)} max)`
+                : `${maxRep / 200} reputation converted to favor (${formatNumber(convertedRep, 0)} / ${formatNumber(
+                    maxRep,
+                    0,
+                  )} cap)`}
+            </span>
           </Typography>
         </Tooltip>
       ) : (
