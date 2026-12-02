@@ -14,6 +14,8 @@ import { handleNextTurn, resetAI } from "./boardAnalysis/goAI";
 import { getMaxRep } from "./effects/effect";
 import { Reviver } from "../utils/GenericReviver";
 
+const VALID_BOARD_STRING_REGEX = /^[XO#.]*$/;
+
 type PreviousGameSaveData = { ai: GoOpponent; board: SimpleBoard; previousPlayer: GoColor | null } | null;
 type CurrentGameSaveData = PreviousGameSaveData & {
   previousBoard?: string;
@@ -140,8 +142,13 @@ function loadCurrentGame(currentGame: unknown): BoardState | string {
   const normalizedCheatCount = normalizeNonNegativeInt(currentGame.cheatCount);
   const normalizedCheatCountForWhite = normalizeNonNegativeInt(currentGame.cheatCountForWhite);
   if (!isInteger(currentGame.passCount) || currentGame.passCount < 0) return "invalid number for currentGame.passCount";
+  const expectedPrevBoardLength = requiredSize * requiredSize;
   const previousBoards =
-    currentGame.previousBoard && typeof currentGame.previousBoard === "string" ? [currentGame.previousBoard] : [];
+    typeof currentGame.previousBoard === "string" &&
+    currentGame.previousBoard.length === expectedPrevBoardLength &&
+    VALID_BOARD_STRING_REGEX.test(currentGame.previousBoard)
+      ? [currentGame.previousBoard]
+      : [];
 
   const boardState = boardStateFromSimpleBoard(board, ai);
   boardState.previousPlayer = previousPlayer;
@@ -233,7 +240,11 @@ function loadSimpleBoard(simpleBoard: unknown, requiredSize?: number): SimpleBoa
   requiredSize ??= simpleBoard.length;
   if (!boardSizes.includes(requiredSize)) return `Invalid board size when loading a SimpleBoard: ${requiredSize}`;
   if (simpleBoard.length !== requiredSize) return "Incorrect size while trying to load a SimpleBoard";
-  if (!simpleBoard.every((column) => typeof column === "string" && column.length === requiredSize)) {
+  if (
+    !simpleBoard.every(
+      (column) => typeof column === "string" && column.length === requiredSize && VALID_BOARD_STRING_REGEX.test(column),
+    )
+  ) {
     return "Incorrect types or column size while loading a SimpleBoard.";
   }
   return simpleBoard as SimpleBoard;

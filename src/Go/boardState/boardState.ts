@@ -23,7 +23,8 @@ export function getNewBoardState(
   applyObstacles = false,
   boardToCopy?: Board,
 ): BoardState {
-  if (ai === GoOpponent.w0r1d_d43m0n) {
+  const hasExplicitBoard = boardToCopy !== undefined;
+  if (!hasExplicitBoard && ai === GoOpponent.w0r1d_d43m0n) {
     boardToCopy = resetCoordinates(rotate90Degrees(boardFromSimpleBoard(bitverseBoardShape)));
     boardSize = 19;
     applyObstacles = false;
@@ -57,9 +58,11 @@ export function getNewBoardState(
     addObstacles(newBoardState);
   }
 
-  const handicap = getHandicap(newBoardState.board[0].length, ai);
-  if (handicap) {
-    applyHandicap(newBoardState.board, handicap);
+  if (!hasExplicitBoard) {
+    const handicap = getHandicap(newBoardState.board[0].length, ai);
+    if (handicap) {
+      applyHandicap(newBoardState.board, handicap);
+    }
   }
   return newBoardState;
 }
@@ -189,7 +192,7 @@ export function applyHandicap(board: Board, handicap: number): void {
   }
 
   // select random distinct moves from the move options list up to the specified handicap amount
-  for (let i = 0; i < handicap && i < handicapMoveOptions.length; i++) {
+  for (let i = 0; i < handicap && handicapMoveOptions.length > 0; i++) {
     const index = Math.floor(Math.random() * handicapMoveOptions.length);
     handicapMoves.push(handicapMoveOptions[index]);
     handicapMoveOptions.splice(index, 1);
@@ -332,7 +335,7 @@ export function getEmptySpaces(board: Board): PointState[] {
 export function getStateCopy(initialState: BoardState) {
   const boardState = structuredClone(initialState);
 
-  boardState.previousBoards = initialState.previousBoards ?? [];
+  boardState.previousBoards = Array.isArray(initialState.previousBoards) ? [...initialState.previousBoards] : [];
   boardState.previousPlayer = initialState.previousPlayer;
   boardState.ai = initialState.ai;
   boardState.passCount = initialState.passCount;

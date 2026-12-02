@@ -765,6 +765,6 @@ export function clearPointHighlight(board: BoardState, x: number, y: number) {
 }
 
 export function clearAllPointHighlights(board: BoardState) {
-  board.highlightedPoints = getEmptyHighlightedPoints(Go.currentGame.board.length);
+  board.highlightedPoints = getEmptyHighlightedPoints(board.board.length);
   GoEvents.emit();
 }
