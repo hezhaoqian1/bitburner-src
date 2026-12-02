@@ -363,23 +363,32 @@ export const Programs: Record<CompletedProgramName, Program> = {
     create: null,
     run: (): void => {
       const numAugReq = currentNodeMults.DaedalusAugsRequirement;
-      const fulfilled =
-        Player.augmentations.length >= numAugReq && Player.money >= 1e11 && Player.skills.hacking >= 2500;
+      const hasAugs = Player.augmentations.length >= numAugReq;
+      const hasMoney = Player.money >= 1e11;
+      const hasHacking = Player.skills.hacking >= 2500;
+      const hasCombat =
+        Player.skills.strength >= 1500 &&
+        Player.skills.defense >= 1500 &&
+        Player.skills.dexterity >= 1500 &&
+        Player.skills.agility >= 1500;
+      const hasSkills = hasHacking || hasCombat;
+      const fulfilled = hasAugs && hasMoney && hasSkills;
       if (!fulfilled) {
-        if (Player.augmentations.length >= numAugReq) {
-          Terminal.print(`[x] Augmentations: ${Player.augmentations.length} / ${numAugReq}`);
-        } else {
-          Terminal.print(`[ ] Augmentations: ${Player.augmentations.length} / ${numAugReq}`);
-        }
-        if (Player.money >= 1e11) {
-          Terminal.print(`[x] Money: ${formatMoney(Player.money)} / ${formatMoney(1e11)}`);
-        } else {
-          Terminal.print(`[ ] Money: ${formatMoney(Player.money)} / ${formatMoney(1e11)}`);
-        }
-        if (Player.skills.hacking >= 2500) {
-          Terminal.print(`[x] Hacking skill: ${Player.skills.hacking} / 2500`);
+        Terminal.print(`[${hasAugs ? "x" : " "}] Augmentations: ${Player.augmentations.length} / ${numAugReq}`);
+        Terminal.print(`[${hasMoney ? "x" : " "}] Money: ${formatMoney(Player.money)} / ${formatMoney(1e11)}`);
+        if (hasSkills) {
+          if (hasHacking) {
+            Terminal.print(`[x] Hacking skill: ${Player.skills.hacking} / 2500`);
+          } else {
+            Terminal.print(
+              `[x] Combat skills: ${Player.skills.strength} / 1500 str, ${Player.skills.defense} / 1500 def, ${Player.skills.dexterity} / 1500 dex, ${Player.skills.agility} / 1500 agi`,
+            );
+          }
         } else {
           Terminal.print(`[ ] Hacking skill: ${Player.skills.hacking} / 2500`);
+          Terminal.print(
+            `    OR all combat skills >= 1500 (str: ${Player.skills.strength}, def: ${Player.skills.defense}, dex: ${Player.skills.dexterity}, agi: ${Player.skills.agility})`,
+          );
         }
         return;
       }

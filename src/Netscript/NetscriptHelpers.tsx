@@ -330,17 +330,32 @@ function returnServerID(server: BaseServer, returnOpts: CompleteHostReturnOption
   return returnOpts.returnByIP ? server.ip : server.hostname;
 }
 
+function safeToString(value: unknown): string {
+  if (typeof value === "symbol") {
+    return value.toString();
+  }
+  try {
+    return String(value);
+  } catch {
+    try {
+      return Object.prototype.toString.call(value);
+    } catch {
+      return `[unprintable ${typeof value}]`;
+    }
+  }
+}
+
 function mapToString(map: Map<unknown, unknown>): string {
   const formattedMap = [...map]
     .map((m) => {
-      return `${String(m[0])} => ${String(m[1])}`;
+      return `${safeToString(m[0])} => ${safeToString(m[1])}`;
     })
     .join("; ");
   return `< Map: ${formattedMap} >`;
 }
 
 function setToString(set: Set<unknown>): string {
-  return `< Set: ${[...set].join("; ")} >`;
+  return `< Set: ${[...set].map((entry) => safeToString(entry)).join("; ")} >`;
 }
 
 /** Convert multiple arguments for tprint or print into a single string. */
@@ -364,30 +379,48 @@ function argsToString(args: unknown[]): string {
       return (out += setToString(arg));
     }
     if (typeof arg === "object") {
-      return (out += JSON.stringify(arg, (_, value: unknown) => {
-        /**
-         * If the property is a promise, we will return a string that clearly states that it's a promise object, not a
-         * normal object. If we don't do that, all promises will be serialized into "{}".
-         */
-        if (value instanceof Promise) {
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- "[object Promise]" is exactly the string that we want.
-          return value.toString();
-        }
-        // Print the name and message of the error instead of "{}".
-        if (value instanceof Error) {
-          return value.toString();
-        }
-        if (value instanceof Map) {
-          return mapToString(value);
-        }
-        if (value instanceof Set) {
-          return setToString(value);
-        }
-        return value;
-      }));
+      const ancestors: object[] = [];
+      try {
+        const serialized = JSON.stringify(arg, function (this: unknown, _key: string, value: unknown): unknown {
+          while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) {
+            ancestors.pop();
+          }
+          if (typeof value === "bigint" || value instanceof BigInt) {
+            return value.toString();
+          }
+          /**
+           * If the property is a promise, we will return a string that clearly states that it's a promise object, not a
+           * normal object. If we don't do that, all promises will be serialized into "{}".
+           */
+          if (value instanceof Promise) {
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- "[object Promise]" is exactly the string that we want.
+            return value.toString();
+          }
+          // Print the name and message of the error instead of "{}".
+          if (value instanceof Error) {
+            return value.toString();
+          }
+          if (value instanceof Map) {
+            return mapToString(value);
+          }
+          if (value instanceof Set) {
+            return setToString(value);
+          }
+          if (typeof value === "object" && value !== null) {
+            if (ancestors.includes(value)) {
+              return "[Circular]";
+            }
+            ancestors.push(value);
+          }
+          return value;
+        });
+        return (out += serialized ?? "undefined");
+      } catch {
+        return (out += safeToString(arg));
+      }
     }
 
-    return (out += String(arg));
+    return (out += safeToString(arg));
   }, "");
 }
 

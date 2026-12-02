@@ -10,9 +10,27 @@ const clip = (s: string): string => {
   return s;
 };
 
+function safeFallbackString(v: unknown): string {
+  if (typeof v === "symbol") {
+    return v.toString();
+  }
+  try {
+    return String(v);
+  } catch {
+    try {
+      return Object.prototype.toString.call(v);
+    } catch {
+      return `[unprintable ${typeof v}]`;
+    }
+  }
+}
+
 export const userFriendlyString = (v: unknown): string => {
   if (typeof v === "number") {
     return String(v);
+  }
+  if (typeof v === "bigint") {
+    return clip(`${v.toString()}n`);
   }
   if (typeof v === "string") {
     if (v === "") {
@@ -20,17 +38,39 @@ export const userFriendlyString = (v: unknown): string => {
     }
     return `'${clip(v)}'`;
   }
+  if (typeof v === "function") {
+    // Special case for function.
+    return "(function)";
+  }
+  if (v === undefined || typeof v === "symbol") {
+    // Special case for undefined and Symbol.
+    return clip(safeFallbackString(v));
+  }
   // JSON.stringify does not handle undefined in arrays or objects well (e.g., [undefined] is stringified to [null]). We
   // accept this drawback.
-  let stringValue = JSON.stringify(v);
+  let stringValue: string | undefined;
+  try {
+    const ancestors: object[] = [];
+    stringValue = JSON.stringify(v, function (this: unknown, _key: string, value: unknown): unknown {
+      while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) {
+        ancestors.pop();
+      }
+      if (typeof value === "bigint" || value instanceof BigInt) {
+        return `${value.toString()}n`;
+      }
+      if (typeof value === "object" && value !== null) {
+        if (ancestors.includes(value)) {
+          return "[Circular]";
+        }
+        ancestors.push(value);
+      }
+      return value;
+    });
+  } catch {
+    stringValue = safeFallbackString(v);
+  }
   if (!stringValue) {
-    if (typeof v === "function") {
-      // Special case for function.
-      stringValue = "(function)";
-    } else {
-      // Special case for undefined and Symbol.
-      stringValue = String(v);
-    }
+    stringValue = safeFallbackString(v);
   }
   return clip(stringValue);
 };
