@@ -49,6 +49,45 @@ const addFiniteCap = (a: number, b: number): number => {
   return sum >= 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
 };
 
+function getMaxFiniteProducible(
+  requiredMaterials: PartialRecord<CorpMaterialName, number>,
+  warehouse: Warehouse,
+  cycleSeconds: number,
+): number {
+  let maxFromInputs = Number.POSITIVE_INFINITY;
+  for (const [reqMatName, reqQty] of getRecordEntries(requiredMaterials)) {
+    if (reqQty > 0) {
+      const available = warehouse.materials[reqMatName].stored;
+      const cap = Number.isFinite(available) && available > 0 ? available / reqQty : 0;
+      maxFromInputs = Math.min(maxFromInputs, cap);
+    }
+  }
+  if (Number.isFinite(maxFromInputs)) {
+    return Math.max(0, maxFromInputs);
+  }
+  return Number.MAX_VALUE / Math.max(1, cycleSeconds);
+}
+
+function sanitizeFiniteProduction(
+  prod: number,
+  requiredMaterials: PartialRecord<CorpMaterialName, number>,
+  warehouse: Warehouse,
+  cycleSeconds: number,
+): number {
+  if (Number.isNaN(prod) || prod < 0) {
+    return 0;
+  }
+  if (!Number.isFinite(prod)) {
+    return getMaxFiniteProducible(requiredMaterials, warehouse, cycleSeconds);
+  }
+  for (const [, reqQty] of getRecordEntries(requiredMaterials)) {
+    if (reqQty > 0 && !Number.isFinite(reqQty * prod)) {
+      return Math.min(prod, getMaxFiniteProducible(requiredMaterials, warehouse, cycleSeconds));
+    }
+  }
+  return prod;
+}
+
 function isAllowedIndustry(value: unknown): value is IndustryType {
   // Preserve legacy pre-v3.0 "Spring Water" so ver < 44 migration can refund and delete it.
   return isMember("IndustryType", value) || value === "Spring Water";
@@ -512,6 +551,22 @@ export class Division {
       sellAmt = 0;
     }
 
+    const corpSalesMult = corporation.getSalesMult();
+    const divSalesMult = this.getSalesMultiplier();
+    const allSalesFactorsPositive =
+      Number.isFinite(qualityAndEffectiveRatingFactor) &&
+      qualityAndEffectiveRatingFactor > 0 &&
+      Number.isFinite(marketFactor) &&
+      marketFactor > 0 &&
+      Number.isFinite(businessFactor) &&
+      businessFactor > 0 &&
+      Number.isFinite(corpSalesMult) &&
+      corpSalesMult > 0 &&
+      Number.isFinite(advertisingFactor) &&
+      advertisingFactor > 0 &&
+      Number.isFinite(divSalesMult) &&
+      divSalesMult > 0;
+
     // Calculate Sale Cost (sCost), which could be dynamically evaluated
     let sCost: number;
     if (marketTa2) {
@@ -523,24 +578,43 @@ export class Division {
         qualityAndEffectiveRatingFactor *
         marketFactor *
         businessFactor *
-        corporation.getSalesMult() *
+        corpSalesMult *
         advertisingFactor *
-        this.getSalesMultiplier();
+        divSalesMult;
       const denominator = Math.sqrt(sellAmt / sqrtDenominator);
-      let optimalPrice;
-      if (sqrtDenominator === 0 || denominator === 0) {
-        if (sellAmt === 0) {
-          optimalPrice = 0; // Nothing to sell
-        } else {
-          optimalPrice = marketPrice + markupLimit;
-          console.warn(`In Corporation, found illegal 0s when trying to calculate MarketTA2 sale cost`);
-        }
-      } else {
+      let optimalPrice: number;
+      if (sellAmt === 0) {
+        optimalPrice = 0; // Nothing to sell
+      } else if (
+        Number.isFinite(sqrtDenominator) &&
+        sqrtDenominator > 0 &&
+        Number.isFinite(denominator) &&
+        denominator > 0
+      ) {
         optimalPrice = markupLimit / denominator + marketPrice;
         if (!Number.isFinite(optimalPrice) || optimalPrice < 0) {
           const fallbackPrice = marketPrice + markupLimit;
           optimalPrice = Number.isFinite(fallbackPrice) ? fallbackPrice : Number.MAX_VALUE;
         }
+      } else if (allSalesFactorsPositive) {
+        // Recover in log-space when the product of finite sales factors overflows to Infinity or ratio underflows to 0
+        const logSqrtDenom =
+          Math.log(qualityAndEffectiveRatingFactor) +
+          Math.log(marketFactor) +
+          Math.log(businessFactor) +
+          Math.log(corpSalesMult) +
+          Math.log(advertisingFactor) +
+          Math.log(divSalesMult);
+        const logInvDenom = 0.5 * (logSqrtDenom - Math.log(sellAmt));
+        if (Number.isFinite(markupLimit) && markupLimit > 0) {
+          const candidate = Math.exp(Math.log(markupLimit) + logInvDenom) + marketPrice;
+          optimalPrice = Number.isFinite(candidate) && candidate >= 0 ? candidate : Number.MAX_VALUE;
+        } else {
+          optimalPrice = Number.isFinite(marketPrice) && marketPrice >= 0 ? marketPrice : 0;
+        }
+      } else {
+        optimalPrice = marketPrice + markupLimit;
+        console.warn(`In Corporation, found illegal 0s when trying to calculate MarketTA2 sale cost`);
       }
 
       // Store this "optimal price" in a property so we don't have to re-calculate it for the UI.
@@ -575,14 +649,34 @@ export class Division {
     const markupMultiplier = calculateMarkupMultiplier(sCost, marketPrice, markupLimit);
 
     // Calculate how much of the material sells (per second)
-    const rawMaxSellPerSecond =
+    let rawMaxSellPerSecond =
       qualityAndEffectiveRatingFactor *
       marketFactor *
       markupMultiplier *
       businessFactor *
-      corporation.getSalesMult() *
+      corpSalesMult *
       advertisingFactor *
-      this.getSalesMultiplier();
+      divSalesMult;
+    if (
+      allSalesFactorsPositive &&
+      Number.isFinite(sCost) &&
+      Number.isFinite(marketPrice) &&
+      sCost > marketPrice + markupLimit &&
+      Number.isFinite(markupLimit) &&
+      markupLimit > 0 &&
+      sCost - marketPrice > 0 &&
+      (markupMultiplier < 1e-300 || !Number.isFinite(rawMaxSellPerSecond))
+    ) {
+      const logSqrtDenom =
+        Math.log(qualityAndEffectiveRatingFactor) +
+        Math.log(marketFactor) +
+        Math.log(businessFactor) +
+        Math.log(corpSalesMult) +
+        Math.log(advertisingFactor) +
+        Math.log(divSalesMult);
+      const logSpaceMaxSell = Math.exp(logSqrtDenom + 2 * (Math.log(markupLimit) - Math.log(sCost - marketPrice)));
+      rawMaxSellPerSecond = Number.isFinite(logSpaceMaxSell) ? logSpaceMaxSell : Number.MAX_VALUE;
+    }
     const maxSellPerSecond = Number.isNaN(rawMaxSellPerSecond) || rawMaxSellPerSecond < 0 ? 0 : rawMaxSellPerSecond;
 
     sellAmt = Math.min(maxSellPerSecond, sellAmt);
@@ -764,12 +858,14 @@ export class Division {
               prod = Math.min(maxAmt, prod);
             }
 
-            if (prod < 0) {
-              prod = 0;
-            }
+            const cycleSeconds = corpConstants.secondsPerMarketCycle * marketCycles;
+            prod = sanitizeFiniteProduction(prod, this.requiredMaterials, warehouse, cycleSeconds);
 
             // Keep track of production for smart supply (/s)
-            warehouse.smartSupplyStore += prod / (corpConstants.secondsPerMarketCycle * marketCycles);
+            const smartSupplyDelta = prod / cycleSeconds;
+            if (Number.isFinite(smartSupplyDelta) && smartSupplyDelta > 0) {
+              warehouse.smartSupplyStore = addFiniteCap(warehouse.smartSupplyStore, smartSupplyDelta);
+            }
 
             // Make sure we have enough resource to make our materials
             let producibleFrac = 1;
@@ -835,7 +931,7 @@ export class Division {
 
                 let tempQlt =
                   office.employeeProductionByJob[CorpEmployeeJob.Engineer] / 90 +
-                  Math.pow(this.researchPoints, this.researchFactor) +
+                  Math.pow(Math.max(0, this.researchPoints), this.researchFactor) +
                   Math.pow(Math.max(0, warehouse.materials["AI Cores"].stored), this.aiCoreFactor) / 10e3;
                 const logQlt = Math.max(Math.pow(tempQlt, 0.5), 1);
                 tempQlt = Math.min(tempQlt, avgQlt * logQlt);
@@ -1052,12 +1148,14 @@ export class Division {
             prod = Math.min(maxAmt, prod);
           }
 
-          if (!Number.isFinite(prod) || prod < 0) {
-            prod = 0;
-          }
+          const cycleSeconds = corpConstants.secondsPerMarketCycle * marketCycles;
+          prod = sanitizeFiniteProduction(prod, product.requiredMaterials, warehouse, cycleSeconds);
 
           if (prod > 0) {
-            warehouse.smartSupplyStore += prod / (corpConstants.secondsPerMarketCycle * marketCycles);
+            const smartSupplyDelta = prod / cycleSeconds;
+            if (Number.isFinite(smartSupplyDelta) && smartSupplyDelta > 0) {
+              warehouse.smartSupplyStore = addFiniteCap(warehouse.smartSupplyStore, smartSupplyDelta);
+            }
           }
 
           //Make sure we have enough resources to make our products
@@ -1218,9 +1316,13 @@ export class Division {
     popularityFactor: number,
     ratioFactor: number,
   ] {
-    const awarenessFac = Math.pow(this.awareness + 1, this.advertisingFactor);
-    const popularityFac = Math.pow(this.popularity + 1, this.advertisingFactor);
-    const ratioFac = this.awareness === 0 ? 0.01 : Math.max((this.popularity + 0.001) / this.awareness, 0.01);
+    const safeAwareness = Number.isFinite(this.awareness) && this.awareness > 0 ? this.awareness : 0;
+    const safePopularity = Number.isFinite(this.popularity) && this.popularity > 0 ? this.popularity : 0;
+    const safeAdvFactor =
+      Number.isFinite(this.advertisingFactor) && this.advertisingFactor >= 0 ? this.advertisingFactor : 0;
+    const awarenessFac = Math.pow(safeAwareness + 1, safeAdvFactor);
+    const popularityFac = Math.pow(safePopularity + 1, safeAdvFactor);
+    const ratioFac = safeAwareness === 0 ? 0.01 : Math.max((safePopularity + 0.001) / safeAwareness, 0.01);
     const totalFac = Math.pow(awarenessFac * popularityFac * ratioFac, 0.85);
     return [totalFac, awarenessFac, popularityFac, ratioFac];
   }
@@ -1364,37 +1466,73 @@ export class Division {
     if (typeof division.newInd !== "boolean") {
       division.newInd = true;
     }
-    if (typeof division.researchPoints !== "number" || !Number.isFinite(division.researchPoints)) {
+    if (
+      typeof division.researchPoints !== "number" ||
+      !Number.isFinite(division.researchPoints) ||
+      division.researchPoints < 0
+    ) {
       division.researchPoints = 0;
     }
-    if (typeof division.awareness !== "number" || !Number.isFinite(division.awareness)) {
+    if (typeof division.awareness !== "number" || !Number.isFinite(division.awareness) || division.awareness < 0) {
       division.awareness = 0;
     }
-    if (typeof division.popularity !== "number" || !Number.isFinite(division.popularity)) {
+    if (typeof division.popularity !== "number" || !Number.isFinite(division.popularity) || division.popularity < 0) {
       division.popularity = 0;
     }
-    if (typeof division.startingCost !== "number" || !Number.isFinite(division.startingCost)) {
+    if (
+      typeof division.startingCost !== "number" ||
+      !Number.isFinite(division.startingCost) ||
+      division.startingCost < 0
+    ) {
       division.startingCost = 0;
     }
-    if (typeof division.realEstateFactor !== "number" || !Number.isFinite(division.realEstateFactor)) {
+    if (
+      typeof division.realEstateFactor !== "number" ||
+      !Number.isFinite(division.realEstateFactor) ||
+      division.realEstateFactor < 0
+    ) {
       division.realEstateFactor = 0;
     }
-    if (typeof division.researchFactor !== "number" || !Number.isFinite(division.researchFactor)) {
+    if (
+      typeof division.researchFactor !== "number" ||
+      !Number.isFinite(division.researchFactor) ||
+      division.researchFactor < 0
+    ) {
       division.researchFactor = 0;
     }
-    if (typeof division.hardwareFactor !== "number" || !Number.isFinite(division.hardwareFactor)) {
+    if (
+      typeof division.hardwareFactor !== "number" ||
+      !Number.isFinite(division.hardwareFactor) ||
+      division.hardwareFactor < 0
+    ) {
       division.hardwareFactor = 0;
     }
-    if (typeof division.robotFactor !== "number" || !Number.isFinite(division.robotFactor)) {
+    if (
+      typeof division.robotFactor !== "number" ||
+      !Number.isFinite(division.robotFactor) ||
+      division.robotFactor < 0
+    ) {
       division.robotFactor = 0;
     }
-    if (typeof division.aiCoreFactor !== "number" || !Number.isFinite(division.aiCoreFactor)) {
+    if (
+      typeof division.aiCoreFactor !== "number" ||
+      !Number.isFinite(division.aiCoreFactor) ||
+      division.aiCoreFactor < 0
+    ) {
       division.aiCoreFactor = 0;
     }
-    if (typeof division.advertisingFactor !== "number" || !Number.isFinite(division.advertisingFactor)) {
+    if (
+      typeof division.advertisingFactor !== "number" ||
+      !Number.isFinite(division.advertisingFactor) ||
+      division.advertisingFactor < 0
+    ) {
       division.advertisingFactor = 0;
     }
-    if (typeof division.productionMult !== "number" || !Number.isFinite(division.productionMult)) {
+    if (
+      typeof division.productionMult !== "number" ||
+      !Number.isFinite(division.productionMult) ||
+      division.productionMult <= 0
+    ) {
       division.productionMult = 1;
     }
     if (typeof division.lastCycleRevenue !== "number" || !Number.isFinite(division.lastCycleRevenue)) {
