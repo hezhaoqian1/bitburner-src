@@ -756,7 +756,7 @@ export const ns: InternalAPI<NSFull> = {
       }
 
       res = true;
-      for (const pid of byPid.keys()) {
+      for (const pid of Array.from(byPid.keys())) {
         res &&= killWorkerScriptByPid(pid, ctx.workerScript);
       }
     }
@@ -1252,17 +1252,19 @@ export const ns: InternalAPI<NSFull> = {
     const path = helpers.scriptPath(ctx, "scriptname", _scriptname);
     const [server] = helpers.getServer(ctx, _host);
     if (!server) return false;
-    let suc = false;
-
+    const pidsToKill: number[] = [];
     const pattern = matchScriptPathExact(escapeRegExp(path));
     for (const [key, byPid] of server.runningScriptMap) {
       if (!pattern.test(key)) continue;
-      suc = true;
       for (const pid of byPid.keys()) {
-        killWorkerScriptByPid(pid, ctx.workerScript);
+        pidsToKill.push(pid);
       }
     }
-    return suc;
+    if (pidsToKill.length === 0) return false;
+    for (const pid of pidsToKill) {
+      killWorkerScriptByPid(pid, ctx.workerScript);
+    }
+    return true;
   },
   getScriptName: (ctx) => ctx.workerScript.name,
   getScriptRam: (ctx, _scriptname, _host?) => {

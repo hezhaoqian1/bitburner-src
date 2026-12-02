@@ -281,8 +281,9 @@ export async function getTabCompletionPossibilities(terminalText: string, baseDi
   }
 
   async function scriptAutocomplete(): Promise<string[] | undefined> {
+    const scriptCommands = new Set(["run", "check", "tail", "kill"]);
     let inputCopy = commandArray.join(" ");
-    if (commandLength >= 1 && commandArray[0] !== "run") inputCopy = "run " + inputCopy;
+    if (commandLength >= 1 && !scriptCommands.has(commandArray[0])) inputCopy = "run " + inputCopy;
     const commands = parseCommands(inputCopy);
     if (commands.length === 0) return;
     const command = parseCommand(commands[commands.length - 1]);
@@ -312,9 +313,9 @@ export async function getTabCompletionPossibilities(terminalText: string, baseDi
     if (!loadedModule) {
       return;
     }
-    // Return "--tail" if the player does not define the autocomplete function.
+    // Return "--tail" for `run` / direct shorthand if the player does not define the autocomplete function.
     if (!loadedModule.autocomplete) {
-      return ["--tail"];
+      return command[0] === "run" ? ["--tail"] : [];
     }
 
     const runArgs = { "--tail": Boolean, "-t": Number, "--ram-override": Number, "--temporary": Boolean };

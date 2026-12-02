@@ -73,6 +73,7 @@ import { DarknetServer } from "../Server/DarknetServer";
 import { isDarknetServerOffline } from "../DarkNet/api/DarknetStateApi";
 import { getFriendlyType, isObject } from "../utils/TypeAssertion";
 import { SpecialServers } from "../Server/data/SpecialServers";
+import { Page, Router } from "../ui/Router";
 
 export const helpers = {
   string,
@@ -732,7 +733,11 @@ function hack(ctx: NetscriptContext, _host: unknown, manual: boolean, opts: unkn
       }
       if (manual) {
         server.backdoorInstalled = true;
-        // Manunally check for faction invites
+        if (SpecialServers.WorldDaemon === server.hostname) {
+          Router.toPage(Page.BitVerse, { flume: false, quick: false });
+          return moneyGained;
+        }
+        // Manually check for faction invites
         processFactionInvitations();
       }
       return moneyGained;

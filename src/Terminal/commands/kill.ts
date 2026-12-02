@@ -34,7 +34,7 @@ export function kill(args: (string | number | boolean)[], server: BaseServer): u
       return;
     }
     let killed = 0;
-    for (const pid of runningScripts.keys()) {
+    for (const pid of Array.from(runningScripts.keys())) {
       killed++;
       if (killed < 5) {
         Terminal.print(`Killing ${path} with pid ${pid}`);
