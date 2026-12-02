@@ -43,7 +43,7 @@ export const GoScoreModal = ({
           <GoScoreSummaryTable score={finalScore} opponent={opponent} />
           <br />
           <Typography variant="h5" className={classes.centeredText}>
-            {blackScore.sum > whiteScore.sum ? playerWinsText : opponentWinsText}
+            {blackScore.sum >= whiteScore.sum ? playerWinsText : opponentWinsText}
           </Typography>
           <br />
           {opponent !== GoOpponent.none ? (

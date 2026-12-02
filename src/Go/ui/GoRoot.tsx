@@ -21,8 +21,14 @@ export function GoRoot(): React.ReactElement {
   }
 
   return (
-    <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
-      <Tabs variant="fullWidth" value={value} onChange={handleChange} sx={{ minWidth: "fit-content", maxWidth: "45%" }}>
+    <Container disableGutters maxWidth="lg" sx={{ mx: 0, pr: { md: "200px" }, boxSizing: "border-box" }}>
+      <Tabs
+        variant="scrollable"
+        scrollButtons="auto"
+        value={value}
+        onChange={handleChange}
+        sx={{ maxWidth: "100%", mb: 1 }}
+      >
         <Tab label="IPvGO Subnet" icon={<BorderInnerSharp />} iconPosition={"start"} className={classes.tab} />
         <Tab label="Status" icon={<ManageSearch />} iconPosition={"start"} className={classes.tab} />
         <Tab label="History" icon={<History />} iconPosition={"start"} className={classes.tab} />
