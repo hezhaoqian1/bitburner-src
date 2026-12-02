@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { BladeburnerActionType, FactionWorkType, GymType, SpecialBladeburnerActionTypeForSleeve } from "@enums";
 import { CONSTANTS } from "../../../Constants";
 import { Player } from "@player";
-import { formatPercent, formatInt } from "../../../ui/formatNumber";
+import { formatMoney, formatPercent, formatInt } from "../../../ui/formatNumber";
 import { ProgressBar } from "../../../ui/React/Progress";
 import { Sleeve } from "../Sleeve";
 import { MoreStatsModal } from "./MoreStatsModal";
@@ -123,6 +123,7 @@ function calculateABC(work: SleeveWork | null): [string, string, string] {
 interface SleeveElemProps {
   sleeve: Sleeve;
   rerender: () => void;
+  index?: number;
 }
 export function SleeveElem(props: SleeveElemProps): React.ReactElement {
   const [statsOpen, setStatsOpen] = useState(false);
@@ -213,18 +214,81 @@ export function SleeveElem(props: SleeveElemProps): React.ReactElement {
   }
   const desc = getWorkDescription(props.sleeve, progress);
   const checkingPreconditionsResult = props.sleeve.checkPreconditionsOfPurchasingAugmentations();
+  const canAffordTravel = !Number.isNaN(Player.money) && Player.money >= CONSTANTS.TravelCost;
+  const travelDeficit = Number.isFinite(Player.money)
+    ? Math.max(0, CONSTANTS.TravelCost - Player.money)
+    : CONSTANTS.TravelCost;
+  const travelTooltipTitle = canAffordTravel ? (
+    ""
+  ) : (
+    <Typography>
+      Need {formatMoney(travelDeficit)} more ({formatMoney(CONSTANTS.TravelCost)} required)
+    </Typography>
+  );
+
+  const safeShock = Number.isFinite(props.sleeve.shock) ? props.sleeve.shock : 0;
+  const safeSync = Number.isFinite(props.sleeve.sync) ? props.sleeve.sync : 100;
+  const showQuickRecovery = safeShock > 0 && work?.type !== SleeveWorkType.RECOVERY;
+  const showQuickSync = !showQuickRecovery && safeShock <= 0 && safeSync < 100 && work?.type !== SleeveWorkType.SYNCHRO;
+  const installedAugCount = props.sleeve.augmentations.length;
+  const augButtonLabel =
+    checkingPreconditionsResult.success && installedAugCount > 0
+      ? `Manage Augmentations (${installedAugCount} installed)`
+      : "Manage Augmentations";
+
+  function handleQuickShockRecovery(): void {
+    props.sleeve.shockRecovery();
+    setABC(["Shock Recovery", "------", "------"]);
+    props.rerender();
+  }
+
+  function handleQuickSynchronize(): void {
+    props.sleeve.synchronize();
+    setABC(["Synchronize", "------", "------"]);
+    props.rerender();
+  }
+
   return (
     <>
       <Paper sx={{ p: 1, display: "grid", gridTemplateColumns: "1fr 1fr", width: "auto", gap: 1 }}>
-        <span>
+        <Box
+          sx={{
+            gridColumn: "1 / -1",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 1,
+            pb: 0.5,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
+        >
+          <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 600 }}>
+            {props.index !== undefined ? `Sleeve #${props.index + 1}` : "Sleeve"}
+          </Typography>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+            {work === null && (
+              <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600 }}>
+                Idle
+              </Typography>
+            )}
+            {checkingPreconditionsResult.success && (
+              <Typography variant="body2" sx={{ color: "success.main", fontWeight: 600 }}>
+                Augs Ready
+              </Typography>
+            )}
+          </Box>
+        </Box>
+        <Box sx={{ minWidth: 0 }}>
           <StatsElement sleeve={props.sleeve} />
-          <Box display="grid" sx={{ gridTemplateColumns: "1fr 1fr", width: "100%" }}>
+          <Box display="grid" sx={{ gridTemplateColumns: "1fr 1fr", width: "100%", gap: 0.5 }}>
             <Button onClick={() => setStatsOpen(true)}>More Stats</Button>
-            <Tooltip title={Player.money < CONSTANTS.TravelCost ? <Typography>Insufficient funds</Typography> : ""}>
+            <Tooltip title={travelTooltipTitle}>
               <span>
                 <Button
                   onClick={() => setTravelOpen(true)}
-                  disabled={Player.money < CONSTANTS.TravelCost}
+                  disabled={!canAffordTravel}
                   sx={{ width: "100%", height: "100%" }}
                 >
                   Travel
@@ -236,19 +300,37 @@ export function SleeveElem(props: SleeveElemProps): React.ReactElement {
                 !checkingPreconditionsResult.success && <Typography>{checkingPreconditionsResult.message}</Typography>
               }
             >
-              <span>
+              <span style={{ gridColumn: "1 / -1" }}>
                 <Button
                   onClick={() => setAugmentationsOpen(true)}
                   disabled={!checkingPreconditionsResult.success}
                   sx={{ width: "100%", height: "100%" }}
                 >
-                  Manage Augmentations
+                  {augButtonLabel}
                 </Button>
               </span>
             </Tooltip>
+            {showQuickRecovery && (
+              <Button
+                color="warning"
+                onClick={handleQuickShockRecovery}
+                sx={{ gridColumn: "1 / -1", width: "100%", height: "100%" }}
+              >
+                Shock Recovery
+              </Button>
+            )}
+            {showQuickSync && (
+              <Button
+                color="info"
+                onClick={handleQuickSynchronize}
+                sx={{ gridColumn: "1 / -1", width: "100%", height: "100%" }}
+              >
+                Synchronize
+              </Button>
+            )}
           </Box>
-        </span>
-        <span>
+        </Box>
+        <Box sx={{ minWidth: 0 }}>
           <EarningsElement sleeve={props.sleeve} />
           <TaskSelector sleeve={props.sleeve} abc={abc} setABC={setABC} />
           <Button onClick={setTask} sx={{ width: "100%" }}>
@@ -256,7 +338,7 @@ export function SleeveElem(props: SleeveElemProps): React.ReactElement {
           </Button>
           <Typography whiteSpace={"pre-wrap"}>{desc}</Typography>
           {percentBar}
-        </span>
+        </Box>
       </Paper>
       {statsOpen && <MoreStatsModal open={statsOpen} onClose={() => setStatsOpen(false)} sleeve={props.sleeve} />}
       {travelOpen && (

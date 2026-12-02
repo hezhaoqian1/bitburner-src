@@ -1,6 +1,6 @@
 import type { Sleeve } from "../Sleeve";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { MenuItem, Select, SelectChangeEvent } from "@mui/material";
 
 import { Player } from "@player";
@@ -239,58 +239,71 @@ const canDo = {
 } as const;
 
 export function TaskSelector(props: IProps): React.ReactElement {
-  const s0 = props.abc[0];
-  const s1 = props.abc[1];
-  const s2 = props.abc[2];
+  const { sleeve, abc, setABC } = props;
+  const [rawS0, rawS1, rawS2] = abc;
 
-  const validActions = getRecordKeys(canDo).filter((taskType) => canDo[taskType](props.sleeve));
+  const validActions = getRecordKeys(canDo).filter((taskType) => canDo[taskType](sleeve));
 
-  const detailsF = tasks[s0];
-  if (detailsF === undefined) {
-    throw new Error(`No function for task '${s0}'`);
-  }
-  const details = detailsF(props.sleeve);
-  const details2 = details.second(s1);
+  const safeS0 =
+    validActions.some((taskType) => taskType === rawS0) && tasks[rawS0] !== undefined
+      ? rawS0
+      : validActions[0] ?? "Idle";
 
-  if (details.first.length > 0 && !details.first.includes(s1)) {
-    props.setABC([s0, details.first[0], s2]);
-  }
-  if (details2.length > 0 && !details2.includes(s2)) {
-    props.setABC([s0, s1, details2[0]]);
-  }
+  const detailsF = tasks[safeS0] ?? tasks.Idle;
+  const details = detailsF(sleeve);
+  const detailsFirst = details.first.length > 0 ? details.first : ["------"];
+  const safeS1 = detailsFirst.includes(rawS1) ? rawS1 : detailsFirst[0];
+
+  const rawDetails2 = details.second(safeS1);
+  const details2 = rawDetails2.length > 0 ? rawDetails2 : ["------"];
+  const safeS2 = details2.includes(rawS2) ? rawS2 : details2[0];
+
+  const needsSync = safeS0 !== rawS0 || safeS1 !== rawS1 || safeS2 !== rawS2;
+  useEffect(() => {
+    if (needsSync) {
+      setABC([safeS0, safeS1, safeS2]);
+    }
+  }, [needsSync, safeS0, safeS1, safeS2, setABC]);
 
   function onS0Change(event: SelectChangeEvent): void {
     const n = event.target.value;
-    const detailsF = tasks[n];
-    if (detailsF === undefined) {
-      throw new Error(`No function for task '${s0}'`);
+    const nextDetailsF = tasks[n];
+    if (nextDetailsF === undefined) {
+      throw new Error(`No function for task '${n}'`);
     }
-    const details = detailsF(props.sleeve);
-    const details2 = details.second(details.first[0]) ?? ["------"];
-    props.setABC([n, details.first[0], details2[0]]);
+    const nextDetails = nextDetailsF(sleeve);
+    const nextFirstOptions = nextDetails.first.length > 0 ? nextDetails.first : ["------"];
+    const nextS1 = nextFirstOptions[0];
+    const nextSecondOptions = nextDetails.second(nextS1);
+    const nextS2 = nextSecondOptions.length > 0 ? nextSecondOptions[0] : "------";
+    setABC([n, nextS1, nextS2]);
   }
 
   function onS1Change(event: SelectChangeEvent): void {
-    props.setABC([s0, event.target.value, s2]);
+    const nextS1 = event.target.value;
+    const nextSecondOptions = details.second(nextS1);
+    const safeSecondOptions = nextSecondOptions.length > 0 ? nextSecondOptions : ["------"];
+    const nextS2 = safeSecondOptions.includes(safeS2) ? safeS2 : safeSecondOptions[0];
+    setABC([safeS0, nextS1, nextS2]);
   }
 
   function onS2Change(event: SelectChangeEvent): void {
-    props.setABC([s0, s1, event.target.value]);
+    setABC([safeS0, safeS1, event.target.value]);
   }
 
   return (
     <>
-      <Select onChange={onS0Change} value={s0} sx={{ width: "100%" }}>
+      <Select onChange={onS0Change} value={safeS0} sx={{ width: "100%" }}>
         {validActions.map((task) => (
           <MenuItem key={task} value={task}>
             {task}
           </MenuItem>
         ))}
       </Select>
-      {!(details.first.length === 1 && details.first[0] === "------") && (
+      {!(detailsFirst.length === 1 && detailsFirst[0] === "------") && (
         <>
-          <Select onChange={onS1Change} value={s1} sx={{ width: "100%" }}>
-            {details.first.map((detail) => (
+          <Select onChange={onS1Change} value={safeS1} sx={{ width: "100%" }}>
+            {detailsFirst.map((detail) => (
               <MenuItem key={detail} value={detail}>
                 {detail}
               </MenuItem>
@@ -300,7 +313,7 @@ export function TaskSelector(props: IProps): React.ReactElement {
       )}
       {!(details2.length === 1 && details2[0] === "------") && (
         <>
-          <Select onChange={onS2Change} value={s2} sx={{ width: "100%" }}>
+          <Select onChange={onS2Change} value={safeS2} sx={{ width: "100%" }}>
             {details2.map((detail) => (
               <MenuItem key={detail} value={detail}>
                 {detail}

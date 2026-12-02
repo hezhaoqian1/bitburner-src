@@ -1,6 +1,6 @@
 import React from "react";
 
-import { Typography, Table, TableBody, TableCell, TableRow } from "@mui/material";
+import { Typography, Table, TableBody, TableCell, TableRow, Tooltip } from "@mui/material";
 
 import { Player } from "@player";
 
@@ -35,6 +35,22 @@ interface IProps {
 
 export function StatsElement(props: IProps): React.ReactElement {
   const { classes } = useStyles();
+
+  const shockValue = Number.isFinite(props.sleeve.shock) ? props.sleeve.shock : 100;
+  const shockColor =
+    shockValue > 50 ? Settings.theme.error : shockValue > 0 ? Settings.theme.warning : Settings.theme.success;
+
+  const syncValue = Number.isFinite(props.sleeve.sync) ? props.sleeve.sync : 0;
+  const syncColor =
+    syncValue < 50 ? Settings.theme.warning : syncValue >= 100 ? Settings.theme.success : Settings.theme.primary;
+
+  const disableSleeveExpAndAugmentation = Boolean(Player.bitNodeOptions.disableSleeveExpAndAugmentation);
+  const shockTooltip = disableSleeveExpAndAugmentation
+    ? "Shock cuts this sleeve's Faction and Company Reputation gain by Shock% (Money gain is not reduced). Idle sleeves do NOT passively recover Shock; Shock Recovery is 3x faster than passive work and auto-stops at 0."
+    : "Shock cuts this sleeve's EXP and Faction/Company Reputation gain by Shock% (Money gain is not reduced) and blocks Sleeve Augmentations until 0. Idle sleeves do NOT passively recover Shock; Shock Recovery is 3x faster than passive work and auto-stops at 0.";
+  const syncTooltip =
+    "Synchronization controls the percentage of EXP earned by this sleeve that is shared with you (Sync%) and with your other sleeves (Sync% scaled by each receiving sleeve's Shock). Synchronize auto-stops at 100.";
+  const memoryTooltip = "Minimum starting Sync when Sleeves reset.";
 
   return (
     <Table sx={{ display: "table", mb: 1, width: "100%" }}>
@@ -90,17 +106,29 @@ export function StatsElement(props: IProps): React.ReactElement {
           </TableCell>
         </TableRow>
         <StatsRow
-          name="Shock"
-          color={Settings.theme.primary}
+          name={
+            <Tooltip title={<Typography>{shockTooltip}</Typography>}>
+              <span style={{ textDecoration: "underline dotted", cursor: "help" }}>Shock</span>
+            </Tooltip>
+          }
+          color={shockColor}
           data={{ content: formatSleeveShock(props.sleeve.shock) }}
         />
         <StatsRow
-          name="Sync"
-          color={Settings.theme.primary}
+          name={
+            <Tooltip title={<Typography>{syncTooltip}</Typography>}>
+              <span style={{ textDecoration: "underline dotted", cursor: "help" }}>Sync</span>
+            </Tooltip>
+          }
+          color={syncColor}
           data={{ content: formatSleeveSynchro(props.sleeve.sync) }}
         />
         <StatsRow
-          name="Memory"
+          name={
+            <Tooltip title={<Typography>{memoryTooltip}</Typography>}>
+              <span style={{ textDecoration: "underline dotted", cursor: "help" }}>Memory</span>
+            </Tooltip>
+          }
           color={Settings.theme.primary}
           data={{ content: formatSleeveMemory(props.sleeve.memory) }}
         />
