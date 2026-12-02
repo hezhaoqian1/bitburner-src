@@ -33,6 +33,16 @@ interface IProps {
   rerender: () => void;
 }
 
+function getInsufficientMoneyTooltip(cost: number): string {
+  if (typeof Player.money === "number" && Number.isFinite(Player.money) && Number.isFinite(cost) && cost >= 0) {
+    const deficit = Math.max(0, cost - Player.money);
+    if (Number.isFinite(deficit) && deficit > 0) {
+      return `You do not have enough money (Need ${formatMoney(deficit)} more)`;
+    }
+  }
+  return "You do not have enough money";
+}
+
 function StockMarketPurchaseCost(props: { cost: number }): React.ReactElement {
   if (!Number.isFinite(props.cost) || props.cost < 0 || typeof Player.money !== "number") {
     return <span>{formatMoney(props.cost)}</span>;
@@ -75,7 +85,7 @@ function Purchase4SMarketDataTixApiAccessButton(props: IProps): React.ReactEleme
   } else if (!Player.hasTixApiAccess) {
     tooltipTitle = "Requires TIX API Access";
   } else if (!canAfford) {
-    tooltipTitle = "You do not have enough money";
+    tooltipTitle = getInsufficientMoneyTooltip(cost);
   }
   return (
     <Tooltip title={<Typography>{tooltipTitle}</Typography>}>
@@ -120,7 +130,7 @@ function PurchaseWseAccountButton(props: IProps): React.ReactElement {
   const canAfford = canAffordStockMarketCost(cost);
   let tooltipTitle = "Let you trade stock via UI";
   if (!canAfford) {
-    tooltipTitle = "You do not have enough money";
+    tooltipTitle = getInsufficientMoneyTooltip(cost);
   }
   return (
     <>
@@ -165,7 +175,7 @@ function PurchaseTixApiAccessButton(props: IProps): React.ReactElement {
   const canAfford = canAffordStockMarketCost(cost);
   let tooltipTitle = "Let you trade stock via NS APIs";
   if (!canAfford) {
-    tooltipTitle = "You do not have enough money";
+    tooltipTitle = getInsufficientMoneyTooltip(cost);
   }
   return (
     <>
@@ -220,7 +230,7 @@ function Purchase4SMarketDataButton(props: IProps): React.ReactElement {
   } else if (!Player.hasWseAccount) {
     tooltipTitle = "Requires WSE Account";
   } else if (!canAfford) {
-    tooltipTitle = "You do not have enough money";
+    tooltipTitle = getInsufficientMoneyTooltip(cost);
   }
   return (
     <Tooltip title={<Typography>{tooltipTitle}</Typography>}>

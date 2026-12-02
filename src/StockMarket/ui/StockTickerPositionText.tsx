@@ -5,9 +5,11 @@
 import * as React from "react";
 
 import { Stock } from "../Stock";
+import { StockMarketConstants } from "../data/Constants";
+import { computeStockPositionSummary, type StockPositionSummary } from "../stockGuidance";
 
 import { Player } from "@player";
-import { formatPercent, formatShares } from "../../ui/formatNumber";
+import { formatMoney, formatPercent, formatShares } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
@@ -17,8 +19,28 @@ interface IProps {
   stock: Stock;
 }
 
-function LongPosition(props: IProps): React.ReactElement {
-  const stock = props.stock;
+interface IPositionProps {
+  stock: Stock;
+  summary: StockPositionSummary;
+}
+
+function formatSignedMoney(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `${safe < 0 ? "-" : ""}${formatMoney(Math.abs(safe))}`;
+}
+
+function formatNetPnlSummary(netPnl: number, costBasis: number, netPnlPct: number): string {
+  const safePnl = Number.isFinite(netPnl) ? netPnl : 0;
+  const signedMoney = `${safePnl < 0 ? "-" : "+"}${formatMoney(Math.abs(safePnl))}`;
+  if (costBasis > 0) {
+    const signedPct = `${netPnlPct >= 0 ? "+" : ""}${formatPercent(netPnlPct, 2)}`;
+    return `${signedMoney} / ${signedPct} net`;
+  }
+  return `${signedMoney} net`;
+}
+
+function LongPosition(props: IPositionProps): React.ReactElement {
+  const { stock, summary } = props;
 
   // Calculate total returns
   const shares = Number.isFinite(stock.playerShares) && stock.playerShares > 0 ? stock.playerShares : 0;
@@ -52,14 +74,52 @@ function LongPosition(props: IProps): React.ReactElement {
         Average Price: <Money money={avgPx} /> (Total Cost: <Money money={totalCost} />)
       </Typography>
       <Typography>
-        Profit: <Money money={gains} /> ({formatPercent(percentageGains)})
+        Profit:{" "}
+        <Box component="span" sx={{ color: gains >= 0 ? "success.main" : "error.main", fontWeight: 600 }}>
+          {formatSignedMoney(gains)} ({formatPercent(percentageGains)})
+        </Box>
       </Typography>
+      {summary.hasLong && (
+        <Typography variant="body2">
+          Net if sold now:{" "}
+          <Box
+            component="span"
+            sx={{ color: summary.longNetLiquidation <= 0 ? "warning.main" : undefined, fontWeight: 600 }}
+          >
+            {summary.longNetLiquidation < 0 ? (
+              formatSignedMoney(summary.longNetLiquidation)
+            ) : (
+              <Money money={summary.longNetLiquidation} />
+            )}
+          </Box>{" "}
+          (
+          <Box
+            component="span"
+            sx={{ color: summary.longNetPnl >= 0 ? "success.main" : "error.main", fontWeight: 600 }}
+          >
+            {formatNetPnlSummary(summary.longNetPnl, summary.longCostBasis, summary.longNetPnlPct)}
+          </Box>
+          , after {formatMoney(StockMarketConstants.StockMarketCommission)} fee)
+          {summary.longNetLiquidation < 0 && (
+            <Box component="span" sx={{ color: "error.main", fontWeight: 600 }}>
+              {" "}
+              (net loss after commission!)
+            </Box>
+          )}
+          {summary.longNetLiquidation === 0 && (
+            <Box component="span" sx={{ color: "warning.main", fontWeight: 600 }}>
+              {" "}
+              ($0 net after commission!)
+            </Box>
+          )}
+        </Typography>
+      )}
     </>
   );
 }
 
-function ShortPosition(props: IProps): React.ReactElement {
-  const stock = props.stock;
+function ShortPosition(props: IPositionProps): React.ReactElement {
+  const { stock, summary } = props;
 
   // Calculate total returns
   const shares = Number.isFinite(stock.playerShortShares) && stock.playerShortShares > 0 ? stock.playerShortShares : 0;
@@ -95,8 +155,46 @@ function ShortPosition(props: IProps): React.ReactElement {
           Average Price: <Money money={avgShortPx} /> (Total Cost: <Money money={totalCost} />)
         </Typography>
         <Typography>
-          Profit: <Money money={gains} /> ({formatPercent(percentageGains)})
+          Profit:{" "}
+          <Box component="span" sx={{ color: gains >= 0 ? "success.main" : "error.main", fontWeight: 600 }}>
+            {formatSignedMoney(gains)} ({formatPercent(percentageGains)})
+          </Box>
         </Typography>
+        {summary.hasShort && (
+          <Typography variant="body2">
+            Net if covered now:{" "}
+            <Box
+              component="span"
+              sx={{ color: summary.shortNetLiquidation <= 0 ? "warning.main" : undefined, fontWeight: 600 }}
+            >
+              {summary.shortNetLiquidation < 0 ? (
+                formatSignedMoney(summary.shortNetLiquidation)
+              ) : (
+                <Money money={summary.shortNetLiquidation} />
+              )}
+            </Box>{" "}
+            (
+            <Box
+              component="span"
+              sx={{ color: summary.shortNetPnl >= 0 ? "success.main" : "error.main", fontWeight: 600 }}
+            >
+              {formatNetPnlSummary(summary.shortNetPnl, summary.shortCostBasis, summary.shortNetPnlPct)}
+            </Box>
+            , after {formatMoney(StockMarketConstants.StockMarketCommission)} fee)
+            {summary.shortNetLiquidation < 0 && (
+              <Box component="span" sx={{ color: "error.main", fontWeight: 600 }}>
+                {" "}
+                (net loss after commission!)
+              </Box>
+            )}
+            {summary.shortNetLiquidation === 0 && (
+              <Box component="span" sx={{ color: "warning.main", fontWeight: 600 }}>
+                {" "}
+                ($0 net after commission!)
+              </Box>
+            )}
+          </Typography>
+        )}
       </>
     );
   } else {
@@ -107,6 +205,8 @@ function ShortPosition(props: IProps): React.ReactElement {
 export function StockTickerPositionText(props: IProps): React.ReactElement {
   const stock = props.stock;
   const canShort = Player.bitNodeN === 8 || Player.activeSourceFileLvl(8) >= 2;
+  const summary = computeStockPositionSummary(stock);
+  const safeSpreadPerc = Number.isFinite(stock.spreadPerc) && stock.spreadPerc >= 0 ? stock.spreadPerc : 0;
 
   return (
     <>
@@ -140,8 +240,11 @@ export function StockTickerPositionText(props: IProps): React.ReactElement {
           </Typography>
         </Tooltip>
       </Box>
-      <LongPosition {...props} />
-      <ShortPosition {...props} />
+      <Typography variant="body2" color="secondary" sx={{ mb: 0.75 }}>
+        Spread: ±{formatPercent(safeSpreadPerc / 100, 2)}
+      </Typography>
+      <LongPosition stock={stock} summary={summary} />
+      <ShortPosition stock={stock} summary={summary} />
     </>
   );
 }

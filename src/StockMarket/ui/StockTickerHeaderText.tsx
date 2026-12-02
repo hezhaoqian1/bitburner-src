@@ -7,20 +7,32 @@ import * as React from "react";
 
 import { Stock } from "../Stock";
 import { TickerHeaderFormatData } from "../data/TickerHeaderFormatData";
+import { computeStockPositionSummary } from "../stockGuidance";
 
 import { Player } from "@player";
 import { Settings } from "../../Settings/Settings";
-import { formatMoney, formatPercent } from "../../ui/formatNumber";
+import { formatMoney, formatPercent, formatShares } from "../../ui/formatNumber";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { getDarknetVolatilityMult } from "../../DarkNet/api/DarknetStateApi";
 import { clampNumber } from "../../utils/helpers/clampNumber";
 
 interface IProps {
   stock: Stock;
+  orderCount?: number;
 }
 
 const localesWithLongPriceFormat = ["cs", "lv", "pl", "ru"];
 const MaxForecastOtlkMag = 50;
+
+function formatLegDelta(netPnl: number, costBasis: number, netPnlPct: number): string {
+  if (costBasis > 0) {
+    const sign = netPnlPct >= 0 ? "+" : "";
+    return `(${sign}${formatPercent(netPnlPct, 2)} net)`;
+  }
+  const sign = netPnl < 0 ? "-" : "+";
+  return `(${sign}${formatMoney(Math.abs(netPnl))} net)`;
+}
 
 export function StockTickerHeaderText(props: IProps): React.ReactElement {
   const stock = props.stock;
@@ -60,9 +72,50 @@ export function StockTickerHeaderText(props: IProps): React.ReactElement {
     color = Settings.theme.error;
   }
 
+  const pos = computeStockPositionSummary(stock);
+  const activeOrders =
+    typeof props.orderCount === "number" && Number.isFinite(props.orderCount) && props.orderCount > 0
+      ? Math.floor(props.orderCount)
+      : 0;
+
+  if (!pos.hasLong && !pos.hasShort && activeOrders === 0) {
+    return (
+      <Typography style={{ whiteSpace: "pre" }} color={color}>
+        {hdrText}
+      </Typography>
+    );
+  }
+
   return (
-    <Typography style={{ whiteSpace: "pre" }} color={color}>
-      {hdrText}
-    </Typography>
+    <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.25 }}>
+      <Typography style={{ whiteSpace: "pre" }} color={color}>
+        {hdrText}
+      </Typography>
+      {pos.hasLong && (
+        <Typography
+          component="span"
+          variant="body2"
+          sx={{ color: pos.longNetPnl >= 0 ? "success.main" : "error.main", fontWeight: 600 }}
+        >
+          Long: {formatShares(stock.playerShares)}{" "}
+          {formatLegDelta(pos.longNetPnl, pos.longCostBasis, pos.longNetPnlPct)}
+        </Typography>
+      )}
+      {pos.hasShort && (
+        <Typography
+          component="span"
+          variant="body2"
+          sx={{ color: pos.shortNetPnl >= 0 ? "success.main" : "error.main", fontWeight: 600 }}
+        >
+          Short: {formatShares(stock.playerShortShares)}{" "}
+          {formatLegDelta(pos.shortNetPnl, pos.shortCostBasis, pos.shortNetPnlPct)}
+        </Typography>
+      )}
+      {activeOrders > 0 && (
+        <Typography component="span" variant="body2" sx={{ color: "info.main", fontWeight: 600 }}>
+          {activeOrders} order{activeOrders === 1 ? "" : "s"}
+        </Typography>
+      )}
+    </Box>
   );
 }
