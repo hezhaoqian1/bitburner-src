@@ -7,7 +7,7 @@ import { Player } from "@player";
 
 export function AchievementsRoot(): JSX.Element {
   return (
-    <div style={{ width: "100%" }}>
+    <Box sx={{ width: "100%", pr: { md: "200px" }, boxSizing: "border-box" }}>
       <Typography variant="h4">Achievements</Typography>
       <Box mx={2}>
         <Typography>
@@ -16,6 +16,6 @@ export function AchievementsRoot(): JSX.Element {
         </Typography>
         <AchievementList achievements={Object.values(achievements)} playerAchievements={Player.achievements} />
       </Box>
-    </div>
+    </Box>
   );
 }

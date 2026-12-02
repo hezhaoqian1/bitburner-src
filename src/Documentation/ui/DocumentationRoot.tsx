@@ -64,10 +64,11 @@ export function DocumentationRoot({ docPage }: { docPage?: string }): React.Reac
      * Using setTimeout is a workaround. window.scrollTo does not work when we switch from Documentation tab to another
      * tab, then switch back.
      */
-    setTimeout(() => {
+    const timer = window.setTimeout(() => {
       window.scrollTo({ top: windowTopPositionOfPages.get(history.page) ?? 0, behavior: "instant" });
     }, 0);
-  });
+    return () => window.clearTimeout(timer);
+  }, [history.page]);
 
   return (
     <>
@@ -78,8 +79,10 @@ export function DocumentationRoot({ docPage }: { docPage?: string }): React.Reac
         zIndex={1}
         width="100%"
         paddingTop="8px"
+        paddingBottom="8px"
         bgcolor={Settings.theme.backgroundprimary}
         alignItems="center"
+        sx={{ gap: 1, pr: { md: "200px" }, boxSizing: "border-box" }}
       >
         <Button onClick={() => history.pop()} disabled={history.pages.length === 0}>
           Back
@@ -94,7 +97,7 @@ export function DocumentationRoot({ docPage }: { docPage?: string }): React.Reac
           }}
         />
       </Box>
-      <Box sx={{ paddingTop: "50px", maxWidth: "lg" }}>
+      <Box sx={{ paddingTop: "56px", maxWidth: "lg", pr: { md: "200px" }, boxSizing: "border-box" }}>
         <Navigator.Provider value={navigator}>
           <MD pageFilePath={deepLink ? asFilePath(deepLink) : history.page} />
         </Navigator.Provider>
