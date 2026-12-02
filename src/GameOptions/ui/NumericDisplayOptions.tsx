@@ -1,16 +1,20 @@
-import React, { useState } from "react";
-import { MenuItem, Select, SelectChangeEvent, TextField, Typography } from "@mui/material";
+import React, { useEffect, useState } from "react";
+import { Box, MenuItem, Paper, Select, SelectChangeEvent, TextField, Typography } from "@mui/material";
 import { Settings } from "../../Settings/Settings";
 import { OptionSwitch } from "../../ui/React/OptionSwitch";
 import { GameOptionsPage } from "./GameOptionsPage";
-import { FormatsNeedToChange } from "../../ui/formatNumber";
+import { FormatsNeedToChange, formatMoney, formatNumber, formatRam } from "../../ui/formatNumber";
+import { useRerender } from "../../ui/React/hooks";
 import { OptionsSlider } from "./OptionsSlider";
 
 const DEFAULT_CURRENCY_SYMBOL = "$";
 
 export const NumericDisplayPage = (): React.ReactElement => {
+  const rerender = useRerender();
   const [locale, setLocale] = useState(Settings.Locale);
   const [currencySymbol, setCurrencySymbol] = useState(Settings.CurrencySymbol);
+
+  useEffect(() => FormatsNeedToChange.subscribe(rerender), [rerender]);
 
   function handleFractionalDigitChange(_event: Event | React.SyntheticEvent, newValue: number | number[]): void {
     Settings.fractionalDigits = newValue as number;
@@ -33,6 +37,25 @@ export const NumericDisplayPage = (): React.ReactElement => {
 
   return (
     <GameOptionsPage title="Numeric Display">
+      <Paper sx={{ p: 1.5, mb: 1.5 }}>
+        <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 0.75 }}>
+          Live Preview
+        </Typography>
+        <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2.5, rowGap: 0.5 }}>
+          <Typography variant="body2">
+            <b>Money:</b> {formatMoney(1_234_567.89)}
+          </Typography>
+          <Typography variant="body2">
+            <b>Large Number:</b> {formatNumber(1_234_567_890)}
+          </Typography>
+          <Typography variant="body2">
+            <b>Small Decimal:</b> {formatNumber(0.00456)}
+          </Typography>
+          <Typography variant="body2">
+            <b>RAM:</b> {formatRam(1024)}
+          </Typography>
+        </Box>
+      </Paper>
       <OptionSwitch
         checked={Settings.useEngineeringNotation}
         onChange={(newValue) => {
@@ -77,6 +100,7 @@ export const NumericDisplayPage = (): React.ReactElement => {
         step={1}
         min={0}
         max={5}
+        formatValue={(v) => `${v} digits`}
         tooltip={<>The default number of decimal places to display on small numbers. Default value: 3</>}
       />
       <OptionSwitch
@@ -126,6 +150,11 @@ export const NumericDisplayPage = (): React.ReactElement => {
           placeholder={DEFAULT_CURRENCY_SYMBOL}
           style={{ marginRight: "16px" }}
         />
+        {currencySymbol.trim() === "" && (
+          <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+            Leave blank for default ($)
+          </Typography>
+        )}
         <OptionSwitch
           checked={Settings.CurrencySymbolAfterValue}
           onChange={(newValue) => {

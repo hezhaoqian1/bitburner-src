@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import Typography from "@mui/material/Typography";
 import { Settings } from "../../Settings/Settings";
 import { GameOptionsPage } from "./GameOptionsPage";
 import { OptionsSlider } from "./OptionsSlider";
@@ -63,6 +64,7 @@ export const SystemPage = (): React.ReactElement => {
           step={25}
           min={0}
           max={500}
+          formatValue={(v) => `${v}`}
           tooltip={<>The maximum number of recently killed scripts the game will keep.</>}
         />
         <OptionsSlider
@@ -72,6 +74,7 @@ export const SystemPage = (): React.ReactElement => {
           step={20}
           min={20}
           max={500}
+          formatValue={(v) => `${v} lines`}
           tooltip={
             <>
               The maximum number of lines a script's logs can hold. Setting this too high can cause the game to use a
@@ -86,6 +89,7 @@ export const SystemPage = (): React.ReactElement => {
           step={1}
           min={20}
           max={100}
+          formatValue={(v) => `${v} entries`}
           tooltip={
             <>
               The maximum number of entries that can be written to a port using Netscript's write() function. Setting
@@ -100,6 +104,7 @@ export const SystemPage = (): React.ReactElement => {
           step={50}
           min={50}
           max={500}
+          formatValue={(v) => `${v} lines`}
           tooltip={
             <>
               The maximum number of entries that can be written to the terminal. Setting this too high can cause the
@@ -115,9 +120,15 @@ export const SystemPage = (): React.ReactElement => {
           step={30}
           min={0}
           max={600}
+          formatValue={(v) => (v === 0 ? "Disabled" : `${v}s`)}
           tooltip={<>The time (in seconds) between each autosave. Set to 0 to disable autosave.</>}
           marks
         />
+        {autosaveInterval === 0 && (
+          <Typography variant="body2" sx={{ color: Settings.theme.warning, mb: 1 }}>
+            Autosave is disabled — remember to save manually or export backups.
+          </Typography>
+        )}
         <OptionsSlider
           label="Tail render interval (ms)"
           initialValue={tailRenderInterval}
@@ -125,6 +136,7 @@ export const SystemPage = (): React.ReactElement => {
           step={100}
           min={100}
           max={5000}
+          formatValue={(v) => `${v}ms`}
           tooltip={
             <>
               The minimum number of milliseconds between tail rerenders. Setting this too low can result in poor

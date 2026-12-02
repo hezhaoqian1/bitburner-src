@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Modal } from "../../ui/React/Modal";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import ButtonGroup from "@mui/material/ButtonGroup";
 import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
@@ -37,14 +37,16 @@ function StyleField<T extends keyof React.CSSProperties>({
   const [fieldValue, setFieldValue] = useState<React.CSSProperties[T]>(value);
 
   const update = (newValue: React.CSSProperties[T]) => {
-    const errorText = !newValue
+    const trimmed = typeof newValue === "string" ? newValue.trim() : String(newValue);
+    const num = Number(trimmed);
+    const nextError = !trimmed
       ? "Must have a value"
-      : type === "number" && Number.isNaN(Number(newValue))
+      : type === "number" && !Number.isFinite(num)
       ? "Must be a number"
       : "";
     setFieldValue(newValue);
-    setErrorText(errorText);
-    onChange(newValue, errorText);
+    setErrorText(nextError);
+    onChange(newValue, nextError);
   };
 
   return (
@@ -61,10 +63,21 @@ function StyleField<T extends keyof React.CSSProperties>({
 }
 
 export function StyleEditorModal(props: IProps): React.ReactElement {
-  const [error, setError] = useState<string | undefined>();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [resetVersion, setResetVersion] = useState(0);
   const [customStyle, setCustomStyle] = useState<IStyleSettings>({
     ...Settings.styles,
   });
+
+  useEffect(() => {
+    if (props.open) {
+      setCustomStyle({ ...Settings.styles });
+      setFieldErrors({});
+      setResetVersion((v) => v + 1);
+    }
+  }, [props.open]);
+
+  const error = Object.values(fieldErrors).find((msg) => msg.length > 0);
 
   function persistToSettings(styles: IStyleSettings): void {
     Object.assign(Settings.styles, styles);
@@ -77,12 +90,20 @@ export function StyleEditorModal(props: IProps): React.ReactElement {
 
   function setDefaults(): void {
     const styles = { ...defaultStyles };
+    setFieldErrors({});
     setCustomStyle(styles);
+    setResetVersion((v) => v + 1);
     persistToSettings(styles);
   }
 
-  function update(styles: IStyleSettings, errorMessage?: string): void {
-    setError(errorMessage);
+  function update(fieldName: string, styles: IStyleSettings, errorMessage?: string): void {
+    setFieldErrors((prev) => {
+      const nextMsg = errorMessage ?? "";
+      if ((prev[fieldName] ?? "") === nextMsg) {
+        return prev;
+      }
+      return { ...prev, [fieldName]: nextMsg };
+    });
     if (!errorMessage) {
       setCustomStyle(styles);
     }
@@ -97,50 +118,71 @@ export function StyleEditorModal(props: IProps): React.ReactElement {
       </Typography>
       <Paper sx={{ p: 2, my: 2 }}>
         <StyleField<"fontFamily">
+          key={`fontFamily-${resetVersion}`}
           name="Font Family"
           type="string"
           value={customStyle.fontFamily}
-          onChange={(value, error) => update({ ...customStyle, fontFamily: value ?? "" }, error)}
+          onChange={(value, errorMessage) =>
+            update("fontFamily", { ...customStyle, fontFamily: value ?? "" }, errorMessage)
+          }
         />
         <br />
         <StyleField<"fontSize">
+          key={`fontSize-${resetVersion}`}
           name="Font Size"
           type="number"
           value={customStyle.fontSize * (16 / 14)}
-          onChange={(value, error) =>
+          onChange={(value, errorMessage) => {
             // MUI has an internal font size of 14, which then gets translated to 16px inside the typography.
             // The font size that "overwrites" the tail font size is directly added by the styling. This value is in pixels.
             // The inputs need to match, as two differently scaling inputs are hard to work with.
             // To the user, both inputs are in pixels. The value MUI uses to set the font size needs to have this weird
             // scaling of 16 to 14, so it will correctly scale back to 16px.
-            update({ ...customStyle, fontSize: Math.max(5, (Number(value) ?? 8) * (14 / 16)) }, error)
-          }
+            const num = Number(value);
+            const safePx = Number.isFinite(num) ? num : 8;
+            update("fontSize", { ...customStyle, fontSize: Math.max(5, safePx * (14 / 16)) }, errorMessage);
+          }}
         />
         <br />
         <StyleField<"fontSize">
+          key={`tailFontSize-${resetVersion}`}
           name="Tail Font Size"
           type="number"
           value={customStyle.tailFontSize}
-          onChange={(value, error) => update({ ...customStyle, tailFontSize: Number(value) ?? 0 }, error)}
+          onChange={(value, errorMessage) => {
+            const num = Number(value);
+            update("tailFontSize", { ...customStyle, tailFontSize: Number.isFinite(num) ? num : 0 }, errorMessage);
+          }}
         />
         <br />
         <StyleField<"lineHeight">
+          key={`lineHeight-${resetVersion}`}
           name="Line Height"
           type="number"
           value={customStyle.lineHeight}
-          onChange={(value, error) => update({ ...customStyle, lineHeight: Number(value) ?? 0 }, error)}
+          onChange={(value, errorMessage) => {
+            const num = Number(value);
+            update("lineHeight", { ...customStyle, lineHeight: Number.isFinite(num) ? num : 0 }, errorMessage);
+          }}
         />
         <br />
-        <ButtonGroup sx={{ my: 1 }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, my: 1 }}>
           <Button onClick={setDefaults} startIcon={<ReplyIcon />} color="secondary" variant="outlined">
             Revert to Defaults
           </Button>
-          <Tooltip title={"Save styles to settings"}>
-            <Button onClick={saveStyles} endIcon={<SaveIcon />} color={error ? "error" : "primary"} disabled={!!error}>
-              Save Modifications
-            </Button>
+          <Tooltip title={error ? error : "Save styles to settings"}>
+            <span>
+              <Button
+                onClick={saveStyles}
+                endIcon={<SaveIcon />}
+                color={error ? "error" : "primary"}
+                disabled={!!error}
+              >
+                Save Modifications
+              </Button>
+            </span>
           </Tooltip>
-        </ButtonGroup>
+        </Box>
       </Paper>
     </Modal>
   );

@@ -64,9 +64,8 @@ export function ThemeEntry({ theme, onActivated, onImageClick }: IProps): React.
       <CardContent>
         <Typography
           variant="body2"
-          color="text.secondary"
           sx={{
-            color: Settings.theme.primarydark,
+            color: Settings.theme.secondary,
           }}
         >
           {theme.description}
