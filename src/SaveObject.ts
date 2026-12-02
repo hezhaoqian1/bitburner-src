@@ -11,6 +11,7 @@ import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { resetGangPromise } from "./Gang/Gang";
 import { reconcilePlayerHacknetNodes } from "./Hacknet/HacknetHelpers";
 import { Player, setPlayer, loadPlayer } from "./Player";
+import type { PlayerObject } from "./PersonObjects/Player/PlayerObject";
 import { GetServer, saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
 import { Server } from "./Server/Server";
 import { SpecialServers } from "./Server/data/SpecialServers";
@@ -177,6 +178,14 @@ function assertParsedSaveData(parsedSaveData: unknown): asserts parsedSaveData i
   }
 }
 
+function validateParsedSaveForImport(parsedSaveData: ParsedSaveData): PlayerObject {
+  // Clone so assertBitburnerSaveObjectType's optional-key backfill does not mutate parsedSaveData.data.
+  const validationTarget: Record<string, unknown> = { ...parsedSaveData.data };
+  assertBitburnerSaveObjectType(validationTarget);
+  parseAllServersSave(validationTarget.AllServersSave, true);
+  return loadPlayer(validationTarget.PlayerSave);
+}
+
 export async function getSaveData(forceExcludeRunningScripts = false): Promise<SaveData> {
   const save = new BitburnerSaveObject();
   save.PlayerSave = JSON.stringify(Player, Replacer);
@@ -267,11 +276,18 @@ export async function importGame(
     dialogBoxCreate("Invalid save data");
     return;
   }
+  let parsedSaveData: ParsedSaveData;
+  try {
+    parsedSaveData = await getParsedSaveData(saveData);
+    validateParsedSaveForImport(parsedSaveData);
+  } catch (error) {
+    console.error(error);
+    dialogBoxCreate(`Cannot import save data: ${error}`);
+    return;
+  }
   // Modify settings in save data if needed (i.e., toggle SyncSteamAchievements before importing).
   if (overrideSettings) {
-    let parsedSaveData;
     try {
-      parsedSaveData = await getParsedSaveData(saveData);
       // Validate SettingsSave; initialize default settings if missing, empty, or invalid
       let settings: Record<string, unknown> | null = null;
       const rawSettingsSave = parsedSaveData.data.SettingsSave;
@@ -379,12 +395,11 @@ export async function getParsedSaveData(saveData: SaveData): Promise<ParsedSaveD
 
 export async function getImportDataFromSaveData(saveData: SaveData): Promise<ImportData> {
   const parsedSaveData = await getParsedSaveData(saveData);
+  const importedPlayer = validateParsedSaveForImport(parsedSaveData);
 
   const data: ImportData = {
     saveData: saveData,
   };
-
-  const importedPlayer = loadPlayer(parsedSaveData.data.PlayerSave);
 
   let syncSteamAchievements = true;
   // Parse data.SettingsSave to get syncSteamAchievements.

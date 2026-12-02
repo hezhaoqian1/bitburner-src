@@ -427,7 +427,27 @@ export const encodeNumberInBaseN = (decimalNumber: number, base: number) => {
   if (!Number.isFinite(decimalNumber) || decimalNumber <= 0) {
     return "0";
   }
+  if (Number.isInteger(base) && Number.isSafeInteger(decimalNumber)) {
+    return decimalNumber.toString(base).toUpperCase();
+  }
   let digits = Math.floor(Math.log(decimalNumber) / Math.log(base));
+  while (digits < 1024) {
+    const currentPower = base ** digits;
+    const nextPower = base ** (digits + 1);
+    if (!Number.isFinite(nextPower) || nextPower <= currentPower || nextPower > decimalNumber) {
+      break;
+    }
+    digits += 1;
+  }
+  while (digits > 0 && base ** digits > decimalNumber) {
+    const currentPower = base ** digits;
+    const prevPower = base ** (digits - 1);
+    if (prevPower >= currentPower) {
+      break;
+    }
+    digits -= 1;
+  }
+  const maxDigit = Math.min(characters.length - 1, Math.ceil(base) - 1);
   let remaining = decimalNumber;
   let result: string = "";
 
@@ -436,7 +456,7 @@ export const encodeNumberInBaseN = (decimalNumber: number, base: number) => {
       result += ".";
     }
     const divisor = base ** digits;
-    const place = Math.min(characters.length - 1, Math.max(0, Math.floor(remaining / divisor)));
+    const place = Math.min(maxDigit, Math.max(0, Math.floor(remaining / divisor)));
     result += characters[place];
     remaining -= place * divisor;
     digits -= 1;

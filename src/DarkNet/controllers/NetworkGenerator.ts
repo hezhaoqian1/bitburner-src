@@ -12,6 +12,7 @@ import {
   balanceDarknetServers,
   deleteDarknetServer,
   disconnectServer,
+  moveDarknetServer,
 } from "./NetworkMovement";
 import { addGuaranteedConnection, addServerToNetwork, movePlayerIfNeeded } from "./NetworkTopology";
 import { SpecialServers } from "../../Server/data/SpecialServers";
@@ -29,9 +30,13 @@ import { MAX_NET_DEPTH, ModelIds, NET_WIDTH, SERVER_DENSITY } from "../Enums";
 import { type DarknetServerOptions, DnetServerBuilder } from "../models/DarknetServerOptions";
 import { getAllDarknetServers, getAllMovableDarknetServers } from "../utils/darknetNetworkUtils";
 import { JSONMap } from "../../Types/Jsonable";
+import type { CompletedProgramName, LiteratureName, MessageFilename } from "@enums";
+import type { ProgramFilePath } from "../../Paths/ProgramFilePath";
 import type { ScriptFilePath } from "../../Paths/ScriptFilePath";
+import type { TextFilePath } from "../../Paths/TextFilePath";
 import type { Script } from "../../Script/Script";
 import type { CodingContract } from "../../CodingContract/Contract";
+import type { TextFile } from "../../TextFile";
 
 export { addRandomConnections, addServerToNetwork, movePlayerIfNeeded } from "./NetworkTopology";
 
@@ -42,10 +47,16 @@ export function initDarkwebServer(): void {
   }
   let scripts = new JSONMap<ScriptFilePath, Script>();
   let contracts: CodingContract[] = [];
+  let textFiles = new JSONMap<TextFilePath, TextFile>();
+  let messages: (MessageFilename | LiteratureName)[] = [];
+  let programs: (ProgramFilePath | CompletedProgramName)[] = [];
   const hasTOR = Player.hasTorRouter();
   if (existingServer) {
     scripts = existingServer.scripts;
     contracts = existingServer.contracts;
+    textFiles = existingServer.textFiles;
+    messages = existingServer.messages;
+    programs = existingServer.programs;
     // Remove legacy darkweb server, so it can be made into a darknet server
     disconnectServers(existingServer, Player.getHomeComputer());
     DeleteServer(existingServer.hostname);
@@ -69,6 +80,9 @@ export function initDarkwebServer(): void {
   darkweb.maxRam = 16;
   darkweb.scripts = scripts;
   darkweb.contracts = contracts;
+  darkweb.textFiles = textFiles;
+  darkweb.messages = messages;
+  darkweb.programs = programs;
   if (hasTOR) {
     connectServers(Player.getHomeComputer(), darkweb);
   }
@@ -222,14 +236,35 @@ export const loadDarknet = () => {
   }
 
   const darkNetServers = getAllDarknetServers();
+  const unplacedServers: DarknetServer[] = [];
   for (const server of darkNetServers) {
     if (isLabyrinthServer(server.hostname) || server.hostname === SpecialServers.DarkWeb) {
       continue;
     }
     disconnectServer(server, true);
-    addServerToNetwork(server, server.depth, server.leftOffset);
+    const hasValidCoords =
+      Number.isInteger(server.depth) &&
+      server.depth >= 0 &&
+      server.depth < DarknetState.Network.length &&
+      Number.isInteger(server.leftOffset) &&
+      server.leftOffset >= 0 &&
+      server.leftOffset < DarknetState.Network[server.depth].length;
+    if (!hasValidCoords || !addServerToNetwork(server, server.depth, server.leftOffset)) {
+      unplacedServers.push(server);
+    }
+  }
+  const relocatedServers: DarknetServer[] = [];
+  for (const server of unplacedServers) {
+    if (!server.isStationary && moveDarknetServer(server)) {
+      relocatedServers.push(server);
+    }
   }
   balanceDarknetServers();
+  for (const server of relocatedServers) {
+    if (server.serversOnNetwork.length === 0 && DarknetState.Network[server.depth]?.[server.leftOffset] === server) {
+      addGuaranteedConnection(server);
+    }
+  }
 
   const updatedServers = getAllMovableDarknetServers();
   if (updatedServers.length > 0) {

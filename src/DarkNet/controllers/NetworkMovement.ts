@@ -228,11 +228,13 @@ const addLowLevelServersRecursive = (budget: { remaining: number }): void => {
     return;
   }
   budget.remaining--;
-  const lowLevelServers = getAllDarknetServers().filter((s) => s.depth <= 3);
-  const serversConnectedToDarkweb = getAllDarknetServers().filter((s) => s.depth === 0);
+  const darknetServers = getAllDarknetServers();
+  const lowLevelServers = darknetServers.filter((s) => s.depth >= 0 && s.depth <= 3);
+  const serversConnectedToDarkweb = darknetServers.filter((s) => s.depth === 0);
   if (serversConnectedToDarkweb.length <= 3 && getAllOpenPositions(0, 0).some(([depth]) => depth === 0)) {
     addRandomDarknetServers(2, 0, true);
     addLowLevelServersRecursive(budget);
+    return;
   }
   if (
     lowLevelServers.length / (4 * NET_WIDTH) < LOW_LEVEL_SERVER_DENSITY &&

@@ -105,6 +105,7 @@ import { hasScriptExtension } from "./Paths/ScriptFilePath";
 import { hasTextExtension } from "./Paths/TextFilePath";
 import { ContentFilePath } from "./Paths/ContentFile";
 import { hasContractExtension } from "./Paths/ContractFilePath";
+import { hasCacheExtension } from "./Paths/CacheFilePath";
 import { getRamCost, RamCostConstants } from "./Netscript/RamCostGenerator";
 import { getEnumHelper } from "./utils/EnumHelper";
 import { ServerConstants } from "./Server/data/Constants";
@@ -1100,6 +1101,7 @@ export const ns: InternalAPI<NSFull> = {
     if (path.endsWith(".lit") || path.endsWith(".msg"))
       return server.messages.includes(path as LiteratureName | MessageFilename);
     if (hasContractExtension(path)) return !!server.contracts.find(({ fn }) => fn === path);
+    if (hasCacheExtension(path)) return server instanceof DarknetServer && server.caches.includes(path);
     const lowerPath = path.toLowerCase();
     return server.programs.map((programName) => programName.toLowerCase()).includes(lowerPath);
   },

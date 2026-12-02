@@ -195,10 +195,12 @@ export const getBackdoorAuthTimeDebuff = () => {
  * With scalar at 1 it gives ~1.2 at 2000 charisma and ~1.6 at 10000 charisma. Caps at 2.1 at infinite cha
  */
 export const getMultiplierFromCharisma = (scalar = 1) => {
-  const charisma = Player.skills.charisma;
+  const rawCharisma = Player.skills.charisma;
+  const charisma = Number.isNaN(rawCharisma) || rawCharisma < 0 ? 0 : rawCharisma;
+  const safeScalar = Number.isFinite(scalar) && scalar > 0 ? scalar : 0;
   const growthRate = 0.0002; // Adjust this value to control the growth rate
   return (
-    1 + (0.5 * (1 - Math.exp(-growthRate * charisma)) + 0.6 * (1 - Math.exp(-growthRate * 0.2 * charisma)) * scalar)
+    1 + (0.5 * (1 - Math.exp(-growthRate * charisma)) + 0.6 * (1 - Math.exp(-growthRate * 0.2 * charisma)) * safeScalar)
   );
 };
 

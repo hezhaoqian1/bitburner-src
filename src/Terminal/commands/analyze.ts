@@ -26,8 +26,10 @@ export function analyze(args: (string | number | boolean)[]): undefined | Termin
     const canRunScripts = hasAdminRights && server.maxRam > 0;
     Terminal.print("Can run scripts on this host: " + (canRunScripts ? "YES" : "NO"));
     Terminal.print("RAM: " + formatRam(server.maxRam));
-    if (server instanceof DarknetServer && server.blockedRam) {
-      Terminal.print("RAM blocked by owner: " + formatRam(server.blockedRam));
+    if (server instanceof DarknetServer) {
+      if (server.blockedRam) {
+        Terminal.print("RAM blocked by owner: " + formatRam(server.blockedRam));
+      }
       Terminal.print("Stasis link: " + (server.hasStasisLink ? "YES" : "NO"));
       Terminal.print("Backdoor: " + (server.backdoorInstalled ? "YES" : "NO"));
     }
