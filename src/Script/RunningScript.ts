@@ -245,6 +245,12 @@ export class RunningScript {
         : [];
     runningScript.dataMap = new Map(validEntries);
 
+    if (typeof runningScript.filename !== "string") {
+      runningScript.filename = "" as ScriptFilePath;
+    }
+    if (typeof runningScript.server !== "string") {
+      runningScript.server = "";
+    }
     if (runningScript.title_ !== null && typeof runningScript.title_ !== "string") {
       runningScript.title_ = null;
     }
@@ -262,6 +268,8 @@ export class RunningScript {
         }
       }
       runningScript.args = sanitizedArgs;
+    } else {
+      runningScript.args = [];
     }
 
     runningScript.onlineMoneyMade = sanitizeFiniteRunningScriptNumber(runningScript.onlineMoneyMade, 0);
@@ -322,5 +330,13 @@ function sanitizeFiniteRunningScriptNumber(value: unknown, fallback: number): nu
 
 function isValidDataMapEntry(entry: [string, unknown]): entry is [string, number[]] {
   const [, value] = entry;
-  return Array.isArray(value) && value.length === 4 && value.every((v) => typeof v === "number" && Number.isFinite(v));
+  if (!Array.isArray(value) || value.length !== 4) {
+    return false;
+  }
+  for (let i = 0; i < 4; ++i) {
+    if (!Object.hasOwn(value, i) || typeof value[i] !== "number" || !Number.isFinite(value[i])) {
+      return false;
+    }
+  }
+  return true;
 }

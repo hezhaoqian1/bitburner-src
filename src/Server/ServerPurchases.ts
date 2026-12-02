@@ -12,6 +12,7 @@ import { Player } from "@player";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { isPowerOfTwo } from "../utils/helpers/isPowerOfTwo";
 import { isIPAddress } from "../Types/strings";
+import { renamePendingSpawnsServer } from "../Netscript/SafeTimeout";
 
 // Returns the cost of purchasing a server with the given RAM
 // Returns Infinity for invalid 'ram' arguments
@@ -89,6 +90,7 @@ export const renameCloudServer = (hostname: string, newName: string): void => {
   server.scripts.forEach((r) => (r.server = newName));
   server.hostname = newName;
   renameServer(hostname, newName);
+  renamePendingSpawnsServer(hostname, newName);
 };
 
 export function getCloudServerLimit(): number {

@@ -89,6 +89,17 @@ export function unregisterPendingSpawn(cancel: () => void): void {
   pendingSpawnCancels.delete(cancel);
 }
 
+export function renamePendingSpawnsServer(oldHostname: string, newHostname: string): void {
+  if (oldHostname === newHostname) {
+    return;
+  }
+  for (const [cancel, host] of pendingSpawnCancels) {
+    if (host === oldHostname) {
+      pendingSpawnCancels.set(cancel, newHostname);
+    }
+  }
+}
+
 export function cancelPendingSpawnsForServer(hostname: string): void {
   const matchingCancels: (() => void)[] = [];
   for (const [cancel, host] of pendingSpawnCancels) {

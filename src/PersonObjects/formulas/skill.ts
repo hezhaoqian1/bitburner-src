@@ -58,7 +58,7 @@ export function calculateSkillProgress(exp: number, mult = 1): ISkillProgress {
   const nextExperience = calculateExp(nextSkill, mult);
 
   const denom = nextExperience - baseExperience;
-  const rawProgress = Number.isFinite(denom) && denom > 0 ? ((safeExp - baseExperience) * 100) / denom : 99.99;
+  const rawProgress = Number.isFinite(denom) && denom > 0 ? ((safeExp - baseExperience) / denom) * 100 : 99.99;
   const progress = clampNumber(Number.isFinite(rawProgress) ? rawProgress : 0, 0, 100);
 
   const rawCurrentExperience = safeExp - baseExperience;
