@@ -18,6 +18,7 @@ import {
   CodingContractName,
   CompanyName,
   CompletedProgramName,
+  FactionName,
   GoOpponent,
   GymType,
   LocationName,
@@ -247,12 +248,29 @@ describe("Track A — Deep Save Migration & Subsystem Reviver Bugs Regression Su
     });
 
     test("FactionWork and CrimeWork revived with unknown string enum values do not crash on tick/earnings", () => {
-      const factionWork = JSON.parse(
+      // Unknown factionName is cleanly rejected via invalidWork() rather than silently coercing to Illuminati
+      const unknownFactionWork = JSON.parse(
         JSON.stringify({
           ctor: "FactionWork",
           data: {
             type: "BOGUS",
             factionName: "DeletedLegacyFaction",
+            factionWorkType: "UnknownDuty",
+            cyclesWorked: Number.NaN,
+            singularity: "yes",
+          },
+        }),
+        Reviver,
+      ) as FactionWork | null;
+      expect(unknownFactionWork).toBeNull();
+
+      // Valid factionName with unknown factionWorkType sanitizes cleanly without crashing on tick/earnings
+      const factionWork = JSON.parse(
+        JSON.stringify({
+          ctor: "FactionWork",
+          data: {
+            type: "BOGUS",
+            factionName: FactionName.Sector12,
             factionWorkType: "UnknownDuty",
             cyclesWorked: Number.NaN,
             singularity: "yes",
