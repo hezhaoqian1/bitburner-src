@@ -258,11 +258,16 @@ export class Product {
           ? Math.max(0, rawEntry.effectiveRating)
           : 0.001;
       const productionLimit =
-        typeof rawEntry.productionLimit === "number" && Number.isFinite(rawEntry.productionLimit)
+        typeof rawEntry.productionLimit === "number" &&
+        Number.isFinite(rawEntry.productionLimit) &&
+        rawEntry.productionLimit >= 0
           ? rawEntry.productionLimit
           : null;
       return {
-        stored: typeof rawEntry.stored === "number" && Number.isFinite(rawEntry.stored) ? rawEntry.stored : 0,
+        stored:
+          typeof rawEntry.stored === "number" && Number.isFinite(rawEntry.stored) && rawEntry.stored >= 0
+            ? rawEntry.stored
+            : 0,
         productionAmount:
           typeof rawEntry.productionAmount === "number" && Number.isFinite(rawEntry.productionAmount)
             ? rawEntry.productionAmount
@@ -274,11 +279,13 @@ export class Product {
         effectiveRating,
         productionLimit,
         desiredSellAmount:
-          typeof rawEntry.desiredSellAmount === "number" || typeof rawEntry.desiredSellAmount === "string"
+          (typeof rawEntry.desiredSellAmount === "number" && Number.isFinite(rawEntry.desiredSellAmount)) ||
+          typeof rawEntry.desiredSellAmount === "string"
             ? rawEntry.desiredSellAmount
             : 0,
         desiredSellPrice:
-          typeof rawEntry.desiredSellPrice === "number" || typeof rawEntry.desiredSellPrice === "string"
+          (typeof rawEntry.desiredSellPrice === "number" && Number.isFinite(rawEntry.desiredSellPrice)) ||
+          typeof rawEntry.desiredSellPrice === "string"
             ? rawEntry.desiredSellPrice
             : "",
         productionCost:

@@ -203,11 +203,70 @@ export class Material {
       }
       material.exports = sanitizedExports;
     }
+    if (
+      typeof material.productionLimit !== "number" ||
+      !Number.isFinite(material.productionLimit) ||
+      material.productionLimit < 0
+    ) {
+      material.productionLimit = null;
+    }
+    if (typeof material.buyAmount !== "number" || !Number.isFinite(material.buyAmount) || material.buyAmount < 0) {
+      material.buyAmount = 0;
+    }
+    if (
+      typeof material.actualSellAmount !== "number" ||
+      !Number.isFinite(material.actualSellAmount) ||
+      material.actualSellAmount < 0
+    ) {
+      material.actualSellAmount = 0;
+    }
+    if (typeof material.productionAmount !== "number" || !Number.isFinite(material.productionAmount)) {
+      material.productionAmount = 0;
+    }
+    if (
+      typeof material.importAmount !== "number" ||
+      !Number.isFinite(material.importAmount) ||
+      material.importAmount < 0
+    ) {
+      material.importAmount = 0;
+    }
+    if (
+      typeof material.exportedLastCycle !== "number" ||
+      !Number.isFinite(material.exportedLastCycle) ||
+      material.exportedLastCycle < 0
+    ) {
+      material.exportedLastCycle = 0;
+    }
+    if (
+      typeof material.uiMarketPrice !== "number" ||
+      !Number.isFinite(material.uiMarketPrice) ||
+      material.uiMarketPrice < 0
+    ) {
+      material.uiMarketPrice = 0;
+    }
+    if (
+      typeof material.desiredSellAmount !== "string" &&
+      (typeof material.desiredSellAmount !== "number" || !Number.isFinite(material.desiredSellAmount))
+    ) {
+      material.desiredSellAmount = 0;
+    }
+    if (
+      typeof material.desiredSellPrice !== "string" &&
+      (typeof material.desiredSellPrice !== "number" || !Number.isFinite(material.desiredSellPrice))
+    ) {
+      material.desiredSellPrice = "";
+    }
+    material.marketTa1 = Boolean(material.marketTa1);
+    material.marketTa2 = Boolean(material.marketTa2);
     /**
-     * averagePrice has not been calculated properly, so if it is an invalid value (Number.isFinite returns false) or 0
+     * averagePrice has not been calculated properly, so if it is an invalid value (Number.isFinite returns false) or <= 0
      * (wrong initial value), we set it to marketPrice.
      */
-    if (!Number.isFinite(material.averagePrice) || material.averagePrice === 0) {
+    if (
+      typeof material.averagePrice !== "number" ||
+      !Number.isFinite(material.averagePrice) ||
+      material.averagePrice <= 0
+    ) {
       material.averagePrice = material.marketPrice;
     }
     return material;
