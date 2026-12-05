@@ -393,9 +393,17 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       leaf.backdoorInstalled = false;
       leaf.maxRam = 32;
       leaf.difficulty = 4;
-      // Isolate leaf from random populateDarknet() edges to r1 so freezing r2 deterministically severs its relay link
-      leaf.serversOnNetwork = [];
-      r1.serversOnNetwork = r1.serversOnNetwork.filter((h) => h !== leaf.hostname);
+      // Isolate both r2 and leaf from any random pre-existing edges (e.g. darkweb <-> r2 or r1 <-> leaf)
+      // so darkweb -> r1 -> r2 -> leaf is deterministically a 2-hop chain and freezing r2 cleanly severs it
+      for (const node of [r2, leaf]) {
+        for (const existing of [...node.serversOnNetwork]) {
+          const other = GetServer(existing);
+          if (other) {
+            other.serversOnNetwork = other.serversOnNetwork.filter((h) => h !== node.hostname && h !== node.ip);
+          }
+        }
+        node.serversOnNetwork = [];
+      }
       connectServers(r1, r2);
       connectServers(r2, leaf);
 
@@ -638,6 +646,12 @@ describe("Darknet PR-D9 — Relay-Powered Cache Resonance (darknetRelayCacheBoos
       const isolated = darknetNetworkUtils.getAllMovableDarknetServers().find((s) => s.hostname !== r1.hostname);
       if (!isolated) {
         throw new Error("Expected a second movable darknet server");
+      }
+      for (const existing of [...isolated.serversOnNetwork]) {
+        const other = GetServer(existing);
+        if (other) {
+          other.serversOnNetwork = other.serversOnNetwork.filter((h) => h !== isolated.hostname && h !== isolated.ip);
+        }
       }
       isolated.serversOnNetwork = [];
       isolated.hasStasisLink = false;
