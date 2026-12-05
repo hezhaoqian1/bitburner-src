@@ -5,32 +5,56 @@ import { Page, Router } from "../Router";
 import { openDocExternally } from "./Documentation";
 import { openDocumentationPopUp } from "../../Documentation/root";
 
-export function DocumentationLink(
-  props: React.PropsWithChildren<
-    {
-      page: string;
-    } & LinkProps
-  >,
-): React.ReactElement {
+export function DocumentationLink({
+  page,
+  children,
+  sx,
+  onClick,
+  onKeyDown,
+  ...linkProps
+}: React.PropsWithChildren<
+  {
+    page: string;
+  } & LinkProps
+>): React.ReactElement {
+  const openDoc = (external: boolean): void => {
+    if (external) {
+      openDocExternally(page);
+      return;
+    }
+    if (Router.page() === Page.BitVerse) {
+      openDocumentationPopUp(page);
+      return;
+    }
+    Router.toPage(Page.Documentation, { docPage: page });
+  };
+
   return (
     <Link
-      target="_blank"
+      role="button"
+      tabIndex={0}
       color={Settings.theme.info}
+      {...linkProps}
       onClick={(event) => {
-        if (event.ctrlKey) {
-          openDocExternally(props.page);
+        onClick?.(event);
+        if (event.defaultPrevented) {
           return;
         }
-        if (Router.page() === Page.BitVerse) {
-          openDocumentationPopUp(props.page);
-          return;
-        }
-        Router.toPage(Page.Documentation, { docPage: props.page });
+        openDoc(event.ctrlKey);
       }}
-      {...props}
-      sx={{ cursor: "pointer", ...props.sx }}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented) {
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openDoc(event.ctrlKey);
+        }
+      }}
+      sx={{ cursor: "pointer", ...sx }}
     >
-      {props.children}
+      {children}
     </Link>
   );
 }
