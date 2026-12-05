@@ -97,6 +97,7 @@ export function Reviver(_key: string, value: unknown): any {
   if (!ctor) {
     // Known missing constructors with special handling.
     switch (value.ctor) {
+      case "CompanyPosition": // Player.companyPosition changed from class to string in v0.41.2
       case "AllServersMap": // Reviver removed in v0.43.1
       case "Message": // Reviver removed in v1.6.4
       case "Industry": // No longer part of save data since v2.3.0
