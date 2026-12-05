@@ -338,10 +338,13 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     if (compareVersionStrings(ver, "0.41.2") <= 0) {
       // Player's company position is now a string
       if (anyPlayer.companyPosition != null && typeof anyPlayer.companyPosition !== "string") {
-        const positionName: unknown =
-          isRecordObject(anyPlayer.companyPosition) && isRecordObject(anyPlayer.companyPosition.data)
+        const positionName: unknown = isRecordObject(anyPlayer.companyPosition)
+          ? typeof anyPlayer.companyPosition.positionName === "string"
+            ? anyPlayer.companyPosition.positionName
+            : isRecordObject(anyPlayer.companyPosition.data)
             ? anyPlayer.companyPosition.data.positionName
-            : undefined;
+            : undefined
+          : undefined;
         anyPlayer.companyPosition = typeof positionName === "string" ? positionName : "";
       }
     }

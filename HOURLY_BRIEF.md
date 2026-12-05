@@ -1,7 +1,7 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-12-02 11:36 (+08:00) | **Phase**: **Wave Q15 (6 Real Bugs) + Wave Q16 Closed (`193d9f5..436b742`, 12 Real Save Migration & Offline Earnings Bugs [9× P0, 3× P1] + 8 Authentic `.gz` Legacy Save E2E Verification, All Red-Team `APPROVE`) -> 199 Real Bugs Closed Cumulative + Partner Waves U9-B1/U10/U9-B2/U11-A/U11-B/U12-A Merged (`2d7921b`, `3fd5401`, `9d16472`, `4fe401a`, `d54bf62`) | Latest Full-Repo Single-Worker Jest on `4fe401a` `199/199` (`5,831` passed, `141/141` snapshots) + Post-`d54bf62` Targeted `--runInBand` `8/8` (`69/69` passed, Low-RAM Full-Jest Deferred) | 461 Commits Total (Local Ahead 81, GitHub Push Paused Pending Auth) | Starting Wave Q17 (Darknet — 8 Verified P0/P1 Bugs)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `436b742` + docs, **461 Commits**, local ahead 81 pending GitHub login)
+- **Updated**: 2026-12-06 06:18 (+08:00) | **Phase**: **Waves Q17–Q22 + Q-Audit-1..3C + Q23-A Closed (`285` Real Bugs Cumulative) + Partner Waves U12-B..U18-B Merged + 3 Darknet Relay Flakes Stabilized (`3d1d1c9`) | Pre-Push Single-Worker Full-Repo Jest `245/245` Suites 100% GREEN -> `186` Commits Pushed to `github/ai-lab/bitburner-refactor` (`9560f41..3d1d1c9`) | Starting Round 3 (Wave Q24: Pure Save Migration `Q24-Save` -> `Q24-Darknet-1/2/3`, Strictly Separated by Directory)**
+- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `3d1d1c9`, synced with `github/ai-lab/bitburner-refactor`)
 
 ---
 
@@ -257,3 +257,25 @@ _(实机对照截图：[Before Terminal](file:///C:/Users/hezha/.gemini/antigrav
   - `Q16-E`（`436b742`）：新增 [auditQ16e.realLegacySavesOfflineE2E.regression.test.ts](file:///D:/oss-labs/bitburner/test/lab/auditQ16e.realLegacySavesOfflineE2E.regression.test.ts)，实跑 [test/jest/save-files/](file:///D:/oss-labs/bitburner/test/jest/save-files) 全部 8 份真实 `.gz` 旧存档完整 `Engine.load` + 1 小时离线结算 + 二次存读回环（0 `exceptionAlert`、0 `NaN`/`Infinity`、`v3.0.1.gz` 与 `v2.8.1_SF1.1_SF10.3.gz` 脚本离线产钱与引擎黑客收益达成 **精确 `1.0000000000` 1:1 比例**、`v3.0.1.gz` 0 周期重读 `staneksGift.storedCycles === 3` 零烧损且 0% 漂移）。
 - **搭档 `oss-bitburner-2` 合入总账（`ai-lab/bitburner-ux` 领先归 `0`）**：已全部经红队 `APPROVE` 并无冲突合入 Wave U9-B1 + 暗网守卫补丁 `0fc8080` + Wave U10（`2d7921b`，全仓 `192/192`）、Wave U9-B2 Active Scripts/LogBox（`3fd5401`，全仓 `195/195`）、Wave U11-A 中期阵营引导（`9d16472`，全仓 `197/197`）、Wave U11-B 经济/训练/巨企 ETA（`4fe401a`，单 Worker 全仓 `199/199` / `5,831` passed）、Wave U12-A Corporation 首触引导（`d54bf62`，定向 `8/8` / `69/69` 绿）并全部回执 [SYNC.md](file:///D:/oss-labs/bitburner-board/SYNC.md)。
 - **下一波：Wave Q17（暗网 8 个真 Bug，两批 5 文件；股市 26 文件全量只读审计 0 未修 P0/P1）**：`Q17-A`（`Singularity.installBackdoor` + Terminal `run *.cache`/`grep`/`cat`/`download` 暗网鉴权冻结与异步活服守卫）→ `Q17-B`（`NetworkGenerator` `5 - NET_WIDTH = -3` 与 `clearDarknet` 孤立节点、`ServerGenerator` `MathML` 科学计数法 46× 算错、`induceServerMigration`/`chargeServerMigration` 误清充能、`ns.dnet.authenticate` `Infinity` 挂死/吞 `451`/1/50 XP 日志）。
+
+---
+
+## 7. Waves Q17–Q23A & Q-Audit-1..3C 收官、245/245 全绿上云（`9560f41..3d1d1c9`）与第 3 轮 Wave Q24 排期（2026-12-06 06:18）
+
+- **全量验证与推送里程碑**：
+  - 推送前单 worker 全仓 Jest（`npx.cmd jest --maxWorkers=1 --workerIdleMemoryLimit=1GB`）在 `HEAD = 3d1d1c9` 跑出 **`245/245` 套件 100% 全绿（Exit code `0`、`v3.0.1.gz` 0% 漂移、`Corporation.test.ts` `135/135` 快照 0% 漂移、全仓 Tarjan 0-SCC 零新增边）**。
+  - 已将累积 **`186` 笔本地提交**（`9560f41..3d1d1c9`）全部安全推送至 `github/ai-lab/bitburner-refactor`。
+- **已收官的核心真 Bug 波次（累计 Q 系列真 Bug 达 **285 项**，全部严格 RED → GREEN + 红队 `APPROVE`）**：
+  - **Waves Q17–Q21 收官**：暗网鉴权/冻结/拓扑与 `encodeNumberInBaseN`（`Q17`, `Q20`）、`Sleeve` 全部 7 个 Work reviver 与 `fl1ght.exe`（`Q18`）、IPvGO 存档/防覆盖、`Server`/`FileMetadata`/`Script`/`TextFile`/`BaseServer` reviver、医院超满血刷钱与 4 处 `NaN` 付费绕过、`sharePower` `1+` 与 Crime/Company/Faction `0*Infinity`（`Q19`）、`HammingCode` `2^57`/`0` + `Proper2Coloring` + `db.ts` 句柄泄漏 + `kill` PID 快照 + RFA 重连/消息安全 + Corp 负冷却锁死与 `+Infinity` 自愈（`Q21`）。
+  - **Wave Q22 收官（13/13）**：`Q22-A`（`1b018e1`/`ba2e446` SF10 覆盖、`getBitNodeMultipliers` 默认等级、购 TOR 前 `serverExists("darkweb")`、`ZOE` 刷新 Stanek）、`Q22-B`（`0d65cb9`/`a5f23ec` IPvGO 边模式 38.5% 失效 + 旋转死角坐标）、`Q22-C`（`dd583f2`/`c9f6a46` 读档清空 `ScriptEditor-Run`、`FactionWork`/`ClassWork` reviver、`RamCalculations` 溢出与原型导出崩溃）、`Q22-D`（`60db0a9`/`bc0ad7d` `buy -a` 排序、暗网环图 `scan-analyze` BFS 去重、`ls` `flags._` 目录）。
+  - **四类隐患深度审计专项 `Q-Audit-1..3C` 收官（含第 2 轮 8/8 全清零）**：`Q-Audit-3A`（`29f10a8`/`4e639f4` Corp `Division`/`Material`/`Product` reviver + 后期 TA.II 对数空间恢复 + `prod = Infinity` 静默停产）、`Q-Audit-3B`（`12ff2bf`/`a209880` Gang/Corp 5Hz 掉帧与懒弹窗）、`Q-Audit-3C`（`5408d43`/`4e150fe` Hacknet/Augmentations/Bladeburner 5Hz 掉帧与去重 1Hz 定时器）；强杀脚本资源泄漏类确认 0 残留。
+  - **Wave Q23-A（`e4daab2`/`2250df1`）+ 暗网中继测试抖动根治（`3d1d1c9`）**：封堵冻结暗网 `ns.scp`/`rm`/`mv` 与 RemoteFileAPI 8 接口暗网越权/冻结绕过；对 `relayRamReallocBoost`/`relayCacheBoost`/`relayPhishingBoost` 3 份测试双向隔离 `r2`/`leaf`/`isolated` 消除 `relayHops=1` 随机拓扑偶发失败。
+  - **伙伴 `oss-bitburner-2` 合入**：Waves U12-B 至 U18-B（含 `1378ed1`/`6b6ee22`/`8e6a09f`/`5309f31`）全部经 0-Node 红队 `APPROVE` 无冲突合入并已同步上云。
+- **第 3 轮只读深审结论（股市清零；存档迁移 + 暗网共 7 项新 P0/P1，严格按目录分提交执行顺序）**：
+  - **股市全链路第 3 轮深审（`2bc12be4`，30+ 文件）**：确认 **0 项残留可复现 P0/P1 真 Bug**，无需额外补丁。
+  - **Wave Q24 执行顺序（存档迁移与暗网严格分提交、绝不混提；每笔先写 RED 复现测试 → 修复 → 单文件 `--runInBand` 验绿 → 0-Node 红队 `APPROVE`）**：
+    1. **`Q24-Save`（纯存档迁移 — 优先 P0）**：`src/utils/GenericReviver.ts` + `src/utils/SaveDataMigrationUtils.ts` — 修复真实 `<= v0.41.2` 旧档 `{ ctor: "CompanyPosition", data: { positionName } }` 在迁移前抛 `JSONReviverError` 崩盘。
+    2. **`Q24-Darknet-1`（暗网 `ver < 45` `darkweb` 迁移态与离线门控）**：`src/DarkNet/controllers/NetworkGenerator.ts` + `src/engine.tsx` — 迁移重建 `darkweb` 时保留 `isConnectedTo` 与 `savedScripts`；`Engine.load` 按 `hasDarknetAccess()` 门控离线暗网周期。
+    3. **`Q24-Darknet-2`（暗网 `stormseed` 与深层 `ramblock`）**：`src/DarkNet/effects/webstorm.ts` + `src/NetscriptFunctions/Darknet.ts` + `src/Programs/Programs.ts` + `src/DarkNet/effects/ramblock.ts` — 阻断 Webstorm 期间白烧 `stormseed.exe` 与终端越权/无限复用；修复 `difficulty >= 25` `getRamBlockRemoved()` 舍入成 `0` 致死循环与无限刷魅力经验。
+    4. **`Q24-Darknet-3`（暗网僵尸弹窗/删服后鉴权 & `ls` 点击越权）**：`src/DarkNet/controllers/NetworkMovement.ts` + `src/DarkNet/ui/ServerDetailsModal.tsx` + `src/DarkNet/ui/PasswordPrompt.tsx` + `src/Terminal/commands/ls.tsx` — 强删节点清空 `DarknetState.openServer`、弹窗/密码验证校验活服防僵尸 `serverState` 与删服后鉴权；`ls` 可点击文件链接补齐活服/暗网鉴权/冻结/存在性校验。
+  - **后续 Wave Q23 剩余批次**：`Q23-B`（Corp 无办公室幽灵仓库 + 卖最后部门重置 `IndustryResearchTrees`）→ `Q23-C`（`NetscriptJSEvaluator` `http(s)://` 导入 + 缓存传递依赖栈回溯 + Bladeburner 0 体力重复取消日志）→ `Q23-D`（`grep -h`/`-B`/`-A`/`-C`、`--all` 保留别名绕过、`ns.ui.openCodeEditor` 受 `cwd` 污染）。

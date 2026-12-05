@@ -340,7 +340,9 @@ const Engine = {
 
       Go.storeCycles(numCyclesOffline);
 
-      storeDarknetCycles(numCyclesOffline);
+      if (hasDarknetAccess()) {
+        storeDarknetCycles(numCyclesOffline);
+      }
 
       staneksGift.process(numCyclesOffline);
 

@@ -50,6 +50,10 @@ export function initDarkwebServer(): void {
   let textFiles = new JSONMap<TextFilePath, TextFile>();
   let messages: (MessageFilename | LiteratureName)[] = [];
   let programs: (ProgramFilePath | CompletedProgramName)[] = [];
+  const wasConnectedTo = existingServer
+    ? existingServer.isConnectedTo || Player.currentServer === SpecialServers.DarkWeb
+    : Player.currentServer === SpecialServers.DarkWeb;
+  const savedScripts = existingServer?.savedScripts;
   const hasTOR = Player.hasTorRouter();
   if (existingServer) {
     scripts = existingServer.scripts;
@@ -83,6 +87,8 @@ export function initDarkwebServer(): void {
   darkweb.textFiles = textFiles;
   darkweb.messages = messages;
   darkweb.programs = programs;
+  darkweb.isConnectedTo = wasConnectedTo;
+  darkweb.savedScripts = savedScripts;
   if (hasTOR) {
     connectServers(Player.getHomeComputer(), darkweb);
   }
