@@ -1,6 +1,7 @@
 import { Program } from "./Program";
 import { CONSTANTS } from "../Constants";
 import { BaseServer } from "../Server/BaseServer";
+import { DarknetServer } from "../Server/DarknetServer";
 import { Server } from "../Server/Server";
 import { SpecialServers } from "../Server/data/SpecialServers";
 import { Terminal } from "../Terminal";
@@ -14,7 +15,7 @@ import { calculateHackingTime, calculateGrowTime, calculateWeakenTime } from "..
 import { CompletedProgramName, FactionName } from "@enums";
 import { Page, Router } from "../ui/Router";
 import { knowAboutBitverse } from "../BitNode/BitNodeUtils";
-import { handleStormSeed } from "../DarkNet/api/DarknetEngineApi";
+import { handleStormSeed, hasDarknetAccess } from "../DarkNet/api/DarknetEngineApi";
 import { clampNumber } from "../utils/helpers/clampNumber";
 
 function requireHackingLevel(lvl: number) {
@@ -414,10 +415,42 @@ export const Programs: Record<CompletedProgramName, Program> = {
     name: CompletedProgramName.stormSeed,
     nsMethod: "dnet.unleashStormSeed",
     create: null,
-    run: (): void => {
+    run: (_args: string[], connectedServer: BaseServer): void => {
+      if (!hasDarknetAccess()) {
+        Terminal.error(
+          `You do not have access to the Darknet. Purchase "${CompletedProgramName.darkscape}" through your TOR router to unlock it.`,
+        );
+        return;
+      }
+      if (connectedServer instanceof DarknetServer && connectedServer.hostname !== SpecialServers.DarkWeb) {
+        if (!connectedServer.hasAdminRights) {
+          Terminal.error(
+            `Darknet server '${connectedServer.hostname}' requires admin rights. Authenticate with it first.`,
+          );
+          return;
+        }
+        if (!(connectedServer.maxRam > 0)) {
+          Terminal.error(`Darknet server '${connectedServer.hostname}' is frozen or offline.`);
+          return;
+        }
+      }
+      const home = Player.getHomeComputer();
+      const targetServer = connectedServer.programs.includes(CompletedProgramName.stormSeed)
+        ? connectedServer
+        : home.programs.includes(CompletedProgramName.stormSeed)
+        ? home
+        : null;
+      if (!targetServer) {
+        Terminal.error(
+          `${CompletedProgramName.stormSeed} not found on ${connectedServer.hostname} or ${home.hostname}.`,
+        );
+        return;
+      }
+      if (!handleStormSeed(targetServer)) {
+        Terminal.error("A Darknet webstorm is already in progress.");
+        return;
+      }
       Terminal.print("You can feel a storm approaching...");
-      const connectedServer = Player.getCurrentServer();
-      handleStormSeed(connectedServer);
     },
   }),
 };

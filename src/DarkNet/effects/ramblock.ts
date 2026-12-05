@@ -60,7 +60,10 @@ export const handleRamBlockRemoved = (ctx: NetscriptContext, server: DarknetServ
   const boostedRaw = liberationMult > 1 ? baseRamBlockRemoved * liberationMult : baseRamBlockRemoved;
   const ramBlockRemoved =
     liberationMult > 1
-      ? roundToTwo(clampNumber(Number.isFinite(boostedRaw) ? boostedRaw : remainingRamBlock, 0, remainingRamBlock))
+      ? Math.max(
+          baseRamBlockRemoved,
+          roundToTwo(clampNumber(Number.isFinite(boostedRaw) ? boostedRaw : remainingRamBlock, 0, remainingRamBlock)),
+        )
       : baseRamBlockRemoved;
   const boostSuffix =
     ramBlockRemoved > baseRamBlockRemoved ? ` (+${((liberationMult - 1) * 100).toFixed(1)}% Relay RAM)` : "";
@@ -131,9 +134,14 @@ export const getRamBlockRemoved = (
   }
   const rawAmount = baseAmount * difficultyFactor * threads * charismaFactor;
   if (!Number.isFinite(rawAmount)) {
-    return roundToTwo(remainingRamBlock);
+    const roundedRemaining = roundToTwo(remainingRamBlock);
+    return roundedRemaining === 0 && remainingRamBlock > 0 ? Math.min(remainingRamBlock, 0.01) : roundedRemaining;
   }
-  return roundToTwo(clampNumber(rawAmount, 0, remainingRamBlock));
+  const rounded = roundToTwo(clampNumber(rawAmount, 0, remainingRamBlock));
+  if (rounded === 0 && rawAmount > 0 && remainingRamBlock > 0) {
+    return Math.min(remainingRamBlock, 0.01);
+  }
+  return rounded;
 };
 
 /*

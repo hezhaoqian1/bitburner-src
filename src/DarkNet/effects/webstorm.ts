@@ -116,8 +116,12 @@ export const launchWebstorm = async (suppressToast = false) => {
   }
 };
 
-export const handleStormSeed = (server: BaseServer) => {
+export const handleStormSeed = (server: BaseServer): boolean => {
+  if (DarknetState.mutationLock) {
+    return false;
+  }
   server.programs = server.programs.filter((p) => p !== CompletedProgramName.stormSeed);
   DarknetState.lastStormTime = new Date();
   launchWebstorm().catch((error) => console.error(error));
+  return true;
 };

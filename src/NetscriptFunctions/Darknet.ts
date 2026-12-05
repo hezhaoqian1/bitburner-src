@@ -79,6 +79,7 @@ import { GetServer } from "../Server/AllServers";
 import { getStockFromSymbol } from "./StockMarket";
 import { CompletedProgramName } from "@enums";
 import { DarknetServer } from "../Server/DarknetServer";
+import { SpecialServers } from "../Server/data/SpecialServers";
 import { CONSTANTS } from "../Constants";
 import { resolveCacheFilePath } from "../Paths/CacheFilePath";
 import { shuffle } from "lodash";
@@ -825,6 +826,15 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
     unleashStormSeed: (ctx): DarknetResult => {
       expectDarknetAccess(ctx);
       const server = ctx.workerScript.getServer();
+      if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+        const result = `${server.hostname} is frozen or offline.`;
+        logger(ctx)(result);
+        return {
+          success: false,
+          code: ResponseCodeEnum.ServiceUnavailable,
+          message: result,
+        };
+      }
       const hasStormSeed = server.programs.includes(CompletedProgramName.stormSeed);
       if (!hasStormSeed) {
         const result = `${CompletedProgramName.stormSeed} not found on ${server.hostname}`;
@@ -836,9 +846,17 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         };
       }
 
+      if (!handleStormSeed(server)) {
+        const result = "A Darknet webstorm is already in progress.";
+        logger(ctx)(result);
+        return {
+          success: false,
+          code: ResponseCodeEnum.ServiceUnavailable,
+          message: result,
+        };
+      }
       const result = `The webstorm has been unleashed...`;
       logger(ctx)(result);
-      handleStormSeed(server);
       return {
         success: true,
         code: ResponseCodeEnum.Success,
