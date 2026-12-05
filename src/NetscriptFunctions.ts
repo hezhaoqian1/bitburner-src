@@ -163,6 +163,10 @@ Object.freeze(enums);
 
 export type NSFull = Readonly<Omit<NS & INetscriptExtra, "pid" | "args" | "enums">>;
 
+function isFrozenDarknetServer(server: BaseServer): boolean {
+  return server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb && !(server.maxRam > 0);
+}
+
 export const ns: InternalAPI<NSFull> = {
   singularity: NetscriptSingularity(),
   format: NetscriptFormat(),
@@ -809,6 +813,10 @@ export const ns: InternalAPI<NSFull> = {
       return false;
     }
     const destServer = destinationCheck.server;
+    if (isFrozenDarknetServer(destServer)) {
+      helpers.log(ctx, () => `scp failed: Darknet server '${destServer.hostname}' is frozen or offline.`);
+      return false;
+    }
     const sourceCheck = checkDarknetServer(ctx, source, {
       allowNonDarknet: true,
       requireAdminRights: true,
@@ -818,6 +826,10 @@ export const ns: InternalAPI<NSFull> = {
       return false;
     }
     const sourceServer = sourceCheck.server;
+    if (isFrozenDarknetServer(sourceServer)) {
+      helpers.log(ctx, () => `scp failed: Darknet server '${sourceServer.hostname}' is frozen or offline.`);
+      return false;
+    }
     const files = Array.isArray(_files) ? _files : [_files];
     const litFiles: FilePath[] = [];
     const contentFiles: ContentFilePath[] = [];
@@ -1234,6 +1246,10 @@ export const ns: InternalAPI<NSFull> = {
     });
     if (!serverCheck.success) return false;
     const s = serverCheck.server;
+    if (isFrozenDarknetServer(s)) {
+      helpers.log(ctx, () => `rm failed: Darknet server '${s.hostname}' is frozen or offline.`);
+      return false;
+    }
     if (!filepath) {
       helpers.log(ctx, () => `Error while parsing filepath ${filepath}`);
       return false;
@@ -1483,7 +1499,7 @@ export const ns: InternalAPI<NSFull> = {
     }
     const server: BaseServer = serverCheck.server;
     const targetHostname = server.hostname;
-    if (server instanceof DarknetServer && targetHostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+    if (isFrozenDarknetServer(server)) {
       helpers.log(ctx, () => `wget failed: Darknet server '${targetHostname}' is frozen or offline.`);
       return false;
     }
@@ -1493,11 +1509,11 @@ export const ns: InternalAPI<NSFull> = {
         helpers.log(ctx, () => `wget failed: Target server '${targetHostname}' is no longer active.`);
         return false;
       }
+      if (isFrozenDarknetServer(server)) {
+        helpers.log(ctx, () => `wget failed: Darknet server '${targetHostname}' is frozen or offline.`);
+        return false;
+      }
       if (server instanceof DarknetServer && targetHostname !== SpecialServers.DarkWeb) {
-        if (!(server.maxRam > 0)) {
-          helpers.log(ctx, () => `wget failed: Darknet server '${targetHostname}' is frozen or offline.`);
-          return false;
-        }
         if (ctx.workerScript.hostname !== targetHostname) {
           if (!server.hasAdminRights) {
             helpers.log(ctx, () => `${host} requires root access. Use ns.dnet.authenticate() to gain access.`);
@@ -1636,6 +1652,10 @@ export const ns: InternalAPI<NSFull> = {
       return;
     }
     const server = serverCheck.server;
+    if (isFrozenDarknetServer(server)) {
+      helpers.log(ctx, () => `mv failed: Darknet server '${server.hostname}' is frozen or offline.`);
+      return;
+    }
     const sourcePath = helpers.filePath(ctx, "source", _source);
     const destinationPath = helpers.filePath(ctx, "destination", _destination);
 

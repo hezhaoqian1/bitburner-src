@@ -476,14 +476,17 @@ describe("Darknet PR-D11 — Relay-Assisted RAM Liberation (darknetRelayRamReall
       leaf.difficulty = 1;
       leaf.blockedRam = 20;
       leaf.updateRamUsed(20);
-      // Isolate leaf from any random pre-existing edges to r1/darkweb so freezing r2 deterministically breaks its relay chain
-      for (const existing of [...leaf.serversOnNetwork]) {
-        const other = GetServer(existing);
-        if (other) {
-          other.serversOnNetwork = other.serversOnNetwork.filter((h) => h !== leaf.hostname);
+      // Isolate both r2 and leaf from any random pre-existing edges (e.g. darkweb <-> r2 or r1 <-> leaf)
+      // so darkweb -> r1 -> r2 -> leaf is deterministically a 2-hop chain and freezing r2 cleanly breaks it
+      for (const node of [r2, leaf]) {
+        for (const existing of [...node.serversOnNetwork]) {
+          const other = GetServer(existing);
+          if (other) {
+            other.serversOnNetwork = other.serversOnNetwork.filter((h) => h !== node.hostname && h !== node.ip);
+          }
         }
+        node.serversOnNetwork = [];
       }
-      leaf.serversOnNetwork = [];
       connectServers(r1, r2);
       connectServers(r2, leaf);
 
@@ -623,6 +626,12 @@ describe("Darknet PR-D11 — Relay-Assisted RAM Liberation (darknetRelayRamReall
       isolated.hasAdminRights = true;
       isolated.hasStasisLink = false;
       isolated.backdoorInstalled = false;
+      for (const existing of [...isolated.serversOnNetwork]) {
+        const other = GetServer(existing);
+        if (other) {
+          other.serversOnNetwork = other.serversOnNetwork.filter((h) => h !== isolated.hostname && h !== isolated.ip);
+        }
+      }
       isolated.serversOnNetwork = [];
       isolated.blockedRam = 4;
       isolated.updateRamUsed(4);

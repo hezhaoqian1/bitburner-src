@@ -453,14 +453,17 @@ describe("Darknet PR-D10 — Relay-Assisted Phishing Synergy (darknetRelayPhishi
       leaf.backdoorInstalled = false;
       leaf.maxRam = 32;
       leaf.depth = 3;
-      // Isolate leaf so it is reachable from darkweb ONLY via r2 (immune to random initial r1 <-> leaf edges)
-      for (const host of leaf.serversOnNetwork) {
-        const neighbor = GetServer(host);
-        if (neighbor) {
-          neighbor.serversOnNetwork = neighbor.serversOnNetwork.filter((h) => h !== leaf.hostname);
+      // Isolate both r2 and leaf from any random pre-existing edges (e.g. darkweb <-> r2 or r1 <-> leaf)
+      // so darkweb -> r1 -> r2 -> leaf is deterministically a 2-hop chain and freezing r2 cleanly breaks it
+      for (const node of [r2, leaf]) {
+        for (const host of [...node.serversOnNetwork]) {
+          const neighbor = GetServer(host);
+          if (neighbor) {
+            neighbor.serversOnNetwork = neighbor.serversOnNetwork.filter((h) => h !== node.hostname && h !== node.ip);
+          }
         }
+        node.serversOnNetwork = [];
       }
-      leaf.serversOnNetwork = [];
       connectServers(r1, r2);
       connectServers(r2, leaf);
 
@@ -653,6 +656,14 @@ describe("Darknet PR-D10 — Relay-Assisted Phishing Synergy (darknetRelayPhishi
       isolated.hasAdminRights = true;
       isolated.hasStasisLink = false;
       isolated.backdoorInstalled = false;
+      for (const host of [...isolated.serversOnNetwork]) {
+        const neighbor = GetServer(host);
+        if (neighbor) {
+          neighbor.serversOnNetwork = neighbor.serversOnNetwork.filter(
+            (h) => h !== isolated.hostname && h !== isolated.ip,
+          );
+        }
+      }
       isolated.serversOnNetwork = [];
 
       const phishingSpy = jest.spyOn(darknetNetworkUtils, "computeDarknetRelayPhishingBonus");
