@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import { EventEmitter } from "../../utils/EventEmitter";
 import { RunningScript } from "../../Script/RunningScript";
 import { killWorkerScriptByPid } from "../../Netscript/killWorkerScript";
@@ -13,6 +13,8 @@ import { ResizableBox, ResizeCallbackData } from "react-resizable";
 import IconButton from "@mui/material/IconButton";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import CloseIcon from "@mui/icons-material/Close";
+import CheckIcon from "@mui/icons-material/Check";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
@@ -36,6 +38,31 @@ import { helpers } from "../../Netscript/NetscriptHelpers";
 
 let layerCounter = 0;
 let spawnCounter = 0;
+let topLogBoxEl: HTMLDivElement | null = null;
+const activeLogBoxContainers = new Set<HTMLDivElement>();
+const MAX_LAYER_COUNTER = 900;
+const MAX_LOGBOX_Z_INDEX = logBoxBaseZIndex + 999;
+
+function resetCountersIfEmpty(): void {
+  if (logs.length === 0) {
+    spawnCounter = 0;
+    layerCounter = 0;
+    topLogBoxEl = null;
+  }
+}
+
+function compactLayers(): void {
+  const sorted = Array.from(activeLogBoxContainers).sort((a, b) => {
+    const za = Number.parseInt(a.style.zIndex, 10) || logBoxBaseZIndex;
+    const zb = Number.parseInt(b.style.zIndex, 10) || logBoxBaseZIndex;
+    return za - zb;
+  });
+  sorted.forEach((el, idx) => {
+    el.style.zIndex = String(Math.min(MAX_LOGBOX_Z_INDEX, logBoxBaseZIndex + idx));
+  });
+  layerCounter = sorted.length;
+  topLogBoxEl = sorted.length > 0 ? sorted[sorted.length - 1] : null;
+}
 
 export const LogBoxEvents = new EventEmitter<[RunningScript]>();
 export const LogBoxCloserEvents = new EventEmitter<[number]>();
@@ -157,9 +184,7 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
   const closePid = useCallback(
     (pid: number) => {
       logs = logs.filter((log) => log.script.pid !== pid);
-      if (logs.length === 0) {
-        spawnCounter = 0;
-      }
+      resetCountersIfEmpty();
       rerender();
     },
     [rerender],
@@ -169,9 +194,7 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
     () =>
       LogBoxEvents.subscribe((script: RunningScript) => {
         if (logs.some((l) => l.script.pid === script.pid)) return;
-        if (logs.length === 0) {
-          spawnCounter = 0;
-        }
+        resetCountersIfEmpty();
         logs.push({
           id: script.pid,
           script,
@@ -195,7 +218,7 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
     () =>
       LogBoxClearEvents.subscribe(() => {
         logs = [];
-        spawnCounter = 0;
+        resetCountersIfEmpty();
         rerender();
       }),
     [rerender],
@@ -204,9 +227,7 @@ export function LogBoxManager({ hidden }: { hidden: boolean }): React.ReactEleme
   //Close tail windows by their id
   function close(id: number): void {
     logs = logs.filter((l) => l.id !== id);
-    if (logs.length === 0) {
-      spawnCounter = 0;
-    }
+    resetCountersIfEmpty();
     rerender();
   }
 
@@ -232,9 +253,9 @@ interface LogWindowProps {
   hidden: boolean;
 }
 
-const useStyles = makeStyles()({
+const useStyles = makeStyles<{ borderColor: string }>()((_theme, { borderColor }) => ({
   logs: {
-    overflowY: "scroll",
+    overflowY: "auto",
     overflowX: "hidden",
     scrollbarWidth: "auto",
     flexDirection: "column-reverse",
@@ -244,13 +265,13 @@ const useStyles = makeStyles()({
   },
   titleButton: {
     borderWidth: "0 0 0 1px",
-    borderColor: Settings.theme.welllight,
+    borderColor,
     borderStyle: "solid",
     borderRadius: "0",
     padding: "0",
     height: "100%",
   },
-});
+}));
 
 function isOnScreen(node: HTMLDivElement): boolean {
   const bounds = node.getBoundingClientRect();
@@ -261,10 +282,13 @@ function isOnScreen(node: HTMLDivElement): boolean {
 function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): React.ReactElement {
   const draggableRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<Draggable>(null);
-  const { classes } = useStyles();
+  const { classes } = useStyles({ borderColor: Settings.theme.welllight });
   const container = useRef<HTMLDivElement>(null);
   const textArea = useRef<HTMLDivElement>(null);
   const rerender = useRerender();
+  const [copiedLogs, setCopiedLogs] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
   const propsRef = useRef<LogBoxProperties | null>(null);
   if (propsRef.current === null) {
     propsRef.current = new LogBoxProperties(rerender, rootRef, spawnIndex);
@@ -279,6 +303,17 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
 
   const tailFontSize = tailProps.fontSize ?? Settings.styles.tailFontSize;
   const ansiStyles = useMemo(() => ({ fontSize: tailFontSize }), [tailFontSize]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     script.tailProps = tailProps;
@@ -336,15 +371,40 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
   const updateLayer = useCallback(() => {
     const c = container.current;
     if (c === null) return;
-    c.style.zIndex = logBoxBaseZIndex + layerCounter + "";
+    activeLogBoxContainers.add(c);
+    const currentZ = Number.parseInt(c.style.zIndex, 10);
+    if (topLogBoxEl === c && Number.isFinite(currentZ) && currentZ >= logBoxBaseZIndex) {
+      return;
+    }
+    if (layerCounter >= MAX_LAYER_COUNTER) {
+      compactLayers();
+    }
+    c.style.zIndex = String(Math.min(MAX_LOGBOX_Z_INDEX, logBoxBaseZIndex + layerCounter));
     layerCounter++;
-    rerender();
-  }, [rerender]);
+    topLogBoxEl = c;
+  }, []);
 
   useEffect(() => {
+    const c = container.current;
+    if (c) {
+      activeLogBoxContainers.add(c);
+    }
     tailProps.updateDOM();
     updateLayer();
-  }, [tailProps, updateLayer]);
+    // Flush Draggable DOM position after tailProps.updateDOM() on mount.
+    rerender();
+    return () => {
+      if (c) {
+        activeLogBoxContainers.delete(c);
+        if (topLogBoxEl === c) {
+          topLogBoxEl = null;
+        }
+      }
+      if (activeLogBoxContainers.size === 0) {
+        layerCounter = 0;
+      }
+    };
+  }, [rerender, tailProps, updateLayer]);
 
   function kill(): void {
     killWorkerScriptByPid(script.pid);
@@ -429,13 +489,42 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
       >
         <Typography
           variant="h6"
-          sx={{ marginRight: "auto", textOverflow: "ellipsis", whiteSpace: "nowrap", overflow: "hidden" }}
+          sx={{ textOverflow: "ellipsis", whiteSpace: "nowrap", overflow: "hidden", minWidth: 0 }}
           data-tail-metadata={metadataLine}
         >
           {displayTitle}
         </Typography>
       </Tooltip>
     );
+  }
+
+  const hasTextLogs = script.logs.some((line) => typeof line === "string");
+
+  function copyLogs(): void {
+    const textLines = script.logs.filter((line): line is string => typeof line === "string");
+    if (textLines.length === 0) return;
+    const text = textLines.join("\n");
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+      return;
+    }
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        if (!isMountedRef.current) return;
+        setCopiedLogs(true);
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          if (isMountedRef.current) {
+            setCopiedLogs(false);
+          }
+        }, 1500);
+      })
+      .catch(() => {
+        // Clipboard write denied or unavailable; safely ignore without unhandled rejection
+      });
   }
 
   function clearLogs(): void {
@@ -445,6 +534,13 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
 
   function minimize(): void {
     tailProps.setMinimized(!tailProps.minimized);
+  }
+
+  function handleTitleDoubleClick(e: React.MouseEvent<HTMLDivElement>): void {
+    if (e.target instanceof Element && e.target.closest(".logbox-header-actions")) {
+      return;
+    }
+    minimize();
   }
 
   const onWindowResize = useMemo(
@@ -534,12 +630,51 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
           }
         >
           <>
-            <Paper className="drag" sx={{ display: "flex", alignItems: "center", cursor: "grab" }} ref={draggableRef}>
-              {title()}
+            <Paper
+              className="drag"
+              sx={{ display: "flex", alignItems: "center", cursor: "grab" }}
+              ref={draggableRef}
+              onDoubleClick={handleTitleDoubleClick}
+            >
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.75,
+                  mr: "auto",
+                  minWidth: 0,
+                  overflow: "hidden",
+                }}
+              >
+                {title()}
+                {!isAlive && (
+                  <Typography
+                    component="span"
+                    sx={{
+                      color: "warning.main",
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      px: 0.75,
+                      flexShrink: 0,
+                      border: "1px solid",
+                      borderColor: "warning.main",
+                      borderRadius: "4px",
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    Stopped
+                  </Typography>
+                )}
+              </Box>
 
               <span
                 className="logbox-header-actions"
-                style={{ minWidth: "fit-content", height: `${minWindowSize[1]}px` }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  minWidth: "fit-content",
+                  height: `${minWindowSize[1]}px`,
+                }}
               >
                 {!isAlive ? (
                   <Tooltip title="Re-run script" describeChild>
@@ -554,6 +689,25 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
                     </IconButton>
                   </Tooltip>
                 )}
+                <Tooltip
+                  title={copiedLogs ? "Copied logs!" : hasTextLogs ? "Copy logs" : "No text logs to copy"}
+                  describeChild
+                >
+                  <span style={{ display: "inline-flex", height: "100%" }}>
+                    <IconButton
+                      aria-label="Copy logs"
+                      className={classes.titleButton}
+                      onClick={copyLogs}
+                      disabled={!hasTextLogs}
+                    >
+                      {copiedLogs ? (
+                        <CheckIcon fontSize="small" color="success" />
+                      ) : (
+                        <ContentCopyIcon fontSize="small" />
+                      )}
+                    </IconButton>
+                  </span>
+                </Tooltip>
                 <Tooltip title="Clear logs" describeChild>
                   <IconButton aria-label="Clear logs" className={classes.titleButton} onClick={clearLogs}>
                     <DeleteSweepIcon fontSize="small" />
@@ -595,7 +749,7 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
                   script.logs.map(
                     (line: React.ReactNode, i: number): React.ReactNode =>
                       typeof line !== "string" ? (
-                        line
+                        <React.Fragment key={i}>{line}</React.Fragment>
                       ) : (
                         <ANSIITypography key={i} text={line} color={helpers.getTextColor(line)} styles={ansiStyles} />
                       ),

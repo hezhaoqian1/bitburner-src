@@ -1,4 +1,5 @@
-import { Autocomplete, SxProps, TextField } from "@mui/material";
+import { Autocomplete, IconButton, InputAdornment, SxProps, TextField } from "@mui/material";
+import ClearIcon from "@mui/icons-material/Clear";
 import React, { useState, SyntheticEvent } from "react";
 import dice from "fast-dice-coefficient";
 
@@ -19,6 +20,7 @@ type AutoCompleteSearchBoxProps = {
 
 type ScoredItem = {
   item: string;
+  normalizedItem: string;
   score: number;
 };
 
@@ -33,6 +35,12 @@ export function AutoCompleteSearchBox({
 }: AutoCompleteSearchBoxProps) {
   const [options, setOptions] = useState<string[]>([]);
   const [searchValue, setSearchValue] = useState("");
+
+  const handleClear = (): void => {
+    setSearchValue("");
+    setOptions([]);
+  };
+
   return (
     <Autocomplete
       freeSolo
@@ -52,11 +60,40 @@ export function AutoCompleteSearchBox({
       renderInput={(params) => (
         <TextField
           {...params}
-          sx={{ minWidth: `${width}px` }}
+          sx={{ minWidth: { xs: "200px", sm: `${width}px` }, width: "100%" }}
           placeholder={placeholder}
+          InputProps={{
+            ...params.InputProps,
+            endAdornment: (
+              <>
+                {searchValue.length > 0 && (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      aria-label="Clear search"
+                      onClick={handleClear}
+                      onMouseDown={(event) => event.preventDefault()}
+                    >
+                      <ClearIcon fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                )}
+                {params.InputProps.endAdornment}
+              </>
+            ),
+          }}
+          inputProps={{
+            ...params.inputProps,
+            onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+              if (event.key === "Escape" && (searchValue.length > 0 || options.length > 0)) {
+                handleClear();
+              }
+              params.inputProps.onKeyDown?.(event);
+            },
+          }}
           onChange={(event) => {
             const value = event.target.value;
-            setSearchValue(event.target.value);
+            setSearchValue(value);
             /**
              * Only support strings having length in the range of [2, 100].
              * - With only 1 char, the score is always 0.
@@ -66,13 +103,19 @@ export function AutoCompleteSearchBox({
               setOptions([]);
               return;
             }
+            const normalizedQuery = value.toLowerCase();
             const scoredSuggestions: ScoredItem[] = suggestionList().map((item) => ({
               item,
-              score: dice(value, item.replace(ignoredTextRegex, "")),
+              normalizedItem: item.toLowerCase(),
+              score: dice(normalizedQuery, item.replace(ignoredTextRegex, "").toLowerCase()),
             }));
             const sortByScore = (a: ScoredItem, b: ScoredItem) => b.score - a.score;
-            const matchedSuggestions = scoredSuggestions.filter((v) => v.item.includes(value)).sort(sortByScore);
-            const unmatchedSuggestions = scoredSuggestions.filter((v) => !v.item.includes(value)).sort(sortByScore);
+            const matchedSuggestions = scoredSuggestions
+              .filter((v) => v.normalizedItem.includes(normalizedQuery))
+              .sort(sortByScore);
+            const unmatchedSuggestions = scoredSuggestions
+              .filter((v) => !v.normalizedItem.includes(normalizedQuery))
+              .sort(sortByScore);
             const results = [...matchedSuggestions, ...unmatchedSuggestions].map((v) => v.item);
             setOptions(results.slice(0, maxSuggestions));
           }}

@@ -2,6 +2,7 @@ import React, { type CSSProperties, useEffect, useState } from "react";
 import { Theme } from "@mui/material";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
 import Fade from "@mui/material/Fade";
 import M from "@mui/material/Modal";
 import { makeStyles } from "tss-react/mui";
@@ -92,9 +93,11 @@ export const Modal = ({
           //@ts-expect-error inert is not supported by react types yet, this is a workaround until then. https://github.com/facebook/react/pull/24730
           inert={open ? null : ""}
         >
-          <IconButton className={classes.closeButton} onClick={onClose}>
-            <CloseIcon />
-          </IconButton>
+          <Tooltip title="Close">
+            <IconButton aria-label="Close modal" className={classes.closeButton} onClick={onClose}>
+              <CloseIcon />
+            </IconButton>
+          </Tooltip>
           <Box sx={{ m: 2 }}>{content}</Box>
         </div>
       </Fade>
