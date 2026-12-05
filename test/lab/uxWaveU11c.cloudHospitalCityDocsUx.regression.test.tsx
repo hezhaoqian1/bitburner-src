@@ -431,6 +431,6 @@ describe("Wave U11-C — Cloud Server Fleet Management & Live Validation, Hospit
       ReactDOM.render(withTheme(<AchievementsRoot />), host);
     });
     expect(hasResponsivePaddingRight(host.firstElementChild, "200px")).toBe(true);
-    expect(getEmotionCssText()).toContain("minmax(min(100%, 620px), 620px)");
+    expect(getEmotionCssText()).toContain("minmax(min(100%, 420px), 1fr)");
   });
 });

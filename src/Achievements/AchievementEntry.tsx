@@ -21,53 +21,63 @@ export function AchievementEntry({
   cssFiltersLocked,
 }: IProps): JSX.Element {
   if (!achievement) return <></>;
-  const isUnlocked = !!unlockedOn;
+  const isUnlocked = unlockedOn !== undefined;
 
   const mainColor = isUnlocked ? Settings.theme.primary : Settings.theme.secondarylight;
   const captionColor = isUnlocked ? Settings.theme.primarydark : Settings.theme.secondary;
 
-  let achievedOn = "";
-  if (unlockedOn) {
-    achievedOn = new Date(unlockedOn).toLocaleString();
+  let achievedOn: string | null = null;
+  if (unlockedOn !== undefined && Number.isFinite(unlockedOn)) {
+    const date = new Date(unlockedOn);
+    if (!Number.isNaN(date.getTime())) {
+      achievedOn = date.toLocaleString();
+    }
   }
 
   return (
     <Box
       sx={{
         border: `1px solid ${Settings.theme.well}`,
-        mb: 2,
+        height: "100%",
+        boxSizing: "border-box",
       }}
     >
       <Box
         sx={{
           display: "flex",
           flexDirection: "row",
-          flexWrap: "wrap",
+          flexWrap: "nowrap",
+          alignItems: "center",
         }}
       >
-        <AchievementIcon
-          achievement={achievement}
-          unlocked={isUnlocked}
-          size="72px"
-          colorFilters={isUnlocked ? cssFiltersUnlocked : cssFiltersLocked}
-        />
+        <Box sx={{ flexShrink: 0, display: "flex" }}>
+          <AchievementIcon
+            achievement={achievement}
+            unlocked={isUnlocked}
+            size="72px"
+            colorFilters={isUnlocked ? cssFiltersUnlocked : cssFiltersLocked}
+          />
+        </Box>
         <Box
           sx={{
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",
             px: 1,
+            py: 0.5,
+            flex: 1,
+            minWidth: 0,
           }}
         >
           <Typography variant="h6" sx={{ color: mainColor }}>
             {achievement.Name}
           </Typography>
-          <Typography variant="body2" sx={{ maxWidth: "500px", color: mainColor }}>
+          <Typography variant="body2" sx={{ color: mainColor }}>
             {achievement.Description}
           </Typography>
           {isUnlocked && (
             <Typography variant="caption" sx={{ fontSize: "12px", color: captionColor }}>
-              Acquired on {achievedOn}
+              {achievedOn ? `Acquired on ${achievedOn}` : "Acquired"}
             </Typography>
           )}
           {achievement.NotInSteam && (
