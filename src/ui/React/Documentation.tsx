@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useRef, useState } from "react";
 import { type FilePath, asFilePath, resolveFilePath } from "../../Paths/FilePath";
 import { CONSTANTS } from "../../Constants";
 import { resolvePage } from "../../Documentation/root";
@@ -43,6 +43,9 @@ export const Provider = HistoryContext.Provider;
 export const useHistory = (): History => useContext(HistoryContext);
 
 const onPush = (h: History, p: FilePath): History => {
+  if (h.page === p) {
+    return h;
+  }
   return {
     ...h,
     page: p,
@@ -51,10 +54,18 @@ const onPush = (h: History, p: FilePath): History => {
 };
 
 const onPop = (h: History): History => {
-  const page = h.pages.pop() ?? defaultPage;
+  if (h.pages.length === 0) {
+    return {
+      ...h,
+      page: defaultPage,
+      pages: [],
+    };
+  }
+  const page = h.pages[h.pages.length - 1];
   return {
     ...h,
-    page: page,
+    page,
+    pages: h.pages.slice(0, -1),
   };
 };
 
@@ -67,28 +78,24 @@ const onHome = (h: History): History => {
 };
 
 export const HistoryProvider = (props: React.PropsWithChildren<object>): React.ReactElement => {
-  const [history, setHistory] = useState<History>({
+  const currentPageRef = useRef<FilePath>(defaultPage);
+  const [history, setHistory] = useState<History>(() => ({
     page: defaultPage,
     pages: [],
     push(p: FilePath) {
-      setHistory((h) => {
-        windowTopPositionOfPages.set(h.page, window.scrollY);
-        return onPush(h, p);
-      });
+      windowTopPositionOfPages.set(currentPageRef.current, window.scrollY);
+      setHistory((h) => onPush(h, p));
     },
     pop() {
-      setHistory((h) => {
-        windowTopPositionOfPages.set(h.page, window.scrollY);
-        return onPop(h);
-      });
+      windowTopPositionOfPages.set(currentPageRef.current, window.scrollY);
+      setHistory((h) => onPop(h));
     },
     home() {
-      setHistory((h) => {
-        windowTopPositionOfPages.set(h.page, window.scrollY);
-        return onHome(h);
-      });
+      windowTopPositionOfPages.set(currentPageRef.current, window.scrollY);
+      setHistory((h) => onHome(h));
     },
-  });
+  }));
+  currentPageRef.current = history.page;
   return <Provider value={history}>{props.children}</Provider>;
 };
 

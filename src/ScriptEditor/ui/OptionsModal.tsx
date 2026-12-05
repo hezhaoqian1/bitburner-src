@@ -1,5 +1,6 @@
-import React, { ReactElement } from "react";
+import React, { ReactElement, useEffect, useState } from "react";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import Select from "@mui/material/Select";
@@ -15,6 +16,10 @@ import { CursorBlinking, CursorStyle, Options } from "./Options";
 
 const CURSOR_STYLES: CursorStyle[] = ["line", "block", "underline", "line-thin", "block-outline", "underline-thin"];
 const CURSOR_BLINKING_MODES: CursorBlinking[] = ["blink", "smooth", "phase", "expand", "solid"];
+const MIN_FONT_SIZE = 6;
+const MAX_FONT_SIZE = 48;
+const MIN_TAB_SIZE = 1;
+const MAX_TAB_SIZE = 16;
 
 export type OptionsModalProps = {
   open: boolean;
@@ -26,154 +31,213 @@ export type OptionsModalProps = {
 
 export function OptionsModal(props: OptionsModalProps): ReactElement {
   const [themeEditorOpen, { on: openThemeEditor, off: closeThemeEditor }] = useBoolean(false);
+  const [fontSizeDraft, setFontSizeDraft] = useState<string>(() => String(props.options.fontSize));
+  const [tabSizeDraft, setTabSizeDraft] = useState<string>(() => String(props.options.tabSize));
 
-  const onFontSizeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const fontSize = parseInt(event.target.value);
-    if (!Number.isFinite(fontSize) || fontSize < 1) return;
-    props.onOptionChange("fontSize", fontSize);
+  useEffect(() => {
+    setFontSizeDraft(String(props.options.fontSize));
+    setTabSizeDraft(String(props.options.tabSize));
+  }, [props.open, props.options.fontSize, props.options.tabSize]);
+
+  const onFontSizeChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
+    const raw = event.target.value;
+    setFontSizeDraft(raw);
+    if (/^\d+$/.test(raw)) {
+      const parsed = Number(raw);
+      if (parsed >= MIN_FONT_SIZE && parsed <= MAX_FONT_SIZE) {
+        props.onOptionChange("fontSize", parsed);
+      }
+    }
   };
 
-  const onTabSizeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const tabSize = parseInt(event.target.value);
-    if (!Number.isFinite(tabSize) || tabSize < 1) return;
-    props.onOptionChange("tabSize", tabSize);
+  const onFontSizeBlur = (): void => {
+    const trimmed = fontSizeDraft.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const clamped = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Number(trimmed)));
+      props.onOptionChange("fontSize", clamped);
+      setFontSizeDraft(String(clamped));
+    } else {
+      setFontSizeDraft(String(props.options.fontSize));
+    }
+  };
+
+  const onTabSizeChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
+    const raw = event.target.value;
+    setTabSizeDraft(raw);
+    if (/^\d+$/.test(raw)) {
+      const parsed = Number(raw);
+      if (parsed >= MIN_TAB_SIZE && parsed <= MAX_TAB_SIZE) {
+        props.onOptionChange("tabSize", parsed);
+      }
+    }
+  };
+
+  const onTabSizeBlur = (): void => {
+    const trimmed = tabSizeDraft.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const clamped = Math.min(MAX_TAB_SIZE, Math.max(MIN_TAB_SIZE, Number(trimmed)));
+      props.onOptionChange("tabSize", clamped);
+      setTabSizeDraft(String(clamped));
+    } else {
+      setTabSizeDraft(String(props.options.tabSize));
+    }
   };
 
   return (
     <Modal open={props.open} onClose={props.onClose}>
-      <ThemeEditorModal open={themeEditorOpen} onChange={props.onThemeChange} onClose={closeThemeEditor} />
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography>Theme: </Typography>
-        <Select onChange={(event) => props.onOptionChange("theme", event.target.value)} value={props.options.theme}>
-          <MenuItem value="monokai">monokai</MenuItem>
-          <MenuItem value="solarized-dark">solarized-dark</MenuItem>
-          <MenuItem value="solarized-light">solarized-light</MenuItem>
-          <MenuItem value="vs-dark">dark</MenuItem>
-          <MenuItem value="light">light</MenuItem>
-          <MenuItem value="dracula">dracula</MenuItem>
-          <MenuItem value="one-dark">one-dark</MenuItem>
-          <MenuItem value="customTheme">Custom theme</MenuItem>
-        </Select>
-        <Button onClick={openThemeEditor} sx={{ ml: 1 }} startIcon={<EditIcon />}>
-          Edit custom theme
-        </Button>
-      </div>
+      {themeEditorOpen && (
+        <ThemeEditorModal open={themeEditorOpen} onChange={props.onThemeChange} onClose={closeThemeEditor} />
+      )}
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          <Typography>Theme: </Typography>
+          <Select onChange={(event) => props.onOptionChange("theme", event.target.value)} value={props.options.theme}>
+            <MenuItem value="monokai">monokai</MenuItem>
+            <MenuItem value="solarized-dark">solarized-dark</MenuItem>
+            <MenuItem value="solarized-light">solarized-light</MenuItem>
+            <MenuItem value="vs-dark">dark</MenuItem>
+            <MenuItem value="light">light</MenuItem>
+            <MenuItem value="dracula">dracula</MenuItem>
+            <MenuItem value="one-dark">one-dark</MenuItem>
+            <MenuItem value="customTheme">Custom theme</MenuItem>
+          </Select>
+          <Button onClick={openThemeEditor} startIcon={<EditIcon />}>
+            Edit custom theme
+          </Button>
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Indent using spaces: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("insertSpaces", e.target.checked)}
-          checked={props.options.insertSpaces}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Indent using spaces: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("insertSpaces", e.target.checked)}
+            checked={props.options.insertSpaces}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Tab size: </Typography>
-        <TextField type="number" value={props.options.tabSize} onChange={onTabSizeChange} />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Tab size: </Typography>
+          <TextField
+            type="number"
+            inputProps={{ min: MIN_TAB_SIZE, max: MAX_TAB_SIZE }}
+            value={tabSizeDraft}
+            onChange={onTabSizeChange}
+            onBlur={onTabSizeBlur}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Auto-detect indentation: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("detectIndentation", e.target.checked)}
-          checked={props.options.detectIndentation}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Auto-detect indentation: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("detectIndentation", e.target.checked)}
+            checked={props.options.detectIndentation}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Word wrap: </Typography>
-        <Select
-          onChange={(event) => props.onOptionChange("wordWrap", event.target.value)}
-          value={props.options.wordWrap}
-        >
-          <MenuItem value={"off"}>Off</MenuItem>
-          <MenuItem value={"on"}>On</MenuItem>
-          <MenuItem value={"bounded"}>Bounded</MenuItem>
-          <MenuItem value={"wordWrapColumn"}>Word Wrap Column</MenuItem>
-        </Select>
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Word wrap: </Typography>
+          <Select
+            onChange={(event) => props.onOptionChange("wordWrap", event.target.value)}
+            value={props.options.wordWrap}
+          >
+            <MenuItem value={"off"}>Off</MenuItem>
+            <MenuItem value={"on"}>On</MenuItem>
+            <MenuItem value={"bounded"}>Bounded</MenuItem>
+            <MenuItem value={"wordWrapColumn"}>Word Wrap Column</MenuItem>
+          </Select>
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Font family: </Typography>
-        <TextField
-          type="text"
-          value={props.options.fontFamily}
-          onChange={(e) => props.onOptionChange("fontFamily", e.target.value)}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Font family: </Typography>
+          <TextField
+            type="text"
+            value={props.options.fontFamily}
+            onChange={(e) => props.onOptionChange("fontFamily", e.target.value)}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Font size: </Typography>
-        <TextField type="number" value={props.options.fontSize} onChange={onFontSizeChange} />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Font size: </Typography>
+          <TextField
+            type="number"
+            inputProps={{ min: MIN_FONT_SIZE, max: MAX_FONT_SIZE }}
+            value={fontSizeDraft}
+            onChange={onFontSizeChange}
+            onBlur={onFontSizeBlur}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Enable font ligatures: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("fontLigatures", e.target.checked)}
-          checked={props.options.fontLigatures}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Enable font ligatures: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("fontLigatures", e.target.checked)}
+            checked={props.options.fontLigatures}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Cursor style: </Typography>
-        <Select
-          onChange={(event) => props.onOptionChange("cursorStyle", event.target.value)}
-          value={props.options.cursorStyle}
-        >
-          {CURSOR_STYLES.map((cursorStyle) => (
-            <MenuItem key={cursorStyle} value={cursorStyle}>
-              {cursorStyle}
-            </MenuItem>
-          ))}
-        </Select>
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Cursor style: </Typography>
+          <Select
+            onChange={(event) => props.onOptionChange("cursorStyle", event.target.value)}
+            value={props.options.cursorStyle}
+          >
+            {CURSOR_STYLES.map((cursorStyle) => (
+              <MenuItem key={cursorStyle} value={cursorStyle}>
+                {cursorStyle}
+              </MenuItem>
+            ))}
+          </Select>
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Cursor blinking: </Typography>
-        <Select
-          onChange={(event) => props.onOptionChange("cursorBlinking", event.target.value)}
-          value={props.options.cursorBlinking}
-        >
-          {CURSOR_BLINKING_MODES.map((cursorBlinking) => (
-            <MenuItem key={cursorBlinking} value={cursorBlinking}>
-              {cursorBlinking}
-            </MenuItem>
-          ))}
-        </Select>
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Cursor blinking: </Typography>
+          <Select
+            onChange={(event) => props.onOptionChange("cursorBlinking", event.target.value)}
+            value={props.options.cursorBlinking}
+          >
+            {CURSOR_BLINKING_MODES.map((cursorBlinking) => (
+              <MenuItem key={cursorBlinking} value={cursorBlinking}>
+                {cursorBlinking}
+              </MenuItem>
+            ))}
+          </Select>
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Run Beautify on Save: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("beautifyOnSave", e.target.checked)}
-          checked={props.options.beautifyOnSave}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Run Beautify on Save: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("beautifyOnSave", e.target.checked)}
+            checked={props.options.beautifyOnSave}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Enable Sticky Scroll: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("stickyScroll", { enabled: e.target.checked })}
-          checked={props.options.stickyScroll?.enabled}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Enable Sticky Scroll: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("stickyScroll", { enabled: e.target.checked })}
+            checked={Boolean(props.options.stickyScroll?.enabled)}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Enable Minimap: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("minimap", { enabled: e.target.checked })}
-          checked={props.options.minimap?.enabled}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Enable Minimap: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("minimap", { enabled: e.target.checked })}
+            checked={Boolean(props.options.minimap?.enabled)}
+          />
+        </Box>
 
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Typography marginRight={"auto"}>Autosave on focus change: </Typography>
-        <Switch
-          onChange={(e) => props.onOptionChange("autoSaveOnFocusChange", e.target.checked)}
-          checked={props.options.autoSaveOnFocusChange}
-        />
-      </div>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography marginRight={"auto"}>Autosave on focus change: </Typography>
+          <Switch
+            onChange={(e) => props.onOptionChange("autoSaveOnFocusChange", e.target.checked)}
+            checked={props.options.autoSaveOnFocusChange}
+          />
+        </Box>
+
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}>
+          <Button onClick={props.onClose}>Close</Button>
+        </Box>
+      </Box>
     </Modal>
   );
 }

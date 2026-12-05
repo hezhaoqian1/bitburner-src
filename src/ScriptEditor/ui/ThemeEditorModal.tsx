@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import _ from "lodash";
 
 import { Grid, Box, Button, IconButton, Paper, TextField, Tooltip, Typography } from "@mui/material";
@@ -11,7 +11,6 @@ import { Modal } from "../../ui/React/Modal";
 import { OptionSwitch } from "../../ui/React/OptionSwitch";
 
 import { defaultMonacoTheme } from "./themes";
-import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { assertAndSanitizeEditorTheme } from "../../JsonSchema/JSONSchemaAssertion";
 
 type ColorEditorProps = {
@@ -48,9 +47,14 @@ function ColorEditor({ label, themePath, onColorChange, color, defaultColor }: C
               />
             ),
             endAdornment: (
-              <IconButton onClick={() => onColorChange(themePath, defaultColor)}>
-                <Reply color="primary" />
-              </IconButton>
+              <Tooltip title={`Reset ${themePath} to default (#${defaultColor})`}>
+                <IconButton
+                  aria-label={`Reset ${themePath} to default`}
+                  onClick={() => onColorChange(themePath, defaultColor)}
+                >
+                  <Reply color="primary" />
+                </IconButton>
+              </Tooltip>
             ),
           }}
         />
@@ -67,30 +71,100 @@ type ThemeEditorProps = {
 
 export function ThemeEditorModal(props: ThemeEditorProps): React.ReactElement {
   const rerender = useRerender();
+  const [jsonDraft, setJsonDraft] = useState<string>(() => JSON.stringify(Settings.EditorTheme, undefined, 2));
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [copiedJson, setCopiedJson] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!props.open) {
+      return;
+    }
+    setJsonDraft(JSON.stringify(Settings.EditorTheme, undefined, 2));
+    setJsonError(null);
+    setCopiedJson(false);
+  }, [props.open]);
 
   function onThemePropChange(prop: string, value: string): void {
-    _.set(Settings.EditorTheme, prop, value);
+    const nextTheme = _.cloneDeep(Settings.EditorTheme);
+    _.set(nextTheme, prop, value);
+    Settings.EditorTheme = nextTheme;
+    setJsonDraft(JSON.stringify(nextTheme, undefined, 2));
+    setJsonError(null);
     props.onChange();
     rerender();
   }
 
-  function onThemeChange(event: React.ChangeEvent<HTMLInputElement>): void {
+  function applyJsonTheme(): void {
     let themeData: unknown;
     try {
-      themeData = JSON.parse(event.target.value);
+      themeData = JSON.parse(jsonDraft);
       assertAndSanitizeEditorTheme(themeData);
-    } catch (error) {
-      console.error(error);
-      console.error("Theme data is invalid. Data:", event.target.value);
-      dialogBoxCreate(`Invalid theme. Errors: ${error}.`);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      setJsonError(`Invalid theme JSON: ${msg}`);
       return;
     }
-    Object.assign(Settings.EditorTheme, themeData);
+    const nextTheme = _.merge(_.cloneDeep(defaultMonacoTheme), _.cloneDeep(Settings.EditorTheme), themeData);
+    Settings.EditorTheme = nextTheme;
+    setJsonDraft(JSON.stringify(nextTheme, undefined, 2));
+    setJsonError(null);
     props.onChange();
+    rerender();
   }
 
-  const onResetToDefault = () => {
-    Settings.EditorTheme = defaultMonacoTheme;
+  function copyJsonTheme(): void {
+    const clipboard = navigator.clipboard;
+    if (!clipboard || !("writeText" in clipboard)) {
+      setJsonError("Clipboard API is unavailable in this environment.");
+      return;
+    }
+    try {
+      void Promise.resolve(clipboard.writeText(jsonDraft)).then(
+        () => {
+          if (!isMountedRef.current) {
+            return;
+          }
+          setCopiedJson(true);
+          if (copyTimerRef.current !== null) {
+            clearTimeout(copyTimerRef.current);
+          }
+          copyTimerRef.current = setTimeout(() => {
+            if (!isMountedRef.current) {
+              return;
+            }
+            setCopiedJson(false);
+            copyTimerRef.current = null;
+          }, 2000);
+        },
+        () => {
+          if (isMountedRef.current) {
+            setJsonError("Failed to copy theme JSON to clipboard.");
+          }
+        },
+      );
+    } catch {
+      setJsonError("Failed to copy theme JSON to clipboard.");
+    }
+  }
+
+  const onResetToDefault = (): void => {
+    const resetTheme = _.cloneDeep(defaultMonacoTheme);
+    Settings.EditorTheme = resetTheme;
+    setJsonDraft(JSON.stringify(resetTheme, undefined, 2));
+    setJsonError(null);
     props.onChange();
     rerender();
   };
@@ -247,12 +321,32 @@ export function ThemeEditorModal(props: ThemeEditorProps): React.ReactElement {
           fullWidth
           maxRows={10}
           label={"import / export theme"}
-          value={JSON.stringify(Settings.EditorTheme, undefined, 2)}
-          onChange={onThemeChange}
+          value={jsonDraft}
+          error={jsonError !== null}
+          onChange={(event) => {
+            setJsonDraft(event.target.value);
+            if (jsonError !== null) {
+              setJsonError(null);
+            }
+          }}
         />
-        <Box sx={{ mt: 1 }}>
-          <Button onClick={onResetToDefault} startIcon={<History />}>
+        {jsonError !== null && (
+          <Typography variant="body2" sx={{ color: "error.main", mt: 0.75 }}>
+            {jsonError}
+          </Typography>
+        )}
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+          <Button size="small" onClick={applyJsonTheme}>
+            Apply JSON
+          </Button>
+          <Button size="small" onClick={copyJsonTheme}>
+            {copiedJson ? "Copied JSON!" : "Copy JSON"}
+          </Button>
+          <Button size="small" onClick={onResetToDefault} startIcon={<History />}>
             Reset to default
+          </Button>
+          <Button size="small" onClick={props.onClose} sx={{ ml: "auto" }}>
+            Close
           </Button>
         </Box>
       </Paper>

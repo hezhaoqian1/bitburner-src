@@ -12,6 +12,7 @@ import {
   Select,
   SelectChangeEvent,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { FirstPage, KeyboardArrowLeft, KeyboardArrowRight, LastPage, Search } from "@mui/icons-material";
@@ -54,18 +55,34 @@ const PaginationControls = React.memo(function PaginationControls({
   return (
     <>
       <Typography marginRight="1em">{`${firstServerNumber}-${lastServerNumber} of ${totalServers}`}</Typography>
-      <IconButton onClick={() => onChangePage(0)} disabled={page === 0}>
-        <FirstPage />
-      </IconButton>
-      <IconButton onClick={() => onChangePage(page - 1)} disabled={page === 0}>
-        <KeyboardArrowLeft />
-      </IconButton>
-      <IconButton onClick={() => onChangePage(page + 1)} disabled={page === lastPage}>
-        <KeyboardArrowRight />
-      </IconButton>
-      <IconButton onClick={() => onChangePage(lastPage)} disabled={page === lastPage}>
-        <LastPage />
-      </IconButton>
+      <Tooltip title="First page">
+        <span>
+          <IconButton aria-label="First page" onClick={() => onChangePage(0)} disabled={page === 0}>
+            <FirstPage />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="Previous page">
+        <span>
+          <IconButton aria-label="Previous page" onClick={() => onChangePage(page - 1)} disabled={page === 0}>
+            <KeyboardArrowLeft />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="Next page">
+        <span>
+          <IconButton aria-label="Next page" onClick={() => onChangePage(page + 1)} disabled={page === lastPage}>
+            <KeyboardArrowRight />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="Last page">
+        <span>
+          <IconButton aria-label="Last page" onClick={() => onChangePage(lastPage)} disabled={page === lastPage}>
+            <LastPage />
+          </IconButton>
+        </span>
+      </Tooltip>
     </>
   );
 });

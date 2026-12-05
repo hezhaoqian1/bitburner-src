@@ -41,14 +41,46 @@ interface IProps {
   recentScript: RecentScript;
 }
 
+function safeNonNegFinite(val: number): number {
+  return Number.isFinite(val) && val > 0 ? val : 0;
+}
+
+function safeFinite(val: number): number {
+  return Number.isFinite(val) ? val : 0;
+}
+
+function formatArgsSafe(args: unknown[]): string {
+  if (args.length === 0) {
+    return "";
+  }
+  try {
+    return ` ${JSON.stringify(args)}`;
+  } catch {
+    try {
+      return ` ${arrayToString(args)}`;
+    } catch {
+      return " [unserializable args]";
+    }
+  }
+}
+
 function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
   const { classes } = useStyles();
   const runningScript = recentScript.runningScript;
 
   // Calculations for script stats
-  const hasOnlineTime = runningScript.onlineRunningTime > 0 && Number.isFinite(runningScript.onlineRunningTime);
-  const onlineMps = hasOnlineTime ? runningScript.onlineMoneyMade / runningScript.onlineRunningTime : 0;
-  const onlineEps = hasOnlineTime ? runningScript.onlineExpGained / runningScript.onlineRunningTime : 0;
+  const safeOnlineTime = safeNonNegFinite(runningScript.onlineRunningTime);
+  const safeOfflineTime = safeNonNegFinite(runningScript.offlineRunningTime);
+  const safeOnlineTimeMs = Number.isFinite(safeOnlineTime * 1e3) ? safeOnlineTime * 1e3 : 0;
+  const safeOfflineTimeMs = Number.isFinite(safeOfflineTime * 1e3) ? safeOfflineTime * 1e3 : 0;
+  const safeOnlineMoney = safeFinite(runningScript.onlineMoneyMade);
+  const safeOnlineExp = safeFinite(runningScript.onlineExpGained);
+  const safeOfflineMoney = safeFinite(runningScript.offlineMoneyMade);
+  const safeOfflineExp = safeFinite(runningScript.offlineExpGained);
+  const rawOnlineMps = safeOnlineTime > 0 ? safeOnlineMoney / safeOnlineTime : 0;
+  const rawOnlineEps = safeOnlineTime > 0 ? safeOnlineExp / safeOnlineTime : 0;
+  const onlineMps = Number.isFinite(rawOnlineMps) ? rawOnlineMps : 0;
+  const onlineEps = Number.isFinite(rawOnlineEps) ? rawOnlineEps : 0;
 
   function logClickHandler(): void {
     LogBoxEvents.emit(runningScript);
@@ -68,7 +100,9 @@ function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
           </TableRow>
           <TableRow>
             <TableCell className={classes.noborder} colSpan={2}>
-              <Typography className={classes.anywhere}>└ Args: {arrayToString(runningScript.args)}</Typography>
+              <Typography className={classes.anywhere}>
+                └ Args: {formatArgsSafe(runningScript.args).trim() || "[]"}
+              </Typography>
             </TableCell>
           </TableRow>
           <TableRow>
@@ -76,7 +110,7 @@ function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
               <Typography>└ Online Time:</Typography>
             </TableCell>
             <TableCell className={classes.noborder}>
-              <Typography>{convertTimeMsToTimeElapsedString(runningScript.onlineRunningTime * 1e3)}</Typography>
+              <Typography>{convertTimeMsToTimeElapsedString(safeOnlineTimeMs)}</Typography>
             </TableCell>
           </TableRow>
           <TableRow>
@@ -84,7 +118,7 @@ function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
               <Typography>└ Offline Time:</Typography>
             </TableCell>
             <TableCell className={classes.noborder}>
-              <Typography>{convertTimeMsToTimeElapsedString(runningScript.offlineRunningTime * 1e3)}</Typography>
+              <Typography>{convertTimeMsToTimeElapsedString(safeOfflineTimeMs)}</Typography>
             </TableCell>
           </TableRow>
           <TableRow>
@@ -93,14 +127,14 @@ function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
             </TableCell>
             <TableCell className={classes.noborder} align="left">
               <Typography>
-                <Money money={runningScript.onlineMoneyMade} />
+                <Money money={safeOnlineMoney} />
               </Typography>
             </TableCell>
           </TableRow>
           <TableRow>
             <TableCell className={classes.noborder} colSpan={1} />
             <TableCell className={classes.noborder} align="left">
-              <Typography>&nbsp;{formatExp(runningScript.onlineExpGained) + " hacking exp"}</Typography>
+              <Typography>&nbsp;{formatExp(safeOnlineExp) + " hacking exp"}</Typography>
             </TableCell>
           </TableRow>
 
@@ -127,14 +161,14 @@ function RecentScriptDetails({ recentScript }: IProps): React.ReactElement {
             </TableCell>
             <TableCell className={classes.noborder} align="left">
               <Typography>
-                <Money money={runningScript.offlineMoneyMade} />
+                <Money money={safeOfflineMoney} />
               </Typography>
             </TableCell>
           </TableRow>
           <TableRow>
             <TableCell className={classes.noborder} colSpan={1} />
             <TableCell className={classes.noborder} align="left">
-              <Typography>&nbsp;{formatExp(runningScript.offlineExpGained) + " hacking exp"}</Typography>
+              <Typography>&nbsp;{formatExp(safeOfflineExp) + " hacking exp"}</Typography>
             </TableCell>
           </TableRow>
         </TableBody>
@@ -149,12 +183,17 @@ export function RecentScriptAccordion(props: IProps): React.ReactElement {
   const [open, setOpen] = React.useState(false);
   const recentScript = props.recentScript;
   const runningScript = recentScript.runningScript;
-  const argsText = runningScript.args.length > 0 ? ` ${JSON.stringify(runningScript.args)}` : "";
-  const elapsedMs = Math.max(0, new Date().getTime() - recentScript.timeOfDeath.getTime());
+  const argsText = formatArgsSafe(runningScript.args);
+  const deathTimeMs =
+    recentScript.timeOfDeath instanceof Date && !Number.isNaN(recentScript.timeOfDeath.getTime())
+      ? recentScript.timeOfDeath.getTime()
+      : Date.now();
+  const rawElapsed = Date.now() - deathTimeMs;
+  const elapsedMs = Number.isFinite(rawElapsed) && rawElapsed > 0 ? rawElapsed : 0;
 
   return (
     <>
-      <ListItemButton onClick={() => setOpen((old) => !old)} component={Paper}>
+      <ListItemButton aria-expanded={open} onClick={() => setOpen((old) => !old)} component={Paper}>
         <ListItemText
           primary={
             <Typography className={classes.anywhere}>
