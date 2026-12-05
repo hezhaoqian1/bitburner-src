@@ -19,6 +19,9 @@ import libSource from "../ScriptEditor/NetscriptDefinitions.d.ts?raw";
 import { getSaveData } from "../SaveObject";
 import { Player } from "@player";
 import type { BaseServer } from "../Server/BaseServer";
+import { DarknetServer } from "../Server/DarknetServer";
+import { SpecialServers } from "../Server/data/SpecialServers";
+import { hasDarknetAccess } from "../DarkNet/api/DarknetEngineApi";
 import type { ContentFilePath } from "../Paths/ContentFile";
 
 type SuccessResult<T> = { success: true; params: T };
@@ -27,6 +30,29 @@ export type ValidationResult<T> = SuccessResult<T> | FailureResult;
 
 function getErrorResponse(errorMsg: string, { id }: RFARequest): RFAErrorResponse {
   return new RFAErrorResponse({ error: errorMsg, id });
+}
+
+function validateDarknetServerAccess(
+  server: BaseServer,
+  requestedHost: string,
+  request: RFARequest,
+): RFAErrorResponse | null {
+  if (!(server instanceof DarknetServer) || server.hostname === SpecialServers.DarkWeb) {
+    return null;
+  }
+  if (!hasDarknetAccess()) {
+    return getErrorResponse(`Invalid hostname: ${requestedHost}`, request);
+  }
+  if (!server.hasAdminRights) {
+    return getErrorResponse(
+      `Darknet server '${server.hostname}' requires admin rights. Authenticate with it first.`,
+      request,
+    );
+  }
+  if (!(server.maxRam > 0)) {
+    return getErrorResponse(`Darknet server '${server.hostname}' is frozen or offline.`, request);
+  }
+  return null;
 }
 
 function validateParams<T>(validationFunction: (p: unknown) => p is T, request: RFARequest): ValidationResult<T> {
@@ -67,6 +93,10 @@ function validateFilePathAndServerParams<T extends FileData | FileLocation>(
   if (!server) {
     return { success: false, errorResponse: getErrorResponse(`Invalid hostname: ${params.server}`, request) };
   }
+  const darknetError = validateDarknetServerAccess(server, params.server, request);
+  if (darknetError) {
+    return { success: false, errorResponse: darknetError };
+  }
 
   return { success: true, data: { filePath, server, params } };
 }
@@ -83,6 +113,10 @@ function validateServerParams(
   const server = GetServer(fileServer.server);
   if (!server) {
     return { success: false, errorResponse: getErrorResponse(`Invalid hostname: ${fileServer.server}`, request) };
+  }
+  const darknetError = validateDarknetServerAccess(server, fileServer.server, request);
+  if (darknetError) {
+    return { success: false, errorResponse: darknetError };
   }
 
   return { success: true, data: { server, params: fileServer } };
