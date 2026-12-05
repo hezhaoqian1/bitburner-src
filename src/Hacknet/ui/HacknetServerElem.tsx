@@ -47,9 +47,72 @@ interface IProps {
   node: HacknetServer;
   purchaseMultiplier: number | string;
   rerender: () => void;
+  cardSignature?: string;
 }
 
-export function HacknetServerElem(props: IProps): React.ReactElement {
+export function computeHacknetServerCardSignature(
+  node: HacknetServer,
+  purchaseMult: number | "MAX",
+): { immediate: string; slow: string; cardSignature: string } {
+  const numericMult = typeof purchaseMult === "number" ? purchaseMult : 1;
+  const hasFiniteMoney = Number.isFinite(Player.money) && Player.money > 0;
+
+  let lvlState: string;
+  if (node.level >= HacknetServerConstants.MaxLevel) {
+    lvlState = "M";
+  } else if (purchaseMult === "MAX") {
+    lvlState = String(hasFiniteMoney ? getMaxNumberLevelUpgrades(node, HacknetServerConstants.MaxLevel) : 0);
+  } else {
+    const count = Math.max(1, Math.min(HacknetServerConstants.MaxLevel - node.level, numericMult));
+    const cost = node.calculateLevelUpgradeCost(count, Player.mults.hacknet_node_level_cost);
+    lvlState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  let ramState: string;
+  if (node.maxRam >= HacknetServerConstants.MaxRam) {
+    ramState = "M";
+  } else if (purchaseMult === "MAX") {
+    ramState = String(hasFiniteMoney ? getMaxNumberRamUpgrades(node, HacknetServerConstants.MaxRam) : 0);
+  } else {
+    const levelsToMax = Math.round(Math.log2(HacknetServerConstants.MaxRam / node.maxRam));
+    const count = Math.max(1, Math.min(levelsToMax, numericMult));
+    const cost = node.calculateRamUpgradeCost(count, Player.mults.hacknet_node_ram_cost);
+    ramState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  let coreState: string;
+  if (node.cores >= HacknetServerConstants.MaxCores) {
+    coreState = "M";
+  } else if (purchaseMult === "MAX") {
+    coreState = String(hasFiniteMoney ? getMaxNumberCoreUpgrades(node, HacknetServerConstants.MaxCores) : 0);
+  } else {
+    const count = Math.max(1, Math.min(HacknetServerConstants.MaxCores - node.cores, numericMult));
+    const cost = node.calculateCoreUpgradeCost(count, Player.mults.hacknet_node_core_cost);
+    coreState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  let cacheState: string;
+  if (node.cache >= HacknetServerConstants.MaxCache) {
+    cacheState = "M";
+  } else if (purchaseMult === "MAX") {
+    cacheState = String(hasFiniteMoney ? getMaxNumberCacheUpgrades(node, HacknetServerConstants.MaxCache) : 0);
+  } else {
+    const count = Math.max(1, Math.min(HacknetServerConstants.MaxCache - node.cache, numericMult));
+    const cost = node.calculateCacheUpgradeCost(count);
+    cacheState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  const immediate =
+    `${node.hostname}:${node.level}:${node.maxRam}:${node.ramUsed}:${node.cores}:${node.cache}:` +
+    `${node.hashRate}:${node.hashCapacity}:${purchaseMult}:` +
+    `${Player.mults.hacknet_node_money}:${Player.mults.hacknet_node_level_cost}:` +
+    `${Player.mults.hacknet_node_ram_cost}:${Player.mults.hacknet_node_core_cost}:` +
+    `${lvlState}:${ramState}:${coreState}:${cacheState}`;
+  const slow = `${Math.floor(node.totalHashesGenerated * 100)}`;
+  return { immediate, slow, cardSignature: `${immediate}|${slow}` };
+}
+
+function HacknetServerElemImpl(props: IProps): React.ReactElement {
   const node = props.node;
   const purchaseMult = props.purchaseMultiplier;
   const numericMult = typeof purchaseMult === "number" ? purchaseMult : 1;
@@ -429,3 +492,13 @@ export function HacknetServerElem(props: IProps): React.ReactElement {
     </Grid>
   );
 }
+
+export const HacknetServerElem = React.memo(
+  HacknetServerElemImpl,
+  (prev, next) =>
+    prev.cardSignature !== undefined &&
+    prev.cardSignature === next.cardSignature &&
+    prev.node === next.node &&
+    prev.purchaseMultiplier === next.purchaseMultiplier &&
+    prev.rerender === next.rerender,
+);

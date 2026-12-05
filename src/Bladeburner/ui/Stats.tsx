@@ -7,7 +7,6 @@ import { FactionName } from "@enums";
 import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
 import { BladeburnerConstants } from "../data/Constants";
 import { Money } from "../../ui/React/Money";
-import { useRerender } from "../../ui/React/hooks";
 import { formatNumberNoSuffix, formatPopulation, formatBigNumber } from "../../ui/formatNumber";
 import { Factions } from "../../Faction/Factions";
 import { Page, Router } from "../../ui/Router";
@@ -21,7 +20,6 @@ interface StatsProps {
 
 export function Stats({ bladeburner }: StatsProps): React.ReactElement {
   const [travelOpen, setTravelOpen] = useState(false);
-  useRerender(1000);
 
   const inFaction = bladeburner.rank >= BladeburnerConstants.RankNeededForFaction;
   const isFactionMember = Factions[FactionName.Bladeburners].isMember;
@@ -103,7 +101,9 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
               </Button>
             </span>
           </Tooltip>
-          <TravelModal open={travelOpen} onClose={() => setTravelOpen(false)} bladeburner={bladeburner} />
+          {travelOpen && (
+            <TravelModal open={travelOpen} onClose={() => setTravelOpen(false)} bladeburner={bladeburner} />
+          )}
         </Box>
         <Box display="flex">
           <Tooltip title={<Typography>Your rank within the Bladeburner division.</Typography>}>

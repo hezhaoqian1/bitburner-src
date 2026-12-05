@@ -11,7 +11,7 @@ import List from "@mui/material/List";
 import Tooltip from "@mui/material/Tooltip";
 import TextField from "@mui/material/TextField";
 import Search from "@mui/icons-material/Search";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { OwnedAugmentationsOrderSetting } from "../../Settings/SettingEnums";
 import { Settings } from "../../Settings/Settings";
 import { Player } from "@player";
@@ -20,40 +20,61 @@ import { AugmentationName } from "@enums";
 import { useRerender } from "../../ui/React/hooks";
 import type { PlayerOwnedAugmentation } from "../PlayerOwnedAugmentation";
 
-export function InstalledAugmentations(): React.ReactElement {
+export function buildInstalledAugmentationsSignature(): string {
+  let sig = "";
+  for (let i = 0; i < Player.augmentations.length; ++i) {
+    const aug = Player.augmentations[i];
+    sig += `${aug.name}:${aug.level};`;
+  }
+  return sig;
+}
+
+interface InstalledAugmentationsProps {
+  installedSignature?: string;
+}
+
+function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.ReactElement {
   const rerender = useRerender();
+  const installedSig = props.installedSignature ?? buildInstalledAugmentationsSignature();
   const totalInstalledCount = Player.augmentations.length;
   const hasInstalledNfg = Player.augmentations.some(
     (aug) => aug.name === AugmentationName.NeuroFluxGovernor && Number.isInteger(aug.level) && aug.level >= 1,
   );
-  const sourceAugs = Player.augmentations
-    .slice()
-    .filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor && Boolean(Augmentations[aug.name]));
+  const sourceAugs = useMemo(() => {
+    if (installedSig.length === 0) {
+      return [];
+    }
+    return Player.augmentations
+      .slice()
+      .filter((aug) => aug.name !== AugmentationName.NeuroFluxGovernor && Boolean(Augmentations[aug.name]));
+  }, [installedSig]);
 
   const [selectedAug, setSelectedAug] = useState<PlayerOwnedAugmentation | undefined>(sourceAugs[0]);
 
   const [filterText, setFilterText] = useState("");
-  const matches = (s1: string, s2: string) => s1.toLowerCase().includes(s2.toLowerCase());
-  const filteredSourceAugs = sourceAugs.filter((aug) => {
-    if (filterText === "") {
-      return true;
-    }
-    return (
-      matches(Augmentations[aug.name].name, filterText) ||
-      matches(Augmentations[aug.name].info, filterText) ||
-      matches(Augmentations[aug.name].stats, filterText)
-    );
-  });
-
   const activeOrder = Settings.OwnedAugmentationsOrder;
   const isAlphabetical = activeOrder === OwnedAugmentationsOrderSetting.Alphabetically;
   const isAcquisitionTime = activeOrder === OwnedAugmentationsOrderSetting.AcquisitionTime;
 
-  if (isAlphabetical) {
-    filteredSourceAugs.sort((aug1, aug2) => {
-      return aug1.name.localeCompare(aug2.name);
+  const filteredSourceAugs = useMemo(() => {
+    const lowerFilter = filterText.toLowerCase();
+    const filtered = sourceAugs.filter((aug) => {
+      if (lowerFilter === "") {
+        return true;
+      }
+      const augData = Augmentations[aug.name];
+      const infoText = typeof augData.info === "string" ? augData.info : "";
+      return (
+        augData.name.toLowerCase().includes(lowerFilter) ||
+        infoText.toLowerCase().includes(lowerFilter) ||
+        augData.stats.toLowerCase().includes(lowerFilter)
+      );
     });
-  }
+    if (isAlphabetical) {
+      filtered.sort((aug1, aug2) => aug1.name.localeCompare(aug2.name));
+    }
+    return filtered;
+  }, [sourceAugs, filterText, isAlphabetical]);
 
   function sortByAcquisitionTime(): void {
     Settings.OwnedAugmentationsOrder = OwnedAugmentationsOrderSetting.AcquisitionTime;
@@ -150,3 +171,8 @@ export function InstalledAugmentations(): React.ReactElement {
     </Box>
   );
 }
+
+export const InstalledAugmentations = React.memo(
+  InstalledAugmentationsImpl,
+  (prev, next) => prev.installedSignature !== undefined && prev.installedSignature === next.installedSignature,
+);

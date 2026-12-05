@@ -6,7 +6,6 @@ import { KEY } from "../../utils/KeyboardEventKey";
 import { Box, List, ListItem, Paper, TextField, Typography } from "@mui/material";
 import { Theme } from "@mui/material/styles";
 import { makeStyles } from "tss-react/mui";
-import { useRerender } from "../../ui/React/hooks";
 
 interface ILineProps {
   content: React.ReactNode;
@@ -49,7 +48,6 @@ export function Console(props: IProps): React.ReactElement {
   const { classes } = useStyles();
   const [command, setCommand] = useState("");
   const consoleInput = useRef<HTMLInputElement>(null);
-  useRerender(1000);
 
   function handleCommandChange(event: React.ChangeEvent<HTMLInputElement>): void {
     setCommand(event.target.value);

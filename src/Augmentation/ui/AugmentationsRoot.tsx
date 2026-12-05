@@ -2,9 +2,9 @@
  * Root React component for the Augmentations UI page that display all of your
  * owned and purchased Augmentations and Source-Files.
  */
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
-import { InstalledAugmentations } from "./InstalledAugmentations";
+import { buildInstalledAugmentationsSignature, InstalledAugmentations } from "./InstalledAugmentations";
 import { PlayerMultipliers } from "./PlayerMultipliers";
 import { PurchasedAugmentations } from "./PurchasedAugmentations";
 import { SourceFilesElement } from "./SourceFiles";
@@ -28,7 +28,46 @@ import { Money } from "../../ui/React/Money";
 import { Info } from "@mui/icons-material";
 import { Link } from "@mui/material";
 import { AlertEvents } from "../../ui/React/AlertManager";
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
+import { Factions } from "../../Faction/Factions";
+
+function buildAugmentationsUiSignature(installedSig: string, installOpen: boolean): string {
+  let queuedSig = "";
+  for (let i = 0; i < Player.queuedAugmentations.length; ++i) {
+    const aug = Player.queuedAugmentations[i];
+    queuedSig += `${aug.name}:${aug.level};`;
+  }
+
+  let sfSig = "";
+  for (const [sfNum, sfLvl] of Player.sourceFiles) {
+    sfSig += `${sfNum}:${sfLvl}:${Player.activeSourceFileLvl(sfNum)};`;
+  }
+
+  let multsSig = "";
+  for (const val of Object.values(Player.mults)) {
+    multsSig += `${val},`;
+  }
+
+  let sig =
+    `${installedSig}|q:${queuedSig}|ent:${Player.entropy}|bonus:${canGetBonus() ? 1 : 0}|` +
+    `ord:${Settings.OwnedAugmentationsOrder}|sup:${Settings.SuppressBuyAugmentationConfirmation ? 1 : 0}|` +
+    `sf:${sfSig}|exp:${Player.exploits.join(",")}|bn:${Player.bitNodeN}|` +
+    `bb:${Player.canAccessBladeburner() ? 1 : 0}|fac:${Player.factions.length}|m:${multsSig}`;
+
+  if (installOpen) {
+    sig += `|money:${Player.money}`;
+    for (let i = 0; i < Player.factions.length; ++i) {
+      const facName = Player.factions[i];
+      const fac = Factions[facName];
+      if (fac) {
+        sig += `|f:${facName}:${fac.playerReputation}:${fac.favor}`;
+      }
+    }
+  }
+
+  return sig;
+}
 
 const NeuroFluxDisplay = (): React.ReactElement => {
   const level = Player.augmentations.find((e) => e.name === AugmentationName.NeuroFluxGovernor)?.level ?? 0;
@@ -87,7 +126,24 @@ interface IProps {
 
 export function AugmentationsRoot(props: IProps): React.ReactElement {
   const [installOpen, setInstallOpen] = useState(false);
-  const rerender = useCycleRerender();
+  const rerender = useRerender();
+
+  const installedSig = buildInstalledAugmentationsSignature();
+  const installOpenRef = useRef<boolean>(installOpen);
+  installOpenRef.current = installOpen;
+  const lastSigRef = useRef<string>("");
+  lastSigRef.current = buildAugmentationsUiSignature(installedSig, installOpen);
+
+  useEffect(() => {
+    return GameCycleEvents.subscribe(() => {
+      const nextInstalledSig = buildInstalledAugmentationsSignature();
+      const nextSig = buildAugmentationsUiSignature(nextInstalledSig, installOpenRef.current);
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [rerender]);
 
   function doExport(): void {
     props.exportGameFn();
@@ -344,7 +400,7 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
       </Box>
 
       <Box>
-        <InstalledAugmentations />
+        <InstalledAugmentations installedSignature={installedSig} />
       </Box>
       <SourceFilesElement />
     </Container>

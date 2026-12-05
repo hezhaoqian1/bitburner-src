@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Stats } from "./Stats";
 import { Console } from "./Console";
 import { AllPages } from "./AllPages";
+import type { Bladeburner } from "../Bladeburner";
 
 import { AugmentationName, BladeburnerContractName, FactionName } from "@enums";
 import { Player } from "@player";
 import { Box, Button, Paper, Typography } from "@mui/material";
 import { Factions } from "../../Faction/Factions";
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import { BladeburnerConstants } from "../data/Constants";
 import { numberOfBlackOperations } from "../data/BlackOperations";
 import {
@@ -20,6 +22,52 @@ import {
   isBladeburnerGuideHidden,
   setBladeburnerGuideDismissed,
 } from "../bladeburnerGuidance";
+
+function buildBladeburnerUiSignature(bb: Bladeburner): string {
+  // Bonus time is shown in Stats only when storedCycles / CyclesPerSecond > 3 (> 15 cycles).
+  // Normal 200ms cycles step storedCycles 0..4 between 1Hz bb.process() ticks and must not trigger idle renders.
+  const bonusSecondsBucket =
+    bb.storedCycles > 3 * BladeburnerConstants.CyclesPerSecond
+      ? Math.floor(bb.storedCycles / BladeburnerConstants.CyclesPerSecond)
+      : 0;
+  const lastLog = bb.consoleLogs.length > 0 ? bb.consoleLogs[bb.consoleLogs.length - 1] : "";
+  const bbFaction = Factions[FactionName.Bladeburners];
+  const nextBlackOp =
+    bb.numBlackOpsComplete >= 0 && bb.numBlackOpsComplete < bb.blackOperationArray.length
+      ? bb.blackOperationArray[bb.numBlackOpsComplete]
+      : null;
+
+  let sig =
+    `${bb.rank}|${bb.stamina}|${bb.maxStamina}|${bb.skillPoints}|${bb.city}|` +
+    `${bb.teamSize}|${bb.teamLost}|${bb.numHosp}|${bb.moneyLost}|` +
+    `${bb.action?.type ?? ""}:${bb.action?.name ?? ""}|${bb.actionTimeCurrent}|${bb.actionTimeOverflow}|${
+      bb.actionTimeToComplete
+    }|` +
+    `${bb.numBlackOpsComplete}|${nextBlackOp?.teamCount ?? 0}|${bonusSecondsBucket}|` +
+    `${bb.consoleLogs.length}:${lastLog}|${bbFaction.isMember ? 1 : 0}:${bbFaction.isBanned ? 1 : 0}|` +
+    `${Player.currentWork !== null ? 1 : 0}|${
+      Player.hasAugmentation(AugmentationName.BladesSimulacrum, true) ? 1 : 0
+    }|` +
+    `${Player.skills.hacking}:${Player.skills.strength}:${Player.skills.defense}:${Player.skills.dexterity}:` +
+    `${Player.skills.agility}:${Player.skills.charisma}:${Player.skills.intelligence}|` +
+    `${Player.mults.bladeburner_success_chance}:${Player.mults.bladeburner_max_stamina}:` +
+    `${Player.mults.bladeburner_stamina_gain}:${Player.mults.bladeburner_analysis}`;
+
+  for (const city of Object.values(bb.cities)) {
+    sig += `|c:${city.pop}:${city.popEst}:${city.comms}:${city.chaos}`;
+  }
+  for (const level of Object.values(bb.skills)) {
+    sig += `,${level}`;
+  }
+  for (const contract of Object.values(bb.contracts)) {
+    sig += `|ct:${contract.count}:${contract.level}:${contract.maxLevel}:${contract.autoLevel}:${contract.successes}:${contract.failures}`;
+  }
+  for (const op of Object.values(bb.operations)) {
+    sig += `|op:${op.count}:${op.level}:${op.maxLevel}:${op.autoLevel}:${op.successes}:${op.failures}:${op.teamCount}`;
+  }
+
+  return sig;
+}
 
 function getAlertColor(severity: BladeburnerAlert["severity"]): string {
   switch (severity) {
@@ -35,7 +83,7 @@ function getAlertColor(severity: BladeburnerAlert["severity"]): string {
 }
 
 export function BladeburnerRoot(): React.ReactElement {
-  useCycleRerender();
+  const rerender = useRerender();
   const [activeTab, setActiveTab] = useState<BladeburnerTabIndex>(BLADEBURNER_TAB.General);
   const [, setGuideRevision] = useState(0);
 
@@ -44,6 +92,21 @@ export function BladeburnerRoot(): React.ReactElement {
   }, []);
 
   const bladeburner = Player.bladeburner;
+
+  const lastSigRef = useRef<string>("");
+  lastSigRef.current = bladeburner ? buildBladeburnerUiSignature(bladeburner) : "";
+
+  useEffect(() => {
+    return GameCycleEvents.subscribe(() => {
+      const currentBb = Player.bladeburner;
+      const nextSig = currentBb ? buildBladeburnerUiSignature(currentBb) : "";
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [rerender]);
+
   if (!bladeburner) return <></>;
 
   const rawNextBlackOp =

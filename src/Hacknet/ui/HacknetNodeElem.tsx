@@ -58,9 +58,58 @@ interface IProps {
   node: HacknetNode;
   purchaseMultiplier: number | "MAX";
   rerender: () => void;
+  cardSignature?: string;
 }
 
-export function HacknetNodeElem(props: IProps): React.ReactElement {
+export function computeHacknetNodeCardSignature(
+  node: HacknetNode,
+  purchaseMult: number | "MAX",
+): { immediate: string; slow: string; cardSignature: string } {
+  const hasFiniteMoney = Number.isFinite(Player.money) && Player.money > 0;
+  let lvlState: string;
+  if (node.level >= HacknetNodeConstants.MaxLevel) {
+    lvlState = "M";
+  } else if (purchaseMult === "MAX") {
+    lvlState = String(hasFiniteMoney ? getMaxNumberLevelUpgrades(node, HacknetNodeConstants.MaxLevel) : 0);
+  } else {
+    const count = Math.max(1, Math.min(HacknetNodeConstants.MaxLevel - node.level, purchaseMult));
+    const cost = node.calculateLevelUpgradeCost(count, Player.mults.hacknet_node_level_cost);
+    lvlState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  let ramState: string;
+  if (node.ram >= HacknetNodeConstants.MaxRam) {
+    ramState = "M";
+  } else if (purchaseMult === "MAX") {
+    ramState = String(hasFiniteMoney ? getMaxNumberRamUpgrades(node, HacknetNodeConstants.MaxRam) : 0);
+  } else {
+    const levelsToMax = Math.round(Math.log2(HacknetNodeConstants.MaxRam / node.ram));
+    const count = Math.max(1, Math.min(levelsToMax, purchaseMult));
+    const cost = node.calculateRamUpgradeCost(count, Player.mults.hacknet_node_ram_cost);
+    ramState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  let coreState: string;
+  if (node.cores >= HacknetNodeConstants.MaxCores) {
+    coreState = "M";
+  } else if (purchaseMult === "MAX") {
+    coreState = String(hasFiniteMoney ? getMaxNumberCoreUpgrades(node, HacknetNodeConstants.MaxCores) : 0);
+  } else {
+    const count = Math.max(1, Math.min(HacknetNodeConstants.MaxCores - node.cores, purchaseMult));
+    const cost = node.calculateCoreUpgradeCost(count, Player.mults.hacknet_node_core_cost);
+    coreState = Player.canAfford(cost) ? "1" : "0";
+  }
+
+  const immediate =
+    `${node.name}:${node.level}:${node.ram}:${node.cores}:${node.moneyGainRatePerSecond}:${purchaseMult}:` +
+    `${Player.mults.hacknet_node_money}:${Player.mults.hacknet_node_level_cost}:` +
+    `${Player.mults.hacknet_node_ram_cost}:${Player.mults.hacknet_node_core_cost}:` +
+    `${lvlState}:${ramState}:${coreState}`;
+  const slow = `${Math.floor(node.totalMoneyGenerated)}`;
+  return { immediate, slow, cardSignature: `${immediate}|${slow}` };
+}
+
+function HacknetNodeElemImpl(props: IProps): React.ReactElement {
   const node = props.node;
   const purchaseMult = props.purchaseMultiplier;
   const rerender = props.rerender;
@@ -306,3 +355,13 @@ export function HacknetNodeElem(props: IProps): React.ReactElement {
     </Grid>
   );
 }
+
+export const HacknetNodeElem = React.memo(
+  HacknetNodeElemImpl,
+  (prev, next) =>
+    prev.cardSignature !== undefined &&
+    prev.cardSignature === next.cardSignature &&
+    prev.node === next.node &&
+    prev.purchaseMultiplier === next.purchaseMultiplier &&
+    prev.rerender === next.rerender,
+);
