@@ -46,13 +46,18 @@ Are you sure?
           Soft Reset
         </Button>
       </Tooltip>
-      <ConfirmationModal
-        onConfirm={onTriggered}
-        open={modalOpened}
-        onClose={() => setModalOpened(false)}
-        confirmationText={<span style={{ whiteSpace: "pre-wrap" }}>{confirmationMessage}</span>}
-        additionalButton={<Button onClick={() => setModalOpened(false)}>Cancel</Button>}
-      />
+      {modalOpened && (
+        <ConfirmationModal
+          onConfirm={() => {
+            setModalOpened(false);
+            onTriggered();
+          }}
+          open={modalOpened}
+          onClose={() => setModalOpened(false)}
+          confirmationText={<span style={{ whiteSpace: "pre-wrap" }}>{confirmationMessage}</span>}
+          additionalButton={<Button onClick={() => setModalOpened(false)}>Cancel</Button>}
+        />
+      )}
     </>
   );
 }

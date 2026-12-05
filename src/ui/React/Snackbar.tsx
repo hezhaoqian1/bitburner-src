@@ -38,17 +38,42 @@ export function SnackbarProvider(props: IProps): React.ReactElement {
 
 export const SnackbarEvents = new EventEmitter<[string | React.ReactNode, ToastVariant, number | null]>();
 
+const DEFAULT_SNACKBAR_DURATION_MS = 2000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function normalizeSnackbarDuration(duration: number | null): number | null {
+  if (duration === null || duration === Number.POSITIVE_INFINITY) {
+    return null;
+  }
+  if (!Number.isFinite(duration) || duration < 0) {
+    return DEFAULT_SNACKBAR_DURATION_MS;
+  }
+  return Math.min(MAX_TIMEOUT_MS, duration);
+}
+
 export function Snackbar({ hidden }: { hidden: boolean }): React.ReactElement {
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 
   useEffect(() => {
     if (hidden) return;
     return SnackbarEvents.subscribe((s, variant, duration) => {
-      const id = enqueueSnackbar(<Alert severity={variant}>{s}</Alert>, {
-        content: (k, m) => <Paper key={k}>{m}</Paper>,
+      enqueueSnackbar(<Alert severity={variant}>{s}</Alert>, {
+        content: (k, m) => (
+          <Paper
+            key={k}
+            sx={{ cursor: "pointer" }}
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button, a, input")) {
+                return;
+              }
+              closeSnackbar(k);
+            }}
+          >
+            {m}
+          </Paper>
+        ),
         variant: variant,
-        autoHideDuration: duration,
-        onClick: () => closeSnackbar(id),
+        autoHideDuration: normalizeSnackbarDuration(duration),
       });
     });
   }, [closeSnackbar, enqueueSnackbar, hidden]);

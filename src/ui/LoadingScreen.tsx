@@ -18,33 +18,45 @@ export function LoadingScreen(): React.ReactElement {
   const [loaded, setLoaded] = useState(false);
 
   const version = `v${CONSTANTS.VersionString} (${commitHash()})`;
-  if (process.env.NODE_ENV === "development") {
-    document.title = `[dev] Bitburner ${version}`;
-  } else {
-    document.title = `Bitburner ${version}`;
-  }
-
-  document.body.style.fontVariantLigatures = "none";
 
   useEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      document.title = `[dev] Bitburner ${version}`;
+    } else {
+      document.title = `Bitburner ${version}`;
+    }
+    document.body.style.fontVariantLigatures = "none";
+  }, [version]);
+
+  useEffect(() => {
+    if (loaded) return;
     const id = setTimeout(() => {
-      if (!loaded) setShow(true);
+      setShow(true);
     }, 2000);
     return () => clearTimeout(id);
-  });
+  }, [loaded]);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([initSwc(), load()])
-      .then(([__, saveData]) => Engine.load(saveData))
+      .then(([__, saveData]) => {
+        if (cancelled) return;
+        return Engine.load(saveData);
+      })
       .then(() => {
+        if (cancelled) return;
         pushGameReady();
         setLoaded(true);
       })
       .catch((error) => {
+        if (cancelled) return;
         console.error(error);
         ActivateRecoveryMode(error);
         setLoaded(true);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return loaded ? (
