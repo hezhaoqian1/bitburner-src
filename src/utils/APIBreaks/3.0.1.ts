@@ -7,7 +7,7 @@ export const breakingChanges301: VersionBreakingChange = {
         {
           name: "ns.dnet.getServerAuthDetails",
           migration: {
-            searchValue: "getServerAuthDetails",
+            searchValue: /\bgetServerAuthDetails\b/g,
             replaceValue: "getServerDetails",
           },
         },

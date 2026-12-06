@@ -48,6 +48,9 @@ export function convertV2GangEquipmentNames(name: RenamedV2GangEquipmentName): G
   throw new Error(`Invalid RenamedV2GangEquipmentName: ${name}`);
 }
 
+const CREATE_DUMMY_CONTRACT_SINGLE_ARG_REGEX =
+  /(?<!\bfunction(?:\s*\*|\s)+)\bcreateDummyContract\(\s*([^,()\s][^,()]*?)\s*\)(?!\s*\{)/g;
+
 export const breakingChanges300: VersionBreakingChange = {
   additionalText: "For more information, please check https://github.com/bitburner-official/bitburner-src/issues/2148.",
   apiBreakingChanges: [
@@ -65,7 +68,11 @@ export const breakingChanges300: VersionBreakingChange = {
       info:
         "ns.nFormat() was removed.\n" +
         "Use ns.format.number, ns.format.ram, ns.format.percent, or JS built-in objects/functions (e.g., Intl.NumberFormat, " +
-        "Intl.PluralRules, Intl.Locale) instead.",
+        "Intl.PluralRules, Intl.Locale) instead.\n" +
+        "Examples:\n" +
+        '- ns.nFormat(val, "$0.00a") -> "$" + ns.format.number(val, 2)\n' +
+        '- ns.nFormat(gb * 1e9, "0.00b") -> ns.format.ram(gb, 2) (takes GB, not bytes!)\n' +
+        '- ns.nFormat(val, "0.0%") -> ns.format.percent(val, 1)',
       showWarning: true,
     },
     {
@@ -73,35 +80,35 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "ns.getTimeSinceLastAug",
           migration: {
-            searchValue: "ns.getTimeSinceLastAug()",
+            searchValue: /\bns\.getTimeSinceLastAug\(\)/g,
             replaceValue: "(Date.now() - ns.getResetInfo().lastAugReset)",
           },
         },
         {
           name: "ns.getPlayer().playtimeSinceLastAug",
           migration: {
-            searchValue: "ns.getPlayer().playtimeSinceLastAug",
+            searchValue: /\bns\.getPlayer\(\)\.playtimeSinceLastAug\b/g,
             replaceValue: "(Date.now() - ns.getResetInfo().lastAugReset)",
           },
         },
         {
           name: "ns.getPlayer().playtimeSinceLastBitnode",
           migration: {
-            searchValue: "ns.getPlayer().playtimeSinceLastBitnode",
+            searchValue: /\bns\.getPlayer\(\)\.playtimeSinceLastBitnode\b/g,
             replaceValue: "(Date.now() - ns.getResetInfo().lastNodeReset)",
           },
         },
         {
           name: "ns.getPlayer().bitNodeN",
           migration: {
-            searchValue: "ns.getPlayer().bitNodeN",
+            searchValue: /\bns\.getPlayer\(\)\.bitNodeN\b/g,
             replaceValue: "ns.getResetInfo().currentNode",
           },
         },
         {
           name: "ns.corporation.getCorporation().state",
           migration: {
-            searchValue: "ns.corporation.getCorporation().state",
+            searchValue: /\bns\.corporation\.getCorporation\(\)\.state\b/g,
             replaceValue: "ns.corporation.getCorporation().nextState",
           },
         },
@@ -121,10 +128,16 @@ export const breakingChanges300: VersionBreakingChange = {
     },
     {
       brokenAPIs: [
-        { name: "ns.formatNumber", migration: { searchValue: "ns.formatNumber", replaceValue: "ns.format.number" } },
-        { name: "ns.formatRam", migration: { searchValue: "ns.formatRam", replaceValue: "ns.format.ram" } },
-        { name: "ns.formatPercent", migration: { searchValue: "ns.formatPercent", replaceValue: "ns.format.percent" } },
-        { name: "ns.tFormat", migration: { searchValue: "ns.tFormat", replaceValue: "ns.format.time" } },
+        {
+          name: "ns.formatNumber",
+          migration: { searchValue: /\bns\.formatNumber\b/g, replaceValue: "ns.format.number" },
+        },
+        { name: "ns.formatRam", migration: { searchValue: /\bns\.formatRam\b/g, replaceValue: "ns.format.ram" } },
+        {
+          name: "ns.formatPercent",
+          migration: { searchValue: /\bns\.formatPercent\b/g, replaceValue: "ns.format.percent" },
+        },
+        { name: "ns.tFormat", migration: { searchValue: /\bns\.tFormat\b/g, replaceValue: "ns.format.time" } },
       ],
       info:
         "The formatting functions have been moved to their own interface, ns.format.\n" +
@@ -134,11 +147,11 @@ export const breakingChanges300: VersionBreakingChange = {
     },
     {
       brokenAPIs: [
-        { name: "ns.tail", migration: { searchValue: "ns.tail", replaceValue: "ns.ui.openTail" } },
-        { name: "ns.moveTail", migration: { searchValue: "ns.moveTail", replaceValue: "ns.ui.moveTail" } },
-        { name: "ns.resizeTail", migration: { searchValue: "ns.resizeTail", replaceValue: "ns.ui.resizeTail" } },
-        { name: "ns.closeTail", migration: { searchValue: "ns.closeTail", replaceValue: "ns.ui.closeTail" } },
-        { name: "ns.setTitle", migration: { searchValue: "ns.setTitle", replaceValue: "ns.ui.setTailTitle" } },
+        { name: "ns.tail", migration: { searchValue: /\bns\.tail\b/g, replaceValue: "ns.ui.openTail" } },
+        { name: "ns.moveTail", migration: { searchValue: /\bns\.moveTail\b/g, replaceValue: "ns.ui.moveTail" } },
+        { name: "ns.resizeTail", migration: { searchValue: /\bns\.resizeTail\b/g, replaceValue: "ns.ui.resizeTail" } },
+        { name: "ns.closeTail", migration: { searchValue: /\bns\.closeTail\b/g, replaceValue: "ns.ui.closeTail" } },
+        { name: "ns.setTitle", migration: { searchValue: /\bns\.setTitle\b/g, replaceValue: "ns.ui.setTailTitle" } },
       ],
       info:
         "ns.tail() was removed.\n" +
@@ -158,7 +171,7 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "ns.corporation.setAutoJobAssignment",
           migration: {
-            searchValue: "setAutoJobAssignment",
+            searchValue: /\bsetAutoJobAssignment\b/g,
             replaceValue: "setJobAssignment",
           },
         },
@@ -204,23 +217,23 @@ export const breakingChanges300: VersionBreakingChange = {
       brokenAPIs: [
         {
           name: "ns.stock.getConstants().WSEAccountCost",
-          migration: { searchValue: "WSEAccountCost", replaceValue: "WseAccountCost" },
+          migration: { searchValue: /\bWSEAccountCost\b/g, replaceValue: "WseAccountCost" },
         },
         {
           name: "ns.stock.getConstants().TIXAPICost",
-          migration: { searchValue: "TIXAPICost", replaceValue: "TixApiCost" },
+          migration: { searchValue: /\bTIXAPICost\b/g, replaceValue: "TixApiCost" },
         },
         {
           name: "ns.stock.hasWSEAccount",
-          migration: { searchValue: "hasWSEAccount", replaceValue: "hasWseAccount" },
+          migration: { searchValue: /\bhasWSEAccount\b/g, replaceValue: "hasWseAccount" },
         },
         {
           name: "ns.stock.hasTIXAPIAccess",
-          migration: { searchValue: "hasTIXAPIAccess", replaceValue: "hasTixApiAccess" },
+          migration: { searchValue: /\bhasTIXAPIAccess\b/g, replaceValue: "hasTixApiAccess" },
         },
         {
           name: "ns.stock.has4SDataTIXAPI",
-          migration: { searchValue: "has4SDataTIXAPI", replaceValue: "has4SDataTixApi" },
+          migration: { searchValue: /\bhas4SDataTIXAPI\b/g, replaceValue: "has4SDataTixApi" },
         },
       ],
       info:
@@ -240,7 +253,7 @@ export const breakingChanges300: VersionBreakingChange = {
       brokenAPIs: [
         {
           name: "ns.getBitNodeMultipliers().RepToDonateToFaction",
-          migration: { searchValue: "RepToDonateToFaction", replaceValue: "FavorToDonateToFaction" },
+          migration: { searchValue: /\bRepToDonateToFaction\b/g, replaceValue: "FavorToDonateToFaction" },
         },
       ],
       info:
@@ -259,7 +272,7 @@ export const breakingChanges300: VersionBreakingChange = {
       brokenAPIs: [
         {
           name: "ns.enums.FactionName.BachmanAssociates",
-          migration: { searchValue: "BachmanAssociates", replaceValue: "BachmanAndAssociates" },
+          migration: { searchValue: /\bBachmanAssociates\b/g, replaceValue: "BachmanAndAssociates" },
         },
       ],
       info:
@@ -273,7 +286,9 @@ export const breakingChanges300: VersionBreakingChange = {
       showWarning: false,
     },
     {
-      brokenAPIs: [{ name: "dividendTax", migration: { searchValue: "dividendTax", replaceValue: "tributeModifier" } }],
+      brokenAPIs: [
+        { name: "dividendTax", migration: { searchValue: /\bdividendTax\b/g, replaceValue: "tributeModifier" } },
+      ],
       info:
         "ns.corporation.getCorporation().dividendTax was removed.\n" +
         'It has been automatically replaced with "ns.corporation.getCorporation().tributeModifier".',
@@ -416,42 +431,42 @@ export const breakingChanges300: VersionBreakingChange = {
       brokenAPIs: [
         {
           name: "ns.getPurchasedServerCost",
-          migration: { searchValue: "ns.getPurchasedServerCost", replaceValue: "ns.cloud.getServerCost" },
+          migration: { searchValue: /\bns\.getPurchasedServerCost\b/g, replaceValue: "ns.cloud.getServerCost" },
         },
         {
           name: "ns.purchaseServer",
-          migration: { searchValue: "ns.purchaseServer", replaceValue: "ns.cloud.purchaseServer" },
+          migration: { searchValue: /\bns\.purchaseServer\b/g, replaceValue: "ns.cloud.purchaseServer" },
         },
         {
           name: "ns.getPurchasedServerUpgradeCost",
           migration: {
-            searchValue: "ns.getPurchasedServerUpgradeCost",
+            searchValue: /\bns\.getPurchasedServerUpgradeCost\b/g,
             replaceValue: "ns.cloud.getServerUpgradeCost",
           },
         },
         {
           name: "ns.upgradePurchasedServer",
-          migration: { searchValue: "ns.upgradePurchasedServer", replaceValue: "ns.cloud.upgradeServer" },
+          migration: { searchValue: /\bns\.upgradePurchasedServer\b/g, replaceValue: "ns.cloud.upgradeServer" },
         },
         {
           name: "ns.renamePurchasedServer",
-          migration: { searchValue: "ns.renamePurchasedServer", replaceValue: "ns.cloud.renameServer" },
+          migration: { searchValue: /\bns\.renamePurchasedServer\b/g, replaceValue: "ns.cloud.renameServer" },
         },
         {
           name: "ns.deleteServer",
-          migration: { searchValue: "ns.deleteServer", replaceValue: "ns.cloud.deleteServer" },
+          migration: { searchValue: /\bns\.deleteServer\b/g, replaceValue: "ns.cloud.deleteServer" },
         },
         {
           name: "ns.getPurchasedServers",
-          migration: { searchValue: "ns.getPurchasedServers", replaceValue: "ns.cloud.getServerNames" },
+          migration: { searchValue: /\bns\.getPurchasedServers\b/g, replaceValue: "ns.cloud.getServerNames" },
         },
         {
           name: "ns.getPurchasedServerLimit",
-          migration: { searchValue: "ns.getPurchasedServerLimit", replaceValue: "ns.cloud.getServerLimit" },
+          migration: { searchValue: /\bns\.getPurchasedServerLimit\b/g, replaceValue: "ns.cloud.getServerLimit" },
         },
         {
           name: "ns.getPurchasedServerMaxRam",
-          migration: { searchValue: "ns.getPurchasedServerMaxRam", replaceValue: "ns.cloud.getRamLimit" },
+          migration: { searchValue: /\bns\.getPurchasedServerMaxRam\b/g, replaceValue: "ns.cloud.getRamLimit" },
         },
       ],
       info:
@@ -481,28 +496,28 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "ns.getBitNodeMultipliers().PurchasedServerCost",
           migration: {
-            searchValue: "PurchasedServerCost",
+            searchValue: /\bPurchasedServerCost\b/g,
             replaceValue: "CloudServerCost",
           },
         },
         {
           name: "ns.getBitNodeMultipliers().PurchasedServerSoftcap",
           migration: {
-            searchValue: "PurchasedServerSoftcap",
+            searchValue: /\bPurchasedServerSoftcap\b/g,
             replaceValue: "CloudServerSoftcap",
           },
         },
         {
           name: "ns.getBitNodeMultipliers().PurchasedServerLimit",
           migration: {
-            searchValue: "PurchasedServerLimit",
+            searchValue: /\bPurchasedServerLimit\b/g,
             replaceValue: "CloudServerLimit",
           },
         },
         {
           name: "ns.getBitNodeMultipliers().PurchasedServerMaxRam",
           migration: {
-            searchValue: "PurchasedServerMaxRam",
+            searchValue: /\bPurchasedServerMaxRam\b/g,
             replaceValue: "CloudServerMaxRam",
           },
         },
@@ -524,13 +539,9 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "createDummyContract",
           migration: {
-            searchValue: "createDummyContract",
-            migrator: (line: string) => {
-              for (const match of line.matchAll(/createDummyContract\([^,]*?\)/g)) {
-                line = line.replace(match[0], match[0].slice(0, match[0].length - 1) + `, "home")`);
-              }
-              return line;
-            },
+            searchValue: CREATE_DUMMY_CONTRACT_SINGLE_ARG_REGEX,
+            migrator: (line: string) =>
+              line.replace(CREATE_DUMMY_CONTRACT_SINGLE_ARG_REGEX, 'createDummyContract($1, "home")'),
           },
         },
       ],
@@ -650,7 +661,7 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "ns.gang.getOtherGangInformation",
           migration: {
-            searchValue: "getOtherGangInformation",
+            searchValue: /\bgetOtherGangInformation\b/g,
             replaceValue: "getAllGangInformation",
           },
         },
@@ -665,7 +676,7 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "ns.singularity.getCurrentWork",
           migration: {
-            searchValue: "completion",
+            searchValue: /\bcompletion\b/g,
             /**
              * "completion" is a common word, so we cannot replace all its instances.
              * This migrator focuses on the most popular use cases of the "completion" promise. It intentionally does

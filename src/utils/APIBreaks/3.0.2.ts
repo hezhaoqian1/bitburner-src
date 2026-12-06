@@ -7,7 +7,7 @@ export const breakingChanges302: VersionBreakingChange = {
         {
           name: "ns.singularity.exportGameBonus",
           migration: {
-            searchValue: "exportGameBonus",
+            searchValue: /\bexportGameBonus\b/g,
             replaceValue: "hasExportGameBonus",
           },
         },
