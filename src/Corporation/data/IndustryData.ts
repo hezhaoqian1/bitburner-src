@@ -314,11 +314,12 @@ export const IndustryResearchTrees = createFullRecordFromEntries(
     ];
   }),
 );
-export function resetIndustryResearchTrees() {
-  Object.values(IndustryType).forEach(
-    (ind) =>
-      (IndustryResearchTrees[ind] = IndustriesData[ind].product
-        ? getProductIndustryResearchTreeCopy()
-        : getBaseResearchTreeCopy()),
-  );
+export function resetIndustryResearchTree(industry: IndustryType): void {
+  if (!Object.hasOwn(IndustriesData, industry)) return;
+  IndustryResearchTrees[industry] = IndustriesData[industry].product
+    ? getProductIndustryResearchTreeCopy()
+    : getBaseResearchTreeCopy();
+}
+export function resetIndustryResearchTrees(): void {
+  Object.values(IndustryType).forEach((ind) => resetIndustryResearchTree(ind));
 }

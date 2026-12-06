@@ -3,7 +3,7 @@ import type { CorpResearchName, CorpSmartSupplyOption, Result } from "@nsdefs";
 
 import { MaterialInfo } from "./MaterialInfo";
 import { Corporation } from "./Corporation";
-import { IndustryResearchTrees, IndustriesData } from "./data/IndustryData";
+import { IndustryResearchTrees, IndustriesData, resetIndustryResearchTree } from "./data/IndustryData";
 import { Division } from "./Division";
 import * as corpConstants from "./data/Constants";
 import { OfficeSpace } from "./OfficeSpace";
@@ -121,7 +121,11 @@ export function removeDivision(corporation: Corporation, name: string): number {
   corporation.numberOfOfficesAndWarehouses -= getRecordValues(division.warehouses).length;
 
   // We also need to remove any exports that were pointing to the old division
+  let hasSameIndustryDivision = false;
   for (const otherDivision of corporation.divisions.values()) {
+    if (otherDivision.industry === division.industry) {
+      hasSameIndustryDivision = true;
+    }
     for (const warehouse of getRecordValues(otherDivision.warehouses)) {
       for (const material of getRecordValues(warehouse.materials)) {
         // Work backwards through exports array so splicing doesn't affect the loop
@@ -130,6 +134,9 @@ export function removeDivision(corporation: Corporation, name: string): number {
         }
       }
     }
+  }
+  if (!hasSameIndustryDivision) {
+    resetIndustryResearchTree(division.industry);
   }
   const price = division.calculateRecoupableValue();
   corporation.gainFunds(price, "division");
@@ -438,6 +445,7 @@ export function throwParty(corp: Corporation, office: OfficeSpace, costPerEmploy
 }
 
 export function purchaseWarehouse(corp: Corporation, division: Division, city: CityName): void {
+  if (!division.offices[city]) return;
   if (corp.funds < corpConstants.warehouseInitialCost) return;
   if (division.warehouses[city]) return;
   corp.loseFunds(corpConstants.warehouseInitialCost, "division");

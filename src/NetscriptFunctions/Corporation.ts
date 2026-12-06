@@ -280,7 +280,9 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       const divisionName = helpers.string(ctx, "divisionName", _divisionName);
       const cityName = getEnumHelper("CityName").nsGetMember(ctx, _cityName);
       const corporation = getCorporation();
-      purchaseWarehouse(corporation, getDivision(divisionName), cityName);
+      const division = getDivision(divisionName);
+      getOffice(divisionName, cityName);
+      purchaseWarehouse(corporation, division, cityName);
     },
     upgradeWarehouse: (ctx, _divisionName, _cityName, _amt = 1): void => {
       checkAccess(ctx, CorpUnlockName.WarehouseAPI);
