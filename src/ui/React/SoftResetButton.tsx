@@ -6,6 +6,9 @@ import { CompletedProgramName } from "@enums";
 import { Player } from "@player";
 import { knowAboutBitverse } from "../../BitNode/BitNodeUtils";
 import { getTotalOwnedSourceFileLevels } from "../../BitNode/bitnodeGuidance";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { ConfirmationModal } from "./ConfirmationModal";
 
 interface IProps {
@@ -35,7 +38,8 @@ export function SoftResetButton({
     const queuedCount = Player.queuedAugmentations.length;
     const hasOwnedSfs = getTotalOwnedSourceFileLevels(Player.sourceFiles) > 0;
     const knowsBitverse = knowAboutBitverse() || hasOwnedSfs;
-    const hasBitFlume = Player.getHomeComputer().programs.includes(CompletedProgramName.bitFlume);
+    const home = GetServer(SpecialServers.Home);
+    const hasBitFlume = home instanceof Server && home.programs.includes(CompletedProgramName.bitFlume);
 
     const stoppedMechanics = ["crime", "study", "company/faction work"];
     if (Player.bladeburner) {

@@ -10,6 +10,9 @@ import { BitNodeAdvancedOptions } from "../../src/BitNode/ui/BitNodeAdvancedOpti
 import { initBitNodeMultipliers } from "../../src/BitNode/BitNode";
 import { Locations } from "../../src/Locations/Locations";
 import { SpecialLocation } from "../../src/Locations/ui/SpecialLocation";
+import { AddToAllServers, DeleteServer, GetServer } from "../../src/Server/AllServers";
+import { SpecialServers } from "../../src/Server/data/SpecialServers";
+import { Server } from "../../src/Server/Server";
 import { TTheme } from "../../src/Themes/ui/Theme";
 import { JSONMap } from "../../src/Types/Jsonable";
 import { SoftResetButton } from "../../src/ui/React/SoftResetButton";
@@ -274,5 +277,34 @@ describe("Wave U25 — Mid-Game Soft Reset, BitNode Advanced Options Spoiler Fix
     expect(must(host.querySelector('[data-testid="nsa-combat-progress"]'), "NSA ready").textContent).toContain(
       "Combat stats ready",
     );
+  });
+
+  test("U25-4: SoftResetButton does not throw in Recovery Mode when AllServers lacks 'home'", () => {
+    const savedHome = GetServer(SpecialServers.Home);
+    const onTriggered = jest.fn();
+
+    try {
+      DeleteServer(SpecialServers.Home);
+      expect(GetServer(SpecialServers.Home)).toBeNull();
+
+      render(<SoftResetButton color="warning" onTriggered={onTriggered} />);
+      act(() => {
+        must(findButtonByText(host, "Soft Reset"), "Soft Reset button in Recovery Mode").click();
+      });
+
+      const modalText = document.body.textContent ?? "";
+      expect(modalText).toContain("Soft Reset will:");
+      expect(modalText).toContain("NUKE.exe");
+      expect(modalText).not.toContain("b1t_flum3.exe");
+
+      act(() => {
+        must(findButtonByText(document.body, "Confirm"), "Confirm Soft Reset button").click();
+      });
+      expect(onTriggered).toHaveBeenCalledTimes(1);
+    } finally {
+      if (savedHome instanceof Server && GetServer(SpecialServers.Home) === null) {
+        AddToAllServers(savedHome);
+      }
+    }
   });
 });
