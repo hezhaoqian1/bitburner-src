@@ -3,6 +3,7 @@ import { Terminal } from "../../Terminal";
 import { formatRam } from "../../ui/formatNumber";
 import { Settings } from "../../Settings/Settings";
 import { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { hasScriptExtension, validScriptExtensions } from "../../Paths/ScriptFilePath";
 
@@ -57,6 +58,19 @@ export function mem(args: (string | number | boolean)[], server: BaseServer): un
         return;
       }
       numThreads = parsedThreads;
+    }
+
+    if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+      if (!server.hasAdminRights) {
+        Terminal.error(
+          `You do not have admin rights on Darknet server '${server.hostname}'. Authenticate with it first.`,
+        );
+        return;
+      }
+      if (!(server.maxRam > 0)) {
+        Terminal.error(`Cannot inspect scripts on frozen or offline Darknet server '${server.hostname}'.`);
+        return;
+      }
     }
 
     const path = Terminal.getFilepath(scriptName);
