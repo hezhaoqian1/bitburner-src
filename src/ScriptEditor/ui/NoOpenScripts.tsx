@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -18,6 +18,9 @@ import type { BaseServer } from "../../Server/BaseServer";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { Settings } from "../../Settings/Settings";
+import { ITutorial, iTutorialSteps } from "../../InteractiveTutorial";
+import { ITutorialEvents } from "../../ui/InteractiveTutorial/ITutorialEvents";
+import { useRerender } from "../../ui/React/hooks";
 import { formatRam } from "../../ui/formatNumber";
 import { Page, Router } from "../../ui/Router";
 import { getDefaultNewScriptTemplate } from "./scriptEditorHelpers";
@@ -43,8 +46,22 @@ function getSortedServerScripts(server: BaseServer): ServerScriptItem[] {
 export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactElement {
   const [newFilename, setNewFilename] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const rerender = useRerender();
+
+  useEffect(() => {
+    return ITutorialEvents.subscribe(rerender);
+  }, [rerender]);
 
   const home = Player.getHomeComputer();
+  const isTutorialScriptStep = ITutorial.isRunning && ITutorial.currStep === iTutorialSteps.ScriptEditorEditAndSave;
+
+  function handleReopenTutorialScript(): void {
+    const tutorialPath = resolveScriptFilePath("n00dles.js");
+    if (!tutorialPath) return;
+    const existing = home.scripts.get(tutorialPath);
+    const initialCode = existing ? existing.content : getDefaultNewScriptTemplate(tutorialPath);
+    onOpenFile(SpecialServers.Home, tutorialPath, initialCode);
+  }
   const currentServer = GetServer(Player.currentServer);
   const homeScripts = getSortedServerScripts(home);
   const isBlockedDarknetServer =
@@ -109,6 +126,20 @@ export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactEl
       <Typography variant="body2" color="secondary" sx={{ mb: 2 }}>
         No files are currently open. Open an existing script, create a new one, or return to the Terminal.
       </Typography>
+
+      {isTutorialScriptStep && (
+        <Paper sx={{ p: 1.5, mb: 2, border: "1px solid", borderColor: "warning.main" }}>
+          <Typography variant="h6" sx={{ color: "warning.main", mb: 0.75 }}>
+            Tutorial in progress
+          </Typography>
+          <Typography variant="body2" sx={{ mb: 1.25 }}>
+            Reopen <code>n00dles.js</code> on <code>home</code> to paste the starter code and save your first script.
+          </Typography>
+          <Button color="warning" onClick={handleReopenTutorialScript}>
+            Reopen tutorial script (n00dles.js)
+          </Button>
+        </Paper>
+      )}
 
       <Paper sx={{ p: 1.5, mb: 2 }}>
         <Typography variant="h6" color="primary" sx={{ mb: 1 }}>

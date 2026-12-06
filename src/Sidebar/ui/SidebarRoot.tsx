@@ -48,6 +48,7 @@ import { SidebarAccordion } from "./SidebarAccordion";
 import { Player } from "@player";
 import { CONSTANTS } from "../../Constants";
 import { iTutorialSteps, iTutorialNextStep, ITutorial } from "../../InteractiveTutorial";
+import { ITutorialEvents } from "../../ui/InteractiveTutorial/ITutorialEvents";
 import { getAvailableCreatePrograms } from "../../Programs/ProgramHelpers";
 import { Settings } from "../../Settings/Settings";
 import { AugmentationName } from "@enums";
@@ -126,6 +127,7 @@ const useStyles = makeStyles()((theme: Theme) => ({
 
 interface SidebarState {
   flash: Page | null;
+  advanceOnClickPage: Page | null;
   augmentationCount: number;
   invitationsCount: number;
   programCount: number;
@@ -145,28 +147,65 @@ interface SidebarState {
   fingerprint: string;
 }
 
-function computeSidebarState(): SidebarState {
+function computeSidebarState(currentPage: Page): SidebarState {
+  let advanceOnClickPage: Page | null = null;
   let flash: Page | null = null;
-  switch (ITutorial.currStep) {
-    case iTutorialSteps.CharacterGoToTerminalPage:
-    case iTutorialSteps.ActiveScriptsDescription:
-      flash = Page.Terminal;
-      break;
-    case iTutorialSteps.GoToCharacterStatsPage:
-      flash = Page.Stats;
-      break;
-    case iTutorialSteps.TerminalGoToActiveScriptsPage:
-      flash = Page.ActiveScripts;
-      break;
-    case iTutorialSteps.GoToHacknetNodesPage:
-      flash = Page.Hacknet;
-      break;
-    case iTutorialSteps.HacknetNodesGoToWorldPage:
-      flash = Page.City;
-      break;
-    case iTutorialSteps.WorldDescription:
-      flash = Page.Documentation;
-      break;
+  if (ITutorial.isRunning) {
+    switch (ITutorial.currStep) {
+      case iTutorialSteps.CharacterGoToTerminalPage:
+      case iTutorialSteps.ActiveScriptsDescription:
+        advanceOnClickPage = Page.Terminal;
+        break;
+      case iTutorialSteps.GoToCharacterStatsPage:
+        advanceOnClickPage = Page.Stats;
+        break;
+      case iTutorialSteps.TerminalGoToActiveScriptsPage:
+        advanceOnClickPage = Page.ActiveScripts;
+        break;
+      case iTutorialSteps.GoToHacknetNodesPage:
+        advanceOnClickPage = Page.Hacknet;
+        break;
+      case iTutorialSteps.HacknetNodesGoToWorldPage:
+        advanceOnClickPage = Page.City;
+        break;
+      case iTutorialSteps.WorldDescription:
+        advanceOnClickPage = Page.Documentation;
+        break;
+    }
+    flash = advanceOnClickPage;
+    if (flash === null) {
+      switch (ITutorial.currStep) {
+        case iTutorialSteps.TerminalHelp:
+        case iTutorialSteps.TerminalLs:
+        case iTutorialSteps.TerminalScan:
+        case iTutorialSteps.TerminalScanAnalyze:
+        case iTutorialSteps.TerminalScanAnalyze2:
+        case iTutorialSteps.TerminalConnect:
+        case iTutorialSteps.TerminalAnalyze:
+        case iTutorialSteps.TerminalNuke:
+        case iTutorialSteps.TerminalManualHack:
+        case iTutorialSteps.TerminalHackWeakenGrowMechanics:
+        case iTutorialSteps.TerminalHome:
+        case iTutorialSteps.TerminalNano:
+        case iTutorialSteps.TerminalFree:
+        case iTutorialSteps.TerminalRun:
+        case iTutorialSteps.TerminalTail:
+          if (currentPage !== Page.Terminal) {
+            flash = Page.Terminal;
+          }
+          break;
+        case iTutorialSteps.ScriptEditorEditAndSave:
+          if (currentPage !== Page.ScriptEditor) {
+            flash = Page.ScriptEditor;
+          }
+          break;
+        case iTutorialSteps.HacknetNodesIntroduction:
+          if (currentPage !== Page.Hacknet) {
+            flash = Page.Hacknet;
+          }
+          break;
+      }
+    }
   }
 
   const augmentationCount = Player.queuedAugmentations.length;
@@ -232,10 +271,13 @@ function computeSidebarState(): SidebarState {
     (canIPvGO ? 1024 : 0) |
     (canDarkNet ? 2048 : 0);
 
-  const fingerprint = `${flash ?? ""}|${augmentationCount}|${invitationsCount}|${programCount}|${errorCount}|${flags}`;
+  const fingerprint = `${flash ?? ""}|${
+    advanceOnClickPage ?? ""
+  }|${augmentationCount}|${invitationsCount}|${programCount}|${errorCount}|${flags}`;
 
   return {
     flash,
+    advanceOnClickPage,
     augmentationCount,
     invitationsCount,
     programCount,
@@ -258,15 +300,17 @@ function computeSidebarState(): SidebarState {
 
 export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }): React.ReactElement {
   const isSettingUpKeyBindings = useRef(false);
+  const pageRef = useRef(props.page);
+  pageRef.current = props.page;
   const rerender = useRerender();
 
-  const state = computeSidebarState();
+  const state = computeSidebarState(props.page);
   const lastFingerprintRef = useRef(state.fingerprint);
   lastFingerprintRef.current = state.fingerprint;
 
   useEffect(() => {
     const checkForUpdate = (): void => {
-      const nextFingerprint = computeSidebarState().fingerprint;
+      const nextFingerprint = computeSidebarState(pageRef.current).fingerprint;
       if (nextFingerprint !== lastFingerprintRef.current) {
         lastFingerprintRef.current = nextFingerprint;
         rerender();
@@ -274,15 +318,18 @@ export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }
     };
     const unsubscribeCycle = GameCycleEvents.subscribe(checkForUpdate);
     const unsubscribeError = ErrorState.ErrorUpdate.subscribe(checkForUpdate);
+    const unsubscribeTutorial = ITutorialEvents.subscribe(checkForUpdate);
     checkForUpdate();
     return () => {
       unsubscribeCycle();
       unsubscribeError();
+      unsubscribeTutorial();
     };
   }, [rerender]);
 
   const {
     flash,
+    advanceOnClickPage,
     augmentationCount,
     invitationsCount,
     programCount,
@@ -315,11 +362,11 @@ export const SidebarRoot = React.memo(function SidebarRoot(props: { page: Page }
       } else {
         throw new Error("Can't handle click on Page " + page);
       }
-      if (flash === page) {
+      if (advanceOnClickPage === page) {
         iTutorialNextStep();
       }
     },
-    [flash],
+    [advanceOnClickPage],
   );
 
   /**

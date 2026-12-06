@@ -12,6 +12,7 @@ import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import StorageIcon from "@mui/icons-material/Storage";
 import LocationCityIcon from "@mui/icons-material/LocationCity";
 
+import { ToastVariant } from "@enums";
 import { Player } from "@player";
 import {
   iTutorialPrevStep,
@@ -20,9 +21,43 @@ import {
   iTutorialSteps,
   iTutorialEnd,
 } from "../../InteractiveTutorial";
+import { calculateNodeCost } from "../../Hacknet/formulas/HacknetNodes";
+import { resolveScriptFilePath } from "../../Paths/ScriptFilePath";
+import { getDefaultNewScriptTemplate } from "../../ScriptEditor/ui/scriptEditorHelpers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Settings } from "../../Settings/Settings";
 import { useRerender } from "../React/hooks";
 import { DocumentationLink } from "../React/DocumentationLink";
 import { defaultNsApiPage } from "../React/Documentation";
+import { SnackbarEvents } from "../React/Snackbar";
+import { Page, Router } from "../Router";
+
+function getRequiredPageForTutorialStep(step: iTutorialSteps): Page | null {
+  switch (step) {
+    case iTutorialSteps.TerminalHelp:
+    case iTutorialSteps.TerminalLs:
+    case iTutorialSteps.TerminalScan:
+    case iTutorialSteps.TerminalScanAnalyze:
+    case iTutorialSteps.TerminalScanAnalyze2:
+    case iTutorialSteps.TerminalConnect:
+    case iTutorialSteps.TerminalAnalyze:
+    case iTutorialSteps.TerminalNuke:
+    case iTutorialSteps.TerminalManualHack:
+    case iTutorialSteps.TerminalHackWeakenGrowMechanics:
+    case iTutorialSteps.TerminalHome:
+    case iTutorialSteps.TerminalNano:
+    case iTutorialSteps.TerminalFree:
+    case iTutorialSteps.TerminalRun:
+    case iTutorialSteps.TerminalTail:
+      return Page.Terminal;
+    case iTutorialSteps.ScriptEditorEditAndSave:
+      return Page.ScriptEditor;
+    case iTutorialSteps.HacknetNodesIntroduction:
+      return Page.Hacknet;
+    default:
+      return null;
+  }
+}
 
 interface IContent {
   content: React.ReactElement;
@@ -335,7 +370,15 @@ export function InteractiveTutorialRoot(): React.ReactElement {
           <br />
           <Typography
             component="div"
-            sx={{ whiteSpace: "pre", overflowX: "auto", backgroundColor: "background.paper" }}
+            sx={{
+              whiteSpace: "pre",
+              overflowX: "auto",
+              backgroundColor: "background.paper",
+              p: 1,
+              border: "1px solid",
+              borderColor: "primary.main",
+              borderRadius: 1,
+            }}
           >
             {
               <CopyableText
@@ -492,9 +535,18 @@ export async function main(ns) {
     },
     [iTutorialSteps.HacknetNodesIntroduction as number]: {
       content: (
-        <Typography>
-          Here you can purchase new Hacknet Nodes and upgrade your existing ones. Let's purchase a new one now.
-        </Typography>
+        <>
+          <Typography>
+            Here you can purchase new Hacknet Nodes and upgrade your existing ones. Let's purchase a new one now.
+          </Typography>
+          {Player.hacknetNodes.length === 0 &&
+            !Player.canAfford(calculateNodeCost(1, Player.mults.hacknet_node_purchase_cost)) && (
+              <Typography variant="body2" sx={{ color: "warning.main", mt: 1 }}>
+                Not enough money to afford a Hacknet Node yet? Wait briefly for n00dles.js to earn $1.000k, or click{" "}
+                <b>Next</b> to continue and buy one later.
+              </Typography>
+            )}
+        </>
       ),
       canNext: true,
     },
@@ -563,15 +615,29 @@ export async function main(ns) {
               beginners of the game.
             </li>
           </ul>
-          <Typography fontWeight="fontWeightBold">
+          <Typography sx={{ fontWeight: 700, mt: 1 }}>
             This documentation page is the best place to get up-to-date information, especially when you get stuck. If
             you have a question and cannot find the answer here, please ask us on Discord.
           </Typography>
-          <br />
-          <Typography sx={{ color: "warning.main" }}>
+          <Typography sx={{ color: "warning.main", mt: 0.75 }}>
             The documentation at readthedocs is outdated and unmaintained. Do not use them!
           </Typography>
-          <br />
+          <Typography sx={{ fontWeight: 700, color: "primary.main", mt: 1 }}>
+            What to do next (first 15 minutes):
+          </Typography>
+          <ul style={{ marginTop: 4, marginBottom: 8 }}>
+            <li>
+              Upgrade <code>n00dles.js</code> with <code>ns.weaken()</code> &amp; <code>ns.grow()</code> (read{" "}
+              <code>cat hackers-starting-handbook.lit</code>).
+            </li>
+            <li>
+              Open <b>Milestones</b> in the sidebar for your first target (<code>CSEC</code>).
+            </li>
+            <li>
+              Train free CS at <b>City &rarr; Rothman University</b>; unlock port openers via <b>Create Program</b> or a{" "}
+              <b>$200k TOR router</b> (<b>City &rarr; Alpha Enterprises</b>).
+            </li>
+          </ul>
           That's the end of the tutorial. Hope you enjoy the game!
         </Typography>
       ),
@@ -592,6 +658,56 @@ export async function main(ns) {
   if (content === undefined) {
     throw new Error(`Invalid step in the tutorial: ${step}`);
   }
+  const currentPage = Router.page();
+  const requiredPage = getRequiredPageForTutorialStep(step);
+  const showPageDriftRecovery =
+    ITutorial.isRunning && currentPage !== Page.LoadingScreen && requiredPage !== null && currentPage !== requiredPage;
+
+  const openTutorialScript = (): void => {
+    const scriptPath = resolveScriptFilePath(tutorialScriptName);
+    if (!scriptPath) return;
+    const existing = Player.getHomeComputer().scripts.get(scriptPath);
+    const initialContent = existing ? existing.content : getDefaultNewScriptTemplate(scriptPath);
+    Router.toPage(Page.ScriptEditor, {
+      files: new Map([[scriptPath, initialContent]]),
+      options: { vim: Settings.MonacoDefaultToVim, hostname: SpecialServers.Home },
+    });
+  };
+
+  const handleRecoverPage = (): void => {
+    if (requiredPage === Page.ScriptEditor) {
+      openTutorialScript();
+    } else if (requiredPage === Page.Terminal) {
+      Router.toPage(Page.Terminal);
+    } else if (requiredPage === Page.Hacknet) {
+      Router.toPage(Page.Hacknet);
+    }
+  };
+
+  const recoverButtonLabel =
+    requiredPage === Page.ScriptEditor
+      ? `Open ${tutorialScriptName} in Script Editor`
+      : requiredPage === Page.Terminal
+      ? "Go to Terminal"
+      : requiredPage === Page.Hacknet
+      ? "Go to Hacknet"
+      : "";
+
+  const handleFinishTutorial = (goToTerminal: boolean): void => {
+    const isFinalStep = step === iTutorialSteps.DocumentationInfo;
+    iTutorialEnd();
+    if (isFinalStep) {
+      SnackbarEvents.emit(
+        "Added hackers-starting-handbook.lit to 'home' — check Milestones next.",
+        ToastVariant.SUCCESS,
+        4500,
+      );
+    }
+    if (goToTerminal) {
+      Router.toPage(Page.Terminal);
+    }
+  };
+
   const isCompactStep = step === iTutorialSteps.ScriptEditorEditAndSave || step === iTutorialSteps.WorldDescription;
   const canAdvance = content.canNext || Boolean(ITutorial.stepIsDone[step]);
   return (
@@ -610,6 +726,24 @@ export async function main(ns) {
         <Typography variant="caption" color="secondary" sx={{ display: "block", mb: 1 }}>
           Step {step + 1} / {iTutorialSteps.End}
         </Typography>
+      )}
+      {showPageDriftRecovery && recoverButtonLabel && (
+        <Box
+          sx={{
+            mb: 1.5,
+            p: 1.25,
+            border: "1px solid",
+            borderColor: "warning.main",
+            borderRadius: 1,
+          }}
+        >
+          <Typography variant="body2" sx={{ color: "warning.main", mb: 1 }}>
+            This step takes place in <b>{requiredPage}</b>.
+          </Typography>
+          <Button size="small" color="warning" onClick={handleRecoverPage}>
+            {recoverButtonLabel}
+          </Button>
+        </Box>
       )}
       {content.content}
       {step !== iTutorialSteps.DocumentationInfo && !canAdvance && (
@@ -632,9 +766,12 @@ export async function main(ns) {
             )}
           </>
         )}
-        <Button onClick={iTutorialEnd}>
+        <Button onClick={() => handleFinishTutorial(false)}>
           {step !== iTutorialSteps.DocumentationInfo ? "Exit Tutorial" : "Finish Tutorial"}
         </Button>
+        {step === iTutorialSteps.DocumentationInfo && (
+          <Button onClick={() => handleFinishTutorial(true)}>Finish &amp; Go to Terminal</Button>
+        )}
       </Box>
     </Paper>
   );
