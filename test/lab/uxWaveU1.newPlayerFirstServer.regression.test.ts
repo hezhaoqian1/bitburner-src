@@ -340,8 +340,13 @@ describe("Wave U1 — New-Player Onboarding & First-Server UX Polish", () => {
     act(() => {
       ReactDOM.render(withTheme(React.createElement(InteractiveTutorialRoot)), host);
     });
+    const moreTipsBtn = host.querySelector<HTMLButtonElement>('button[data-testid="tutorial-details-toggle"]');
+    expect(moreTipsBtn).not.toBeNull();
+    act(() => {
+      moreTipsBtn?.click();
+    });
     expect(host.textContent).toContain("-t");
-    expect(host.textContent).toContain("Once you finish the tutorial");
+    expect(host.textContent).toMatch(/finish(ing)? the tutorial/i);
     expect(host.textContent).toContain("cat hackers-starting-handbook.lit");
   });
 });
