@@ -52,11 +52,10 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
   function onDragEnd(result: DropResult): void {
     // Dropped outside of the list
     if (!result.destination) return;
-    reorder(
-      scripts,
-      filteredScripts[result.source.index].originalIndex,
-      filteredScripts[result.destination.index].originalIndex,
-    );
+    const sourceItem = filteredScripts[result.source.index];
+    const destItem = filteredScripts[result.destination.index];
+    if (!sourceItem || !destItem) return;
+    reorder(scripts, sourceItem.originalIndex, destItem.originalIndex);
     rerender();
   }
 
