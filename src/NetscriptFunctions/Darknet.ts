@@ -501,6 +501,15 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
         }));
       }
       const server = serverCheck.server;
+      if (server.hostname !== SpecialServers.DarkWeb && !(server.maxRam > 0)) {
+        logger(ctx)(`${server.hostname} is frozen or offline.`);
+        return helpers.netscriptDelay(ctx, 100).then(() => ({
+          success: false,
+          code: ResponseCodeEnum.ServiceUnavailable,
+          message: GenericResponseMessage.ServiceUnavailable,
+          logs: [],
+        }));
+      }
       const { durationMs: networkDelay } = getHeartbleedDuration(
         server,
         ctx.workerScript.scriptRef.threads,
@@ -540,13 +549,22 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
             logs: [],
           };
         }
+        const refreshedServer = serverCheck.server;
+        if (refreshedServer.hostname !== SpecialServers.DarkWeb && !(refreshedServer.maxRam > 0)) {
+          logger(ctx)(`${refreshedServer.hostname} is frozen or offline.`);
+          return {
+            success: false,
+            code: ResponseCodeEnum.ServiceUnavailable,
+            message: GenericResponseMessage.ServiceUnavailable,
+            logs: [],
+          };
+        }
         const safeCharisma =
           Number.isFinite(Player.skills.charisma) && Player.skills.charisma >= 0 ? Player.skills.charisma : 0;
         const rawXpGained = Player.mults.charisma_exp * 50 * ((500 + safeCharisma) / 500);
         const xpGained = Number.isFinite(rawXpGained) && rawXpGained > 0 ? rawXpGained : 0;
         Player.gainCharismaExp(xpGained);
 
-        const refreshedServer = serverCheck.server;
         const { totalLogs, bonusLogs } = getHeartbleedLogCaptureCount(refreshedServer, options.logsToCapture);
         const capturedLogs = getServerLogs(refreshedServer, totalLogs, options.peek);
         const extraExtracted = Math.max(0, capturedLogs.length - options.logsToCapture);
