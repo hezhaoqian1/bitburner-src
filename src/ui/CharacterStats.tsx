@@ -20,7 +20,10 @@ import { StatsTable } from "./React/StatsTable";
 import { useRerender } from "./React/hooks";
 import { getMaxRep } from "../Go/effects/effect";
 import { canAccessBitNodeFeature, getBitNodeLevel, knowAboutBitverse } from "../BitNode/BitNodeUtils";
+import { getTotalOwnedSourceFileLevels } from "../BitNode/bitnodeGuidance";
 import { hasDarknetAccess } from "../DarkNet/api/DarknetEngineApi";
+import { formatSourceFileBadge, getActiveBitNodeOptionLabels } from "../SourceFile/sourceFileEffects";
+import { Page, Router } from "./Router";
 
 function formatSafePlaytime(ms: number): string {
   return Number.isFinite(ms) && ms >= 0 ? convertTimeMsToTimeElapsedString(ms) : "Unknown";
@@ -49,6 +52,11 @@ function buildCharacterStatsSignature(moneyOpen: boolean, employersOpen: boolean
   for (const [n, lvl] of Player.bitNodeOptions.sourceFileOverrides) {
     sfSig += `${n}:${lvl};`;
   }
+  const bnOpts = Player.bitNodeOptions;
+  sfSig +=
+    `/${bnOpts.restrictHomePCUpgrade ? 1 : 0}${bnOpts.disableGang ? 1 : 0}${bnOpts.disableCorporation ? 1 : 0}` +
+    `${bnOpts.disableBladeburner ? 1 : 0}${bnOpts.disable4SData ? 1 : 0}${bnOpts.disableHacknetServer ? 1 : 0}` +
+    `${bnOpts.disableSleeveExpAndAugmentation ? 1 : 0}:${bnOpts.intelligenceOverride ?? ""}`;
 
   let multsSig = "";
   for (const val of Object.values(Player.mults)) {
@@ -201,16 +209,59 @@ function MultiplierTable(props: MultTableProps): React.ReactElement {
 }
 
 function CurrentBitNode(): React.ReactElement {
-  if (knowAboutBitverse()) {
+  const ownedSfs = Array.from(Player.sourceFiles.entries())
+    .filter(([, lvl]) => Number.isFinite(lvl) && lvl > 0)
+    .sort((a, b) => a[0] - b[0]);
+  if (knowAboutBitverse() || ownedSfs.length > 0) {
     const bn = BitNodes["BitNode" + Player.bitNodeN];
     if (!bn) {
       return <></>;
     }
+    const sfBadges = ownedSfs.map(([n, lvl]) => formatSourceFileBadge(n, lvl, Player.activeSourceFileLvl(n)));
+    const hasOverride = ownedSfs.some(([n, lvl]) => Player.activeSourceFileLvl(n) < lvl);
+    const activeOptionLabels = getActiveBitNodeOptionLabels(Player.bitNodeOptions);
+    const showEarlyFlumeTip = getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2;
+
     return (
       <Paper sx={{ mb: 1, p: 1 }}>
         <Typography variant="h5">
           BitNode {Player.bitNodeN}: {bn.name} (Level {getBitNodeLevel()})
         </Typography>
+        <Box
+          data-testid="stats-source-files-strip"
+          sx={{
+            mt: 1,
+            mb: 1.5,
+            pl: 1.5,
+            py: 0.5,
+            borderLeft: "2px solid",
+            borderColor: hasOverride || activeOptionLabels.length > 0 ? "warning.main" : "success.main",
+          }}
+        >
+          <Box
+            sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1 }}
+          >
+            <Typography variant="body2">
+              <Box component="span" sx={{ color: hasOverride ? "warning.main" : "success.main", fontWeight: 700 }}>
+                Source-Files:
+              </Box>{" "}
+              {sfBadges.length > 0 ? sfBadges.join(", ") : "None owned yet"}
+            </Typography>
+            <Button size="small" onClick={() => Router.toPage(Page.Augmentations)}>
+              View Source-Files
+            </Button>
+          </Box>
+          {activeOptionLabels.length > 0 && (
+            <Typography variant="body2" sx={{ color: "warning.main", mt: 0.25 }}>
+              Active BitNode options: {activeOptionLabels.join(", ")}
+            </Typography>
+          )}
+          {showEarlyFlumeTip && (
+            <Typography variant="body2" color="secondary" sx={{ mt: 0.25 }}>
+              Need a different BitNode? Craft b1t_flum3.exe (Create Program, 15s) to return to the BitVerse.
+            </Typography>
+          )}
+        </Box>
         <Typography component="div" sx={{ whiteSpace: "pre-wrap", overflowWrap: "break-word" }}>
           {bn.info}
         </Typography>
@@ -751,7 +802,13 @@ export function CharacterStats(): React.ReactElement {
       {canAccessBitNodeFeature(5) && (
         <Paper sx={{ p: 1, mb: 1 }}>
           <Typography variant="h5">BitNode Multipliers</Typography>
-          <BitNodeMultipliersDisplay n={Player.bitNodeN} hideMultsIfCannotAccessFeature={true} />
+          {Player.bitNodeN === 1 ? (
+            <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+              Standard 100% multipliers (no BitNode penalties in BitNode-1).
+            </Typography>
+          ) : (
+            <BitNodeMultipliersDisplay n={Player.bitNodeN} hideMultsIfCannotAccessFeature={true} />
+          )}
         </Paper>
       )}
 

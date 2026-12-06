@@ -1,6 +1,7 @@
 import { AugmentationName, CityName, CompletedProgramName, FactionName, LiteratureName, CompanyName } from "@enums";
 import { Augmentations } from "./Augmentation/Augmentations";
-import { initBitNodeMultipliers } from "./BitNode/BitNode";
+import { BitNodes, initBitNodeMultipliers } from "./BitNode/BitNode";
+import { getTotalOwnedSourceFileLevels } from "./BitNode/bitnodeGuidance";
 import { Companies } from "./Company/Companies";
 import { resetBladeburnerPromise } from "./Bladeburner/Bladeburner";
 import { resetCorporationPromise } from "./Corporation/Corporation";
@@ -32,7 +33,8 @@ import { initCircadianModulator } from "./Augmentation/Augmentations";
 import { Go } from "./Go/Go";
 import { calculateExp } from "./PersonObjects/formulas/skill";
 import { currentNodeMults } from "./BitNode/BitNodeMultipliers";
-import { canAccessBitNodeFeature } from "./BitNode/BitNodeUtils";
+import { canAccessBitNodeFeature, getBitNodeLevel } from "./BitNode/BitNodeUtils";
+import { formatSourceFileBadge } from "./SourceFile/sourceFileEffects";
 import { clearPendingUIShareJobs } from "./NetworkShare/Share";
 import { getDarkscapeNavigator, prestigeDarknetState } from "./DarkNet/api/DarknetEngineApi";
 import { CodingContractEventEmitter } from "./CodingContract/CodingContractEventEmitter";
@@ -127,6 +129,41 @@ function printPostResetSummary(
   Terminal.print(
     "Quick start: run scripts against 'n00dles' (or study Computer Science for free at City -> Rothman University) to level Hacking fast, then check Factions / Milestones.",
   );
+}
+
+function printPostBitNodeSummary(isFlume: boolean, homeComp: { scripts: { size: number }; maxRam: number }): void {
+  const bn = BitNodes["BitNode" + Player.bitNodeN];
+  const bnLabel = bn ? `BitNode-${Player.bitNodeN}: ${bn.name}` : `BitNode-${Player.bitNodeN}`;
+  Terminal.print(`Entered ${bnLabel} (Level ${getBitNodeLevel()})${isFlume ? " via b1t_flum3.exe" : ""}.`);
+
+  const ownedSfs = Array.from(Player.sourceFiles.entries())
+    .filter(([, lvl]) => Number.isFinite(lvl) && lvl > 0)
+    .sort((a, b) => a[0] - b[0]);
+  if (ownedSfs.length > 0) {
+    const shown = ownedSfs.slice(0, 6).map(([n, lvl]) => formatSourceFileBadge(n, lvl, Player.activeSourceFileLvl(n)));
+    const extra = ownedSfs.length > 6 ? ` (+${ownedSfs.length - 6} more)` : "";
+    Terminal.print(
+      `Source-Files: ${shown.join(", ")}${extra} — view active effects on Augmentations -> Source Files or Stats.`,
+    );
+  }
+
+  const scriptCount = homeComp.scripts.size;
+  const homeRamStr = formatResetRam(homeComp.maxRam);
+  const earlyFlumeTip =
+    getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2
+      ? " Need a different BitNode? Craft 'b1t_flum3.exe' (Create Program, 15s)."
+      : "";
+  if (scriptCount > 0) {
+    Terminal.print(
+      `Kept ${scriptCount} script${
+        scriptCount === 1 ? "" : "s"
+      } and ${homeRamStr} RAM on home (scripts stop on BitNode entry). Type 'ls' to view them.${earlyFlumeTip}`,
+    );
+  } else {
+    Terminal.print(
+      `Started with ${homeRamStr} RAM on home. Run 'nano' to write a starter script or hack 'n00dles' to get started.${earlyFlumeTip}`,
+    );
+  }
 }
 
 // Prestige by purchasing augmentation
@@ -459,6 +496,7 @@ export function prestigeSourceFile(isFlume: boolean): void {
   resetPostResetBannerDismissal();
 
   setInitialExpForPlayer();
+  printPostBitNodeSummary(isFlume, homeComp);
 
   if (!isFlume && Player.sourceFiles.size === 1 && Player.sourceFileLvl(1) === 1) {
     delayedDialog(
