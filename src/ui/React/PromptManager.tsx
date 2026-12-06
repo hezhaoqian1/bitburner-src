@@ -10,15 +10,18 @@ import Tooltip from "@mui/material/Tooltip";
 import MenuItem from "@mui/material/MenuItem";
 import { KEY } from "../../utils/KeyboardEventKey";
 import { Terminal } from "../../Terminal";
+import { TerminalPromptResetEvents } from "../../Terminal/TerminalEvents";
 
 export const PromptEvent = new EventEmitter<[Prompt]>();
 export const PromptCancelEvent = new EventEmitter<[number]>();
+export const PromptDismissEvent = new EventEmitter<[symbol]>();
 
 interface Prompt {
   txt: string;
   options?: { type?: string; choices?: string[] };
   resolve: (result: boolean | string) => void;
   pid?: number;
+  dismissToken?: symbol;
 }
 
 function resolvePromptWithDefaultValue(currentPrompt: Prompt): void {
@@ -50,6 +53,30 @@ export function PromptManager({ hidden }: { hidden: boolean }): React.ReactEleme
         promptRef.current = null;
         setPrompt(null);
       }
+    });
+  }, []);
+
+  useEffect(() => {
+    return PromptDismissEvent.subscribe((token: symbol) => {
+      if (promptRef.current && promptRef.current.dismissToken === token) {
+        promptRef.current = null;
+        setPrompt(null);
+        Terminal.nsPromptApiOpen = false;
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return TerminalPromptResetEvents.subscribe(() => {
+      const current = promptRef.current;
+      if (current === null) {
+        Terminal.nsPromptApiOpen = false;
+        return;
+      }
+      promptRef.current = null;
+      setPrompt(null);
+      Terminal.nsPromptApiOpen = false;
+      resolvePromptWithDefaultValue(current);
     });
   }, []);
 

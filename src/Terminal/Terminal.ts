@@ -1,7 +1,7 @@
 import { Output, Link, RawOutput } from "./OutputTypes";
 import { Player } from "@player";
 import type { BaseServer } from "../Server/BaseServer";
-import { TerminalEvents, TerminalClearEvents } from "./TerminalEvents";
+import { TerminalEvents, TerminalClearEvents, TerminalPromptResetEvents } from "./TerminalEvents";
 import { type TerminalAction, Cancellation } from "./TerminalAction";
 
 import { TextFile } from "../TextFile";
@@ -381,6 +381,8 @@ export class Terminal {
     this.action = null;
     this.contractOpen = false;
     this.contractPromptToken += 1;
+    this.nsPromptApiOpen = false;
+    TerminalPromptResetEvents.emit();
     this.clear();
   }
 
@@ -391,6 +393,7 @@ export class Terminal {
     this.contractOpen = false;
     this.contractPromptToken += 1;
     this.nsPromptApiOpen = false;
+    TerminalPromptResetEvents.emit();
     this.currDir = root;
     this.commandHistory = Array.isArray(commandHistory)
       ? commandHistory.filter((cmd): cmd is string => typeof cmd === "string")
