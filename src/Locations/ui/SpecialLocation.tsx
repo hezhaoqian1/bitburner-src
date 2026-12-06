@@ -207,14 +207,34 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
       return SpecialLocationHint(6);
     }
     const text = Player.bladeburner ? "Enter Bladeburner Headquarters" : "Apply to Bladeburner Division";
+    const combatStats: [string, number][] = [
+      ["Strength", Player.skills.strength],
+      ["Defense", Player.skills.defense],
+      ["Dexterity", Player.skills.dexterity],
+      ["Agility", Player.skills.agility],
+    ];
+    const missingStats = combatStats
+      .map(([label, raw]): [string, number] => [label, Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0])
+      .filter(([, val]) => val < 100);
     return (
       <>
         <br />
         <Button onClick={handleBladeburner}>{text}</Button>
         {!Player.bladeburner && (
-          <Typography variant="body2" color="secondary" sx={{ mt: 0.75 }}>
-            Requires 100 in all combat stats (Strength, Defense, Dexterity, Agility).
-          </Typography>
+          <>
+            <Typography variant="body2" color="secondary" sx={{ mt: 0.75 }}>
+              Requires 100 in all combat stats (Strength, Defense, Dexterity, Agility).
+            </Typography>
+            <Typography
+              data-testid="nsa-combat-progress"
+              variant="body2"
+              sx={{ mt: 0.25, color: missingStats.length > 0 ? "warning.main" : "success.main" }}
+            >
+              {missingStats.length > 0
+                ? `Missing: ${missingStats.map(([label, val]) => `${label} ${val}/100`).join(", ")}`
+                : "Combat stats ready (100+ in all 4)."}
+            </Typography>
+          </>
         )}
       </>
     );
@@ -385,10 +405,18 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
       );
     }
 
-    if (
-      Player.augmentations.filter((a) => a.name !== AugmentationName.NeuroFluxGovernor).length > 0 ||
-      Player.queuedAugmentations.filter((a) => a.name !== AugmentationName.NeuroFluxGovernor).length > 0
-    ) {
+    const installedBlockers = Player.augmentations.filter((a) => a.name !== AugmentationName.NeuroFluxGovernor).length;
+    const queuedBlockers = Player.queuedAugmentations.filter(
+      (a) => a.name !== AugmentationName.NeuroFluxGovernor,
+    ).length;
+    if (installedBlockers > 0 || queuedBlockers > 0) {
+      const blockerParts: string[] = [];
+      if (installedBlockers > 0) {
+        blockerParts.push(`${installedBlockers} installed`);
+      }
+      if (queuedBlockers > 0) {
+        blockerParts.push(`${queuedBlockers} queued`);
+      }
       return (
         <>
           <Typography>
@@ -397,6 +425,19 @@ export function SpecialLocation(props: SpecialLocationProps): React.ReactElement
               have!
             </i>
           </Typography>
+          <Box
+            data-testid="cotmg-blocked-hint"
+            sx={{ mt: 1.5, pl: 1.5, borderLeft: "2px solid", borderColor: "secondary.main" }}
+          >
+            <Typography variant="body2" color="secondary">
+              Blocked by non-NeuroFlux Augmentations: {blockerParts.join(" and ")}.
+            </Typography>
+            <Typography variant="body2" color="secondary" sx={{ mt: 0.25 }}>
+              Soft Reset keeps installed Augmentations — to accept Stanek&apos;s Gift, enter a new BitNode
+              {knowAboutBitverse() ? " (or use b1t_flum3.exe)" : ""} and visit here before installing or queuing any
+              non-NeuroFlux Augmentations.
+            </Typography>
+          </Box>
         </>
       );
     }

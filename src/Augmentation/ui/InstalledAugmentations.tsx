@@ -17,8 +17,16 @@ import { Settings } from "../../Settings/Settings";
 import { Player } from "@player";
 import { Augmentations } from "../Augmentations";
 import { AugmentationName } from "@enums";
+import { romanNumeralEncoder } from "../../DarkNet/utils/romanNumeral";
 import { useRerender } from "../../ui/React/hooks";
 import type { PlayerOwnedAugmentation } from "../PlayerOwnedAugmentation";
+
+function formatInstalledAugName(aug: PlayerOwnedAugmentation): string {
+  if (aug.name === AugmentationName.TheThread && Number.isInteger(aug.level) && aug.level >= 1) {
+    return `${aug.name} ${romanNumeralEncoder(aug.level)}`;
+  }
+  return aug.name;
+}
 
 export function buildInstalledAugmentationsSignature(): string {
   let sig = "";
@@ -57,7 +65,7 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
   const isAcquisitionTime = activeOrder === OwnedAugmentationsOrderSetting.AcquisitionTime;
 
   const filteredSourceAugs = useMemo(() => {
-    const lowerFilter = filterText.toLowerCase();
+    const lowerFilter = filterText.trim().toLowerCase();
     const filtered = sourceAugs.filter((aug) => {
       if (lowerFilter === "") {
         return true;
@@ -65,7 +73,7 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
       const augData = Augmentations[aug.name];
       const infoText = typeof augData.info === "string" ? augData.info : "";
       return (
-        augData.name.toLowerCase().includes(lowerFilter) ||
+        formatInstalledAugName(aug).toLowerCase().includes(lowerFilter) ||
         infoText.toLowerCase().includes(lowerFilter) ||
         augData.stats.toLowerCase().includes(lowerFilter)
       );
@@ -93,14 +101,27 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
     fontWeight: "bold",
   };
 
-  const activeSelectedAug = selectedAug && sourceAugs.includes(selectedAug) ? selectedAug : sourceAugs[0];
-  let selectedAugDetail;
-  if (activeSelectedAug && Augmentations[activeSelectedAug.name]) {
+  const isFiltering = filterText.trim().length > 0;
+  const activeSelectedAug =
+    selectedAug && filteredSourceAugs.includes(selectedAug) ? selectedAug : filteredSourceAugs[0];
+  let selectedAugDetail: React.ReactElement | undefined;
+  if (filteredSourceAugs.length === 0 && isFiltering) {
+    selectedAugDetail = (
+      <Box sx={{ m: 2 }}>
+        <Typography color="secondary" sx={{ mb: 1 }}>
+          No installed augmentations match &quot;{filterText}&quot;.
+        </Typography>
+        <Button size="small" onClick={() => setFilterText("")}>
+          Clear
+        </Button>
+      </Box>
+    );
+  } else if (activeSelectedAug && Augmentations[activeSelectedAug.name]) {
     const aug = Augmentations[activeSelectedAug.name];
     selectedAugDetail = (
       <Box sx={{ m: 1 }}>
         <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          {activeSelectedAug.name}
+          {formatInstalledAugName(activeSelectedAug)}
         </Typography>
         <Typography sx={{ maxHeight: 350, overflowY: "auto", whiteSpace: "pre-wrap" }}>
           {typeof aug.info === "string" ? <span>{aug.info}</span> : aug.info}
@@ -149,10 +170,15 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
               }}
               InputProps={{ startAdornment: <Search /> }}
             />
+            {isFiltering && (
+              <Typography variant="body2" color="secondary" sx={{ px: 1, py: 0.5 }}>
+                Showing {filteredSourceAugs.length} of {sourceAugs.length}
+              </Typography>
+            )}
             <List sx={{ height: 400, overflowY: "auto", borderRight: `1px solid ${Settings.theme.welllight}` }}>
-              {filteredSourceAugs.map((k, i) => (
-                <ListItemButton key={i + 1} onClick={() => setSelectedAug(k)} selected={activeSelectedAug === k}>
-                  <Typography>{k.name}</Typography>
+              {filteredSourceAugs.map((k) => (
+                <ListItemButton key={k.name} onClick={() => setSelectedAug(k)} selected={activeSelectedAug === k}>
+                  <Typography>{formatInstalledAugName(k)}</Typography>
                 </ListItemButton>
               ))}
             </List>

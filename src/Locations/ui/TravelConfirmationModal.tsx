@@ -2,6 +2,7 @@ import React from "react";
 import { CONSTANTS } from "../../Constants";
 import { Money } from "../../ui/React/Money";
 import { Modal } from "../../ui/React/Modal";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 
@@ -31,12 +32,12 @@ export function TravelConfirmationModal(props: IProps): React.ReactElement {
           Augmentations.
         </Typography>
       )}
-      <br />
-      <br />
-      <Button onClick={travel}>
-        <Typography>Travel</Typography>
-      </Button>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 2 }}>
+        <Button onClick={travel}>Travel</Button>
+        <Button color="secondary" onClick={() => props.onClose()}>
+          Cancel
+        </Button>
+      </Box>
     </Modal>
   );
 }

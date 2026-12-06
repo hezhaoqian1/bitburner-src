@@ -158,7 +158,12 @@ export function SlumsLocation(): React.ReactElement {
             <Button
               key={opt.mode}
               size="small"
-              variant={sortMode === opt.mode ? "contained" : "outlined"}
+              aria-pressed={sortMode === opt.mode}
+              sx={
+                sortMode === opt.mode
+                  ? { borderColor: "primary.main", color: "primary.main", fontWeight: 700 }
+                  : undefined
+              }
               onClick={() => setSortMode(opt.mode)}
             >
               {opt.label}

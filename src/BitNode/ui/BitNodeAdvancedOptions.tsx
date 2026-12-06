@@ -19,6 +19,12 @@ import { ExpandLess, ExpandMore } from "@mui/icons-material";
 import { JSONMap } from "../../Types/Jsonable";
 import { Settings } from "../../Settings/Settings";
 import { Player } from "@player";
+import { BitNodes } from "../BitNode";
+
+function formatSfLabel(sfNumber: number): string {
+  const bn = BitNodes["BitNode" + sfNumber];
+  return bn ? `SF-${sfNumber}: ${bn.name}` : `SF-${sfNumber}`;
+}
 
 interface SourceFileButtonRowProps {
   sfNumber: number;
@@ -33,7 +39,7 @@ function SourceFileButtonRow({
   sfActiveLevel,
   callbacks,
 }: SourceFileButtonRowProps): React.ReactElement {
-  const title = `SF-${sfNumber}`;
+  const title = formatSfLabel(sfNumber);
   const [draftValue, setDraftValue] = React.useState<string>(() => String(sfActiveLevel));
 
   React.useEffect(() => {
@@ -173,7 +179,7 @@ function SourceFileOverrides({
         >
           {menuItemList.map((sfNumber) => (
             <MenuItem key={sfNumber} value={sfNumber}>
-              SF-{sfNumber}
+              {formatSfLabel(sfNumber)}
             </MenuItem>
           ))}
         </Select>
@@ -244,6 +250,21 @@ function SourceFileOverrides({
               ))}
             </tbody>
           </table>
+          {(() => {
+            const ownedEntries = [...currentSourceFiles.entries()].filter(([, lvl]) => Number.isFinite(lvl) && lvl > 0);
+            const allZero =
+              ownedEntries.length > 0 && ownedEntries.every(([sf, lvl]) => (sourceFileOverrides.get(sf) ?? lvl) <= 0);
+            return allZero ? (
+              <Typography
+                data-testid="adv-options-all-sf-zero-warning"
+                variant="body2"
+                sx={{ color: "warning.main", mt: 1 }}
+              >
+                Warning: Setting all owned Source-Files to active level 0 disables crafting b1t_flum3.exe until you earn
+                or restore an active Source-File.
+              </Typography>
+            ) : null;
+          })()}
           <br />
         </>
       )}
@@ -413,6 +434,32 @@ export function BitNodeAdvancedOptions({
     [currentSourceFiles],
   );
 
+  const showDisableGang = getSfLevel(2) > 0 || targetBitNode === 2 || bitNodeBooleanOptions.disableGang;
+  const showDisableCorp = getSfLevel(3) > 0 || targetBitNode === 3 || bitNodeBooleanOptions.disableCorporation;
+  const showDisableBladeburner =
+    getSfLevel(6) > 0 ||
+    getSfLevel(7) > 0 ||
+    targetBitNode === 6 ||
+    targetBitNode === 7 ||
+    bitNodeBooleanOptions.disableBladeburner;
+  const showDisableHacknetServer =
+    getSfLevel(9) > 0 || targetBitNode === 9 || bitNodeBooleanOptions.disableHacknetServer;
+  const showDisableSleeve =
+    getSfLevel(10) > 0 || targetBitNode === 10 || bitNodeBooleanOptions.disableSleeveExpAndAugmentation;
+
+  let activeOptionsCount = 0;
+  for (const val of Object.values(bitNodeBooleanOptions)) {
+    if (val) activeOptionsCount++;
+  }
+  if (intelligenceOverride !== undefined) {
+    activeOptionsCount++;
+  }
+  for (const [sfNum, overriddenLvl] of sourceFileOverrides.entries()) {
+    if (overriddenLvl < getSfLevel(sfNum)) {
+      activeOptionsCount++;
+    }
+  }
+
   return (
     <Box component={Paper} sx={{ mt: 1, p: 1 }}>
       <ListItemButton
@@ -421,7 +468,18 @@ export function BitNodeAdvancedOptions({
         onClick={() => setOpen((old) => !old)}
         sx={{ padding: "4px 8px" }}
       >
-        <ListItemText primary={<Typography variant="h6">Advanced options</Typography>} />
+        <ListItemText
+          primary={
+            <Typography variant="h6">
+              Advanced options
+              {activeOptionsCount > 0 && (
+                <Box component="span" sx={{ ml: 1, fontSize: "0.75em", color: "warning.main", fontWeight: 700 }}>
+                  ({activeOptionsCount} active)
+                </Box>
+              )}
+            </Typography>
+          }
+        />
         {open ? <ExpandLess color="primary" /> : <ExpandMore color="primary" />}
       </ListItemButton>
       <Collapse in={open}>
@@ -439,33 +497,36 @@ export function BitNodeAdvancedOptions({
             text="Restrict max RAM and core of Home PC"
             tooltip="The home computer's maximum RAM and number of cores are lower than normal. Max RAM: 128GB. Max core: 1."
           />
-          <OptionSwitch
-            disabled={getSfLevel(2) === 0 && targetBitNode !== 2}
-            checked={bitNodeBooleanOptions.disableGang}
-            onChange={(value) => {
-              callbacks.setBooleanOption("disableGang", value);
-            }}
-            text="Disable Gang"
-            tooltip="Disable Gang, regardless of BitNode and SF level"
-          />
-          <OptionSwitch
-            disabled={getSfLevel(3) === 0 && targetBitNode !== 3}
-            checked={bitNodeBooleanOptions.disableCorporation}
-            onChange={(value) => {
-              callbacks.setBooleanOption("disableCorporation", value);
-            }}
-            text="Disable Corporation"
-            tooltip="Disable Corporation, regardless of BitNode and SF level"
-          />
-          <OptionSwitch
-            disabled={getSfLevel(6) === 0 && getSfLevel(7) === 0 && targetBitNode !== 6 && targetBitNode !== 7}
-            checked={bitNodeBooleanOptions.disableBladeburner}
-            onChange={(value) => {
-              callbacks.setBooleanOption("disableBladeburner", value);
-            }}
-            text="Disable Bladeburner"
-            tooltip="Disable Bladeburner, regardless of BitNode and SF level"
-          />
+          {showDisableGang && (
+            <OptionSwitch
+              checked={bitNodeBooleanOptions.disableGang}
+              onChange={(value) => {
+                callbacks.setBooleanOption("disableGang", value);
+              }}
+              text="Disable Gang"
+              tooltip="Disable Gang, regardless of BitNode and SF level"
+            />
+          )}
+          {showDisableCorp && (
+            <OptionSwitch
+              checked={bitNodeBooleanOptions.disableCorporation}
+              onChange={(value) => {
+                callbacks.setBooleanOption("disableCorporation", value);
+              }}
+              text="Disable Corporation"
+              tooltip="Disable Corporation, regardless of BitNode and SF level"
+            />
+          )}
+          {showDisableBladeburner && (
+            <OptionSwitch
+              checked={bitNodeBooleanOptions.disableBladeburner}
+              onChange={(value) => {
+                callbacks.setBooleanOption("disableBladeburner", value);
+              }}
+              text="Disable Bladeburner"
+              tooltip="Disable Bladeburner, regardless of BitNode and SF level"
+            />
+          )}
           <OptionSwitch
             checked={bitNodeBooleanOptions.disable4SData}
             onChange={(value) => {
@@ -474,24 +535,26 @@ export function BitNodeAdvancedOptions({
             text="Disable 4S Market Data"
             tooltip="Disable 4S Market Data, regardless of BitNode and SF level"
           />
-          <OptionSwitch
-            disabled={getSfLevel(9) === 0 && targetBitNode !== 9}
-            checked={bitNodeBooleanOptions.disableHacknetServer}
-            onChange={(value) => {
-              callbacks.setBooleanOption("disableHacknetServer", value);
-            }}
-            text="Disable Hacknet Server"
-            tooltip="Disable Hacknet Server, regardless of BitNode and SF level. Hacknet Node is re-enabled in place of Hacknet Server."
-          />
-          <OptionSwitch
-            disabled={getSfLevel(10) === 0 && targetBitNode !== 10}
-            checked={bitNodeBooleanOptions.disableSleeveExpAndAugmentation}
-            onChange={(value) => {
-              callbacks.setBooleanOption("disableSleeveExpAndAugmentation", value);
-            }}
-            text="Disable Sleeves' experience and augmentation"
-            tooltip="Sleeves cannot gain experience or install augmentations"
-          />
+          {showDisableHacknetServer && (
+            <OptionSwitch
+              checked={bitNodeBooleanOptions.disableHacknetServer}
+              onChange={(value) => {
+                callbacks.setBooleanOption("disableHacknetServer", value);
+              }}
+              text="Disable Hacknet Server"
+              tooltip="Disable Hacknet Server, regardless of BitNode and SF level. Hacknet Node is re-enabled in place of Hacknet Server."
+            />
+          )}
+          {showDisableSleeve && (
+            <OptionSwitch
+              checked={bitNodeBooleanOptions.disableSleeveExpAndAugmentation}
+              onChange={(value) => {
+                callbacks.setBooleanOption("disableSleeveExpAndAugmentation", value);
+              }}
+              text="Disable Sleeves' experience and augmentation"
+              tooltip="Sleeves cannot gain experience or install augmentations"
+            />
+          )}
           {Player.skills.intelligence > 0 && (
             <IntelligenceOverride intelligenceOverride={intelligenceOverride} callbacks={callbacks} />
           )}
