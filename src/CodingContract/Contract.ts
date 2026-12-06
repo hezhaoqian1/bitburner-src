@@ -4,7 +4,7 @@ import { CodingContractTypes } from "./ContractTypes";
 import { type IReviverValue } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { ContractFilePath, resolveContractFilePath } from "../Paths/ContractFilePath";
-import { assertObject, isObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 import type { Result } from "@nsdefs";
 import { CodingContractEventEmitter } from "./CodingContractEventEmitter";
 
@@ -60,96 +60,202 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isFiniteNumberArray(value: unknown): value is number[] {
-  return Array.isArray(value) && value.length > 0 && value.every(isFiniteNumber);
+function isSafeIntInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
-function isRectangularNumberMatrix(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length === 0) {
+function isFiniteNumberArray(value: unknown, maxLength: number): value is number[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= maxLength && value.every(isFiniteNumber);
+}
+
+function isSafeIntArrayInRange(value: unknown, min: number, max: number, maxLength: number): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    value.every((entry: unknown) => isSafeIntInRange(entry, min, max))
+  );
+}
+
+function isRectangularNumberMatrix(value: unknown, maxRows: number, maxCols: number, maxCells: number): boolean {
+  if (!Array.isArray(value) || value.length === 0 || value.length > maxRows) {
     return false;
   }
   const firstRow: unknown = value[0];
-  if (!isFiniteNumberArray(firstRow)) {
+  if (!isFiniteNumberArray(firstRow, maxCols)) {
     return false;
   }
   const width = firstRow.length;
+  if (value.length * width > maxCells) {
+    return false;
+  }
   for (let i = 1; i < value.length; ++i) {
     const row: unknown = value[i];
-    if (!isFiniteNumberArray(row) || row.length !== width) {
+    if (!isFiniteNumberArray(row, maxCols) || row.length !== width) {
       return false;
     }
   }
   return true;
 }
 
+function isRectangularBinaryMatrix(
+  value: unknown,
+  maxRows: number,
+  maxCols: number,
+  maxCells: number,
+  requireZero = false,
+): boolean {
+  if (!Array.isArray(value) || value.length === 0 || value.length > maxRows) {
+    return false;
+  }
+  const firstRow: unknown = value[0];
+  if (!Array.isArray(firstRow) || firstRow.length === 0 || firstRow.length > maxCols) {
+    return false;
+  }
+  const width = firstRow.length;
+  if (value.length * width > maxCells) {
+    return false;
+  }
+  let sawZero = false;
+  for (let i = 0; i < value.length; ++i) {
+    const row: unknown = value[i];
+    if (!Array.isArray(row) || row.length !== width) {
+      return false;
+    }
+    for (let j = 0; j < width; ++j) {
+      const cell: unknown = row[j];
+      if (cell === 0) {
+        sawZero = true;
+      } else if (cell !== 1) {
+        return false;
+      }
+    }
+  }
+  return !requireZero || sawZero;
+}
+
 function isValidContractState(type: CodingContractName, state: unknown): boolean {
   switch (type) {
     case CodingContractName.FindLargestPrimeFactor:
+      return isSafeIntInRange(state, 2, 1e12);
     case CodingContractName.TotalWaysToSum:
+      return isSafeIntInRange(state, 1, 10_000);
     case CodingContractName.HammingCodesIntegerToEncodedBinary:
-      return isFiniteNumber(state);
-    case CodingContractName.GenerateIPAddresses:
-    case CodingContractName.SanitizeParenthesesInExpression:
+      return typeof state === "number" && Number.isSafeInteger(state) && state >= 0;
     case CodingContractName.HammingCodesEncodedBinaryToInteger:
+      return typeof state === "string" && /^[01]{4,1024}$/.test(state);
+    case CodingContractName.GenerateIPAddresses:
+      return typeof state === "string" && /^\d{4,64}$/.test(state);
+    case CodingContractName.SanitizeParenthesesInExpression:
+      return typeof state === "string" && state.length > 0 && state.length <= 28;
     case CodingContractName.CompressionIRLECompression:
     case CodingContractName.CompressionIILZDecompression:
+      return typeof state === "string" && state.length <= 10_000;
     case CodingContractName.CompressionIIILZCompression:
-      return typeof state === "string";
+      return typeof state === "string" && state.length > 0 && state.length <= 2000;
     case CodingContractName.SubarrayWithMaximumSum:
-    case CodingContractName.ArrayJumpingGame:
-    case CodingContractName.ArrayJumpingGameII:
     case CodingContractName.AlgorithmicStockTraderI:
     case CodingContractName.AlgorithmicStockTraderII:
     case CodingContractName.AlgorithmicStockTraderIII:
-      return isFiniteNumberArray(state);
+      return isFiniteNumberArray(state, 10_000);
+    case CodingContractName.ArrayJumpingGame:
+    case CodingContractName.ArrayJumpingGameII:
+      return isSafeIntArrayInRange(state, 0, 1e9, 10_000);
     case CodingContractName.UniquePathsInAGridI:
       return (
         Array.isArray(state) &&
         state.length === 2 &&
-        isFiniteNumber(state[0]) &&
-        isFiniteNumber(state[1]) &&
-        state[0] >= 1 &&
-        state[1] >= 1
+        isSafeIntInRange(state[0], 1, 1000) &&
+        isSafeIntInRange(state[1], 1, 1000)
       );
     case CodingContractName.TotalPrimesInRange:
-      return Array.isArray(state) && state.length === 2 && isFiniteNumber(state[0]) && isFiniteNumber(state[1]);
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        isSafeIntInRange(state[0], 0, 1e8) &&
+        isSafeIntInRange(state[1], Math.max(state[0], 2), 1e8) &&
+        state[1] - state[0] <= 1e7
+      );
     case CodingContractName.TotalWaysToSumII:
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        isSafeIntInRange(state[0], 1, 10_000) &&
+        isSafeIntArrayInRange(state[1], 1, 10_000, 1000)
+      );
     case CodingContractName.AlgorithmicStockTraderIV:
-      return Array.isArray(state) && state.length === 2 && isFiniteNumber(state[0]) && isFiniteNumberArray(state[1]);
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        isSafeIntInRange(state[0], 0, 10_000) &&
+        isFiniteNumberArray(state[1], 10_000)
+      );
     case CodingContractName.FindAllValidMathExpressions:
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        typeof state[0] === "string" &&
+        /^\d{1,16}$/.test(state[0]) &&
+        typeof state[1] === "number" &&
+        Number.isSafeInteger(state[1])
+      );
     case CodingContractName.EncryptionICaesarCipher:
-      return Array.isArray(state) && state.length === 2 && typeof state[0] === "string" && isFiniteNumber(state[1]);
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        typeof state[0] === "string" &&
+        state[0].length > 0 &&
+        state[0].length <= 10_000 &&
+        isSafeIntInRange(state[1], 0, 25)
+      );
     case CodingContractName.EncryptionIIVigenereCipher:
       return (
         Array.isArray(state) &&
         state.length === 2 &&
         typeof state[0] === "string" &&
+        state[0].length > 0 &&
+        state[0].length <= 10_000 &&
         typeof state[1] === "string" &&
-        state[1].length > 0
+        state[1].length > 0 &&
+        state[1].length <= 10_000
       );
     case CodingContractName.SquareRoot:
       return (
         Array.isArray(state) &&
-        state.length >= 2 &&
+        state.length === 2 &&
         typeof state[0] === "string" &&
         typeof state[1] === "string" &&
-        state[0].trim().length > 0 &&
-        state[1].trim().length > 0
+        state[0].length <= 1000 &&
+        state[1].length <= 1000 &&
+        /^(?:0|[1-9]\d*)$/.test(state[0]) &&
+        /^-?(?:0|[1-9]\d*)$/.test(state[1])
       );
     case CodingContractName.SpiralizeMatrix:
+      return isRectangularNumberMatrix(state, 500, 500, 50_000);
     case CodingContractName.UniquePathsInAGridII:
     case CodingContractName.ShortestPathInAGrid:
+      return isRectangularBinaryMatrix(state, 500, 500, 50_000);
     case CodingContractName.LargestRectangleInAMatrix:
-      return isRectangularNumberMatrix(state);
+      return isRectangularBinaryMatrix(state, 500, 500, 50_000, true);
     case CodingContractName.MinimumPathSumInATriangle:
-      return Array.isArray(state) && state.length > 0 && state.every(isFiniteNumberArray);
+      return (
+        Array.isArray(state) &&
+        state.length > 0 &&
+        state.length <= 1000 &&
+        state.every((row: unknown, rowIndex: number) => isFiniteNumberArray(row, 1000) && row.length === rowIndex + 1)
+      );
     case CodingContractName.MergeOverlappingIntervals:
       return (
         Array.isArray(state) &&
         state.length > 0 &&
+        state.length <= 10_000 &&
         state.every(
           (pair: unknown) =>
-            Array.isArray(pair) && pair.length === 2 && isFiniteNumber(pair[0]) && isFiniteNumber(pair[1]),
+            Array.isArray(pair) &&
+            pair.length === 2 &&
+            isFiniteNumber(pair[0]) &&
+            isFiniteNumber(pair[1]) &&
+            pair[0] <= pair[1],
         )
       );
     case CodingContractName.Proper2ColoringOfAGraph: {
@@ -158,26 +264,15 @@ function isValidContractState(type: CodingContractName, state: unknown): boolean
       }
       const vertexCount: unknown = state[0];
       const edges: unknown = state[1];
-      if (
-        typeof vertexCount !== "number" ||
-        !Number.isInteger(vertexCount) ||
-        vertexCount < 0 ||
-        !Array.isArray(edges)
-      ) {
+      if (!isSafeIntInRange(vertexCount, 1, 1000) || !Array.isArray(edges) || edges.length > 10_000) {
         return false;
       }
       return edges.every(
         (edge: unknown) =>
           Array.isArray(edge) &&
           edge.length === 2 &&
-          typeof edge[0] === "number" &&
-          typeof edge[1] === "number" &&
-          Number.isInteger(edge[0]) &&
-          Number.isInteger(edge[1]) &&
-          edge[0] >= 0 &&
-          edge[0] < vertexCount &&
-          edge[1] >= 0 &&
-          edge[1] < vertexCount,
+          isSafeIntInRange(edge[0], 0, vertexCount - 1) &&
+          isSafeIntInRange(edge[1], 0, vertexCount - 1),
       );
     }
     default: {
@@ -324,7 +419,9 @@ export class CodingContract {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): CodingContract {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as CodingContract;
+    }
     const raw = value.data;
     const contract = new CodingContract();
 
