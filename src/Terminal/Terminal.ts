@@ -126,6 +126,7 @@ export const supportedCommands = Object.keys(TerminalCommands).filter((command) 
 export class Terminal {
   // What the terminal is currently running (blocked by)
   action: TerminalAction | null = null;
+  private actionGeneration = 0;
 
   commandHistory: string[] = [];
   commandHistoryIndex = 0;
@@ -186,6 +187,7 @@ export class Terminal {
         totalTicks: 50,
       });
 
+    const gen = this.actionGeneration;
     let cancel = () => {};
     const p = (async () => {
       let cancelled = false;
@@ -204,12 +206,16 @@ export class Terminal {
           };
         });
       } finally {
-        this.print(cancelled ? progress() : progress(1));
-        if (cancelled) {
-          this.print(`Cancelled ${name}`);
+        if (gen === this.actionGeneration) {
+          this.print(cancelled ? progress() : progress(1));
+          if (cancelled) {
+            this.print(`Cancelled ${name}`);
+          }
         }
       }
-      onDone();
+      if (gen === this.actionGeneration) {
+        onDone();
+      }
     })();
 
     return {
@@ -307,15 +313,20 @@ export class Terminal {
     }
     this.commandHistoryIndex = this.commandHistory.length;
     const allCommands = parseCommands(commands);
+    let currentAction: TerminalAction | null = null;
     try {
       for (const command of allCommands) {
         const result = this.executeCommand(command);
         if (result) {
+          currentAction = result;
           this.action = result;
           TerminalEvents.emit();
           await result.finished;
-          this.action = null;
-          TerminalEvents.emit();
+          if (this.action === currentAction) {
+            this.action = null;
+            TerminalEvents.emit();
+          }
+          currentAction = null;
         }
       }
     } catch (ex) {
@@ -323,10 +334,12 @@ export class Terminal {
         throw ex;
       }
     } finally {
-      // If we throw for any reason, abort the current action.
-      this.action?.cancel();
-      this.action = null;
-      TerminalEvents.emit();
+      // If we throw for any reason, abort only the action owned by this invocation.
+      if (currentAction !== null && this.action === currentAction) {
+        currentAction.cancel();
+        this.action = null;
+        TerminalEvents.emit();
+      }
     }
   }
 
@@ -356,6 +369,7 @@ export class Terminal {
   }
 
   prestige(): void {
+    this.actionGeneration += 1;
     this.action?.cancel();
     this.action = null;
     this.contractOpen = false;
@@ -364,6 +378,7 @@ export class Terminal {
   }
 
   resetForSaveLoad(commandHistory: string[] = []): void {
+    this.actionGeneration += 1;
     this.action?.cancel();
     this.action = null;
     this.contractOpen = false;

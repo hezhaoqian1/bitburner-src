@@ -112,53 +112,105 @@ function buildOwnedAugsSignature(): string {
   return sig;
 }
 
-function collectMoneyThresholdsFromRequirement(req: PlayerRequirement, out: Set<number>): void {
+interface FactionRequirementThresholdSets {
+  money: Set<number>;
+  karma: Set<number>;
+  bladeburnerRank: Set<number>;
+  companyRep: Map<string, Set<number>>;
+}
+
+interface FactionRequirementThresholds {
+  money: readonly number[];
+  karma: readonly number[];
+  bladeburnerRank: readonly number[];
+  companyRep: readonly (readonly [string, readonly number[]])[];
+}
+
+function collectThresholdsFromRequirement(req: PlayerRequirement, out: FactionRequirementThresholdSets): void {
   switch (req.type) {
     case "money":
       if (Number.isFinite(req.money)) {
-        out.add(req.money);
+        out.money.add(req.money);
+      }
+      return;
+    case "karma":
+      if (Number.isFinite(req.karma)) {
+        out.karma.add(req.karma);
+      }
+      return;
+    case "bladeburnerRank":
+      if (Number.isFinite(req.bladeburnerRank)) {
+        out.bladeburnerRank.add(req.bladeburnerRank);
+      }
+      return;
+    case "companyReputation":
+      if (Number.isFinite(req.reputation)) {
+        let companySet = out.companyRep.get(req.company);
+        if (!companySet) {
+          companySet = new Set<number>();
+          out.companyRep.set(req.company, companySet);
+        }
+        companySet.add(req.reputation);
       }
       return;
     case "not":
-      collectMoneyThresholdsFromRequirement(req.condition, out);
+      collectThresholdsFromRequirement(req.condition, out);
       return;
     case "someCondition":
     case "everyCondition":
       for (const child of req.conditions) {
-        collectMoneyThresholdsFromRequirement(child, out);
+        collectThresholdsFromRequirement(child, out);
       }
       return;
   }
 }
 
-let cachedFactionMoneyThresholds: readonly number[] | null = null;
-function getFactionMoneyThresholds(): readonly number[] {
-  if (cachedFactionMoneyThresholds !== null) {
-    return cachedFactionMoneyThresholds;
+let cachedReqThresholdsBackdoorKey: string | null = null;
+let cachedFactionReqThresholds: FactionRequirementThresholds | null = null;
+function getFactionRequirementThresholds(backdoorSig: string): FactionRequirementThresholds {
+  if (cachedFactionReqThresholds !== null && cachedReqThresholdsBackdoorKey === backdoorSig) {
+    return cachedFactionReqThresholds;
   }
-  const thresholds = new Set<number>();
+  const sets: FactionRequirementThresholdSets = {
+    money: new Set<number>(),
+    karma: new Set<number>(),
+    bladeburnerRank: new Set<number>(),
+    companyRep: new Map<string, Set<number>>(),
+  };
   for (const faction of Object.values(Factions)) {
     for (const condition of faction.getInfo().inviteReqs) {
       try {
-        collectMoneyThresholdsFromRequirement(condition.toJSON(), thresholds);
+        collectThresholdsFromRequirement(condition.toJSON(), sets);
       } catch {
         // Ignore conditions whose toJSON is unavailable in partial environments
       }
     }
   }
-  const sorted = Array.from(thresholds).sort((a, b) => a - b);
-  if (sorted.length > 0) {
-    cachedFactionMoneyThresholds = sorted;
+  const result: FactionRequirementThresholds = {
+    money: Array.from(sets.money).sort((a, b) => a - b),
+    karma: Array.from(sets.karma).sort((a, b) => a - b),
+    bladeburnerRank: Array.from(sets.bladeburnerRank).sort((a, b) => a - b),
+    companyRep: Array.from(sets.companyRep.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([company, repSet]) => [company, Array.from(repSet).sort((a, b) => a - b)] as const),
+  };
+  if (
+    result.money.length > 0 ||
+    result.karma.length > 0 ||
+    result.bladeburnerRank.length > 0 ||
+    result.companyRep.length > 0
+  ) {
+    cachedReqThresholdsBackdoorKey = backdoorSig;
+    cachedFactionReqThresholds = result;
   }
-  return sorted;
+  return result;
 }
 
-function buildMoneyThresholdsSignature(): string {
-  const money = Player.money;
-  let sig = Number.isNaN(money) ? "N:" : "";
-  const thresholds = getFactionMoneyThresholds();
+function buildAscendingThresholdBits(value: number, thresholds: readonly number[], atMost = false): string {
+  let sig = Number.isNaN(value) ? "N:" : "";
   for (let i = 0; i < thresholds.length; ++i) {
-    sig += money >= thresholds[i] ? "1" : "0";
+    const satisfied = atMost ? value <= thresholds[i] : value >= thresholds[i];
+    sig += satisfied ? "1" : "0";
   }
   return sig;
 }
@@ -197,13 +249,6 @@ function buildJoinConditionsPlayerSignature(ownedSig: string): string {
     }
   }
 
-  let companyRepSig = "";
-  for (const company of Object.values(Companies)) {
-    if (company.playerReputation > 0) {
-      companyRepSig += `${company.name}:${company.playerReputation};`;
-    }
-  }
-
   let backdoorSig = "";
   for (const server of GetAllServers()) {
     if (server.backdoorInstalled) {
@@ -211,19 +256,35 @@ function buildJoinConditionsPlayerSignature(ownedSig: string): string {
     }
   }
 
+  const reqThresholds = getFactionRequirementThresholds(backdoorSig);
+  const moneySig = buildAscendingThresholdBits(Player.money, reqThresholds.money);
+  const karmaSig = buildAscendingThresholdBits(Player.karma, reqThresholds.karma, true);
+  const bbRank = Player.bladeburner?.rank ?? 0;
+  const bbRankSig = buildAscendingThresholdBits(bbRank, reqThresholds.bladeburnerRank);
+
+  let companyRepSig = "";
+  for (let i = 0; i < reqThresholds.companyRep.length; ++i) {
+    const [companyName, thresholds] = reqThresholds.companyRep[i];
+    const companyObj = Object.hasOwn(Companies, companyName)
+      ? Companies[companyName as keyof typeof Companies]
+      : undefined;
+    const rep = companyObj?.playerReputation ?? 0;
+    companyRepSig += `${companyName}:${buildAscendingThresholdBits(rep, thresholds)};`;
+  }
+
   const messagesSig = Player.getHomeComputer().messages.join("\0");
   const skills = Player.skills;
 
   return [
-    buildMoneyThresholdsSignature(),
+    moneySig,
     Player.city,
-    Player.karma,
+    karmaSig,
     Player.numPeopleKilled,
     Player.bitNodeN,
     currentNodeMults.DaedalusAugsRequirement,
     Player.factions.join("\0"),
     Player.factionInvitations.join("\0"),
-    Player.bladeburner?.rank ?? 0,
+    bbRankSig,
     skills.hacking,
     skills.strength,
     skills.defense,
@@ -615,6 +676,9 @@ interface FactionsRootSnapshot {
 function computeFactionsRootSnapshot(): FactionsRootSnapshot {
   const allFactions = Object.values(Factions);
   const ownedAugsSig = buildOwnedAugsSignature();
+  const favorToDonate = favorNeededToDonate();
+  const invitedSet = new Set<FactionName>(Player.factionInvitations);
+  const savedFavorCandidates: Faction[] = [];
   let revealedSig = "";
   let unjoinedKnownSig = "";
   let factionListsSig = `${Player.factionInvitations.join("\0")}|`;
@@ -632,16 +696,33 @@ function computeFactionsRootSnapshot(): FactionsRootSnapshot {
     const invitedBit = f.alreadyInvited ? 1 : 0;
     const bannedBit = f.isBanned ? 1 : 0;
     const hasGangBit = Player.hasGangWith(f.name) ? 1 : 0;
-    factionListsSig += `${isMemberBit}:${invitedBit}:${f.discovery}:${f.favor};`;
-    factionStatesSig += `${isMemberBit}:${invitedBit}:${bannedBit}:${f.discovery}:${f.favor}:${f.playerReputation}:${hasGangBit};`;
+    const hasPositiveFavor = Number.isFinite(f.favor) && f.favor > 0;
+    const canDonateFavor =
+      Number.isFinite(favorToDonate) && favorToDonate >= 0 && Number.isFinite(f.favor) && f.favor >= favorToDonate;
+    const positiveFavorBit = hasPositiveFavor ? 1 : 0;
+    const canDonateBit = canDonateFavor ? 1 : 0;
+    factionListsSig += `${isMemberBit}:${invitedBit}:${f.discovery}:${positiveFavorBit};`;
+    factionStatesSig += `${isMemberBit}:${invitedBit}:${bannedBit}:${
+      f.discovery
+    }:${positiveFavorBit}:${canDonateBit}:${formatFavor(f.favor)}:${formatReputation(
+      f.playerReputation,
+    )}:${hasGangBit};`;
+    if (hasPositiveFavor && !f.isMember && !f.alreadyInvited && !invitedSet.has(f.name)) {
+      savedFavorCandidates.push(f);
+    }
   }
+
+  if (savedFavorCandidates.length > 1) {
+    savedFavorCandidates.sort((a, b) => b.favor - a.favor || a.name.localeCompare(b.name));
+  }
+  const savedFavorOrderSig = savedFavorCandidates.map((f) => f.name).join("\0");
+  factionListsSig += `#${savedFavorOrderSig}`;
 
   const guidanceSignature = `${ownedAugsSig}|${Player.bitNodeN}|${Player.activeSourceFileLvl(
     Player.bitNodeN,
   )}|${Player.getGangName()}|${currentNodeMults.AugmentationRepCost}|${currentNodeMults.GangUniqueAugs}|${revealedSig}`;
   const playerJoinSig = buildJoinConditionsPlayerSignature(ownedAugsSig);
   const joinProgressSignature = `${unjoinedKnownSig}#${playerJoinSig}`;
-  const favorToDonate = favorNeededToDonate();
   const activeFactionWorkName = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : null;
   const home = Player.getHomeComputer();
   const shareSig = `${home.maxRam}:${home.ramUsed}:${home.cpuCores}:${calculateCurrentShareBonus()}`;
@@ -653,7 +734,7 @@ function computeFactionsRootSnapshot(): FactionsRootSnapshot {
     activeFactionWorkName ?? ""
   }|${rumorsSig}|${InvitationsSeen.size}|${
     Player.inGang() ? Player.getGangName() : ""
-  }|${factionStatesSig}|${shareSig}|${formatSettingsSig}`;
+  }|${savedFavorOrderSig}|${factionStatesSig}|${shareSig}|${formatSettingsSig}`;
 
   return {
     allFactions,

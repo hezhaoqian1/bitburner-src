@@ -33,6 +33,15 @@ interface IMults {
   cha: number;
 }
 
+function addCappedAscensionPoints(current: number, gain: number): number {
+  if (!Number.isFinite(current)) {
+    return current;
+  }
+  const safeGain = Number.isFinite(gain) && gain > 0 ? gain : 0;
+  const sum = current + safeGain;
+  return Number.isFinite(sum) ? sum : Number.MAX_VALUE;
+}
+
 export class GangMember {
   name: string;
   task: GangTaskName = GangTaskNameEnum.Unassigned;
@@ -264,12 +273,12 @@ export class GangMember {
   getAscensionMultsAfterAscend(): IMults {
     const points = this.getGainedAscensionPoints();
     return {
-      hack: this.calculateAscensionMult(this.hack_asc_points + points.hack),
-      str: this.calculateAscensionMult(this.str_asc_points + points.str),
-      def: this.calculateAscensionMult(this.def_asc_points + points.def),
-      dex: this.calculateAscensionMult(this.dex_asc_points + points.dex),
-      agi: this.calculateAscensionMult(this.agi_asc_points + points.agi),
-      cha: this.calculateAscensionMult(this.cha_asc_points + points.cha),
+      hack: this.calculateAscensionMult(addCappedAscensionPoints(this.hack_asc_points, points.hack)),
+      str: this.calculateAscensionMult(addCappedAscensionPoints(this.str_asc_points, points.str)),
+      def: this.calculateAscensionMult(addCappedAscensionPoints(this.def_asc_points, points.def)),
+      dex: this.calculateAscensionMult(addCappedAscensionPoints(this.dex_asc_points, points.dex)),
+      agi: this.calculateAscensionMult(addCappedAscensionPoints(this.agi_asc_points, points.agi)),
+      cha: this.calculateAscensionMult(addCappedAscensionPoints(this.cha_asc_points, points.cha)),
     };
   }
 
@@ -307,12 +316,12 @@ export class GangMember {
   ascend(): IAscensionResult {
     const res = this.getAscensionResults();
     const points = this.getGainedAscensionPoints();
-    this.hack_asc_points += points.hack;
-    this.str_asc_points += points.str;
-    this.def_asc_points += points.def;
-    this.dex_asc_points += points.dex;
-    this.agi_asc_points += points.agi;
-    this.cha_asc_points += points.cha;
+    this.hack_asc_points = addCappedAscensionPoints(this.hack_asc_points, points.hack);
+    this.str_asc_points = addCappedAscensionPoints(this.str_asc_points, points.str);
+    this.def_asc_points = addCappedAscensionPoints(this.def_asc_points, points.def);
+    this.dex_asc_points = addCappedAscensionPoints(this.dex_asc_points, points.dex);
+    this.agi_asc_points = addCappedAscensionPoints(this.agi_asc_points, points.agi);
+    this.cha_asc_points = addCappedAscensionPoints(this.cha_asc_points, points.cha);
 
     // Remove upgrades. Then re-calculate multipliers and stats
     this.upgrades.length = 0;

@@ -255,22 +255,25 @@ describe("Wave Q-Audit-4B: Legacy Corp Post-Migration Invariant & Gang Ascension
     expect(Number.isNaN(results.hack)).toBe(false);
     expect(Number.isFinite(results.str) && results.str > 1).toBe(true);
 
-    // Finite pre -> infinite post returns Infinity (never NaN)
+    // Finite asc_points + finite gain near MAX_VALUE clamps at Number.MAX_VALUE instead of overflowing to Infinity
     member.def_asc_points = Number.MAX_VALUE;
     member.def_exp = Number.MAX_VALUE;
     const preDef = member.getCurrentAscensionMults().def;
     const postDef = member.getAscensionMultsAfterAscend().def;
     expect(Number.isFinite(preDef) && preDef > 0).toBe(true);
-    expect(postDef).toBe(Number.POSITIVE_INFINITY);
-    expect(member.getAscensionResults().def).toBe(Number.POSITIVE_INFINITY);
+    expect(Number.isFinite(postDef) && postDef === preDef).toBe(true);
+    expect(member.getAscensionResults().def).toBe(1);
 
-    // ascend() also returns clean non-NaN results
+    // ascend() also returns clean non-NaN results and keeps def_asc_points/def finite (not bricked to 1)
     const ascendRes = member.ascend();
     expect(ascendRes.hack).toBe(1);
     expect(Number.isNaN(ascendRes.hack)).toBe(false);
     expect(Number.isFinite(ascendRes.str) && ascendRes.str > 1).toBe(true);
+    expect(ascendRes.def).toBe(1);
+    expect(member.def_asc_points).toBe(Number.MAX_VALUE);
+    expect(Number.isFinite(member.def) && member.def > 1).toBe(true);
 
-    // Corrupt pre <= 0 / NaN / post NaN guard
+    // Corrupt pre <= 0 / NaN / post NaN / finite-to-Infinity ratio guard
     const corruptMember = new GangMember("CorruptMember");
     jest.spyOn(corruptMember, "getCurrentAscensionMults").mockReturnValue({
       hack: 0,
@@ -286,7 +289,7 @@ describe("Wave Q-Audit-4B: Legacy Corp Post-Migration Invariant & Gang Ascension
       def: 10,
       dex: Number.POSITIVE_INFINITY,
       agi: Number.NaN,
-      cha: 20,
+      cha: Number.POSITIVE_INFINITY,
     });
     const corruptResults = corruptMember.getAscensionResults();
     expect(corruptResults).toEqual({
@@ -295,7 +298,7 @@ describe("Wave Q-Audit-4B: Legacy Corp Post-Migration Invariant & Gang Ascension
       def: 1,
       dex: 1,
       agi: 1,
-      cha: 2,
+      cha: Number.POSITIVE_INFINITY,
     });
   });
 });
