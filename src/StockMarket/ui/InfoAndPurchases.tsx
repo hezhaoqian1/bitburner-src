@@ -15,6 +15,7 @@ import {
 
 import { StockMarketConstants } from "../data/Constants";
 import { Player } from "@player";
+import { getTotalOwnedSourceFileLevels } from "../../BitNode/bitnodeGuidance";
 import { formatMoney } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import { initStockMarket, isStockMarketInitialized } from "../StockMarket";
@@ -79,7 +80,7 @@ function Purchase4SMarketDataTixApiAccessButton(props: IProps): React.ReactEleme
   }
   const cost = getStockMarket4STixApiCost();
   const canAfford = canAffordStockMarketCost(cost);
-  let tooltipTitle = "Let you access 4S Market Data through Netscript";
+  let tooltipTitle = "Lets you access 4S Market Data through Netscript";
   if (Player.bitNodeOptions.disable4SData) {
     tooltipTitle = "4S Market Data is disabled in advanced BitNode options";
   } else if (!Player.hasTixApiAccess) {
@@ -128,7 +129,7 @@ function PurchaseWseAccountButton(props: IProps): React.ReactElement {
 
   const cost = getStockMarketWseCost();
   const canAfford = canAffordStockMarketCost(cost);
-  let tooltipTitle = "Let you trade stock via UI";
+  let tooltipTitle = "Lets you trade stock via UI";
   if (!canAfford) {
     tooltipTitle = getInsufficientMoneyTooltip(cost);
   }
@@ -173,7 +174,7 @@ function PurchaseTixApiAccessButton(props: IProps): React.ReactElement {
   }
   const cost = getStockMarketTixApiCost();
   const canAfford = canAffordStockMarketCost(cost);
-  let tooltipTitle = "Let you trade stock via NS APIs";
+  let tooltipTitle = "Lets you trade stock via NS APIs";
   if (!canAfford) {
     tooltipTitle = getInsufficientMoneyTooltip(cost);
   }
@@ -254,7 +255,11 @@ export function InfoAndPurchases(props: IProps): React.ReactElement {
   const fourSDataCost = getStockMarket4SDataCost();
   const fourSCostSuffix =
     Number.isFinite(fourSDataCost) && fourSDataCost >= 0 ? ` (${formatMoney(fourSDataCost)})` : "";
-  const knowsBitverse = Array.from(Player.activeSourceFiles.values()).some((lvl) => lvl > 0);
+  const hasActiveSf8 = Player.activeSourceFileLvl(8) > 0;
+  const knowsBitverse =
+    hasActiveSf8 ||
+    Array.from(Player.activeSourceFiles.values()).some((lvl) => lvl > 0) ||
+    getTotalOwnedSourceFileLevels(Player.sourceFiles) > 0;
   return (
     <>
       <Typography variant="h4">Welcome to the World Stock Exchange (WSE)!</Typography>
@@ -304,7 +309,11 @@ export function InfoAndPurchases(props: IProps): React.ReactElement {
         WARNING: When you reset after installing Augmentations, the Stock Market is reset. You will retain your WSE
         Account, access to the TIX API, and 4S Market Data access. However, all of your stock positions are lost, so
         make sure to sell your stocks before installing Augmentations!
-        {knowsBitverse ? " (Changing BitNodes resets WSE/TIX/4S access as well.)" : ""}
+        {hasActiveSf8
+          ? " (Changing BitNodes resets 4S Market Data access, while SF-8 keeps WSE Account & TIX API.)"
+          : knowsBitverse
+          ? " (Changing BitNodes resets WSE/TIX/4S access as well.)"
+          : ""}
       </Typography>
       <StaticModal open={helpOpen} onClose={() => setHelpOpen(false)}>
         <Typography>

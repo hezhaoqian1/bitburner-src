@@ -116,10 +116,8 @@ export function TravelAgencyRoot(): React.ReactElement {
                     <Tooltip title={disabledReason ? <Typography>{disabledReason}</Typography> : ""}>
                       <span>
                         <Button disabled={!canAffordTicket} onClick={() => startTravel(destCity)} sx={{ m: 1 }}>
-                          <Typography>
-                            Travel to {city}
-                            {banned ? " (City Faction unavailable this run)" : ""}
-                          </Typography>
+                          Travel to {city}
+                          {banned ? " (City Faction unavailable this run)" : ""}
                         </Button>
                       </span>
                     </Tooltip>
