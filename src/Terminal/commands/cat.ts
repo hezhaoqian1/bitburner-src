@@ -1,3 +1,4 @@
+import { Player } from "@player";
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
 import { DarknetServer } from "../../Server/DarknetServer";
@@ -10,7 +11,9 @@ import { hasTextExtension } from "../../Paths/TextFilePath";
 import { isMember } from "../../utils/EnumHelper";
 
 export function cat(args: (string | number | boolean)[], server: BaseServer): undefined {
-  if (args.length !== 1) return Terminal.error("Incorrect usage of cat command. Usage: cat [file]");
+  if (args.length !== 1 || typeof args[0] === "boolean") {
+    return Terminal.error("Incorrect usage of cat command. Usage: cat [file]");
+  }
 
   if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
     if (!server.hasAdminRights) {
@@ -29,7 +32,13 @@ export function cat(args: (string | number | boolean)[], server: BaseServer): un
 
   if (hasScriptExtension(path) || hasTextExtension(path)) {
     const file = server.getContentFile(path);
-    if (!file) return Terminal.error(`No file at path ${path}`);
+    if (!file) {
+      const home = Player.getHomeComputer();
+      if (server.hostname !== SpecialServers.Home && home.getContentFile(path) !== null) {
+        return Terminal.error(`No file at path ${path}. It exists on 'home' — run 'home' first, then 'cat ${path}'.`);
+      }
+      return Terminal.error(`No file at path ${path} on '${server.hostname}'. Run 'ls' to check files here.`);
+    }
     dialogBoxCreate(`${file.filename}\n\n${file.content}`);
     return;
   }
@@ -52,5 +61,14 @@ export function cat(args: (string | number | boolean)[], server: BaseServer): un
       return;
     }
   }
-  Terminal.error(`No file at path ${path}`);
+  const home = Player.getHomeComputer();
+  if (
+    server.hostname !== SpecialServers.Home &&
+    (isMember("MessageFilename", path) || isMember("LiteratureName", path)) &&
+    home.messages.includes(path)
+  ) {
+    Terminal.error(`No file at path ${path}. It exists on 'home' — run 'home' first, then 'cat ${path}'.`);
+    return;
+  }
+  Terminal.error(`No file at path ${path} on '${server.hostname}'. Run 'ls' to check files here.`);
 }

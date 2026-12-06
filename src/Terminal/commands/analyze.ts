@@ -2,20 +2,26 @@ import { Terminal } from "../../Terminal";
 import type { TerminalAction } from "../TerminalAction";
 import { Player } from "@player";
 import { HacknetServer } from "../../Hacknet/HacknetServer";
+import type { BaseServer } from "../../Server/BaseServer";
 import { Server } from "../../Server/Server";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { formatMoney, formatPercent, formatRam, formatSecurity } from "../../ui/formatNumber";
 import { calculateHackingChance, calculateHackingTime } from "../../Hacking";
 import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
 
-export function analyze(args: (string | number | boolean)[]): undefined | TerminalAction {
+export function analyze(
+  args: (string | number | boolean)[],
+  server: BaseServer = Player.getCurrentServer(),
+): undefined | TerminalAction {
   if (args.length !== 0) {
-    Terminal.error("Incorrect usage of analyze command. Usage: analyze");
+    const targetHint = args.length === 1 && typeof args[0] === "string" ? args[0] : "<target>";
+    Terminal.error(
+      `Incorrect usage of analyze command. Usage: analyze. 'analyze' takes no arguments and inspects your currently connected server ('${server.hostname}'). First run 'connect ${targetHint}', then run 'analyze'.`,
+    );
     return;
   }
 
   Terminal.print("Analyzing system...");
-  const server = Player.getCurrentServer();
   return Terminal.timedAction(1, "analyze", () => {
     const isHacknet = server instanceof HacknetServer;
     Terminal.print(server.hostname + ": ");
@@ -38,18 +44,31 @@ export function analyze(args: (string | number | boolean)[]): undefined | Termin
       const hackingSkill = server.requiredHackingSkill;
       Terminal.print("Required hacking skill for hack() and backdoor: " + (!isHacknet ? hackingSkill : "N/A"));
       const security = server.hackDifficulty;
-      Terminal.print("Server security level: " + (!isHacknet ? formatSecurity(security) : "N/A"));
+      Terminal.print(
+        "Server security level: " +
+          (!isHacknet ? `${formatSecurity(security)} (min: ${formatSecurity(server.minDifficulty)})` : "N/A"),
+      );
       const hackingChance = calculateHackingChance(server, Player);
       Terminal.print("Chance to hack: " + (!isHacknet ? formatPercent(hackingChance) : "N/A"));
       const hackingTime = calculateHackingTime(server, Player) * 1000;
-      Terminal.print("Time to hack: " + (!isHacknet ? convertTimeMsToTimeElapsedString(hackingTime, true) : "N/A"));
+      const formattedHackingTime = Number.isFinite(hackingTime)
+        ? convertTimeMsToTimeElapsedString(hackingTime, true)
+        : "N/A";
+      Terminal.print("Time to hack: " + (!isHacknet ? formattedHackingTime : "N/A"));
     }
     Terminal.print(
-      `Total money available on server: ${server instanceof Server ? formatMoney(server.moneyAvailable, true) : "N/A"}`,
+      `Total money available on server: ${
+        !isHacknet && server instanceof Server
+          ? `${formatMoney(server.moneyAvailable, true)} (max: ${formatMoney(server.moneyMax, true)})`
+          : "N/A"
+      }`,
     );
     if (server instanceof Server) {
       const numPort = server.numOpenPortsRequired;
-      Terminal.print("Required number of open ports for NUKE: " + (!isHacknet ? numPort : "N/A"));
+      Terminal.print(
+        "Required number of open ports for NUKE: " +
+          (!isHacknet ? `${numPort} (${server.openPortCount}/${numPort} open)` : "N/A"),
+      );
       Terminal.print("SSH port: " + (server.sshPortOpen ? "Open" : "Closed"));
       Terminal.print("FTP port: " + (server.ftpPortOpen ? "Open" : "Closed"));
       Terminal.print("SMTP port: " + (server.smtpPortOpen ? "Open" : "Closed"));
