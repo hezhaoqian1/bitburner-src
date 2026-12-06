@@ -33,7 +33,9 @@ import {
 } from "../../Hacknet/HacknetHelpers";
 import { resolveScriptFilePath } from "../../Paths/ScriptFilePath";
 import { getDefaultNewScriptTemplate } from "../../ScriptEditor/ui/scriptEditorHelpers";
+import { GetServer } from "../../Server/AllServers";
 import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { Settings } from "../../Settings/Settings";
 import { formatMoney, formatRam } from "../formatNumber";
 import { useRerender } from "../React/hooks";
@@ -112,8 +114,8 @@ export function InteractiveTutorialRoot(): React.ReactElement {
 
   const tutorialScriptName = `n00dles.js`;
   const step = ITutorial.currStep;
-  const home = Player.getHomeComputer();
-  const rawFreeRam = home.maxRam - home.ramUsed;
+  const home = GetServer(SpecialServers.Home);
+  const rawFreeRam = home instanceof Server ? home.maxRam - home.ramUsed : Number.NaN;
   const freeRamText =
     Number.isFinite(rawFreeRam) && rawFreeRam > 0 ? (rawFreeRam === 8 ? "8GB" : formatRam(rawFreeRam)) : "free";
   const hacknetStatus =
@@ -668,7 +670,8 @@ export async function main(ns) {
   const openTutorialScript = (): void => {
     const scriptPath = resolveScriptFilePath(tutorialScriptName);
     if (!scriptPath) return;
-    const existing = Player.getHomeComputer().scripts.get(scriptPath);
+    const currentHome = GetServer(SpecialServers.Home);
+    const existing = currentHome instanceof Server ? currentHome.scripts.get(scriptPath) : undefined;
     const initialContent = existing ? existing.content : getDefaultNewScriptTemplate(scriptPath);
     Router.toPage(Page.ScriptEditor, {
       files: new Map([[scriptPath, initialContent]]),
@@ -697,11 +700,15 @@ export async function main(ns) {
 
   const handleFinishTutorial = (goToTerminal: boolean): void => {
     const isFinalStep = step === iTutorialSteps.DocumentationInfo;
-    const hadHandbook = Player.getHomeComputer().messages.includes(LiteratureName.HackersStartingHandbook);
+    const currentHome = GetServer(SpecialServers.Home);
+    const hasHome = currentHome instanceof Server;
+    const hadHandbook = hasHome && currentHome.messages.includes(LiteratureName.HackersStartingHandbook);
     iTutorialEnd();
     if (isFinalStep) {
       SnackbarEvents.emit(
-        hadHandbook
+        !hasHome
+          ? "Tutorial complete."
+          : hadHandbook
           ? "Tutorial complete — hackers-starting-handbook.lit is on 'home'."
           : "Added hackers-starting-handbook.lit to 'home' — check Milestones next.",
         ToastVariant.SUCCESS,

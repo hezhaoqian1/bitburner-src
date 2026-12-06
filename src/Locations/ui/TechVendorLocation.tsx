@@ -16,6 +16,8 @@ import { CoresButton } from "./CoresButton";
 
 import { GetServer } from "../../Server/AllServers";
 import type { BaseServer } from "../../Server/BaseServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import {
   getCloudServerCost,
   getCloudServerLimit,
@@ -154,8 +156,12 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
   const ownedServers = Player.purchasedServers.length;
   const offersStarter2GbServer =
     serverLimit > 0 && props.loc.techVendorMinRam <= 2 && maxCloudRam >= props.loc.techVendorMinRam;
-  const homeComputer = Player.getHomeComputer();
-  const cores = Number.isFinite(homeComputer.cpuCores) && homeComputer.cpuCores >= 1 ? homeComputer.cpuCores : 1;
+  const rawHome = GetServer(SpecialServers.Home);
+  const homeComputer = rawHome instanceof Server ? rawHome : null;
+  const cores =
+    homeComputer !== null && Number.isFinite(homeComputer.cpuCores) && homeComputer.cpuCores >= 1
+      ? homeComputer.cpuCores
+      : 1;
   const coreBonusPct = ((cores - 1) / 16) * 100;
   const cloudServersDisabled = serverLimit <= 0 || maxCloudRam <= 0;
 
@@ -183,7 +189,8 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
   const vendorMaxRam = Math.min(props.loc.techVendorMaxRam, maxCloudRam);
   const idleCloudServerCount = ownedServerObjs.reduce((count, s) => count + (isIdleCloudServer(s) ? 1 : 0), 0);
   const shouldShowDeployCommands = idleCloudServerCount > 0 && (idleCloudServerCount <= 3 || showBulkDeployCommands);
-  const homeScriptCandidates = shouldShowDeployCommands ? getSortedHomeScriptCandidates(homeComputer) : [];
+  const homeScriptCandidates =
+    shouldShowDeployCommands && homeComputer !== null ? getSortedHomeScriptCandidates(homeComputer) : [];
 
   return (
     <Box sx={{ pr: { md: "180px" } }}>
@@ -357,11 +364,17 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
       <Typography variant="h6" sx={{ mt: 2 }}>
         Home Computer &amp; Dark Web Access
       </Typography>
-      <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
-        Current 'home': {formatRam(homeComputer.maxRam)} RAM | {cores} / 8 CPU Cores (+{coreBonusPct.toFixed(2)}%
-        grow/weaken/share bonus on 'home'). 'home' RAM and CPU Cores carry over across Augmentation installs; the TOR
-        router resets on Augmentation install.
-      </Typography>
+      {homeComputer !== null ? (
+        <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
+          Current &apos;home&apos;: {formatRam(homeComputer.maxRam)} RAM | {cores} / 8 CPU Cores (+
+          {coreBonusPct.toFixed(2)}% grow/weaken/share bonus on &apos;home&apos;). &apos;home&apos; RAM and CPU Cores
+          carry over across Augmentation installs; the TOR router resets on Augmentation install.
+        </Typography>
+      ) : (
+        <Typography variant="body2" color="secondary" sx={{ mb: 1, maxWidth: "75ch" }}>
+          Home server is currently unavailable.
+        </Typography>
+      )}
       <TorButton rerender={rerender} />
       <br />
       <RamButton rerender={rerender} />

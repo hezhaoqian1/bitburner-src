@@ -30,7 +30,8 @@ import { FactionInvitationEvents } from "../../Faction/ui/FactionInvitationManag
 import { resetGangs } from "../../Gang/AllGangs";
 import { SleeveWorkType } from "../Sleeve/Work/Work";
 import { calculateSkillProgress as calculateSkillProgressF, ISkillProgress } from "../formulas/skill";
-import { AddToAllServers, createUniqueRandomIp } from "../../Server/AllServers";
+import { AddToAllServers, createUniqueRandomIp, GetServer } from "../../Server/AllServers";
+import { Server } from "../../Server/Server";
 import { safelyCreateUniqueServer } from "../../Server/ServerHelpers";
 import { Location } from "../../Locations/Location";
 
@@ -203,8 +204,8 @@ export function calculateSkillProgress(this: PlayerObject, exp: number, mult = 1
 }
 
 export function hasProgram(this: PlayerObject, programName: CompletedProgramName | ProgramFilePath): boolean {
-  const home = this.getHomeComputer();
-  return home.programs.includes(programName);
+  const home = GetServer(SpecialServers.Home);
+  return home instanceof Server && home.programs.includes(programName);
 }
 
 export function setMoney(this: PlayerObject, money: number): void {

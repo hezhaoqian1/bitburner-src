@@ -8,6 +8,9 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import WarningIcon from "@mui/icons-material/Warning";
 import ErrorIcon from "@mui/icons-material/Error";
 import { Player } from "@player";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 
 interface IProps {
   tooltip: React.ReactElement;
@@ -42,7 +45,10 @@ export const AutoexecInput = (props: IProps): React.ReactElement => {
         </Tooltip>
       );
     }
-    const home = Player.getHomeComputer();
+    const home = GetServer(SpecialServers.Home);
+    if (!(home instanceof Server)) {
+      return null;
+    }
     const script = home.scripts.get(scriptPath);
     if (!script) {
       return (

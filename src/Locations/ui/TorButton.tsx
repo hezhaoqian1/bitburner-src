@@ -9,11 +9,19 @@ import { CONSTANTS } from "../../Constants";
 import { Player } from "@player";
 
 import { Money } from "../../ui/React/Money";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { getTorRouter } from "../../Server/ServerHelpers";
 
 /** Attempt to purchase a TOR router using the button. */
 export function purchaseTorRouter(): void {
-  if (Player.hasTorRouter()) {
+  const home = GetServer(SpecialServers.Home);
+  if (!(home instanceof Server)) {
+    dialogBoxCreate("Home server is unavailable.");
+    return;
+  }
+  if (home.serversOnNetwork.includes(SpecialServers.DarkWeb)) {
     dialogBoxCreate(`You already have a TOR Router!`);
     return;
   }
@@ -43,11 +51,15 @@ export function TorButton(props: IProps): React.ReactElement {
     props.rerender();
   }
 
-  const hasTorRouter = Player.hasTorRouter();
+  const home = GetServer(SpecialServers.Home);
+  const hasHome = home instanceof Server;
+  const hasTorRouter = hasHome && home.serversOnNetwork.includes(SpecialServers.DarkWeb);
   let tooltipText =
     "Unlocks Dark Web program purchases in Terminal ('buy -l' / 'buy BruteSSH.exe'). Resets on Augmentation install.";
   if (hasTorRouter) {
     tooltipText = "TOR router already purchased for this run. Use 'buy -l' in Terminal to buy Dark Web programs.";
+  } else if (!hasHome) {
+    tooltipText = "Home server is unavailable.";
   } else if (!Player.canAfford(CONSTANTS.TorRouterCost)) {
     tooltipText =
       "Not enough money. Unlocks Dark Web program purchases in Terminal ('buy -l' / 'buy BruteSSH.exe'). Resets on Augmentation install.";
@@ -56,7 +68,7 @@ export function TorButton(props: IProps): React.ReactElement {
   return (
     <Tooltip title={<Typography>{tooltipText}</Typography>}>
       <span>
-        <Button disabled={!Player.canAfford(CONSTANTS.TorRouterCost) || hasTorRouter} onClick={buy}>
+        <Button disabled={!hasHome || !Player.canAfford(CONSTANTS.TorRouterCost) || hasTorRouter} onClick={buy}>
           Purchase TOR router -&nbsp;
           {hasTorRouter ? "Purchased" : <Money money={CONSTANTS.TorRouterCost} forPurchase={true} />}
         </Button>

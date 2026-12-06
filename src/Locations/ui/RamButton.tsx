@@ -4,6 +4,9 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
 import { Player } from "@player";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { purchaseRamForHomeComputer } from "../../Server/ServerPurchases";
 
 import { Money } from "../../ui/React/Money";
@@ -19,7 +22,11 @@ interface IProps {
 }
 
 export function RamButton(props: IProps): React.ReactElement {
-  const homeComputer = Player.getHomeComputer();
+  const home = GetServer(SpecialServers.Home);
+  if (!(home instanceof Server)) {
+    return <></>;
+  }
+  const homeComputer = home;
   const reachMaxRam =
     (Player.bitNodeOptions.restrictHomePCUpgrade && homeComputer.maxRam >= 128) ||
     homeComputer.maxRam >= ServerConstants.HomeComputerMaxRam;

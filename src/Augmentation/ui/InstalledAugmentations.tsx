@@ -60,12 +60,13 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
   const [selectedAug, setSelectedAug] = useState<PlayerOwnedAugmentation | undefined>(sourceAugs[0]);
 
   const [filterText, setFilterText] = useState("");
+  const trimmedFilter = filterText.trim();
   const activeOrder = Settings.OwnedAugmentationsOrder;
   const isAlphabetical = activeOrder === OwnedAugmentationsOrderSetting.Alphabetically;
   const isAcquisitionTime = activeOrder === OwnedAugmentationsOrderSetting.AcquisitionTime;
 
   const filteredSourceAugs = useMemo(() => {
-    const lowerFilter = filterText.trim().toLowerCase();
+    const lowerFilter = trimmedFilter.toLowerCase();
     const filtered = sourceAugs.filter((aug) => {
       if (lowerFilter === "") {
         return true;
@@ -82,7 +83,7 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
       filtered.sort((aug1, aug2) => aug1.name.localeCompare(aug2.name));
     }
     return filtered;
-  }, [sourceAugs, filterText, isAlphabetical]);
+  }, [sourceAugs, trimmedFilter, isAlphabetical]);
 
   function sortByAcquisitionTime(): void {
     Settings.OwnedAugmentationsOrder = OwnedAugmentationsOrderSetting.AcquisitionTime;
@@ -101,7 +102,7 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
     fontWeight: "bold",
   };
 
-  const isFiltering = filterText.trim().length > 0;
+  const isFiltering = trimmedFilter.length > 0;
   const activeSelectedAug =
     selectedAug && filteredSourceAugs.includes(selectedAug) ? selectedAug : filteredSourceAugs[0];
   let selectedAugDetail: React.ReactElement | undefined;
@@ -109,10 +110,10 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
     selectedAugDetail = (
       <Box sx={{ m: 2 }}>
         <Typography color="secondary" sx={{ mb: 1 }}>
-          No installed augmentations match &quot;{filterText}&quot;.
+          No installed augmentations match &quot;{trimmedFilter}&quot;.
         </Typography>
         <Button size="small" onClick={() => setFilterText("")}>
-          Clear
+          Clear filter
         </Button>
       </Box>
     );
@@ -168,7 +169,15 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
               onChange={(e) => {
                 setFilterText(e.target.value);
               }}
-              InputProps={{ startAdornment: <Search /> }}
+              InputProps={{
+                startAdornment: <Search />,
+                endAdornment:
+                  filterText !== "" ? (
+                    <Button size="small" onClick={() => setFilterText("")}>
+                      Clear
+                    </Button>
+                  ) : undefined,
+              }}
             />
             {isFiltering && (
               <Typography variant="body2" color="secondary" sx={{ px: 1, py: 0.5 }}>

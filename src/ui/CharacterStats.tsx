@@ -6,6 +6,9 @@ import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { BitNodeMultipliersDisplay } from "../BitNode/ui/BitnodeMultipliersDescription";
 import { GameCycleEvents } from "../GameCycleEvents";
 import { HacknetServerConstants } from "../Hacknet/data/Constants";
+import { GetServer } from "../Server/AllServers";
+import { SpecialServers } from "../Server/data/SpecialServers";
+import { Server } from "../Server/Server";
 import { getCloudServerLimit } from "../Server/ServerPurchases";
 import { Settings } from "../Settings/Settings";
 import { getRecordKeys } from "../Types/Record";
@@ -54,7 +57,9 @@ function buildCharacterStatsSignature(moneyOpen: boolean, employersOpen: boolean
     sfSig += `${n}:${lvl};`;
   }
   const bnOpts = Player.bitNodeOptions;
-  const hasBitFlumeProg = knowsBitverse && Player.getHomeComputer().programs.includes(CompletedProgramName.bitFlume);
+  const home = GetServer(SpecialServers.Home);
+  const hasBitFlumeProg =
+    knowsBitverse && home instanceof Server && home.programs.includes(CompletedProgramName.bitFlume);
   sfSig +=
     `/${bnOpts.restrictHomePCUpgrade ? 1 : 0}${bnOpts.disableGang ? 1 : 0}${bnOpts.disableCorporation ? 1 : 0}` +
     `${bnOpts.disableBladeburner ? 1 : 0}${bnOpts.disable4SData ? 1 : 0}${bnOpts.disableHacknetServer ? 1 : 0}` +
@@ -223,8 +228,9 @@ function CurrentBitNode(): React.ReactElement {
     const hasOverride = ownedSfs.some(([n, lvl]) => Player.activeSourceFileLvl(n) < lvl);
     const activeOptionLabels = getActiveBitNodeOptionLabels(Player.bitNodeOptions);
     const showEarlyFlumeTip = knowAboutBitverse() && getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2;
+    const home = GetServer(SpecialServers.Home);
     const hasBitFlumeProg =
-      showEarlyFlumeTip && Player.getHomeComputer().programs.includes(CompletedProgramName.bitFlume);
+      showEarlyFlumeTip && home instanceof Server && home.programs.includes(CompletedProgramName.bitFlume);
 
     return (
       <Paper sx={{ mb: 1, p: 1 }}>

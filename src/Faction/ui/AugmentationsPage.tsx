@@ -32,18 +32,19 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
   const [filterText, setFilterText] = useState("");
   const [costDescending, setCostDescending] = useState(true);
 
+  const trimmedFilter = filterText.trim();
   const matches = (s1: string, s2: string) => s1.toLowerCase().includes(s2.toLowerCase());
   const factionAugs = useMemo(() => getFactionAugmentationsFiltered(faction), [faction]);
   const filteredFactionAugs = useMemo(
     () =>
       factionAugs.filter(
         (aug: AugmentationName) =>
-          !filterText ||
-          matches(Augmentations[aug].name, filterText) ||
-          matches(Augmentations[aug].info, filterText) ||
-          matches(Augmentations[aug].stats, filterText),
+          !trimmedFilter ||
+          matches(Augmentations[aug].name, trimmedFilter) ||
+          matches(Augmentations[aug].info, trimmedFilter) ||
+          matches(Augmentations[aug].stats, trimmedFilter),
       ),
-    [filterText, factionAugs],
+    [trimmedFilter, factionAugs],
   );
 
   function getAugs(): AugmentationName[] {
@@ -346,37 +347,61 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
             placeholder="Filter augmentations"
             InputProps={{
               startAdornment: <SearchIcon />,
+              endAdornment:
+                filterText !== "" ? (
+                  <Button size="small" onClick={() => setFilterText("")}>
+                    Clear
+                  </Button>
+                ) : undefined,
               spellCheck: false,
             }}
-            sx={{ pt: 1 }}
+            sx={{ pt: 1, minWidth: 280 }}
           />
+          {trimmedFilter.length > 0 && (
+            <Typography variant="body2" color="secondary" sx={{ mt: 0.75 }}>
+              Showing {filteredFactionAugs.length} of {factionAugs.length}
+            </Typography>
+          )}
         </Paper>
       </Container>
 
-      <PurchasableAugmentations
-        augNames={purchasable}
-        ownedAugNames={owned}
-        allFactionAugs={factionAugs}
-        canPurchase={(aug) => {
-          const costs = getAugCost(aug);
-          return (
-            hasAugmentationPrereqs(aug) &&
-            faction.playerReputation >= costs.repCost &&
-            (costs.moneyCost === 0 || Player.money >= costs.moneyCost)
-          );
-        }}
-        purchaseAugmentation={(aug, showModal) => {
-          if (!Settings.SuppressBuyAugmentationConfirmation) {
-            showModal(true);
-          } else {
-            purchaseAugmentation(faction, aug);
-            rerender();
-          }
-        }}
-        rerender={rerender}
-        rep={faction.playerReputation}
-        faction={faction}
-      />
+      {trimmedFilter.length > 0 && filteredFactionAugs.length === 0 ? (
+        <Container disableGutters maxWidth="lg" sx={{ mx: 0 }}>
+          <Paper sx={{ p: 1.5, my: 1 }}>
+            <Typography color="secondary" sx={{ mb: 1 }}>
+              No augmentations match &quot;{trimmedFilter}&quot;.
+            </Typography>
+            <Button size="small" onClick={() => setFilterText("")}>
+              Clear filter
+            </Button>
+          </Paper>
+        </Container>
+      ) : (
+        <PurchasableAugmentations
+          augNames={purchasable}
+          ownedAugNames={owned}
+          allFactionAugs={factionAugs}
+          canPurchase={(aug) => {
+            const costs = getAugCost(aug);
+            return (
+              hasAugmentationPrereqs(aug) &&
+              faction.playerReputation >= costs.repCost &&
+              (costs.moneyCost === 0 || Player.money >= costs.moneyCost)
+            );
+          }}
+          purchaseAugmentation={(aug, showModal) => {
+            if (!Settings.SuppressBuyAugmentationConfirmation) {
+              showModal(true);
+            } else {
+              purchaseAugmentation(faction, aug);
+              rerender();
+            }
+          }}
+          rerender={rerender}
+          rep={faction.playerReputation}
+          faction={faction}
+        />
+      )}
     </Box>
   );
 }
