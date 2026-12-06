@@ -1,20 +1,23 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Explore, Info, LastPage, LocalPolice, NewReleases, Report, SportsMma } from "@mui/icons-material";
 import { Box, Button, Container, Paper, Tooltip, Typography, useTheme } from "@mui/material";
 
 import { Player } from "@player";
 import { AugmentationName, FactionName, FactionDiscovery } from "@enums";
+import type { PlayerRequirement } from "@nsdefs";
 
 import { Augmentations } from "../../Augmentation/Augmentations";
 import { getAugCost } from "../../Augmentation/AugmentationHelpers";
 import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { Companies } from "../../Company/Companies";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import { HacknetServer } from "../../Hacknet/HacknetServer";
+import { calculateCurrentShareBonus } from "../../NetworkShare/Share";
 import { GetAllServers, GetServer } from "../../Server/AllServers";
 import { Settings } from "../../Settings/Settings";
 import { formatFavor, formatReputation } from "../../ui/formatNumber";
 import { Page, Router } from "../../ui/Router";
-import { useCycleRerender } from "../../ui/React/hooks";
+import { useRerender } from "../../ui/React/hooks";
 import { CorruptibleText } from "../../ui/React/CorruptibleText";
 import { Requirement } from "../../ui/Components/Requirement";
 import { isFactionWork } from "../../Work/FactionWork";
@@ -109,6 +112,57 @@ function buildOwnedAugsSignature(): string {
   return sig;
 }
 
+function collectMoneyThresholdsFromRequirement(req: PlayerRequirement, out: Set<number>): void {
+  switch (req.type) {
+    case "money":
+      if (Number.isFinite(req.money)) {
+        out.add(req.money);
+      }
+      return;
+    case "not":
+      collectMoneyThresholdsFromRequirement(req.condition, out);
+      return;
+    case "someCondition":
+    case "everyCondition":
+      for (const child of req.conditions) {
+        collectMoneyThresholdsFromRequirement(child, out);
+      }
+      return;
+  }
+}
+
+let cachedFactionMoneyThresholds: readonly number[] | null = null;
+function getFactionMoneyThresholds(): readonly number[] {
+  if (cachedFactionMoneyThresholds !== null) {
+    return cachedFactionMoneyThresholds;
+  }
+  const thresholds = new Set<number>();
+  for (const faction of Object.values(Factions)) {
+    for (const condition of faction.getInfo().inviteReqs) {
+      try {
+        collectMoneyThresholdsFromRequirement(condition.toJSON(), thresholds);
+      } catch {
+        // Ignore conditions whose toJSON is unavailable in partial environments
+      }
+    }
+  }
+  const sorted = Array.from(thresholds).sort((a, b) => a - b);
+  if (sorted.length > 0) {
+    cachedFactionMoneyThresholds = sorted;
+  }
+  return sorted;
+}
+
+function buildMoneyThresholdsSignature(): string {
+  const money = Player.money;
+  let sig = Number.isNaN(money) ? "N:" : "";
+  const thresholds = getFactionMoneyThresholds();
+  for (let i = 0; i < thresholds.length; ++i) {
+    sig += money >= thresholds[i] ? "1" : "0";
+  }
+  return sig;
+}
+
 function buildJoinConditionsPlayerSignature(ownedSig: string): string {
   let jobsSig = "";
   for (const [company, title] of Object.entries(Player.jobs)) {
@@ -161,7 +215,7 @@ function buildJoinConditionsPlayerSignature(ownedSig: string): string {
   const skills = Player.skills;
 
   return [
-    Player.money,
+    buildMoneyThresholdsSignature(),
     Player.city,
     Player.karma,
     Player.numPeopleKilled,
@@ -547,21 +601,25 @@ const FactionElement = React.memo(function FactionElement(props: FactionElementP
   );
 });
 
-export function FactionsRoot(): React.ReactElement {
-  const theme = useTheme();
-  const rerender = useCycleRerender();
-  const [focusFilter, setFocusFilter] = useState<FactionFocusFilter>("all");
+interface FactionsRootSnapshot {
+  allFactions: Faction[];
+  guidanceSignature: string;
+  playerJoinSig: string;
+  joinProgressSignature: string;
+  factionListsSig: string;
+  favorToDonate: number;
+  activeFactionWorkName: FactionName | null;
+  rootSig: string;
+}
 
-  useEffect(() => {
-    Player.factionInvitations.forEach((factionName) => {
-      InvitationsSeen.add(factionName);
-    });
-  }, []);
-
+function computeFactionsRootSnapshot(): FactionsRootSnapshot {
   const allFactions = Object.values(Factions);
   const ownedAugsSig = buildOwnedAugsSignature();
   let revealedSig = "";
   let unjoinedKnownSig = "";
+  let factionListsSig = `${Player.factionInvitations.join("\0")}|`;
+  let factionStatesSig = "";
+
   for (let i = 0; i < allFactions.length; ++i) {
     const f = allFactions[i];
     if (isFactionInfoRevealed(f)) {
@@ -570,11 +628,80 @@ export function FactionsRoot(): React.ReactElement {
         unjoinedKnownSig += `${f.name};`;
       }
     }
+    const isMemberBit = f.isMember ? 1 : 0;
+    const invitedBit = f.alreadyInvited ? 1 : 0;
+    const bannedBit = f.isBanned ? 1 : 0;
+    const hasGangBit = Player.hasGangWith(f.name) ? 1 : 0;
+    factionListsSig += `${isMemberBit}:${invitedBit}:${f.discovery}:${f.favor};`;
+    factionStatesSig += `${isMemberBit}:${invitedBit}:${bannedBit}:${f.discovery}:${f.favor}:${f.playerReputation}:${hasGangBit};`;
   }
 
   const guidanceSignature = `${ownedAugsSig}|${Player.bitNodeN}|${Player.activeSourceFileLvl(
     Player.bitNodeN,
   )}|${Player.getGangName()}|${currentNodeMults.AugmentationRepCost}|${currentNodeMults.GangUniqueAugs}|${revealedSig}`;
+  const playerJoinSig = buildJoinConditionsPlayerSignature(ownedAugsSig);
+  const joinProgressSignature = `${unjoinedKnownSig}#${playerJoinSig}`;
+  const favorToDonate = favorNeededToDonate();
+  const activeFactionWorkName = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : null;
+  const home = Player.getHomeComputer();
+  const shareSig = `${home.maxRam}:${home.ramUsed}:${home.cpuCores}:${calculateCurrentShareBonus()}`;
+  const rumorsSig = [...Player.factionRumors].join("\0");
+  const formatSettingsSig = `${Settings.disableSuffixes ? 1 : 0}:${Settings.useEngineeringNotation ? 1 : 0}:${
+    Settings.fractionalDigits
+  }:${Settings.CurrencySymbol}:${Settings.CurrencySymbolAfterValue ? 1 : 0}`;
+  const rootSig = `${guidanceSignature}|${joinProgressSignature}|${favorToDonate}|${
+    activeFactionWorkName ?? ""
+  }|${rumorsSig}|${InvitationsSeen.size}|${
+    Player.inGang() ? Player.getGangName() : ""
+  }|${factionStatesSig}|${shareSig}|${formatSettingsSig}`;
+
+  return {
+    allFactions,
+    guidanceSignature,
+    playerJoinSig,
+    joinProgressSignature,
+    factionListsSig,
+    favorToDonate,
+    activeFactionWorkName,
+    rootSig,
+  };
+}
+
+export function FactionsRoot(): React.ReactElement {
+  const theme = useTheme();
+  const rerender = useRerender();
+  const [focusFilter, setFocusFilter] = useState<FactionFocusFilter>("all");
+
+  useEffect(() => {
+    Player.factionInvitations.forEach((factionName) => {
+      InvitationsSeen.add(factionName);
+    });
+  }, []);
+
+  const snapshot = computeFactionsRootSnapshot();
+  const {
+    allFactions,
+    guidanceSignature,
+    playerJoinSig,
+    joinProgressSignature,
+    factionListsSig,
+    favorToDonate,
+    activeFactionWorkName,
+    rootSig,
+  } = snapshot;
+
+  const lastSigRef = useRef<string>(rootSig);
+  lastSigRef.current = rootSig;
+
+  useEffect(() => {
+    return GameCycleEvents.subscribe(() => {
+      const nextSig = computeFactionsRootSnapshot().rootSig;
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [rerender]);
 
   const guidanceByFaction = useMemo(() => {
     const map = new Map<FactionName, FactionAugmentationGuidance>();
@@ -606,9 +733,6 @@ export function FactionsRoot(): React.ReactElement {
     return map;
   }, [guidanceSignature]);
 
-  const playerJoinSig = buildJoinConditionsPlayerSignature(ownedAugsSig);
-  const joinProgressSignature = `${unjoinedKnownSig}#${playerJoinSig}`;
-
   const joinProgressByFaction = useMemo(() => {
     const map = new Map<FactionName, FactionJoinProgress>();
     if (!joinProgressSignature) {
@@ -625,9 +749,6 @@ export function FactionsRoot(): React.ReactElement {
 
   const getGuidanceForFaction = (faction: Faction): FactionAugmentationGuidance | null =>
     guidanceByFaction.get(faction.name) ?? null;
-
-  const favorToDonate = favorNeededToDonate();
-  const activeFactionWorkName = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : null;
 
   const renderFactionCard = (faction: Faction, withGuidance: boolean): React.ReactElement => {
     let knownEnemiesKey = "";
@@ -673,27 +794,35 @@ export function FactionsRoot(): React.ReactElement {
   const invitedFactions = Player.factionInvitations.map((facName) => Factions[facName]).filter((faction) => !!faction);
   const invitedSet = new Set<FactionName>(Player.factionInvitations);
   // Display previously joined factions that hold permanent Favor so players can track Favor & re-join criteria after resets
-  const savedFavorFactions = allFactions
-    .filter(
-      (faction) =>
-        Number.isFinite(faction.favor) &&
-        faction.favor > 0 &&
-        !faction.isMember &&
-        !faction.alreadyInvited &&
-        !invitedSet.has(faction.name),
-    )
-    .sort((a, b) => b.favor - a.favor || a.name.localeCompare(b.name));
+  const savedFavorFactions = useMemo(() => {
+    if (factionListsSig.length === 0) return [];
+    const currentInvited = new Set<FactionName>(Player.factionInvitations);
+    return Object.values(Factions)
+      .filter(
+        (faction) =>
+          Number.isFinite(faction.favor) &&
+          faction.favor > 0 &&
+          !faction.isMember &&
+          !faction.alreadyInvited &&
+          !currentInvited.has(faction.name),
+      )
+      .sort((a, b) => b.favor - a.favor || a.name.localeCompare(b.name));
+  }, [factionListsSig]);
   // Display known unjoined zero-favor factions separately from unrevealed rumors
-  const knownFactions = allFactions
-    .filter(
-      (faction) =>
-        !faction.isMember &&
-        !faction.alreadyInvited &&
-        !invitedSet.has(faction.name) &&
-        !(Number.isFinite(faction.favor) && faction.favor > 0) &&
-        faction.discovery === FactionDiscovery.known,
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const knownFactions = useMemo(() => {
+    if (factionListsSig.length === 0) return [];
+    const currentInvited = new Set<FactionName>(Player.factionInvitations);
+    return Object.values(Factions)
+      .filter(
+        (faction) =>
+          !faction.isMember &&
+          !faction.alreadyInvited &&
+          !currentInvited.has(faction.name) &&
+          !(Number.isFinite(faction.favor) && faction.favor > 0) &&
+          faction.discovery === FactionDiscovery.known,
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [factionListsSig]);
   const rumoredFactions = [...Player.factionRumors]
     .map((facName) => Factions[facName])
     .filter(

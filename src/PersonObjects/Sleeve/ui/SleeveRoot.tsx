@@ -1,13 +1,20 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { Box, Typography, Button, Container, Paper } from "@mui/material";
 
 import { Player } from "@player";
 
+import { canAccessBitNodeFeature } from "../../../BitNode/BitNodeUtils";
+import { Companies } from "../../../Company/Companies";
+import { CONSTANTS } from "../../../Constants";
+import { Factions } from "../../../Faction/Factions";
+import { GameCycleEvents } from "../../../GameCycleEvents";
+import { formatMoney } from "../../../ui/formatNumber";
+import { useRerender } from "../../../ui/React/hooks";
+import { Settings } from "../../../Settings/Settings";
+import type { Sleeve } from "../Sleeve";
 import { SleeveElem } from "./SleeveElem";
 import { FAQModal } from "./FAQModal";
-import { useCycleRerender } from "../../../ui/React/hooks";
-import { Settings } from "../../../Settings/Settings";
 import {
   computeSleeveGuidance,
   isSleeveGuideHidden,
@@ -15,6 +22,114 @@ import {
   SleeveGuidanceEvents,
   type SleeveAlert,
 } from "../sleeveGuidance";
+import { SleeveWorkType } from "../Work/Work";
+
+function serializeSleeveWork(sleeve: Sleeve): string {
+  const work = sleeve.currentWork;
+  if (work === null) return "idle";
+  switch (work.type) {
+    case SleeveWorkType.RECOVERY:
+      return "rec";
+    case SleeveWorkType.SYNCHRO:
+      return "syn";
+    case SleeveWorkType.SUPPORT:
+      return "sup";
+    case SleeveWorkType.CLASS: {
+      const rates = work.calculateRates(sleeve);
+      return `cls:${work.location}:${work.classType}:${rates.money}:${rates.hackExp}:${rates.strExp}:${rates.defExp}:${rates.dexExp}:${rates.agiExp}:${rates.chaExp}`;
+    }
+    case SleeveWorkType.COMPANY: {
+      const job = Player.jobs[work.companyName];
+      const favor = Companies[work.companyName]?.favor ?? 0;
+      const rates = job ? work.getGainRates(sleeve, job) : null;
+      return `cmp:${work.companyName}:${job ?? ""}:${favor}:${
+        rates
+          ? `${rates.money}:${rates.reputation}:${rates.hackExp}:${rates.strExp}:${rates.defExp}:${rates.dexExp}:${rates.agiExp}:${rates.chaExp}`
+          : ""
+      }`;
+    }
+    case SleeveWorkType.FACTION: {
+      const favor = Factions[work.factionName]?.favor ?? 0;
+      const rates = work.getExpRates(sleeve);
+      const repRate = work.getReputationRate(sleeve);
+      return `fac:${work.factionName}:${work.factionWorkType}:${favor}:${repRate}:${rates.hackExp}:${rates.strExp}:${rates.defExp}:${rates.dexExp}:${rates.agiExp}:${rates.chaExp}`;
+    }
+    case SleeveWorkType.CRIME: {
+      const crime = work.getCrime();
+      const gains = work.getExp(sleeve);
+      return `crm:${work.crimeType}:${work.cyclesWorked}:${work.cyclesNeeded()}:${
+        work.tasksCompleted
+      }:${crime.successRate(sleeve)}:${gains.money}:${gains.hackExp}:${gains.strExp}:${gains.defExp}:${gains.dexExp}:${
+        gains.agiExp
+      }:${gains.chaExp}`;
+    }
+    case SleeveWorkType.INFILTRATE:
+      return `inf:${work.cyclesWorked}:${work.cyclesNeeded()}`;
+    case SleeveWorkType.BLADEBURNER: {
+      const bb = Player.bladeburner;
+      let chanceSig = "";
+      if (bb) {
+        const action = bb.getActionFromTypeAndName(work.actionId.type, work.actionId.name);
+        if (action) {
+          const [minChance, maxChance] = action.getSuccessRange(bb, sleeve);
+          chanceSig = `${minChance}:${maxChance}`;
+        }
+      }
+      return `bb:${work.actionId.type}:${work.actionId.name}:${work.cyclesWorked}:${work.cyclesNeeded(sleeve)}:${
+        work.tasksCompleted
+      }:${chanceSig}`;
+    }
+  }
+}
+
+function buildSleeveRootSignature(): string {
+  const disableExpAndAug = Boolean(Player.bitNodeOptions.disableSleeveExpAndAugmentation);
+  const guidance = computeSleeveGuidance(Player.sleeves, {
+    disableSleeveExpAndAugmentation: disableExpAndAug,
+  });
+  const guideHidden = isSleeveGuideHidden(guidance.autoCollapsed);
+  const travelMoneySig =
+    !Number.isNaN(Player.money) && Player.money >= CONSTANTS.TravelCost
+      ? "ok"
+      : Number.isFinite(Player.money)
+      ? formatMoney(Math.max(0, CONSTANTS.TravelCost - Player.money))
+      : "nan";
+
+  let jobsSig = "";
+  for (const [company, title] of Object.entries(Player.jobs)) {
+    jobsSig += `${company}:${title};`;
+  }
+
+  let sig =
+    `${Player.sleeves.length}|${disableExpAndAug ? 1 : 0}|${guideHidden ? 1 : 0}|${travelMoneySig}|` +
+    `${Player.city}|${Player.bitNodeN}|${canAccessBitNodeFeature(5) ? 1 : 0}|${Settings.DisableASCIIArt ? 1 : 0}|` +
+    `${Settings.disableSuffixes ? 1 : 0}:${Settings.useEngineeringNotation ? 1 : 0}:${Settings.fractionalDigits}:${
+      Settings.CurrencySymbol
+    }:${Settings.CurrencySymbolAfterValue ? 1 : 0}|` +
+    `${Player.factions.join(",")}|${jobsSig}|${Player.gang?.facName ?? ""}|${Player.bladeburner ? 1 : 0}`;
+
+  for (let i = 0; i < Player.sleeves.length; ++i) {
+    const s = Player.sleeves[i];
+    // MoreStatsModal renders Bonus Time strictly when storedCycles > 10 (1-second display resolution = 5 cycles),
+    // and EarningsElement renders "(boosted by bonus time)" strictly when storedCycles > 50.
+    const bonusSecondsBucket = s.storedCycles > 10 ? Math.floor(s.storedCycles / 5) : 0;
+    const bonusBoosted = s.storedCycles > 50 ? 1 : 0;
+    const sk = s.skills;
+    const ex = s.exp;
+    let multsSig = "";
+    for (const val of Object.values(s.mults)) {
+      multsSig += `${val},`;
+    }
+    sig +=
+      `|s${i}:${s.city}:${s.shock}:${s.sync}:${s.memory}:${s.augmentations.length}:${bonusSecondsBucket}:${bonusBoosted}:` +
+      `${s.hp.current}/${s.hp.max}:` +
+      `${sk.hacking},${sk.strength},${sk.defense},${sk.dexterity},${sk.agility},${sk.charisma},${sk.intelligence}:` +
+      `${ex.hacking},${ex.strength},${ex.defense},${ex.dexterity},${ex.agility},${ex.charisma},${ex.intelligence}:` +
+      `${multsSig}:${serializeSleeveWork(s)}`;
+  }
+
+  return sig;
+}
 
 function alertColor(severity: SleeveAlert["severity"]): string {
   switch (severity) {
@@ -31,9 +146,22 @@ function alertColor(severity: SleeveAlert["severity"]): string {
 
 export function SleeveRoot(): React.ReactElement {
   const [FAQOpen, setFAQOpen] = useState(false);
-  const rerender = useCycleRerender();
+  const rerender = useRerender();
+
+  const lastSigRef = useRef<string>("");
+  lastSigRef.current = buildSleeveRootSignature();
 
   useEffect(() => SleeveGuidanceEvents.subscribe(rerender), [rerender]);
+
+  useEffect(() => {
+    return GameCycleEvents.subscribe(() => {
+      const nextSig = buildSleeveRootSignature();
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [rerender]);
 
   const guidance = computeSleeveGuidance(Player.sleeves, {
     disableSleeveExpAndAugmentation: Boolean(Player.bitNodeOptions.disableSleeveExpAndAugmentation),

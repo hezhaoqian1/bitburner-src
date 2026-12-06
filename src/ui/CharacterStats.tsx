@@ -1,9 +1,10 @@
 import { Paper, Table, TableBody, Box, Button, IconButton, Typography, Container, Tooltip } from "@mui/material";
 import { MoreHoriz, Info } from "@mui/icons-material";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { BitNodes } from "../BitNode/BitNode";
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { BitNodeMultipliersDisplay } from "../BitNode/ui/BitnodeMultipliersDescription";
+import { GameCycleEvents } from "../GameCycleEvents";
 import { HacknetServerConstants } from "../Hacknet/data/Constants";
 import { getCloudServerLimit } from "../Server/ServerPurchases";
 import { Settings } from "../Settings/Settings";
@@ -11,18 +12,86 @@ import { getRecordKeys } from "../Types/Record";
 import { MoneySourceTracker } from "../utils/MoneySourceTracker";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
 import { Player } from "@player";
-import { formatPercent, formatNumber } from "./formatNumber";
+import { formatExp, formatMoney, formatPercent, formatNumber } from "./formatNumber";
 import { Modal } from "./React/Modal";
 import { Money } from "./React/Money";
 import { StatsRow } from "./React/StatsRow";
 import { StatsTable } from "./React/StatsTable";
-import { useCycleRerender } from "./React/hooks";
+import { useRerender } from "./React/hooks";
 import { getMaxRep } from "../Go/effects/effect";
 import { canAccessBitNodeFeature, getBitNodeLevel, knowAboutBitverse } from "../BitNode/BitNodeUtils";
 import { hasDarknetAccess } from "../DarkNet/api/DarknetEngineApi";
 
 function formatSafePlaytime(ms: number): string {
   return Number.isFinite(ms) && ms >= 0 ? convertTimeMsToTimeElapsedString(ms) : "Unknown";
+}
+
+function buildCharacterStatsSignature(moneyOpen: boolean, employersOpen: boolean): string {
+  const knowsBitverse = knowAboutBitverse();
+  const canAccessSf5 = canAccessBitNodeFeature(5);
+  const canAccessSf9 = canAccessBitNodeFeature(9);
+  const canAccessSf14 = canAccessBitNodeFeature(14);
+  const skills = Player.skills;
+  const exp = Player.exp;
+
+  let jobsSig = "";
+  if (Player.jobs) {
+    for (const [company, title] of Object.entries(Player.jobs)) {
+      jobsSig += `${company}:${title};`;
+    }
+  }
+
+  let sfSig = "";
+  for (const [n, lvl] of Player.sourceFiles) {
+    sfSig += `${n}:${lvl};`;
+  }
+  sfSig += "/";
+  for (const [n, lvl] of Player.bitNodeOptions.sourceFileOverrides) {
+    sfSig += `${n}:${lvl};`;
+  }
+
+  let multsSig = "";
+  for (const val of Object.values(Player.mults)) {
+    multsSig += `${val},`;
+  }
+  let nodeMultsSig = "";
+  for (const val of Object.values(currentNodeMults)) {
+    nodeMultsSig += `${val},`;
+  }
+
+  let moneySourcesSig = "";
+  if (moneyOpen) {
+    for (const val of Object.values(Player.moneySourceA)) {
+      moneySourcesSig += `${val},`;
+    }
+    if (knowsBitverse) {
+      moneySourcesSig += "/";
+      for (const val of Object.values(Player.moneySourceB)) {
+        moneySourcesSig += `${val},`;
+      }
+    }
+  }
+
+  return (
+    `${Player.city}|${formatMoney(Player.money)}:${Player.money < 0 ? 1 : 0}|${jobsSig}|` +
+    `${Player.purchasedServers.length}:${getCloudServerLimit()}|` +
+    `${Player.hacknetNodes.length}:${canAccessSf9 ? 1 : 0}|` +
+    `${Player.augmentations.length}|${formatNumber(Player.karma, 3)}|` +
+    `${skills.hacking}:${formatExp(exp.hacking)}|${skills.strength}:${formatExp(exp.strength)}|` +
+    `${skills.defense}:${formatExp(exp.defense)}|${skills.dexterity}:${formatExp(exp.dexterity)}|` +
+    `${skills.agility}:${formatExp(exp.agility)}|${skills.charisma}:${formatExp(exp.charisma)}|` +
+    `${skills.intelligence}:${formatExp(exp.intelligence)}|` +
+    `${canAccessSf5 ? 1 : 0}|${canAccessSf14 ? 1 : 0}|${Player.activeSourceFileLvl(14)}|` +
+    `${canAccessSf14 ? getMaxRep() : 0}|${hasDarknetAccess() ? 1 : 0}|${Player.canAccessBladeburner() ? 1 : 0}|` +
+    `${knowsBitverse ? 1 : 0}|${Player.bitNodeN}|${knowsBitverse ? getBitNodeLevel() : 0}|${sfSig}|` +
+    `${formatSafePlaytime(Player.playtimeSinceLastAug)}|` +
+    `${knowsBitverse ? formatSafePlaytime(Player.playtimeSinceLastBitnode) : ""}|` +
+    `${formatSafePlaytime(Player.totalPlaytime)}|` +
+    `${Settings.disableSuffixes ? 1 : 0}:${Settings.useEngineeringNotation ? 1 : 0}:${Settings.fractionalDigits}:${
+      Settings.CurrencySymbol
+    }:${Settings.CurrencySymbolAfterValue ? 1 : 0}|` +
+    `${moneyOpen ? 1 : 0}:${employersOpen ? 1 : 0}|${multsSig}|${nodeMultsSig}|${moneySourcesSig}`
+  );
 }
 
 interface EmployersModalProps {
@@ -261,7 +330,25 @@ function MoneyModal({ open, onClose }: IMoneyModalProps): React.ReactElement {
 export function CharacterStats(): React.ReactElement {
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [employersOpen, setEmployersOpen] = useState(false);
-  useCycleRerender();
+  const rerender = useRerender();
+
+  const moneyOpenRef = useRef<boolean>(moneyOpen);
+  const employersOpenRef = useRef<boolean>(employersOpen);
+  moneyOpenRef.current = moneyOpen;
+  employersOpenRef.current = employersOpen;
+
+  const lastSigRef = useRef<string>("");
+  lastSigRef.current = buildCharacterStatsSignature(moneyOpen, employersOpen);
+
+  useEffect(() => {
+    return GameCycleEvents.subscribe(() => {
+      const nextSig = buildCharacterStatsSignature(moneyOpenRef.current, employersOpenRef.current);
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [rerender]);
 
   const timeRows = [["Since last Augmentation installation", formatSafePlaytime(Player.playtimeSinceLastAug)]];
   if (knowAboutBitverse()) {
