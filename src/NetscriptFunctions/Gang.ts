@@ -365,7 +365,7 @@ export function NetscriptGang(): InternalAPI<IGang> {
 
   // Removed functions
   setRemovedFunctions(gangFunctions, {
-    getOtherGangInformation: { version: "3.0.0", replacement: "gang.getAllGangInformation" },
+    getOtherGangInformation: { version: "3.0.0", replacement: "ns.gang.getAllGangInformation()" },
   });
   return gangFunctions;
 }

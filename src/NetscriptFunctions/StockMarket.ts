@@ -365,9 +365,12 @@ export function NetscriptStockMarket(): InternalAPI<StockAPI> {
   };
 
   setRemovedFunctions(stockFunctions, {
-    hasWSEAccount: { version: "3.0.0", replacement: "stock.hasWseAccount()" },
-    hasTIXAPIAccess: { version: "3.0.0", replacement: "stock.hasTixApiAccess()" },
-    has4SDataTIXAPI: { version: "3.0.0", replacement: "stock.has4SDataTixApi()" },
+    buy: { version: "2.0.0", replacement: "ns.stock.buyStock()" },
+    sell: { version: "2.0.0", replacement: "ns.stock.sellStock()" },
+    short: { version: "2.0.0", replacement: "ns.stock.buyShort()" },
+    hasWSEAccount: { version: "3.0.0", replacement: "ns.stock.hasWseAccount()" },
+    hasTIXAPIAccess: { version: "3.0.0", replacement: "ns.stock.hasTixApiAccess()" },
+    has4SDataTIXAPI: { version: "3.0.0", replacement: "ns.stock.has4SDataTixApi()" },
   });
 
   return stockFunctions;

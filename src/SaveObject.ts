@@ -45,6 +45,7 @@ import {
 } from "./utils/SaveDataUtils";
 import { isBinaryFormat, isSteamCloudFormat } from "../electron/saveDataBinaryFormat";
 import { downloadContentAsFile } from "./utils/FileUtils";
+import { resetDeprecationWarnings } from "./utils/DeprecationHelper";
 import { handleGetSaveDataInfoError } from "./utils/ErrorHandler";
 import { isObject, assertObject } from "./utils/TypeAssertion";
 import { evaluateVersionCompatibility } from "./utils/SaveDataMigrationUtils";
@@ -518,6 +519,7 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   const loadedPlayer = loadPlayer(saveObj.PlayerSave);
   prestigeWorkerScripts();
   clearRecentScripts();
+  resetDeprecationWarnings();
   Terminal.resetForSaveLoad(loadedPlayer.terminalCommandHistory);
   resetIndustryResearchTrees();
   Player.infiltration?.cleanup();

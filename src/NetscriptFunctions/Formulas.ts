@@ -490,7 +490,7 @@ export function NetscriptFormulas(): InternalAPI<IFormulas> {
 
   // Removed functions
   setRemovedFunctions(formulasFunctions.work, {
-    classGains: { version: "2.2.0", replacement: "formulas.work.universityGains or formulas.work.gymGains" },
+    classGains: { version: "2.2.0", replacement: "ns.formulas.work.universityGains() or ns.formulas.work.gymGains()" },
   });
   return formulasFunctions;
 }

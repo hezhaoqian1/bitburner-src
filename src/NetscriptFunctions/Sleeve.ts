@@ -335,8 +335,8 @@ export function NetscriptSleeve(): InternalAPI<NetscriptSleeve> {
 
   // Removed functions
   setRemovedFunctions(sleeveFunctions, {
-    getSleeveStats: { version: "2.2.0", replacement: "sleeve.getSleeve" },
-    getInformation: { version: "2.2.0", replacement: "sleeve.getSleeve" },
+    getSleeveStats: { version: "2.2.0", replacement: "ns.sleeve.getSleeve()" },
+    getInformation: { version: "2.2.0", replacement: "ns.sleeve.getSleeve()" },
   });
   return sleeveFunctions;
 }

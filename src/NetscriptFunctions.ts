@@ -131,7 +131,7 @@ import { FragmentTypeEnum } from "./CotMG/FragmentType";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Literatures } from "./Literature/Literatures";
 import { Messages } from "./Message/MessageHelpers";
-import { deprecationWarning, setDeprecatedProperties } from "./utils/DeprecationHelper";
+import { deprecationWarning, formatDeprecationSource, setDeprecatedProperties } from "./utils/DeprecationHelper";
 import { NetscriptPort } from "./NetscriptFunctions/Port";
 
 export const enums: NSEnums = {
@@ -991,7 +991,11 @@ export const ns: InternalAPI<NSFull> = {
         ip: isIp ? host : "",
         isOnline: false,
       };
-      setDeprecatedProperties(result, getDarknetPropertiesForDeprecationSupport(result));
+      setDeprecatedProperties(
+        result,
+        getDarknetPropertiesForDeprecationSupport(result),
+        formatDeprecationSource(ctx.workerScript),
+      );
       return result satisfies NSInterfaceServer & { isOnline: boolean };
     }
     const result = {
@@ -1026,7 +1030,11 @@ export const ns: InternalAPI<NSFull> = {
         ...result,
         isOnline: true,
       };
-      setDeprecatedProperties(resultWithAdditionalProps, getDarknetPropertiesForDeprecationSupport(server));
+      setDeprecatedProperties(
+        resultWithAdditionalProps,
+        getDarknetPropertiesForDeprecationSupport(server),
+        formatDeprecationSource(ctx.workerScript),
+      );
       return resultWithAdditionalProps satisfies NSInterfaceServer & { isOnline: boolean };
     }
     // Throw if it's an isolated non-dnet server (e.g., pre-TOR darkweb, pre-TRP WD).
@@ -1126,7 +1134,10 @@ export const ns: InternalAPI<NSFull> = {
     return helpers.getRunningScript(ctx, ident) !== null;
   },
   writePort: (ctx, _portNumber, data) => {
-    deprecationWarning("ns.writePort", "Use ns.port.write instead.");
+    deprecationWarning("ns.writePort", "Use ns.port.write instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- This API intentionally returns any.
     return ns.port.write(ctx, _portNumber, data);
   },
@@ -1159,15 +1170,24 @@ export const ns: InternalAPI<NSFull> = {
     server.writeToTextFile(filepath, mode === "w" ? data : existingText + data);
   },
   tryWritePort: (ctx, _portNumber, data) => {
-    deprecationWarning("ns.tryWritePort", "Use ns.port.tryWrite instead.");
+    deprecationWarning("ns.tryWritePort", "Use ns.port.tryWrite instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     return ns.port.tryWrite(ctx, _portNumber, data);
   },
   nextPortWrite: (ctx, _portNumber) => {
-    deprecationWarning("ns.nextPortWrite", "Use ns.port.nextWrite instead.");
+    deprecationWarning("ns.nextPortWrite", "Use ns.port.nextWrite instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     return ns.port.nextWrite(ctx, _portNumber);
   },
   readPort: (ctx, _portNumber) => {
-    deprecationWarning("ns.readPort", "Use ns.port.read instead.");
+    deprecationWarning("ns.readPort", "Use ns.port.read instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- This API intentionally returns any.
     return ns.port.read(ctx, _portNumber);
   },
@@ -1205,16 +1225,25 @@ export const ns: InternalAPI<NSFull> = {
     return contentFile.metadata.plain();
   },
   peek: (ctx, _portNumber) => {
-    deprecationWarning("ns.peek", "Use ns.port.peek instead.");
+    deprecationWarning("ns.peek", "Use ns.port.peek instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- This API intentionally returns any.
     return ns.port.peek(ctx, _portNumber);
   },
   isFullPort: (ctx, _portNumber) => {
-    deprecationWarning("ns.isFullPort", "Use ns.port.isFull instead.");
+    deprecationWarning("ns.isFullPort", "Use ns.port.isFull instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     return ns.port.isFull(ctx, _portNumber);
   },
   isEmptyPort: (ctx, _portNumber) => {
-    deprecationWarning("ns.isEmptyPort", "Use ns.port.isEmpty instead.");
+    deprecationWarning("ns.isEmptyPort", "Use ns.port.isEmpty instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     return ns.port.isEmpty(ctx, _portNumber);
   },
   clear: (ctx, _file) => {
@@ -1229,11 +1258,17 @@ export const ns: InternalAPI<NSFull> = {
     file.content = "";
   },
   clearPort: (ctx, _portNumber) => {
-    deprecationWarning("ns.clearPort", "Use ns.port.clear instead.");
+    deprecationWarning("ns.clearPort", "Use ns.port.clear instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     return ns.port.clear(ctx, _portNumber);
   },
   getPortHandle: (ctx, _portNumber) => {
-    deprecationWarning("ns.getPortHandle", "Use ns.port.getHandle instead.");
+    deprecationWarning("ns.getPortHandle", "Use ns.port.getHandle instead.", {
+      source: formatDeprecationSource(ctx.workerScript),
+      isProperty: false,
+    });
     return ns.port.getHandle(ctx, _portNumber);
   },
   rm: (ctx, _fn, _host?) => {
@@ -1740,10 +1775,15 @@ export const ns: InternalAPI<NSFull> = {
 
 // Removed functions
 setRemovedFunctions(ns, {
-  getServerRam: { version: "2.2.0", replacement: "getServerMaxRam and getServerUsedRam" },
+  getServerRam: { version: "2.2.0", replacement: "ns.getServerMaxRam() and ns.getServerUsedRam()" },
   nFormat: {
     version: "3.0.0",
-    replacement: "ns.format.number(), ns.format.ram(), ns.format.percent(), or JS built-in objects/functions",
+    replacement:
+      "Please use ns.format.number(), ns.format.ram(), ns.format.percent(), or JS built-in objects/functions instead. " +
+      'Examples: ns.nFormat(val, "$0.00a") -> "$" + ns.format.number(val, 2); ' +
+      'ns.nFormat(gb * 1e9, "0.00b") -> ns.format.ram(gb, 2) (takes GB, not bytes!); ' +
+      'ns.nFormat(ratio, "0.00%") -> ns.format.percent(ratio, 2).',
+    replaceMsg: true,
   },
   getTimeSinceLastAug: {
     version: "3.0.0",

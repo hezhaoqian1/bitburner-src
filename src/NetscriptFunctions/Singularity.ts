@@ -62,7 +62,7 @@ import { cat } from "../Terminal/commands/cat";
 import { Crimes } from "../Crime/Crimes";
 import { DarknetServer } from "../Server/DarknetServer";
 import { notifyDarknetStateChanged, populateDarknet } from "../DarkNet/api/DarknetEngineApi";
-import { deprecationWarning } from "../utils/DeprecationHelper";
+import { deprecationWarning, formatDeprecationSource } from "../utils/DeprecationHelper";
 import {
   registerPendingSpawn,
   scheduleSafeTimeout,
@@ -1322,7 +1322,10 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
       return cancellableWorkerPromise(ctx.workerScript, exportGame());
     },
     exportGameBonus: (ctx) => {
-      deprecationWarning("ns.singularity.exportGameBonus", "Use ns.singularity.hasExportGameBonus instead.");
+      deprecationWarning("ns.singularity.exportGameBonus", "Use ns.singularity.hasExportGameBonus instead.", {
+        source: formatDeprecationSource(ctx.workerScript),
+        isProperty: false,
+      });
       return singularityAPI.hasExportGameBonus(ctx);
     },
     hasExportGameBonus: (ctx) => {
@@ -1339,7 +1342,7 @@ export function NetscriptSingularity(): InternalAPI<ISingularity> {
   setRemovedFunctions(singularityAPI, {
     getAugmentationCost: {
       version: "2.2.0",
-      replacement: "singularity.getAugmentationPrice and singularity.getAugmentationRepReq",
+      replacement: "ns.singularity.getAugmentationPrice() and ns.singularity.getAugmentationRepReq()",
     },
   });
   return singularityAPI;

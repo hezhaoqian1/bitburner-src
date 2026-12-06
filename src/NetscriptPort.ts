@@ -1,7 +1,7 @@
 import { Settings } from "./Settings/Settings";
 import type { NetscriptPort } from "@nsdefs";
 import type { PositiveInteger } from "./types";
-import { deprecationWarning } from "./utils/DeprecationHelper";
+import { deprecationWarning, formatDeprecationSource } from "./utils/DeprecationHelper";
 import type { WorkerScript } from "./Netscript/WorkerScript";
 import { ScriptDeath } from "./Netscript/ScriptDeath";
 
@@ -240,7 +240,10 @@ export class PortHandle implements NetscriptPort {
   }
 
   full(): boolean {
-    deprecationWarning("portHandle.full", "Use portHandle.isFull instead.");
+    deprecationWarning("portHandle.full", "Use portHandle.isFull instead.", {
+      source: formatDeprecationSource(this.#ws),
+      isProperty: false,
+    });
     return this.isFull();
   }
 
@@ -253,7 +256,10 @@ export class PortHandle implements NetscriptPort {
   }
 
   empty(): boolean {
-    deprecationWarning("portHandle.empty", "Use portHandle.isEmpty instead.");
+    deprecationWarning("portHandle.empty", "Use portHandle.isEmpty instead.", {
+      source: formatDeprecationSource(this.#ws),
+      isProperty: false,
+    });
     return this.isEmpty();
   }
 

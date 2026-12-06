@@ -72,7 +72,7 @@ import {
 } from "../Corporation/helpers";
 import { PositiveInteger } from "../types";
 import { getRecordKeys } from "../Types/Record";
-import { setDeprecatedProperties } from "../utils/DeprecationHelper";
+import { formatDeprecationSource, setDeprecatedProperties } from "../utils/DeprecationHelper";
 import { CONSTANTS } from "../Constants";
 
 export function NetscriptCorporation(): InternalAPI<NSCorporation> {
@@ -163,7 +163,7 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
     }
   }
 
-  function getSafeDivision(division: Division): NSDivision {
+  function getSafeDivision(division: Division, ctx: NetscriptContext): NSDivision {
     const cities = getRecordKeys(division.offices);
 
     const data = {
@@ -183,13 +183,17 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       makesProducts: division.makesProducts,
       maxProducts: division.maxProducts,
     };
-    setDeprecatedProperties(data, {
-      type: {
-        identifier: "ns.corporation.getDivision().type",
-        message: "Use ns.corporation.getDivision().industry instead.",
-        value: data.industry,
+    setDeprecatedProperties(
+      data,
+      {
+        type: {
+          identifier: "ns.corporation.getDivision().type",
+          message: "Use ns.corporation.getDivision().industry instead.",
+          value: data.industry,
+        },
       },
-    });
+      formatDeprecationSource(ctx.workerScript),
+    );
     return data;
   }
 
@@ -693,7 +697,7 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       checkAccess(ctx);
       const divisionName = helpers.string(ctx, "divisionName", _divisionName);
       const division = getDivision(divisionName);
-      return getSafeDivision(division);
+      return getSafeDivision(division, ctx);
     },
     getCorporation: (ctx) => {
       checkAccess(ctx);
@@ -806,7 +810,7 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
   setRemovedFunctions(corpFunctions, {
     assignJob: {
       version: "2.2.0",
-      replacement: "Removed due to employees no longer being objects. Use ns.corporation.setJobAssignment instead.",
+      replacement: "Removed due to employees no longer being objects. Use ns.corporation.setJobAssignment() instead.",
       replaceMsg: true,
     },
     getEmployee: {
@@ -814,15 +818,15 @@ export function NetscriptCorporation(): InternalAPI<NSCorporation> {
       replacement: "Removed due to employees no longer being individual objects.",
       replaceMsg: true,
     },
-    getExpandCityCost: { version: "2.2.0", replacement: "corporation.getConstants().officeInitialCost" },
-    getExpandIndustryCost: { version: "2.2.0", replacement: "corporation.getIndustryData" },
-    getIndustryTypes: { version: "2.2.0", replacement: "corporation.getConstants().industryNames" },
-    getMaterialNames: { version: "2.2.0", replacement: "corporation.getConstants().materialNames" },
-    getPurchaseWarehouseCost: { version: "2.2.0", replacement: "corporation.getConstants().warehouseInitialCost" },
-    getResearchNames: { version: "2.2.0", replacement: "corporation.getConstants().researchNames" },
-    getUnlockables: { version: "2.2.0", replacement: "corporation.getConstants().unlockNames" },
-    getUpgradeNames: { version: "2.2.0", replacement: "corporation.getConstants().upgradeNames" },
-    setAutoJobAssignment: { version: "3.0.0", replacement: "corporation.setJobAssignment()" },
+    getExpandCityCost: { version: "2.2.0", replacement: "ns.corporation.getConstants().officeInitialCost" },
+    getExpandIndustryCost: { version: "2.2.0", replacement: "ns.corporation.getIndustryData()" },
+    getIndustryTypes: { version: "2.2.0", replacement: "ns.corporation.getConstants().industryNames" },
+    getMaterialNames: { version: "2.2.0", replacement: "ns.corporation.getConstants().materialNames" },
+    getPurchaseWarehouseCost: { version: "2.2.0", replacement: "ns.corporation.getConstants().warehouseInitialCost" },
+    getResearchNames: { version: "2.2.0", replacement: "ns.corporation.getConstants().researchNames" },
+    getUnlockables: { version: "2.2.0", replacement: "ns.corporation.getConstants().unlockNames" },
+    getUpgradeNames: { version: "2.2.0", replacement: "ns.corporation.getConstants().upgradeNames" },
+    setAutoJobAssignment: { version: "3.0.0", replacement: "ns.corporation.setJobAssignment()" },
   });
   return corpFunctions;
 }
