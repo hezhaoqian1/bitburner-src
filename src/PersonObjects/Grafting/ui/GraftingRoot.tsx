@@ -3,7 +3,7 @@ import type { Augmentation } from "../../../Augmentation/Augmentation";
 import { Player } from "@player";
 import { AugmentationName, CityName } from "@enums";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CheckBox, CheckBoxOutlineBlank, Construction, Search } from "@mui/icons-material";
 import { Box, Button, Container, List, ListItemButton, Paper, TextField, Typography } from "@mui/material";
 import Tooltip from "@mui/material/Tooltip";
@@ -95,7 +95,7 @@ export const GraftingRoot = (): React.ReactElement => {
   const [graftableAugmentations] = useState(GraftableAugmentations);
 
   const [selectedAug, setSelectedAug] = useState<AugmentationName | undefined>(() => getGraftingAvailableAugs()[0]);
-  const [graftOpen, setGraftOpen] = useState(false);
+  const [pendingGraftAug, setPendingGraftAug] = useState<AugmentationName | null>(null);
   const [filterText, setFilterText] = useState("");
   const rerender = useCycleRerender();
 
@@ -130,6 +130,14 @@ export const GraftingRoot = (): React.ReactElement => {
       : filteredAugs[0];
   const selectedGraftableAug = displayedAug !== undefined ? graftableAugmentations[displayedAug] : undefined;
   const selectedAugmentation = displayedAug !== undefined ? Augmentations[displayedAug] : undefined;
+  const pendingAugAvailable = pendingGraftAug !== null && availableAugs.includes(pendingGraftAug);
+  const pendingGraftableAug = pendingGraftAug !== null ? graftableAugmentations[pendingGraftAug] : undefined;
+
+  useEffect(() => {
+    if (pendingGraftAug !== null && (!pendingAugAvailable || displayedAug !== pendingGraftAug)) {
+      setPendingGraftAug(null);
+    }
+  }, [pendingGraftAug, pendingAugAvailable, displayedAug]);
 
   const switchSortOrder = (newOrder: PurchaseAugmentationsOrderSetting): void => {
     Settings.PurchaseAugmentationsOrder = newOrder;
@@ -138,7 +146,9 @@ export const GraftingRoot = (): React.ReactElement => {
 
   const checkResult = canGraft(selectedGraftableAug);
   const activeGraftAug =
-    isGraftingWork(Player.currentWork) && Player.currentWork.augmentation !== displayedAug
+    pendingGraftAug !== null &&
+    isGraftingWork(Player.currentWork) &&
+    Player.currentWork.augmentation !== pendingGraftAug
       ? Player.currentWork.augmentation
       : null;
 
@@ -282,9 +292,13 @@ export const GraftingRoot = (): React.ReactElement => {
                   <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
                     <Construction sx={{ mr: 1 }} /> {displayedAug}
                   </Typography>
-                  <Tooltip title={checkResult.message}>
+                  <Tooltip title={checkResult.success ? "" : checkResult.message}>
                     <span>
-                      <Button onClick={() => setGraftOpen(true)} sx={{ width: "100%" }} disabled={!checkResult.success}>
+                      <Button
+                        onClick={() => setPendingGraftAug(displayedAug)}
+                        sx={{ width: "100%" }}
+                        disabled={!checkResult.success}
+                      >
                         Graft Augmentation (
                         <Box component="span" sx={{ display: "inline" }}>
                           <Money money={selectedGraftableAug.cost} forPurchase={true} />
@@ -294,26 +308,33 @@ export const GraftingRoot = (): React.ReactElement => {
                     </span>
                   </Tooltip>
                   <ConfirmationModal
-                    open={graftOpen}
-                    onClose={() => setGraftOpen(false)}
+                    open={pendingGraftAug !== null}
+                    onClose={() => setPendingGraftAug(null)}
                     onConfirm={() => {
-                      const confirmCheck = canGraft(selectedGraftableAug);
+                      if (pendingGraftAug === null) return;
+                      const confirmCheck = canGraft(pendingGraftableAug);
                       if (!confirmCheck.success) {
-                        setGraftOpen(false);
+                        setPendingGraftAug(null);
                         dialogBoxCreate(confirmCheck.message);
                         return;
                       }
                       Player.startWork(
                         new GraftingWork({
-                          augmentation: displayedAug,
+                          augmentation: pendingGraftAug,
                           singularity: false,
                         }),
                       );
+                      setPendingGraftAug(null);
                       Player.startFocusing();
                       Router.toPage(Page.Work);
                     }}
                     confirmationText={
                       <Typography component="div" paddingBottom="1rem">
+                        {pendingGraftAug !== null && (
+                          <Typography sx={{ fontWeight: 600, mb: 1.5 }}>
+                            Are you sure you want to graft {pendingGraftAug}?
+                          </Typography>
+                        )}
                         {activeGraftAug !== null && (
                           <Typography sx={{ color: "warning.main", fontWeight: 600, mb: 1.5 }}>
                             Warning: You are currently grafting {activeGraftAug}. Starting a new graft will cancel{" "}
@@ -322,7 +343,7 @@ export const GraftingRoot = (): React.ReactElement => {
                         )}
                         Cancelling grafting will <b>not</b> save grafting progress, and the money you spend will{" "}
                         <b>not</b> be returned.
-                        {!hasInstalledCongruity && displayedAug !== AugmentationName.CongruityImplant && (
+                        {!hasInstalledCongruity && pendingGraftAug !== AugmentationName.CongruityImplant && (
                           <>
                             <br />
                             <br />

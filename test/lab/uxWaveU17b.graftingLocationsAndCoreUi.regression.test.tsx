@@ -8,6 +8,7 @@ import StorageIcon from "@mui/icons-material/Storage";
 import BugReportIcon from "@mui/icons-material/BugReport";
 import { TTheme } from "../../src/Themes/ui/Theme";
 import { Player } from "@player";
+import { GameCycleEvents } from "../../src/GameCycleEvents";
 import { AugmentationName, CityName, LocationName } from "@enums";
 import { CONSTANTS } from "../../src/Constants";
 import { Augmentations } from "../../src/Augmentation/Augmentations";
@@ -900,5 +901,133 @@ describe("Wave U17-B — Grafting Onboarding & Safety, SpecialLocation/WorldMap,
     render(<InteractiveTutorialRoot />);
     expect(host.textContent).not.toContain("Complete the instruction above to advance.");
     expect(host.querySelector('[aria-label="next"]')).not.toBeNull();
+  });
+
+  test("U17B-6a: GraftingRoot snapshots target aug in confirmation modal, names it explicitly, and auto-closes if availableAugs shifts mid-confirmation", () => {
+    Player.bitNodeN = 10;
+    Player.sourceFiles.set(10, 1);
+    Player.city = CityName.NewTokyo;
+    Player.money = 1e15;
+    Player.currentWork = null;
+
+    jest.spyOn(Router, "toPage").mockImplementation(() => {});
+    const startWorkSpy = jest.spyOn(Player, "startWork");
+    const targetAug = AugmentationName.CashRoot;
+
+    render(<GraftingRoot />);
+    const searchInput = must(
+      host.querySelector<HTMLInputElement>('input[placeholder="Search augmentations by name or effect..."]'),
+      "Grafting search input",
+    );
+    act(() => {
+      setInputValue(searchInput, targetAug);
+    });
+
+    const graftBtn = must(
+      Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
+        (b.textContent ?? "").includes("Graft Augmentation"),
+      ),
+      "Graft Augmentation button",
+    );
+    act(() => {
+      graftBtn.click();
+    });
+
+    // Confirmation modal explicitly names the snapshotted augmentation
+    expect(document.body.textContent).toContain(`Are you sure you want to graft ${targetAug}?`);
+    expect(findButtonByText(document.body, "Confirm")).toBeDefined();
+
+    // Background script installs/buys CashRoot while modal is open -> GameCycleEvents re-renders GraftingRoot ->
+    // modal MUST auto-close instead of silently falling back to another augmentation!
+    Player.queuedAugmentations = [new PlayerOwnedAugmentation(targetAug)];
+    act(() => {
+      GameCycleEvents.emit();
+    });
+    expect(document.body.textContent).not.toContain(`Are you sure you want to graft ${targetAug}?`);
+    expect(startWorkSpy).not.toHaveBeenCalled();
+  });
+
+  test("U17B-6b: SaveObject.importGame(throwOnError=true) surfaces real errors in ImportSaveComparison while locking Take me back!/Confirm/Cancel mid-import", async () => {
+    // 1. SaveObject.importGame default throwOnError=false calls dialogBoxCreate and resolves;
+    //    throwOnError=true rejects with exact message without calling dialogBoxCreate!
+    const dialogSpy = jest.spyOn(DialogBox, "dialogBoxCreate").mockImplementation(() => {});
+    await expect(SaveObject.importGame("", undefined, false)).resolves.toBeUndefined();
+    expect(dialogSpy).toHaveBeenCalledWith("Invalid save data");
+
+    dialogSpy.mockClear();
+    await expect(SaveObject.importGame("", undefined, true)).rejects.toThrow("Invalid save data");
+    expect(dialogSpy).not.toHaveBeenCalled();
+
+    // 2. ImportSaveComparison passes throwOnError=true so real corrupt save failures display importError
+    //    and locks Take me back! / Confirm / Cancel while import is in flight!
+    const validInfo = makeImportData({ money: 500_000, lastSave: 1_700_000_000_000 });
+    jest.spyOn(SaveObject, "getSaveData").mockResolvedValue("current-save");
+    jest.spyOn(SaveObject, "getImportDataFromSaveData").mockResolvedValue(validInfo);
+    jest.spyOn(Router, "allowRouting").mockImplementation(() => {});
+    const toPageSpy = jest.spyOn(Router, "toPage").mockImplementation(() => {});
+    const consoleErrSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    // 2a. Real SaveObject.importGame failure (NOT mocked!) on corrupt saveData MUST show visible importError & close modal!
+    render(<ImportSaveComparison saveData={"not-valid-save-json"} automatic={false} />);
+    await act(async () => {
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+    act(() => {
+      must(findButtonByText(host, "Proceed with import"), "Proceed button").click();
+    });
+    await act(async () => {
+      must(findButtonByText(document.body, "Confirm"), "Import Confirm button").click();
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+    expect(host.textContent).toContain("Failed to import save: Cannot import save data:");
+    const remainingModal = document.body.querySelector(".MuiModal-root");
+    expect(remainingModal === null || remainingModal.querySelector("[inert]") !== null).toBe(true);
+    expect(dialogSpy).not.toHaveBeenCalled();
+    expect(consoleErrSpy).toHaveBeenCalled();
+
+    // 2b. Mid-import lock: Take me back!, Confirm ("Importing..."), and Cancel are ALL disabled while importGame is pending
+    act(() => {
+      ReactDOM.unmountComponentAtNode(host);
+    });
+    let resolveDeferredImport!: () => void;
+    const importSpy = jest.spyOn(SaveObject, "importGame").mockImplementationOnce(
+      () =>
+        new Promise<void>((res) => {
+          resolveDeferredImport = res;
+        }),
+    );
+    render(<ImportSaveComparison saveData={"valid-save-blob"} automatic={false} />);
+    await act(async () => {
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+    act(() => {
+      must(findButtonByText(host, "Proceed with import"), "Proceed button 2").click();
+    });
+    act(() => {
+      must(findButtonByText(document.body, "Confirm"), "Import Confirm button 2").click();
+    });
+    expect(importSpy).toHaveBeenCalledWith("valid-save-blob", undefined, true);
+
+    const backBtn = must(findButtonByText(host, "Take me back!"), "Take me back button");
+    const cancelBtn = must(findButtonByText(document.body, "Cancel"), "Import modal Cancel button");
+    const importingBtn = must(findButtonByText(document.body, "Importing..."), "Import modal Confirm disabled button");
+    expect(backBtn.disabled).toBe(true);
+    expect(cancelBtn.disabled).toBe(true);
+    expect(importingBtn.disabled).toBe(true);
+    act(() => {
+      backBtn.click();
+    });
+    expect(toPageSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveDeferredImport();
+      await Promise.resolve();
+    });
   });
 });

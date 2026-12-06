@@ -32,7 +32,7 @@ import { ImportData, getSaveData, getImportDataFromSaveData, importGame } from "
 import { Settings } from "../../Settings/Settings";
 import { convertTimeMsToTimeElapsedString } from "../../utils/StringHelperFunctions";
 import { formatMoney, formatNumberNoSuffix } from "../formatNumber";
-import { ConfirmationModal } from "./ConfirmationModal";
+import { Modal } from "./Modal";
 import { pushImportResult } from "../../Electron";
 import { Page, Router } from "../Router";
 import { useBoolean } from "./hooks";
@@ -195,6 +195,9 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
   }, []);
 
   const handleGoBack = useCallback((): void => {
+    if (isImportingRef.current) {
+      return;
+    }
     const hadLock = hasAutosaveLockRef.current;
     releaseAutosaveLock();
     pushImportResult(false);
@@ -218,7 +221,7 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
           SyncSteamAchievements: syncSteamAchievements,
         };
       }
-      await importGame(props.saveData, overrideSettings);
+      await importGame(props.saveData, overrideSettings, true);
     } catch (error: unknown) {
       if (isMountedRef.current) {
         const msg = error instanceof Error ? error.message : String(error);
@@ -587,10 +590,18 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
 
       <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
         <ButtonGroup>
-          <Tooltip title="Continue with current save">
-            <Button onClick={handleGoBack} sx={{ my: 2 }} startIcon={<ArrowBackIcon />} color="secondary">
-              Take me back!
-            </Button>
+          <Tooltip title={isImporting ? "Import in progress..." : "Continue with current save"}>
+            <span>
+              <Button
+                disabled={isImporting}
+                onClick={handleGoBack}
+                sx={{ my: 2 }}
+                startIcon={<ArrowBackIcon />}
+                color="secondary"
+              >
+                Take me back!
+              </Button>
+            </span>
           </Tooltip>
           <Tooltip title={props.automatic ? "Import newer save and reload" : "Import selected save and reload"}>
             <span>
@@ -606,20 +617,39 @@ export const ImportSaveComparison = (props: { saveData: SaveData; automatic: boo
             </span>
           </Tooltip>
         </ButtonGroup>
-        <ConfirmationModal
+        <Modal
           open={isImportModalOpen}
-          onClose={closeImportModal}
-          onConfirm={() => {
-            void handleImport();
+          onClose={() => {
+            if (!isImportingRef.current) {
+              closeImportModal();
+            }
           }}
-          confirmationText={
-            <>
+          canBeDismissedEasily={!isImporting}
+        >
+          <>
+            <Typography component="div">
               Importing new save game data will <strong>completely wipe</strong> the current game data!
               <br />
-            </>
-          }
-          additionalButton={<Button onClick={closeImportModal}>Cancel</Button>}
-        />
+            </Typography>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5 }}>
+              <Tooltip title={isImporting ? "Importing save..." : "Confirm save import"}>
+                <span>
+                  <Button
+                    disabled={isImporting}
+                    onClick={() => {
+                      void handleImport();
+                    }}
+                  >
+                    {isImporting ? "Importing..." : "Confirm"}
+                  </Button>
+                </span>
+              </Tooltip>
+              <Button disabled={isImporting} onClick={closeImportModal}>
+                Cancel
+              </Button>
+            </Box>
+          </>
+        </Modal>
       </Box>
     </Box>
   );

@@ -229,24 +229,36 @@ export const TerminalInput = React.memo(function TerminalInput(props: TerminalIn
       if (Terminal.contractOpen || Terminal.nsPromptApiOpen) {
         return;
       }
-      if (Terminal.action !== null && event.key.toLowerCase() === KEY.C && event.ctrlKey) {
-        Terminal.action.cancel();
-        return;
-      }
       const ref = terminalInput.current;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      // Don't steal focus when a modal or dialog is open
-      if (document.querySelector(".MuiModal-root:not(.MuiModal-hidden), [role='dialog']") !== null) {
-        return;
-      }
-      // Don't steal focus from other input elements
       const target = event.target;
-      if (
+      const hasOpenModal = document.querySelector(".MuiModal-root:not(.MuiModal-hidden), [role='dialog']") !== null;
+      const isOtherEditableTarget =
         (target instanceof HTMLInputElement ||
           target instanceof HTMLTextAreaElement ||
           (target instanceof HTMLElement && target.isContentEditable)) &&
-        target !== ref
-      ) {
+        target !== ref;
+
+      if (Terminal.action !== null && event.key.toLowerCase() === KEY.C && event.ctrlKey) {
+        const selectedText = window.getSelection()?.toString() ?? "";
+        const hasInputSelection =
+          target === ref &&
+          ref !== null &&
+          ref.selectionStart !== null &&
+          ref.selectionEnd !== null &&
+          ref.selectionStart !== ref.selectionEnd;
+        if (selectedText.length > 0 || hasOpenModal || isOtherEditableTarget || hasInputSelection) {
+          return;
+        }
+        Terminal.action.cancel();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Don't steal focus when a modal or dialog is open
+      if (hasOpenModal) {
+        return;
+      }
+      // Don't steal focus from other input elements
+      if (isOtherEditableTarget) {
         return;
       }
       if (ref) ref.focus();

@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom";
-import { act } from "react-dom/test-utils";
+import { act, Simulate } from "react-dom/test-utils";
 import { jest } from "@jest/globals";
 import { TTheme } from "../../src/Themes/ui/Theme";
 import { Player } from "@player";
@@ -608,5 +608,214 @@ describe("Wave U18-A — WorkInProgress Safety, BitVerse/BitNode UI & Cinematics
       linkEl.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
     });
     expect(connectSpy).toHaveBeenCalledTimes(2);
+  });
+
+  test("U18A-5a: TerminalRoot anchors Jump to bottom on bottom-right (right: 24px, NOT left: 16px) to avoid covering left-aligned text/links", () => {
+    Terminal.clear();
+    Terminal.print("line 1");
+    Terminal.print("line 2");
+    render(<TerminalRoot />);
+
+    const termList = must(host.querySelector<HTMLUListElement>("#terminal"), "#terminal element");
+    Object.defineProperty(termList, "scrollHeight", { configurable: true, value: 1200 });
+    Object.defineProperty(termList, "clientHeight", { configurable: true, value: 400 });
+    Object.defineProperty(termList, "scrollTop", { configurable: true, writable: true, value: 100 });
+    act(() => {
+      termList.dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+
+    const jumpBtn = must(findButtonByText(host, "Jump to bottom"), "Jump to bottom button");
+    const cssText = getEmotionCssText();
+    const btnClasses = Array.from(jumpBtn.classList).filter((c) => c.startsWith("css-"));
+    const btnRules = btnClasses.flatMap((cls) => {
+      const escaped = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return cssText.match(new RegExp(`\\.${escaped}[^{]*\\{[^}]*\\}`, "g")) ?? [];
+    });
+    const joined = btnRules.join("\n");
+    expect(joined).toMatch(/right:\s*24px/);
+    expect(joined).not.toMatch(/left:\s*16px/);
+  });
+
+  test("U18A-5b: BitNodeAdvancedOptions allows empty draft while editing IntelligenceOverride & SF-12 and supports intelligenceOverride = 0", () => {
+    const defaultBoolOpts: BitNodeBooleanOptions = {
+      restrictHomePCUpgrade: false,
+      disableGang: false,
+      disableCorporation: false,
+      disableBladeburner: false,
+      disable4SData: false,
+      disableHacknetServer: false,
+      disableSleeveExpAndAugmentation: false,
+    };
+
+    Player.skills.intelligence = 200;
+    let latestIntOverride: number | undefined = 200;
+    let latestSf12Level = 50;
+
+    const ControlledOpts = (): React.ReactElement => {
+      const [intOverride, setIntOverride] = React.useState<number | undefined>(200);
+      const [sfOverrides, setSfOverrides] = React.useState<JSONMap<number, number>>(new JSONMap([[12, 50]]));
+      const [boolOpts, setBoolOpts] = React.useState<BitNodeBooleanOptions>(defaultBoolOpts);
+      const currentSfs = React.useMemo(() => new Map<number, number>([[12, 100]]), []);
+      latestIntOverride = intOverride;
+      latestSf12Level = sfOverrides.get(12) ?? 0;
+      return (
+        <BitNodeAdvancedOptions
+          targetBitNode={2}
+          currentSourceFiles={currentSfs}
+          sourceFileOverrides={sfOverrides}
+          intelligenceOverride={intOverride}
+          bitNodeBooleanOptions={boolOpts}
+          callbacks={{
+            setSfOverrides,
+            setSfActiveLevel: (sf, lvl) => {
+              setSfOverrides((old) => {
+                const next = new JSONMap(old);
+                next.set(sf, lvl);
+                return next;
+              });
+            },
+            setIntelligenceOverride: setIntOverride,
+            setBooleanOption: (key, val) => setBoolOpts((old) => ({ ...old, [key]: val })),
+          }}
+        />
+      );
+    };
+
+    render(<ControlledOpts />);
+    const advToggle = must(host.querySelector<HTMLElement>("[aria-expanded]"), "Advanced options accordion");
+    act(() => {
+      advToggle.click();
+    });
+
+    // 1. IntelligenceOverride: clearing "200" keeps draft empty (NO "1" injected!), accepts "0" with switch checked, restores on empty blur
+    const intLabel = must(
+      Array.from(host.querySelectorAll("label")).find((lbl) => lbl.textContent?.includes("Override Intelligence:")),
+      "Override Intelligence label",
+    );
+    const intCheckbox = must(intLabel.querySelector<HTMLInputElement>('input[type="checkbox"]'), "Int override switch");
+    const intInput = must(intLabel.querySelector<HTMLInputElement>('input[type="text"]'), "Int override input");
+
+    expect(intInput.value).toBe("200");
+    act(() => {
+      setInputValue(intInput, "");
+    });
+    expect(intInput.value).toBe("");
+    expect(latestIntOverride).toBe(200);
+
+    act(() => {
+      setInputValue(intInput, "50");
+    });
+    expect(intInput.value).toBe("50");
+    expect(latestIntOverride).toBe(50);
+
+    act(() => {
+      setInputValue(intInput, "0");
+    });
+    expect(intInput.value).toBe("0");
+    expect(latestIntOverride).toBe(0);
+    expect(intCheckbox.checked).toBe(true);
+
+    act(() => {
+      setInputValue(intInput, "");
+    });
+    expect(intInput.value).toBe("");
+    act(() => {
+      Simulate.blur(intInput);
+    });
+    expect(intInput.value).toBe("0");
+
+    // 2. SF-12 TextField: clearing "50" keeps draft empty (NO "0" injected!), typing "25" sets 25, empty blur restores "25"
+    const sf12Row = must(
+      Array.from(host.querySelectorAll("tr")).find((tr) => tr.textContent?.includes("SF-12")),
+      "SF-12 row",
+    );
+    const sf12Input = must(sf12Row.querySelector<HTMLInputElement>('input[type="text"]'), "SF-12 input");
+    expect(sf12Input.value).toBe("50");
+    act(() => {
+      setInputValue(sf12Input, "");
+    });
+    expect(sf12Input.value).toBe("");
+    expect(latestSf12Level).toBe(50);
+
+    act(() => {
+      setInputValue(sf12Input, "25");
+    });
+    expect(sf12Input.value).toBe("25");
+    expect(latestSf12Level).toBe(25);
+
+    act(() => {
+      setInputValue(sf12Input, "");
+    });
+    act(() => {
+      Simulate.blur(sf12Input);
+    });
+    expect(sf12Input.value).toBe("25");
+  });
+
+  test("U18A-5c: TerminalInput global Ctrl+C does NOT cancel active Terminal.action during text selection, open modals, or other editable focus", () => {
+    render(<TerminalInput hostname="home" cwd="" actionActive={true} />);
+    const inputEl = must(host.querySelector<HTMLInputElement>("#terminal-input"), "#terminal-input");
+    const cancelSpy = jest.fn();
+    Terminal.action = {
+      cancel: cancelSpy,
+      finished: Promise.resolve(),
+      getProgressText: () => "[||        ]",
+    };
+
+    try {
+      // 1. Non-empty window selection (copying terminal text) MUST NOT cancel active action
+      const selSpy = jest.spyOn(window, "getSelection").mockReturnValue({
+        toString: () => "CSEC",
+      } as Selection);
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
+      });
+      expect(cancelSpy).not.toHaveBeenCalled();
+      selSpy.mockReturnValue({ toString: () => "" } as Selection);
+
+      // 2. Open modal/dialog MUST NOT cancel active action
+      const modal = document.createElement("div");
+      modal.setAttribute("role", "dialog");
+      document.body.appendChild(modal);
+      try {
+        act(() => {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
+        });
+        expect(cancelSpy).not.toHaveBeenCalled();
+      } finally {
+        modal.remove();
+      }
+
+      // 3. Another editable input focused MUST NOT cancel active action
+      const otherInput = document.createElement("input");
+      document.body.appendChild(otherInput);
+      try {
+        act(() => {
+          otherInput.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
+        });
+        expect(cancelSpy).not.toHaveBeenCalled();
+      } finally {
+        otherInput.remove();
+      }
+
+      // 4. Selected text inside #terminal-input MUST NOT cancel active action
+      act(() => {
+        setInputValue(inputEl, "backdoor");
+      });
+      inputEl.setSelectionRange(0, 4);
+      act(() => {
+        inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
+      });
+      expect(cancelSpy).not.toHaveBeenCalled();
+
+      // 5. Collapsed selection in #terminal-input with no modal/selection DOES cancel active action
+      inputEl.setSelectionRange(4, 4);
+      act(() => {
+        inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
+      });
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      Terminal.action = null;
+    }
   });
 });
