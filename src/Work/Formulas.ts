@@ -1,6 +1,6 @@
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { Crime } from "../Crime/Crime";
-import { newWorkStats, scaleWorkStats, WorkStats, multWorkStats } from "./WorkStats";
+import { newWorkStats, WorkStats } from "./WorkStats";
 import { Person as IPerson } from "@nsdefs";
 import { CONSTANTS } from "../Constants";
 import { ClassType, FactionWorkType, LocationName } from "@enums";
@@ -20,6 +20,27 @@ import { Company } from "../Company/Company";
 import { CompanyPosition } from "../Company/CompanyPosition";
 import { isMember } from "../utils/EnumHelper";
 import { getMultiplierFromCharisma } from "../DarkNet/api/DarknetEngineApi";
+
+function safeNonNegFactor(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function finalizeNonNeg(raw: number): number {
+  if (Number.isNaN(raw) || raw <= 0) {
+    return 0;
+  }
+  return Number.isFinite(raw) ? raw : Number.MAX_VALUE;
+}
+
+function safeScaledStat(first: number, second: number, third: number): number {
+  const safeFirst = safeNonNegFactor(first);
+  const safeSecond = safeNonNegFactor(second);
+  const safeThird = safeNonNegFactor(third);
+  if (safeFirst === 0 || safeSecond === 0 || safeThird === 0) {
+    return 0;
+  }
+  return finalizeNonNeg(safeFirst * safeSecond * safeThird);
+}
 
 export function processWorkStats(person: IPerson, workStats: WorkStats): WorkStats {
   // "person" can be a normal object that the player passes to NS APIs, so we cannot use `person instanceof Sleeve`.
@@ -56,25 +77,24 @@ export const FactionWorkStats: Record<FactionWorkType, WorkStats> = {
 };
 
 export function calculateCrimeWorkStats(person: IPerson, crime: Crime): WorkStats {
-  const gains = scaleWorkStats(
-    multWorkStats(
-      //Todo: rework crime and workstats interfaces to use the same naming convention for exp values, then we can just make a workStats directly from a crime.
-      newWorkStats({
-        money: crime.money,
-        hackExp: crime.hacking_exp,
-        strExp: crime.strength_exp,
-        defExp: crime.defense_exp,
-        dexExp: crime.dexterity_exp,
-        agiExp: crime.agility_exp,
-        chaExp: crime.charisma_exp,
-        intExp: crime.intelligence_exp,
-      }),
-      person.mults,
-      person.mults.crime_money * currentNodeMults.CrimeMoney,
-    ),
-    currentNodeMults.CrimeExpGain,
-    false,
-  );
+  const crimeBaseMoney = safeNonNegFactor(crime.money);
+  const crimeMoneyMult = safeNonNegFactor(person.mults.crime_money);
+  const nodeMoneyMult = safeNonNegFactor(currentNodeMults.CrimeMoney);
+  const money =
+    crimeBaseMoney > 0 && crimeMoneyMult > 0 && nodeMoneyMult > 0
+      ? finalizeNonNeg(crimeBaseMoney * (crimeMoneyMult * nodeMoneyMult))
+      : 0;
+  const expScale = safeNonNegFactor(currentNodeMults.CrimeExpGain);
+  const gains = newWorkStats({
+    money,
+    hackExp: safeScaledStat(crime.hacking_exp, person.mults.hacking_exp, expScale),
+    strExp: safeScaledStat(crime.strength_exp, person.mults.strength_exp, expScale),
+    defExp: safeScaledStat(crime.defense_exp, person.mults.defense_exp, expScale),
+    dexExp: safeScaledStat(crime.dexterity_exp, person.mults.dexterity_exp, expScale),
+    agiExp: safeScaledStat(crime.agility_exp, person.mults.agility_exp, expScale),
+    chaExp: safeScaledStat(crime.charisma_exp, person.mults.charisma_exp, expScale),
+    intExp: safeScaledStat(crime.intelligence_exp, 1, expScale),
+  });
   return processWorkStats(person, gains);
 }
 
@@ -90,9 +110,20 @@ export const calculateFactionRep = (person: IPerson, type: FactionWorkType, favo
 
 /** @returns per-cycle WorkStats */
 export function calculateFactionExp(person: IPerson, type: FactionWorkType): WorkStats {
+  const base = FactionWorkStats[type];
+  const nodeExpGain = safeNonNegFactor(currentNodeMults.FactionWorkExpGain);
+  const expScale = nodeExpGain > 0 ? nodeExpGain / gameCPS : 0;
   return processWorkStats(
     person,
-    scaleWorkStats(multWorkStats(FactionWorkStats[type], person.mults), currentNodeMults.FactionWorkExpGain / gameCPS),
+    newWorkStats({
+      hackExp: safeScaledStat(base.hackExp, person.mults.hacking_exp, expScale),
+      strExp: safeScaledStat(base.strExp, person.mults.strength_exp, expScale),
+      defExp: safeScaledStat(base.defExp, person.mults.defense_exp, expScale),
+      dexExp: safeScaledStat(base.dexExp, person.mults.dexterity_exp, expScale),
+      agiExp: safeScaledStat(base.agiExp, person.mults.agility_exp, expScale),
+      chaExp: safeScaledStat(base.chaExp, person.mults.charisma_exp, expScale),
+      intExp: safeScaledStat(base.intExp, 1, expScale),
+    }),
   );
 }
 
@@ -111,12 +142,21 @@ export function calculateClassEarnings(person: IPerson, type: ClassType, locatio
   const location = Locations[locationName];
 
   const hashMult = isMember("GymType", type) ? hashManager.getTrainingMult() : hashManager.getStudyMult();
+  const locExpMult = safeNonNegFactor(location.expMult);
+  const safeHashMult = safeNonNegFactor(hashMult);
+  const expScale = locExpMult > 0 && safeHashMult > 0 ? finalizeNonNeg((locExpMult / gameCPS) * safeHashMult) : 0;
 
-  const earnings = multWorkStats(
-    scaleWorkStats(classInfo.earnings, (location.expMult / gameCPS) * hashMult, false),
-    person.mults,
-  );
-  earnings.money = calculateCost(classInfo, location) / gameCPS;
+  const base = classInfo.earnings;
+  const earnings = newWorkStats({
+    money: calculateCost(classInfo, location) / gameCPS,
+    hackExp: safeScaledStat(base.hackExp, expScale, person.mults.hacking_exp),
+    strExp: safeScaledStat(base.strExp, expScale, person.mults.strength_exp),
+    defExp: safeScaledStat(base.defExp, expScale, person.mults.defense_exp),
+    dexExp: safeScaledStat(base.dexExp, expScale, person.mults.dexterity_exp),
+    agiExp: safeScaledStat(base.agiExp, expScale, person.mults.agility_exp),
+    chaExp: safeScaledStat(base.chaExp, expScale, person.mults.charisma_exp),
+    intExp: safeScaledStat(base.intExp, expScale, 1),
+  });
   return processWorkStats(person, earnings);
 }
 
@@ -132,28 +172,40 @@ export const calculateCompanyWorkStats = (
   const bn11Mult = Player.activeSourceFileLvl(11) > 0 ? favorMult : 1;
   const sf15Mult = Player.activeSourceFileLvl(15) > 1 ? getMultiplierFromCharisma(1.5) : 1;
 
-  const gains = scaleWorkStats(
-    multWorkStats(
-      {
-        money: companyPosition.baseSalary * company.salaryMultiplier * bn11Mult * currentNodeMults.CompanyWorkMoney,
-        hackExp: companyPosition.hackingExpGain,
-        strExp: companyPosition.strengthExpGain,
-        defExp: companyPosition.defenseExpGain,
-        dexExp: companyPosition.dexterityExpGain,
-        agiExp: companyPosition.agilityExpGain,
-        chaExp: companyPosition.charismaExpGain,
-      },
-      worker.mults,
-      worker.mults.work_money * sf15Mult,
-    ),
-    company.expMultiplier * currentNodeMults.CompanyWorkExpGain,
-    false,
-  );
+  const baseSalary = safeNonNegFactor(companyPosition.baseSalary);
+  const salaryMult = safeNonNegFactor(company.salaryMultiplier);
+  const safeBn11Mult = safeNonNegFactor(bn11Mult);
+  const nodeMoneyMult = safeNonNegFactor(currentNodeMults.CompanyWorkMoney);
+  const workMoneyMult = safeNonNegFactor(worker.mults.work_money);
+  const safeSf15Mult = safeNonNegFactor(sf15Mult);
+  const money =
+    baseSalary > 0 && salaryMult > 0 && safeBn11Mult > 0 && nodeMoneyMult > 0 && workMoneyMult > 0 && safeSf15Mult > 0
+      ? finalizeNonNeg(baseSalary * salaryMult * safeBn11Mult * nodeMoneyMult * (workMoneyMult * safeSf15Mult))
+      : 0;
 
-  const jobPerformance = companyPosition.calculateJobPerformance(worker);
+  const companyExpMult = safeNonNegFactor(company.expMultiplier);
+  const nodeExpMult = safeNonNegFactor(currentNodeMults.CompanyWorkExpGain);
+  const expScale = companyExpMult > 0 && nodeExpMult > 0 ? finalizeNonNeg(companyExpMult * nodeExpMult) : 0;
 
-  gains.reputation =
-    jobPerformance * worker.mults.company_rep * favorMult * currentNodeMults.CompanyWorkRepGain * sf15Mult;
+  const jobPerformance = safeNonNegFactor(companyPosition.calculateJobPerformance(worker));
+  const companyRepMult = safeNonNegFactor(worker.mults.company_rep);
+  const safeFavorMult = safeNonNegFactor(favorMult);
+  const nodeRepMult = safeNonNegFactor(currentNodeMults.CompanyWorkRepGain);
+  const reputation =
+    jobPerformance > 0 && companyRepMult > 0 && safeFavorMult > 0 && nodeRepMult > 0 && safeSf15Mult > 0
+      ? finalizeNonNeg(jobPerformance * companyRepMult * safeFavorMult * nodeRepMult * safeSf15Mult)
+      : 0;
+
+  const gains = newWorkStats({
+    money,
+    reputation,
+    hackExp: safeScaledStat(companyPosition.hackingExpGain, worker.mults.hacking_exp, expScale),
+    strExp: safeScaledStat(companyPosition.strengthExpGain, worker.mults.strength_exp, expScale),
+    defExp: safeScaledStat(companyPosition.defenseExpGain, worker.mults.defense_exp, expScale),
+    dexExp: safeScaledStat(companyPosition.dexterityExpGain, worker.mults.dexterity_exp, expScale),
+    agiExp: safeScaledStat(companyPosition.agilityExpGain, worker.mults.agility_exp, expScale),
+    chaExp: safeScaledStat(companyPosition.charismaExpGain, worker.mults.charisma_exp, expScale),
+  });
 
   return processWorkStats(worker, gains);
 };

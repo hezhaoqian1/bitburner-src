@@ -15,6 +15,20 @@ import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { defaultMultipliers, mergeMultipliers, scaleMultipliers } from "../PersonObjects/Multipliers";
 import { Augmentations } from "../Augmentation/Augmentations";
 
+function clampNonNegFinite(value: number): number {
+  if (Number.isFinite(value)) {
+    return value > 0 ? value : 0;
+  }
+  return value > 0 ? Number.MAX_VALUE : 0;
+}
+
+function addNonNegFiniteCap(a: number, b: number): number {
+  const safeA = clampNonNegFinite(a);
+  const safeB = clampNonNegFinite(b);
+  const sum = safeA + safeB;
+  return Number.isFinite(sum) ? sum : Number.MAX_VALUE;
+}
+
 export class StaneksGift extends BaseGift {
   isBonusCharging = false;
   justCharged = true;
@@ -33,15 +47,38 @@ export class StaneksGift extends BaseGift {
 
   charge(af: ActiveFragment, threads: number): void {
     if (!Number.isFinite(threads) || threads <= 0) return;
-    if (threads > af.highestCharge) {
-      af.numCharge = (af.highestCharge * af.numCharge) / threads + 1;
+    const currentHighest = clampNonNegFinite(af.highestCharge);
+    const currentNumCharge = clampNonNegFinite(af.numCharge);
+    if (threads > currentHighest) {
+      const rawProduct = currentHighest * currentNumCharge;
+      const rawDirect = rawProduct / threads;
+      const scaled =
+        Number.isFinite(rawProduct) &&
+        Number.isFinite(rawDirect) &&
+        (rawProduct > 0 || currentHighest === 0 || currentNumCharge === 0)
+          ? rawDirect
+          : (currentHighest / threads) * currentNumCharge;
+      af.numCharge = addNonNegFiniteCap(scaled, 1);
       af.highestCharge = threads;
-    } else if (af.highestCharge > 0) {
-      af.numCharge += threads / af.highestCharge;
+    } else if (currentHighest > 0) {
+      af.numCharge = addNonNegFiniteCap(currentNumCharge, threads / currentHighest);
+      af.highestCharge = currentHighest;
     }
 
     const cotmg = Factions[FactionName.ChurchOfTheMachineGod];
-    cotmg.playerReputation += (Player.mults.faction_rep * (Math.pow(threads, 0.95) * (cotmg.favor + 100))) / 1000;
+    const repMult =
+      Number.isFinite(Player.mults.faction_rep) && Player.mults.faction_rep > 0 ? Player.mults.faction_rep : 0;
+    const favorTerm = Number.isFinite(cotmg.favor) && cotmg.favor > -100 ? cotmg.favor + 100 : 0;
+    if (repMult > 0 && favorTerm > 0) {
+      const threadPower = Math.pow(threads, 0.95);
+      const rawRepGain = (repMult * (threadPower * favorTerm)) / 1000;
+      const repGain = Number.isFinite(rawRepGain)
+        ? rawRepGain
+        : clampNonNegFinite(repMult * (threadPower / 1000) * favorTerm);
+      const currentRep = Number.isFinite(cotmg.playerReputation) ? cotmg.playerReputation : 0;
+      const nextRep = currentRep + repGain;
+      cotmg.playerReputation = Number.isFinite(nextRep) ? nextRep : Number.MAX_VALUE;
+    }
     this.justCharged = true;
   }
 
