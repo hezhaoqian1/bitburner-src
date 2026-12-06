@@ -189,7 +189,7 @@ function countValidRecordEntries(record: unknown): number {
 }
 
 function sanitizeServerFileMaps(): void {
-  for (const server of GetAllServers()) {
+  for (const server of GetAllServers(true)) {
     if (!isRecordObject(server)) {
       continue;
     }
@@ -902,7 +902,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   // Some 2.3 changes are actually in BaseServer.js fromJSONBase function
   if (ver < 31) {
     Terminal.warn("Migrating to 2.3.0, loading with no scripts.");
-    for (const server of GetAllServers()) {
+    for (const server of GetAllServers(true)) {
       if (!isRecordObject(server)) continue;
       // Do not load any saved scripts on migration
       server.savedScripts = [];
@@ -990,7 +990,7 @@ Error: ${e}`,
   }
   if (ver < 33) {
     // 2.4.0 fixed what should be the last issue with scripts having the wrong server assigned
-    for (const server of GetAllServers()) {
+    for (const server of GetAllServers(true)) {
       if (!isRecordObject(server) || !(server.scripts instanceof Map)) continue;
       for (const script of server.scripts.values()) {
         if (!isRecordObject(script)) continue;
@@ -1041,7 +1041,7 @@ Error: ${e}`,
   if (ver < 42) {
     // All whitespace except for spaces was allowed in filenames
     let found = false;
-    for (const server of GetAllServers()) {
+    for (const server of GetAllServers(true)) {
       if (!isRecordObject(server)) continue;
       if (server.scripts instanceof Map) {
         for (const [key, script] of [...server.scripts.entries()]) {

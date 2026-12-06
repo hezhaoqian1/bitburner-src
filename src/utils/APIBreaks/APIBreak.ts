@@ -108,7 +108,7 @@ function detectImpactAndMigrate(brokenFunctions: APIBreakInfo["brokenAPIs"]): {
 } {
   const returnMap = new Map<string, ScriptImpactMap>();
   let totalDetectedLines = 0;
-  for (const server of GetAllServers()) {
+  for (const server of GetAllServers(true)) {
     const impactedScripts = new Map<ScriptFilePath, number[]>();
     for (const [filename, script] of server.scripts) {
       const impactedLines = detectImpactAndMigrateLines(script, brokenFunctions);
