@@ -163,13 +163,23 @@ export function compile(script: Script, scripts: Map<ScriptFilePath, Script>): P
  * This should only be called once the script has a LoadedModule. */
 function addDependencyInfo(script: Script, seenStack: Script[]) {
   if (!script.mod) throw new Error(`addDependencyInfo called without a LoadedModule (${script.filename})`);
+  // Add self to dependencies (it's not part of the stack, since we don't want
+  // it in dependents.) Guard the write so pre-compiled scripts' immutable maps aren't mutated.
+  if (script.dependencies.get(script.mod.url) !== script) {
+    script.dependencies.set(script.mod.url, script);
+  }
   if (seenStack.length) {
     script.dependents.add(seenStack[seenStack.length - 1]);
-    for (const dependent of seenStack) dependent.dependencies.set(script.mod.url, script);
+    for (const dependent of seenStack) {
+      // Propagate direct and transitive dependencies so callers hitting a pre-compiled
+      // module still inherit the full URL -> Script map for error messages.
+      for (const [depUrl, depScript] of script.dependencies) {
+        if (depScript !== dependent) {
+          dependent.dependencies.set(depUrl, depScript);
+        }
+      }
+    }
   }
-  // Add self to dependencies (it's not part of the stack, since we don't want
-  // it in dependents.)
-  script.dependencies.set(script.mod.url, script);
 }
 
 /**
@@ -206,6 +216,10 @@ function generateLoadedModule(
     seenFilenames.add(script.filename);
     try {
       for (const node of importNodes) {
+        // Match RamCalculations.ts: skip local lookup and preserve external HTTP(S) ES module URLs verbatim.
+        if (node.filename.startsWith("https://") || node.filename.startsWith("http://")) {
+          continue;
+        }
         const importedScript = getModuleScript(node.filename, script.filename, scripts);
         if (seenFilenames.has(importedScript.filename)) {
           throw new Error(
