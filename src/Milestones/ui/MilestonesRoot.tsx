@@ -3,15 +3,19 @@ import { Milestone } from "../Milestone";
 import * as React from "react";
 
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 
-import { AugmentationName, FactionDiscovery, FactionName } from "@enums";
+import { AugmentationName, CompletedProgramName, FactionDiscovery, FactionName } from "@enums";
 import { Player } from "@player";
 import { Factions } from "../../Faction/Factions";
+import { GetServer } from "../../Server/AllServers";
+import { Server } from "../../Server/Server";
 import { formatFavor } from "../../ui/formatNumber";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { Page, Router } from "../../ui/Router";
 import { getSavedFavorCount, hasPostResetProgress } from "../postResetRecovery";
 import { PostResetRecoveryBanner } from "./PostResetRecoveryBanner";
 
@@ -33,24 +37,166 @@ function highestMilestone(milestones: Milestone[]): number {
   return n;
 }
 
+function renderEarlyCsecGuidance(index: number): React.ReactNode {
+  if (index !== 0 && index !== 1) return null;
+  const csec = GetServer("CSEC");
+  if (!(csec instanceof Server)) return null;
+
+  if (index === 0) {
+    const openPorts = csec.openPortCount ?? 0;
+    const reqPorts = csec.numOpenPortsRequired ?? 1;
+    const hasBruteSsh = Player.hasProgram(CompletedProgramName.bruteSsh);
+
+    let message: React.ReactNode;
+    let actions: React.ReactNode;
+    if (openPorts < reqPorts && !hasBruteSsh) {
+      const hasTor = Player.hasTorRouter();
+      message = (
+        <>
+          CSEC ports:{" "}
+          <b>
+            {openPorts}/{reqPorts}
+          </b>
+          . Needs <code>BruteSSH.exe</code> — craft it in <b>Create Program</b> (Hacking 50)
+          {hasTor ? (
+            <>
+              , or enter <code>buy BruteSSH.exe</code> in Terminal ($500k via TOR).
+            </>
+          ) : (
+            <>
+              , or buy a <b>$200k TOR router</b> (<b>City &rarr; Alpha Enterprises</b>) and enter{" "}
+              <code>buy BruteSSH.exe</code> in Terminal.
+            </>
+          )}
+        </>
+      );
+      actions = (
+        <>
+          <Button size="small" onClick={() => Router.toPage(Page.CreateProgram)}>
+            Create Program
+          </Button>
+          {hasTor ? (
+            <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
+              Go to Terminal
+            </Button>
+          ) : (
+            <Button size="small" onClick={() => Router.toPage(Page.City)}>
+              Go to City
+            </Button>
+          )}
+        </>
+      );
+    } else if (openPorts < reqPorts) {
+      message = (
+        <>
+          CSEC ports:{" "}
+          <b>
+            {openPorts}/{reqPorts}
+          </b>
+          . Find <code>CSEC</code> with <code>scan-analyze 2</code> in Terminal, connect to it, enter{" "}
+          <code>run BruteSSH.exe</code>
+          {reqPorts > 1 ? " (plus enough port openers)" : ""}, then <code>run NUKE.exe</code>.
+        </>
+      );
+      actions = (
+        <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
+          Go to Terminal
+        </Button>
+      );
+    } else {
+      message = (
+        <>
+          CSEC ports:{" "}
+          <b>
+            {openPorts}/{reqPorts}
+          </b>{" "}
+          (ready). Find <code>CSEC</code> with <code>scan-analyze 2</code>, connect to it, and enter{" "}
+          <code>run NUKE.exe</code> in Terminal.
+        </>
+      );
+      actions = (
+        <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
+          Go to Terminal
+        </Button>
+      );
+    }
+
+    return (
+      <Box sx={{ ml: 2.5, mt: 0.75, mb: 1.25, pl: 1.5, borderLeft: "2px solid", borderColor: "secondary.main" }}>
+        <Typography variant="body2" color="secondary" sx={{ maxWidth: "75ch" }}>
+          {message}
+        </Typography>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>{actions}</Box>
+      </Box>
+    );
+  }
+
+  const playerHack = Math.floor(Number.isFinite(Player.skills.hacking) ? Player.skills.hacking : 1);
+  const reqHack =
+    typeof csec.requiredHackingSkill === "number" && Number.isFinite(csec.requiredHackingSkill)
+      ? csec.requiredHackingSkill
+      : 1;
+  const ready = playerHack >= reqHack;
+
+  return (
+    <Box sx={{ ml: 2.5, mt: 0.75, mb: 1.25, pl: 1.5, borderLeft: "2px solid", borderColor: "secondary.main" }}>
+      <Typography variant="body2" color="secondary" sx={{ maxWidth: "75ch" }}>
+        Hacking:{" "}
+        <b>
+          {playerHack} / {reqHack}
+        </b>
+        {ready ? (
+          <>
+            {" "}
+            <Box component="span" sx={{ color: "success.main", fontWeight: 700 }}>
+              (Ready!)
+            </Box>{" "}
+            Connect to <code>CSEC</code> (find the path with <code>scan-analyze 2</code>) and run <code>backdoor</code>{" "}
+            in Terminal.
+          </>
+        ) : (
+          <>
+            . Train free Computer Science at <b>City &rarr; Rothman University</b> or run scripts to level up, then
+            connect to <code>CSEC</code> and run <code>backdoor</code> in Terminal.
+          </>
+        )}
+      </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>
+        {!ready && (
+          <Button size="small" onClick={() => Router.toPage(Page.City)}>
+            Go to City
+          </Button>
+        )}
+        <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
+          Go to Terminal
+        </Button>
+      </Box>
+    </Box>
+  );
+}
+
 export function MilestonesRoot(): JSX.Element {
   useCycleRerender();
 
   const n = highestMilestone(Milestones);
+  const showFlightHeading = Player.hasProgram(CompletedProgramName.flight) || n >= 9;
   const milestones = Milestones.map((milestone: Milestone, i: number) => {
     if (i <= n + 1) {
       const fulfilled = milestone.fulfilled();
       const title = milestone.title();
       const msgMatch = !fulfilled ? title.match(MSG_FILE_PATTERN) : null;
       return (
-        <Typography key={i}>
-          [{fulfilled ? "x" : " "}] {title}
-          {msgMatch && (
-            <Box component="span" sx={{ color: "secondary.main", ml: 1, fontSize: "0.9em" }}>
-              (run &quot;cat {msgMatch[1]}&quot; in Terminal)
-            </Box>
-          )}
-        </Typography>
+        <React.Fragment key={i}>
+          <Typography>
+            [{fulfilled ? "x" : " "}] {title}
+            {msgMatch && (
+              <Box component="span" sx={{ color: "secondary.main", ml: 1, fontSize: "0.9em" }}>
+                (run &quot;cat {msgMatch[1]}&quot; in Terminal)
+              </Box>
+            )}
+          </Typography>
+          {!fulfilled && renderEarlyCsecGuidance(i)}
+        </React.Fragment>
       );
     }
     return null;
@@ -84,7 +230,7 @@ export function MilestonesRoot(): JSX.Element {
         <br />
 
         <Typography variant="h6" color="primary">
-          Completing fl1ght.exe
+          {showFlightHeading ? "Completing fl1ght.exe" : "Progression Milestones"}
         </Typography>
         {milestones}
 
