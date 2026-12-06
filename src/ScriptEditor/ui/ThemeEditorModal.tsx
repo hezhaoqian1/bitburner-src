@@ -29,12 +29,12 @@ function ColorEditor({ label, themePath, onColorChange, color, defaultColor }: C
   }
 
   return (
-    <Tooltip title={label}>
-      <span>
+    <Box sx={{ display: "flex", alignItems: "center", width: "100%", my: 1 }}>
+      <Tooltip title={label}>
         <TextField
           label={themePath}
           value={"#" + color}
-          sx={{ display: "block", my: 1 }}
+          sx={{ flex: 1 }}
           InputProps={{
             readOnly: true,
             startAdornment: (
@@ -46,20 +46,15 @@ function ColorEditor({ label, themePath, onColorChange, color, defaultColor }: C
                 disableAlpha
               />
             ),
-            endAdornment: (
-              <Tooltip title={`Reset ${themePath} to default (#${defaultColor})`}>
-                <IconButton
-                  aria-label={`Reset ${themePath} to default`}
-                  onClick={() => onColorChange(themePath, defaultColor)}
-                >
-                  <Reply color="primary" />
-                </IconButton>
-              </Tooltip>
-            ),
           }}
         />
-      </span>
-    </Tooltip>
+      </Tooltip>
+      <Tooltip title={`Reset ${themePath} to default (#${defaultColor})`}>
+        <IconButton aria-label={`Reset ${themePath} to default`} onClick={() => onColorChange(themePath, defaultColor)}>
+          <Reply color="primary" />
+        </IconButton>
+      </Tooltip>
+    </Box>
   );
 }
 
@@ -117,7 +112,7 @@ export function ThemeEditorModal(props: ThemeEditorProps): React.ReactElement {
       setJsonError(`Invalid theme JSON: ${msg}`);
       return;
     }
-    const nextTheme = _.merge(_.cloneDeep(defaultMonacoTheme), _.cloneDeep(Settings.EditorTheme), themeData);
+    const nextTheme = _.merge(_.cloneDeep(defaultMonacoTheme), themeData);
     Settings.EditorTheme = nextTheme;
     setJsonDraft(JSON.stringify(nextTheme, undefined, 2));
     setJsonError(null);
@@ -168,6 +163,8 @@ export function ThemeEditorModal(props: ThemeEditorProps): React.ReactElement {
     props.onChange();
     rerender();
   };
+
+  const hasPendingJson = jsonDraft !== JSON.stringify(Settings.EditorTheme, undefined, 2);
 
   return (
     <Modal open={props.open} onClose={props.onClose}>
@@ -335,8 +332,17 @@ export function ThemeEditorModal(props: ThemeEditorProps): React.ReactElement {
             {jsonError}
           </Typography>
         )}
+        {hasPendingJson && jsonError === null && (
+          <Typography variant="caption" sx={{ display: "block", color: "warning.main", mt: 0.75 }}>
+            Unapplied JSON changes — click Apply JSON to apply.
+          </Typography>
+        )}
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
-          <Button size="small" onClick={applyJsonTheme}>
+          <Button
+            size="small"
+            color={hasPendingJson && jsonError === null ? "warning" : "primary"}
+            onClick={applyJsonTheme}
+          >
             Apply JSON
           </Button>
           <Button size="small" onClick={copyJsonTheme}>

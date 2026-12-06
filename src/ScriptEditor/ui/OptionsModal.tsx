@@ -51,13 +51,22 @@ export function OptionsModal(props: OptionsModalProps): ReactElement {
   };
 
   const onFontSizeBlur = (): void => {
+    const currentValue = String(props.options.fontSize);
     const trimmed = fontSizeDraft.trim();
+    if (trimmed === currentValue) {
+      if (fontSizeDraft !== currentValue) {
+        setFontSizeDraft(currentValue);
+      }
+      return;
+    }
     if (/^\d+$/.test(trimmed)) {
       const clamped = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Number(trimmed)));
-      props.onOptionChange("fontSize", clamped);
+      if (clamped !== props.options.fontSize) {
+        props.onOptionChange("fontSize", clamped);
+      }
       setFontSizeDraft(String(clamped));
     } else {
-      setFontSizeDraft(String(props.options.fontSize));
+      setFontSizeDraft(currentValue);
     }
   };
 
@@ -73,13 +82,22 @@ export function OptionsModal(props: OptionsModalProps): ReactElement {
   };
 
   const onTabSizeBlur = (): void => {
+    const currentValue = String(props.options.tabSize);
     const trimmed = tabSizeDraft.trim();
+    if (trimmed === currentValue) {
+      if (tabSizeDraft !== currentValue) {
+        setTabSizeDraft(currentValue);
+      }
+      return;
+    }
     if (/^\d+$/.test(trimmed)) {
       const clamped = Math.min(MAX_TAB_SIZE, Math.max(MIN_TAB_SIZE, Number(trimmed)));
-      props.onOptionChange("tabSize", clamped);
+      if (clamped !== props.options.tabSize) {
+        props.onOptionChange("tabSize", clamped);
+      }
       setTabSizeDraft(String(clamped));
     } else {
-      setTabSizeDraft(String(props.options.tabSize));
+      setTabSizeDraft(currentValue);
     }
   };
 
@@ -122,6 +140,11 @@ export function OptionsModal(props: OptionsModalProps): ReactElement {
             value={tabSizeDraft}
             onChange={onTabSizeChange}
             onBlur={onTabSizeBlur}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                onTabSizeBlur();
+              }
+            }}
           />
         </Box>
 
@@ -163,6 +186,11 @@ export function OptionsModal(props: OptionsModalProps): ReactElement {
             value={fontSizeDraft}
             onChange={onFontSizeChange}
             onBlur={onFontSizeBlur}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                onFontSizeBlur();
+              }
+            }}
           />
         </Box>
 

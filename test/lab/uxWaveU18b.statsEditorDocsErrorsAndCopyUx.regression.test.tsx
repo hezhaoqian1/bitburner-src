@@ -3,6 +3,7 @@ import ReactDOM from "react-dom";
 import { act, Simulate } from "react-dom/test-utils";
 import { jest } from "@jest/globals";
 import type { editor, Position } from "monaco-editor";
+import type { DragDropContextProps, DropResult } from "react-beautiful-dnd";
 import { TTheme } from "../../src/Themes/ui/Theme";
 import { Player } from "@player";
 import { CityName, CompanyName, JobName } from "@enums";
@@ -44,6 +45,18 @@ import { fixDoImportIssue, initGameEnvironment, setupBasicTestingEnvironment } f
 
 const mockReact = React;
 const mockUseNavigator = useNavigator;
+let mockCapturedOnDragEnd: ((result: DropResult) => void) | null = null;
+
+jest.mock("react-beautiful-dnd", () => {
+  const actual = jest.requireActual<typeof import("react-beautiful-dnd")>("react-beautiful-dnd");
+  return {
+    ...actual,
+    DragDropContext: (props: DragDropContextProps) => {
+      mockCapturedOnDragEnd = props.onDragEnd;
+      return mockReact.createElement(actual.DragDropContext, props);
+    },
+  };
+});
 
 jest.mock("../../src/ui/MD/MD", () => ({
   MD: ({ pageFilePath }: { pageFilePath: string }) => {
@@ -770,5 +783,221 @@ describe("Wave U18-B — CharacterStats, ScriptEditor Modals/Tabs, Documentation
     });
     expect(recentHeader.getAttribute("aria-expanded")).toBe("true");
     expect(host.textContent).not.toContain("NaN");
+  });
+
+  test("U18B-5a: OptionsModal preserves untouched saved HiDPI fontSize/tabSize on blur and commits edited values on Enter", () => {
+    const onOptionChange = jest.fn<(opt: keyof EditorOptions, val: EditorOptions[keyof EditorOptions]) => void>();
+    const savedOptions: EditorOptions = {
+      theme: "monokai",
+      insertSpaces: true,
+      tabSize: 24,
+      detectIndentation: false,
+      wordWrap: "off",
+      fontFamily: "JetBrainsMono",
+      fontSize: 60,
+      fontLigatures: false,
+      cursorStyle: "line",
+      cursorBlinking: "blink",
+      beautifyOnSave: false,
+      stickyScroll: { enabled: false },
+      minimap: { enabled: false },
+      autoSaveOnFocusChange: false,
+    };
+
+    render(
+      <OptionsModal
+        open={true}
+        options={savedOptions}
+        onClose={() => {}}
+        onOptionChange={onOptionChange}
+        onThemeChange={() => {}}
+      />,
+    );
+
+    const numberInputs = Array.from(document.body.querySelectorAll<HTMLInputElement>('input[type="number"]'));
+    expect(numberInputs).toHaveLength(2);
+    const [tabInput, fontInput] = numberInputs;
+
+    // Focus + blur untouched saved values (24 / 60) MUST NOT clamp or invoke onOptionChange
+    act(() => {
+      Simulate.focus(tabInput);
+      Simulate.blur(tabInput);
+      Simulate.focus(fontInput);
+      Simulate.blur(fontInput);
+    });
+    expect(onOptionChange).not.toHaveBeenCalled();
+    expect(tabInput.value).toBe("24");
+    expect(fontInput.value).toBe("60");
+
+    // Editing fontSize to "99" (out-of-range, no live change) and pressing Enter MUST commit clamped 48
+    act(() => {
+      setInputValue(fontInput, "99");
+    });
+    expect(onOptionChange).not.toHaveBeenCalled();
+    act(() => {
+      Simulate.keyDown(fontInput, { key: "Enter" });
+    });
+    expect(onOptionChange).toHaveBeenCalledWith("fontSize", 48);
+    expect(fontInput.value).toBe("48");
+
+    // Editing fontSize to "18" and pressing Enter works cleanly without error
+    onOptionChange.mockClear();
+    act(() => {
+      setInputValue(fontInput, "18");
+    });
+    act(() => {
+      Simulate.keyDown(fontInput, { key: "Enter" });
+    });
+    expect(onOptionChange).toHaveBeenCalledWith("fontSize", 18);
+
+    // Editing tabSize to "99" and pressing Enter MUST commit clamped 16
+    onOptionChange.mockClear();
+    act(() => {
+      setInputValue(tabInput, "99");
+    });
+    expect(onOptionChange).not.toHaveBeenCalled();
+    act(() => {
+      Simulate.keyDown(tabInput, { key: "Enter" });
+    });
+    expect(onOptionChange).toHaveBeenCalledWith("tabSize", 16);
+    expect(tabInput.value).toBe("16");
+  });
+
+  test("U18B-5b: ThemeEditorModal resets unspecified keys on partial JSON, shows unapplied draft notice/warning, and renders sibling non-nested ColorEditor Tooltips", () => {
+    jest.useFakeTimers();
+    const customStart = structuredClone(defaultMonacoTheme);
+    customStart.common.bg = "123456";
+    Settings.EditorTheme = customStart;
+
+    render(<ScriptThemeEditorModal open={true} onChange={() => {}} onClose={() => {}} />);
+
+    // 1. ColorEditor Reset IconButton is a SIBLING of TextField Tooltip (NOT nested inside TextField/Tooltip!)
+    const resetBgBtn = must(
+      document.body.querySelector<HTMLButtonElement>('button[aria-label="Reset common.bg to default"]'),
+      "Reset common.bg button",
+    );
+    expect(resetBgBtn.closest(".MuiFormControl-root")).toBeNull();
+    expect(resetBgBtn.closest('[aria-label="Background color"]')).toBeNull();
+
+    // Hovering Reset button shows ONLY its own tooltip (1 tooltip, not 2 overlapping tooltips)
+    act(() => {
+      resetBgBtn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      jest.advanceTimersByTime(1000);
+    });
+    const visibleTooltips = Array.from(document.body.querySelectorAll('[role="tooltip"]'));
+    expect(visibleTooltips).toHaveLength(1);
+    expect(visibleTooltips[0]?.textContent).toContain("Reset common.bg to default");
+
+    // 2. Typing partial JSON shows unapplied draft notice & warning Apply JSON button before Apply
+    const jsonTextarea = must(
+      document.body.querySelector<HTMLTextAreaElement>("textarea"),
+      "Editor theme JSON textarea",
+    );
+    const applyJsonBtn = must(findButtonByText(document.body, "Apply JSON"), "Apply JSON button");
+    expect(document.body.textContent).not.toContain("Unapplied JSON changes");
+
+    act(() => {
+      setTextareaValue(jsonTextarea, JSON.stringify({ syntax: { string: "abcdef" } }));
+    });
+    expect(document.body.textContent).toContain("Unapplied JSON changes");
+    expect(applyJsonBtn.className).toMatch(/Warning/);
+
+    // 3. Applying partial JSON resets unspecified keys to defaultMonacoTheme (NO stale "123456" bleed!) and clears notice
+    act(() => {
+      applyJsonBtn.click();
+    });
+    expect(Settings.EditorTheme.syntax.string).toBe("abcdef");
+    expect(Settings.EditorTheme.common.bg).toBe(defaultMonacoTheme.common.bg);
+    expect(document.body.textContent).not.toContain("Unapplied JSON changes");
+  });
+
+  test("U18B-5c: Tabs onDragEnd guards out-of-range filtered source/destination indices without throwing or corrupting order", () => {
+    mockCapturedOnDragEnd = null;
+    const pathA = must(resolveScriptFilePath("alpha.js"), "alpha.js path");
+    const pathB = must(resolveScriptFilePath("beta.js"), "beta.js path");
+    Player.getHomeComputer().writeToContentFile(pathA, "export async function main() {}");
+    Player.getHomeComputer().writeToContentFile(pathB, "export async function main() {}");
+    const scriptA = new OpenScript(
+      pathA,
+      "export async function main() {}",
+      SpecialServers.Home,
+      { lineNumber: 1, column: 1 } as Position,
+      {} as editor.ITextModel,
+      false,
+    );
+    const scriptB = new OpenScript(
+      pathB,
+      "export async function main() {}",
+      SpecialServers.Home,
+      { lineNumber: 1, column: 1 } as Position,
+      {} as editor.ITextModel,
+      false,
+    );
+    const scripts = [scriptA, scriptB];
+
+    render(
+      <Tabs
+        scripts={scripts}
+        currentScript={scriptA}
+        onTabClick={() => {}}
+        onTabClose={() => {}}
+        onTabUpdate={() => {}}
+      />,
+    );
+
+    // Filter down to 1 visible tab ("alpha") so index 1 is out of bounds for filteredScripts
+    const searchToggle = must(host.querySelector<HTMLButtonElement>("button"), "Search toggle button");
+    act(() => {
+      searchToggle.click();
+    });
+    const filterInput = must(
+      host.querySelector<HTMLInputElement>('input[placeholder="Filter tabs..."]'),
+      "Filter tabs input",
+    );
+    act(() => {
+      setInputValue(filterInput, "alpha");
+    });
+
+    const onDragEnd = must(mockCapturedOnDragEnd, "captured DragDropContext onDragEnd");
+    const outOfRangeDest: DropResult = {
+      draggableId: "home:/alpha.js",
+      type: "DEFAULT",
+      source: { droppableId: "tabs", index: 0 },
+      destination: { droppableId: "tabs", index: 1 },
+      reason: "DROP",
+      mode: "FLUID",
+      combine: null,
+    };
+    const outOfRangeSource: DropResult = {
+      ...outOfRangeDest,
+      source: { droppableId: "tabs", index: 5 },
+      destination: { droppableId: "tabs", index: 0 },
+    };
+
+    expect(() => {
+      act(() => {
+        onDragEnd(outOfRangeDest);
+        onDragEnd(outOfRangeSource);
+      });
+    }).not.toThrow();
+    expect(scripts.map((s) => s.path)).toEqual([pathA, pathB]);
+
+    // Clearing filter and performing a valid drag still reorders cleanly
+    act(() => {
+      setInputValue(filterInput, "");
+    });
+    const latestOnDragEnd = must(mockCapturedOnDragEnd, "captured onDragEnd after clear");
+    act(() => {
+      latestOnDragEnd({
+        draggableId: "home:/alpha.js",
+        type: "DEFAULT",
+        source: { droppableId: "tabs", index: 0 },
+        destination: { droppableId: "tabs", index: 1 },
+        reason: "DROP",
+        mode: "FLUID",
+        combine: null,
+      });
+    });
+    expect(scripts.map((s) => s.path)).toEqual([pathB, pathA]);
   });
 });
