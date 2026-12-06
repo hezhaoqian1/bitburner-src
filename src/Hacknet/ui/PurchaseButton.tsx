@@ -1,9 +1,12 @@
-import React from "react";
+import React, { useEffect } from "react";
 
 import { hasHacknetServers, hasMaxNumberHacknetServers } from "../HacknetHelpers";
 import { HacknetServerConstants } from "../data/Constants";
 import { calculateMoneyGainRate } from "../formulas/HacknetNodes";
 import { calculateHashGainRate } from "../formulas/HacknetServers";
+import { ITutorial, iTutorialSteps } from "../../InteractiveTutorial";
+import { ITutorialEvents } from "../../ui/InteractiveTutorial/ITutorialEvents";
+import { useRerender } from "../../ui/React/hooks";
 import { Player } from "@player";
 import { Money } from "../../ui/React/Money";
 import { formatMoney, formatNumber } from "../../ui/formatNumber";
@@ -23,11 +26,17 @@ interface IProps {
 
 /** React Component for the button that is used to purchase new Hacknet Nodes */
 export function PurchaseButton(props: IProps): React.ReactElement {
+  const rerender = useRerender();
+  useEffect(() => {
+    return ITutorialEvents.subscribe(rerender);
+  }, [rerender]);
+
   const hasServers = hasHacknetServers();
   const safeCost = Number.isFinite(props.cost) && props.cost >= 0 ? props.cost : Infinity;
   const isAtServerLimit = hasServers && hasMaxNumberHacknetServers();
   const canAfford = Number.isFinite(safeCost) && Player.canAfford(safeCost);
-  const disabled = isAtServerLimit || !canAfford;
+  const blockedByTutorial = ITutorial.isRunning && ITutorial.currStep !== iTutorialSteps.HacknetNodesIntroduction;
+  const disabled = blockedByTutorial || isAtServerLimit || !canAfford;
 
   let text;
   if (hasServers) {
@@ -55,7 +64,9 @@ export function PurchaseButton(props: IProps): React.ReactElement {
   }
 
   let tooltipText = "";
-  if (isAtServerLimit) {
+  if (blockedByTutorial) {
+    tooltipText = "Finish or advance the current tutorial step (or click Exit Tutorial) to purchase Hacknet Nodes.";
+  } else if (isAtServerLimit) {
     tooltipText = "Maximum Hacknet Servers reached.";
   } else if (!Number.isFinite(safeCost)) {
     tooltipText = "Cost is currently unavailable.";

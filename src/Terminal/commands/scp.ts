@@ -11,12 +11,12 @@ import { LiteratureName } from "@enums";
 import { ContentFile } from "../../Paths/ContentFile";
 
 export function scp(args: (string | number | boolean)[], server: BaseServer): undefined {
-  if (args.length < 2) {
+  if (args.length < 2 || args.some((arg) => typeof arg === "boolean")) {
     return Terminal.error("Incorrect usage of scp command. Usage: scp [source filename] [destination hostname]");
   }
 
-  // Validate destination server
-  const destHostname = String(args.pop());
+  // Validate destination server (without mutating caller args)
+  const destHostname = String(args[args.length - 1]);
   const destServer = GetReachableServer(destHostname);
   if (!destServer) {
     return Terminal.error(
@@ -24,7 +24,7 @@ export function scp(args: (string | number | boolean)[], server: BaseServer): un
     );
   }
   if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
-    if (server.maxRam <= 0) {
+    if (!(server.maxRam > 0)) {
       return Terminal.error(`scp failed: Darknet server '${server.hostname}' is frozen or offline.`);
     }
     if (!server.hasAdminRights) {
@@ -32,16 +32,21 @@ export function scp(args: (string | number | boolean)[], server: BaseServer): un
     }
   }
   if (destServer instanceof DarknetServer && destServer.hostname !== SpecialServers.DarkWeb) {
-    if (destServer.maxRam <= 0) {
+    if (!(destServer.maxRam > 0)) {
       return Terminal.error(`scp failed: Darknet server '${destServer.hostname}' is frozen or offline.`);
     }
     if (!destServer.hasAdminRights) {
       return Terminal.error(`scp failed: Darknet server '${destServer.hostname}' requires authentication first.`);
     }
   }
+  if (destServer === server) {
+    return Terminal.error(
+      `Cannot scp files from '${server.hostname}' to itself. Specify a different destination hostname (use 'cp' to copy within the same server).`,
+    );
+  }
 
   // Validate filepaths
-  const filenames = args.map(String);
+  const filenames = args.slice(0, -1).map(String);
   const files: (LiteratureName | ContentFile)[] = [];
 
   // File validation loop, handle all errors before copying any files
