@@ -537,7 +537,8 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
   }
 
   function handleTitleDoubleClick(e: React.MouseEvent<HTMLDivElement>): void {
-    if (e.target instanceof Element && e.target.closest(".logbox-header-actions")) {
+    const targetEl = e.target instanceof Element ? e.target : e.target instanceof Node ? e.target.parentElement : null;
+    if (targetEl?.closest(".logbox-header-actions, button, a, input, select, textarea, label, [role='button']")) {
       return;
     }
     minimize();
@@ -647,7 +648,7 @@ function LogWindow({ hidden, script, spawnIndex, onClose }: LogWindowProps): Rea
                 }}
               >
                 {title()}
-                {!isAlive && (
+                {!isAlive && tailProps.width >= 260 && (
                   <Typography
                     component="span"
                     sx={{

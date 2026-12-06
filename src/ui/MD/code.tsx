@@ -95,35 +95,33 @@ const BigCode = (props: React.PropsWithChildren<CodeProps>): React.ReactElement 
 
   return (
     <Box sx={{ position: "relative" }}>
+      <HljsHighlighter
+        language={language}
+        style={monokaiSublime}
+        customStyle={{
+          padding: "38px 16px 16px 16px",
+          borderRadius: "6px",
+        }}
+      >
+        {codeText}
+      </HljsHighlighter>
       <Button
         size="small"
         aria-label="Copy code block"
         onClick={handleCopy}
         sx={{
           position: "absolute",
-          top: 8,
+          top: 6,
           right: 8,
           minWidth: "auto",
           px: 1,
           py: 0.25,
           fontSize: "0.75rem",
-          zIndex: 1,
           color: copied ? "success.main" : "secondary.main",
         }}
       >
         {copied ? "Copied!" : "Copy"}
       </Button>
-      <HljsHighlighter
-        language={language}
-        style={monokaiSublime}
-        customStyle={{
-          padding: "16px",
-          paddingRight: "76px",
-          borderRadius: "6px",
-        }}
-      >
-        {codeText}
-      </HljsHighlighter>
     </Box>
   );
 };
