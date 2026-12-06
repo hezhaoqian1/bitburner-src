@@ -1,5 +1,52 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Core Engine 子代理交接（`f7fffff9` → 新长期会话，2026-12-07 00:39）
+
+- **换班原因（严格符合 `D:\oss-labs\SUBAGENT_POLICY.md` 条件 1）**：原 `Core Engine & Test Engineer`（`f7fffff9`）已累计 `11.09 MB` / `6,722` 行 / `14` 次上下文压缩，`cache_read_tokens` 达 **`394,485`（~397k tokens）**；已在 `376eac6`（`Wave M1-B`）之后、`0` 未提交改动的干净边界安全退休。
+- **仓库与分支现状**：
+  - 工作区 `D:\oss-labs\bitburner`（`bitburner@3.0.2`，Windows PowerShell 5.1，Node `v24.19.0`）。
+  - 唯一工作分支 `ai-lab/bitburner-refactor`（远程唯一推送目标 `github` = `https://github.com/hezhaoqian1/bitburner-src.git`，**100% 同步**；**严禁改 `dev`/`main`/`master`，严禁 `--force`/`--no-verify`，子代理严禁自行 `git commit`/`git push`**，改完留干净未提交 diff 交主 agent 送红队 `1c037947` 0-Node 审完后单笔原子提交）。
+  - 协作方 `oss-bitburner-2`（`D:\oss-labs\bitburner-2`，`ai-lab/bitburner-ux`）截至 `Wave U20-B`（`6fb68b9` + `16e0a5e`）已全部无冲突合入 `cddb9e5` 并推上云（`0` 待合提交）。
+- **近期已完成并推送 `github` 的关键提交（截至 `cddb9e5`，切勿重复）**：
+  - `b031b48`（`Wave Q-Audit-5A`）：`Terminal.ts` `actionGeneration` 阻断链式命令跨读档/重置、`addOffset.ts` 防 `Infinity-Infinity=NaN`、`Bladeburner.ts` `changeRank` 有限钳位 + `Q23-7` 空闲耐力告警修复。
+  - `9e00a37`（`Wave R5-A`，暗网收官）：`DarkNet/effects/effects.ts` 4 处迷宫增强 `ignoreQueued = true`、`NetworkDisplayWrapper.tsx` 守卫 `labDepth`。
+  - `4824d23`（`Wave R5-B`，存档迁移收官）：`APIBreak.ts` & `SaveDataMigrationUtils.ts` 全切 `GetAllServers(true)` 覆盖 `darkweb` 与暗网服。
+  - `aa110a3`（`Wave Q-Audit-5D`）：`CodingContract/Contract.ts` 30 类 `isValidContractState()` + `getData()`/`getDescription()` 探针，`CompanyWork`/`GraftingWork`/`CreateProgramWork` `isObject(value.data)` 守卫。
+  - `8fd94a3`（`Wave Q-Audit-5E`，全仓 15/15 Work/SleeveWork Reviver 收官）：`CrimeWork.ts` + 全部 9 个 `Sleeve*Work.ts` `if (!isObject(value.data)) return invalidWork();`。
+  - `c4f9bd3`（`Wave M1-A`）：`APIBreak.ts` 行号去重/无状态词边界匹配/`[AUTO-MIGRATED]`/`[MANUAL ACTION REQUIRED]`/`[GENERAL NOTICE]` 摘要与终端前 5 条预览；`3.0.0/3.0.1/3.0.2.ts` 全量词边界正则 + `createDummyContract` 防语法改坏 + `ns.nFormat` 实例；`SaveDataMigrationUtils.ts` 4 处迁移提示清晰化。
+  - `2e27904`（`Wave Q-Audit-5F`）：`CodingContract.jsonReviver` 非对象 `data` 返回 `null` 防整档崩溃 + 全部 30 类合约状态整型/边界/形状校验（含 600 实例往返零误判 + 真实 `v3.0.1.gz` 注入 `data: null`/`1e30`/`1e9`/`[10,5]`/非规则三角完整 `loadGame()` 217 ms 全绿）。
+  - `a92e5bd`：合入协作方 `Wave U19-C`（`5944098` + `96928d8` `killall.ts` 延迟 `ns.spawn` 修复）+ `Wave U20-A`（`b0dea5a` 新手前 15 分钟防软锁）。
+  - `bea32cd`（`Wave Q-Audit-5G`）：`src/Terminal/commands/mem.ts`（`+14/-0`）非 `darkweb` `DarknetServer` 鉴权与 `!(maxRam > 0)` 冻结守卫（`19/19` 0-SCC 全绿）。
+  - `51b530b`（`Wave Q23-C`）：`src/NetscriptJSEvaluator.ts`（`+18/-4`）跳过 `http(s)://` 外部 ES 模块本地解析 + `addDependencyInfo` 传递依赖传播与缓存 `Map` 不变性。
+  - `376eac6`（`Wave M1-B`）：`v1APIBreak.ts`、`v2APIBreak.ts`、`V2Modal.tsx` 全部 **`172/172`** 条 v1/v2 规则词边界加固与逐条正反测试（根治 `ns.tryWritePort`→`ns.tryWritePortPort`、`hp` 子串误报、`ns.stock.hasWseAccount()` v3 camelCase 提示、`GetAllServers(true)`、`Map` 原型安全、`\n\n` 排版、`V2Modal` 关闭重置 `v2ModalOpen = false`）。
+  - `cddb9e5`：合入协作方 `Wave U20-B`（`6fb68b9` + `16e0a5e` 教程精简文案/单命令栏/折叠展开 + `uxWaveU1` `U1-4` 对齐）。
+- **核心硬性纪律（接班必守）**：
+  1. **严格单 Node 进程串行（低内存红线）**：全场任意时刻只能跑 **1 个 Node 进程**（Prettier → ESLint `--max-warnings 0` → `tsc --noEmit` → 单文件 Jest `--runInBand` 逐个串行，**严禁重叠**；常规开发**禁止**跑全仓 Jest，仅跑直接受影响的单文件 `--runInBand` 套件）。
+  2. **PowerShell 5.1 语法**：禁止 `&&`/`||`（用 `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE };`），用 `npx.cmd`。
+  3. **严格先红后绿 TDD**：先建 `test/lab/*.regression.test.ts(x)` 并实跑记录**改前明确 RED 失败**，再改 `src/` 并验证全绿。
+  4. **0-SCC 与暗网分层**：`git diff -U0 src/` 新增**任意 1 条**内部运行时模块 `import` 时，**必须**跑 `npx.cmd jest --runInBand test/lab/darknet.danglingNeighborAndFacade.regression.test.ts`（19/19）；`0` 新增运行时 import 可跳过；`src/DarkNet/ui/*` 严禁直接导入 `src/DarkNet/api/*`。
+  5. **卫生与踩坑提醒**：
+     - 严禁 `any`、`@ts-ignore`、`@ts-expect-error`、新增 `eslint-disable`、`.skip`/`.only`、`@jest-environment`（`jest.config.js` 已全局配 `./FixJSDOMEnvironment.ts`）。
+     - 凡调 `getSaveData`/`loadGame` 的测试须保存/设置 `Settings.SuppressLoadPopups = true` 并在 `afterEach` 还原，防 1000ms 定时器泄漏；MUI 组件用项目 `<ThemeProvider>`/`withTheme` 包裹，`<Modal>` portal 查 `document.body`，测试结束 `unmountComponentAtNode` + `host.remove()`。
+     - 100% 保持旧存档向后兼容与 `test/jest/Save.test.ts`（`v3.0.1.gz` `2/2` snapshots）零漂移；绝不修改磁盘上任何 `.gz` fixture 文件。
+     - Bitburner v3.0.2 股市布尔 API 为 camelCase：`ns.stock.hasWseAccount()`、`hasTixApiAccess()`、`has4SData()`、`has4SDataTixApi()`（大写版已在 3.0.0 移除）。
+     - **绝不混提**：存档迁移与暗网改动严禁混在同一波次。
+- **与协作方 `oss-bitburner-2` 的严格禁碰文件区（Wave U21 进行中）**：
+  - 严禁修改：`src/Milestones/ui/MilestonesRoot.tsx`、`src/ScriptEditor/ui/scriptEditorHelpers.ts`、`src/ScriptEditor/ui/NoOpenScripts.tsx`、`src/Server/ServerPurchases.ts`、`src/Locations/ui/TechVendorLocation.tsx`、`src/ui/InteractiveTutorial/InteractiveTutorialRoot.tsx`。
+- **下一步待做队列（按优先级，每波单笔小改动）**：
+  1. **`Wave M2`**（运行时已移除/废弃 API 清晰报错 + `deprecationWarning()` 调用方 `script@host (PID N)` 溯源 + `loadGame()` 跨存档重置：`src/NetscriptFunctions/Darknet.ts`、`StockMarket.ts`、`NetscriptFunctions.ts`、`src/utils/DeprecationHelper.ts`、`src/SaveObject.ts` 等；已在 `SYNC.md:374` 获协作方零冲突绿灯）。
+  2. **`Wave Q-Audit-5B`**（`src/Corporation/ui/modals/BuybackSharesModal.tsx` `useMemo` 消除 5Hz 千万次循环卡死 + `src/Faction/ui/FactionRoot.tsx` & `Info.tsx` 消除 10Hz 双重渲染）。
+  3. **`Wave Q-Audit-5C`**（`src/PersonObjects/Grafting/ui/GraftingRoot.tsx`、`src/Programs/ui/ProgramsRoot.tsx` 5Hz 签名门控 — **跳过 `MilestonesRoot.tsx` 直到协作方 U21 合入**）。
+  4. **`Wave Q23-D`**（`src/Terminal/commands/grep.ts` `-h`/上下文计数、`src/Alias.ts` + `src/Terminal/commands/alias.ts` + `src/NetscriptFunctions/UserInterface.tsx` 禁建保留 `--all` 别名与 `ns.ui.openCodeEditor` 补前导 `"/"` — 注意不改分号链式解析，兼容 U21）。
+- **常用单进程复现/校验命令**：
+  - `npx.cmd prettier --check <files>`
+  - `npx.cmd eslint --max-warnings 0 <files>`
+  - `npx.cmd tsc --noEmit`
+  - `npx.cmd jest --runInBand <single-test-file>`
+  - 里程碑全仓唯一允许命令：`npx.cmd jest --maxWorkers=1 --workerIdleMemoryLimit=1GB`
+
+---
+
 ## Wave Q15–Q16 收官（12 项存档迁移/离线收益 + 8 份真实 `.gz` E2E）& Wave U9-B1..U12-A 合入（2026-12-02 11:36）
 
 - **当前分支与推送状态**：`ai-lab/bitburner-refactor`（最新代码提交 `436b742`，本交接提交后累计 `461` 提交，本地领先 `github` `81` 个提交；**GitHub 登录未恢复前严禁 `git push`，仅做本地提交**）。
