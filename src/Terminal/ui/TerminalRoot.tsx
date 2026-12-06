@@ -603,7 +603,7 @@ export function TerminalRoot(): React.ReactElement {
           <Button
             size="small"
             onClick={handleJumpToBottom}
-            sx={{ position: "absolute", left: 16, bottom: 8, zIndex: 10, pointerEvents: "auto" }}
+            sx={{ position: "absolute", right: 24, bottom: 8, zIndex: 10, pointerEvents: "auto" }}
           >
             Jump to bottom
           </Button>

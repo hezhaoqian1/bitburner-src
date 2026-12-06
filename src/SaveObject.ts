@@ -274,9 +274,17 @@ export async function importGame(
   overrideSettings?: {
     SyncSteamAchievements: boolean;
   },
+  throwOnError = false,
 ): Promise<void> {
+  const reportImportError = (message: string): void => {
+    if (throwOnError) {
+      throw new Error(message);
+    }
+    dialogBoxCreate(message);
+  };
+
   if (!saveData || saveData.length === 0) {
-    dialogBoxCreate("Invalid save data");
+    reportImportError("Invalid save data");
     return;
   }
   let parsedSaveData: ParsedSaveData;
@@ -285,7 +293,7 @@ export async function importGame(
     validateParsedSaveForImport(parsedSaveData);
   } catch (error) {
     console.error(error);
-    dialogBoxCreate(`Cannot import save data: ${error}`);
+    reportImportError(`Cannot import save data: ${error}`);
     return;
   }
   // Modify settings in save data if needed (i.e., toggle SyncSteamAchievements before importing).
@@ -314,7 +322,7 @@ export async function importGame(
       saveData = await encodeJsonSaveString(JSON.stringify(parsedSaveData));
     } catch (error) {
       console.error(error);
-      dialogBoxCreate(`Cannot override settings: ${error}`);
+      reportImportError(`Cannot override settings: ${error}`);
       return;
     }
   }
@@ -327,7 +335,7 @@ export async function importGame(
     pushImportResult(true);
   } catch (error) {
     console.error(error);
-    dialogBoxCreate(`Cannot import save data: ${error}`);
+    reportImportError(`Cannot import save data: ${error}`);
     return;
   }
   setTimeout(() => location.reload(), 0);

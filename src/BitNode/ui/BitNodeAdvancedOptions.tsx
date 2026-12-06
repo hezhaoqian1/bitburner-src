@@ -34,6 +34,18 @@ function SourceFileButtonRow({
   callbacks,
 }: SourceFileButtonRowProps): React.ReactElement {
   const title = `SF-${sfNumber}`;
+  const [draftValue, setDraftValue] = React.useState<string>(() => String(sfActiveLevel));
+
+  React.useEffect(() => {
+    setDraftValue(String(sfActiveLevel));
+  }, [sfActiveLevel]);
+
+  const commitDraft = (): void => {
+    if (draftValue.trim() === "") {
+      setDraftValue(String(sfActiveLevel));
+    }
+  };
+
   const sourceFileLevelTool =
     sfNumber !== 12 ? (
       [...Array(sfLevel + 1).keys()].map((level) => (
@@ -55,12 +67,11 @@ function SourceFileButtonRow({
       // The usage of TextField instead of NumberInput is intentional.
       <TextField
         sx={{ maxWidth: "185px" }}
-        value={sfActiveLevel}
+        value={draftValue}
         onChange={(event) => {
-          // Empty string will be automatically changed to "0".
           const raw = event.target.value;
           if (raw === "") {
-            callbacks.setSfActiveLevel(sfNumber, 0);
+            setDraftValue("");
             return;
           }
           if (!/^\d+$/.test(raw)) {
@@ -70,7 +81,14 @@ function SourceFileButtonRow({
           if (!Number.isSafeInteger(level) || level < 0 || level > sfLevel) {
             return;
           }
+          setDraftValue(raw);
           callbacks.setSfActiveLevel(sfNumber, level);
+        }}
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            commitDraft();
+          }
         }}
       ></TextField>
     );
@@ -242,8 +260,22 @@ function IntelligenceOverride({
 }): React.ReactElement {
   const isEnabled = intelligenceOverride !== undefined;
   const [lastValueOfIntelligenceOverride, setLastValueOfIntelligenceOverride] = React.useState<number>(() =>
-    Math.max(1, Math.floor(Player.skills.intelligence)),
+    Math.max(0, Math.floor(Player.skills.intelligence)),
   );
+  const [draftValue, setDraftValue] = React.useState<string>(() =>
+    intelligenceOverride !== undefined ? String(intelligenceOverride) : "",
+  );
+
+  React.useEffect(() => {
+    setDraftValue(intelligenceOverride !== undefined ? String(intelligenceOverride) : "");
+  }, [intelligenceOverride]);
+
+  const commitDraft = (): void => {
+    if (draftValue.trim() === "") {
+      setDraftValue(String(intelligenceOverride ?? 0));
+    }
+  };
+
   return (
     <OptionSwitch
       disabled={Player.skills.intelligence <= 0}
@@ -254,18 +286,18 @@ function IntelligenceOverride({
           if (
             intelligenceOverride !== undefined &&
             Number.isInteger(intelligenceOverride) &&
-            intelligenceOverride >= 1
+            intelligenceOverride >= 0
           ) {
             setLastValueOfIntelligenceOverride(intelligenceOverride);
           }
           callbacks.setIntelligenceOverride(undefined);
           return;
         }
-        // If this option is enabled, restore last saved value (minimum 1).
+        // If this option is enabled, restore last saved value (minimum 0).
         const restored =
-          Number.isInteger(lastValueOfIntelligenceOverride) && lastValueOfIntelligenceOverride >= 1
+          Number.isInteger(lastValueOfIntelligenceOverride) && lastValueOfIntelligenceOverride >= 0
             ? lastValueOfIntelligenceOverride
-            : Math.max(1, Math.floor(Player.skills.intelligence));
+            : Math.max(0, Math.floor(Player.skills.intelligence));
         callbacks.setIntelligenceOverride(restored);
       }}
       text={
@@ -284,22 +316,29 @@ function IntelligenceOverride({
             <TextField
               sx={{ maxWidth: "5rem" }}
               disabled={!isEnabled}
-              value={intelligenceOverride !== undefined ? intelligenceOverride : ""}
+              inputProps={{ min: 0 }}
+              value={isEnabled ? draftValue : ""}
               onChange={(event) => {
-                // Empty string will be automatically changed to "1".
                 const raw = event.target.value;
                 if (raw === "") {
-                  callbacks.setIntelligenceOverride(1);
+                  setDraftValue("");
                   return;
                 }
                 if (!/^\d+$/.test(raw)) {
                   return;
                 }
                 const parsed = Number(raw);
-                if (!Number.isSafeInteger(parsed) || parsed < 1) {
+                if (!Number.isSafeInteger(parsed) || parsed < 0) {
                   return;
                 }
+                setDraftValue(raw);
                 callbacks.setIntelligenceOverride(parsed);
+              }}
+              onBlur={commitDraft}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitDraft();
+                }
               }}
             />
           </Box>
