@@ -660,7 +660,7 @@ describe("Darknet Convergence PR-D3 (DEC-027 Step 3) — Experimental Feature Fl
   });
 
   describe("Flag 2: strictDarknetTargetValidation", () => {
-    test("connectToSession: OFF swaps pid/threads on rooted labyrinth & TimingAttack; ON passes (pid, 0) isolating sessions and responseTime", () => {
+    test("connectToSession: always passes (pid, 0) under both OFF and ON, isolating Labyrinth sessions and TimingAttack responseTime", () => {
       setupPopulatedDarknet();
       const lab = getLabyrinthDetails().lab;
       if (!lab) {
@@ -682,43 +682,30 @@ describe("Darknet Convergence PR-D3 (DEC-027 Step 3) — Experimental Feature Fl
       const checkPasswordSpy = jest.spyOn(AuthenticationModule, "checkPassword");
 
       try {
-        // Flag OFF (vanilla): rooted labyrinth leaks session & labLocation onto unrelated victimWs.pid (threads!)
-        expect(isDarknetFlagEnabled("strictDarknetTargetValidation")).toStrictEqual(false);
-        getServerState(lab.hostname).authenticatedPIDs = [];
-        DarknetState.labLocations = {};
-
-        const labOff = ns.dnet.connectToSession(lab.hostname, lab.password);
-        expect(labOff.success).toStrictEqual(true);
-        expect(getServerState(lab.hostname).authenticatedPIDs).toContain(victimWs.pid);
-        expect(getServerState(lab.hostname).authenticatedPIDs).toContain(ws.pid);
-        expect(DarknetState.labLocations[victimWs.pid]).toBeDefined();
-
-        // Flag OFF on TimingAttack: responseTime receives ws.pid instead of 0
-        checkPasswordSpy.mockClear();
-        const timingOff = ns.dnet.connectToSession(timingServer.hostname, "wrong-pass");
-        expect(timingOff.success).toStrictEqual(false);
-        expect(checkPasswordSpy).toHaveBeenCalledWith(timingServer, "wrong-pass", victimWs.pid, ws.pid);
-        const offResp = checkPasswordSpy.mock.results[0]?.value as { data?: string };
-        expect(offResp.data).toStrictEqual(`Response time: ${ws.pid}ms`);
-
-        // Flag ON (hardened): rooted labyrinth records ONLY real ws.pid; TimingAttack passes responseTime = 0
-        withDarknetFlag("strictDarknetTargetValidation", true, () => {
+        const assertIsolatedSessionAndTiming = (): void => {
           getServerState(lab.hostname).authenticatedPIDs = [];
           DarknetState.labLocations = {};
 
-          const labOn = ns.dnet.connectToSession(lab.hostname, lab.password);
-          expect(labOn.success).toStrictEqual(true);
+          const labRes = ns.dnet.connectToSession(lab.hostname, lab.password);
+          expect(labRes.success).toStrictEqual(true);
           expect(getServerState(lab.hostname).authenticatedPIDs).toStrictEqual([ws.pid]);
           expect(DarknetState.labLocations[victimWs.pid]).toBeUndefined();
           expect(DarknetState.labLocations[ws.pid]).toBeDefined();
 
           checkPasswordSpy.mockClear();
-          const timingOn = ns.dnet.connectToSession(timingServer.hostname, "wrong-pass");
-          expect(timingOn.success).toStrictEqual(false);
+          const timingRes = ns.dnet.connectToSession(timingServer.hostname, "wrong-pass");
+          expect(timingRes.success).toStrictEqual(false);
           expect(checkPasswordSpy).toHaveBeenCalledWith(timingServer, "wrong-pass", ws.pid, 0);
-          const onResp = checkPasswordSpy.mock.results[0]?.value as { data?: string };
-          expect(onResp.data).toStrictEqual("Response time: 0ms");
-        });
+          const resp = checkPasswordSpy.mock.results[0]?.value as { data?: string };
+          expect(resp.data).toStrictEqual("Response time: 0ms");
+        };
+
+        // Flag OFF (default): MUST isolate Labyrinth session strictly to ws.pid and pass responseTime = 0
+        expect(isDarknetFlagEnabled("strictDarknetTargetValidation")).toStrictEqual(false);
+        assertIsolatedSessionAndTiming();
+
+        // Flag ON: preserves exact same isolated session & responseTime = 0 behavior
+        withDarknetFlag("strictDarknetTargetValidation", true, assertIsolatedSessionAndTiming);
       } finally {
         workerScripts.delete(victimWs.pid);
         workerScripts.delete(ws.pid);

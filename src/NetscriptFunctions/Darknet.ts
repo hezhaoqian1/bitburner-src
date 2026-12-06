@@ -445,9 +445,7 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       }
       const server = serverCheck.server;
 
-      const result = isDarknetFlagEnabled("strictDarknetTargetValidation")
-        ? checkPassword(server, token, ctx.workerScript.pid, 0)
-        : checkPassword(server, token, ctx.workerScript.scriptRef.threads, ctx.workerScript.pid);
+      const result = checkPassword(server, token, ctx.workerScript.pid, 0);
       if (result.code !== ResponseCodeEnum.Success) {
         logger(ctx)(
           `${server.hostname} does not recognise that password. Use ns.dnet.authenticate() to create a session.`,

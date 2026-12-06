@@ -2,15 +2,25 @@ import React, { useEffect, useRef, useState } from "react";
 import { Modal } from "../../ui/React/Modal";
 import { Container, Card, SvgIcon, Typography, Tooltip } from "@mui/material";
 import { getIcon } from "./ServerIcon";
-import { DarknetEvents, getDarknetTopologyRevision, getServerState } from "../models/DarknetStateStore";
+import {
+  DarknetEvents,
+  DarknetState,
+  getDarknetTopologyRevision,
+  getServerState,
+  type LogEntry,
+  type ServerState,
+} from "../models/DarknetStateStore";
+import { Player } from "@player";
 import { ServerSummary } from "./ServerSummary";
 import { populateServerLogsWithNoise } from "../models/packetSniffing";
-import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
+import { getLabyrinthDetails, isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
 import { getDarknetServer } from "../utils/darknetServerUtils";
 import { PasswordPrompt } from "./PasswordPrompt";
 import { copyToClipboard, formatObjectWithColoredKeys, formatToMaxDigits } from "./uiUtilities";
 import { useRerender } from "../../ui/React/hooks";
 import { GameCycleEvents } from "../../GameCycleEvents";
+import { findRunningScriptByPid } from "../../Script/ScriptHelpers";
+import { GetServer } from "../../Server/AllServers";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { logBoxBaseZIndex } from "../../ui/React/Constants";
@@ -56,6 +66,96 @@ import {
   type DarknetSignalRelayBonus,
 } from "../utils/darknetPathfinding";
 
+function serializeLogEntry(entry: LogEntry | undefined): string {
+  if (!entry) return "";
+  if (typeof entry.message === "string") {
+    return `${entry.pid}:${entry.message}`;
+  }
+  const msg = entry.message;
+  return `${entry.pid}:${msg.code ?? ""}:${msg.message ?? ""}:${
+    typeof msg.data === "string" ? msg.data : JSON.stringify(msg.data ?? "")
+  }:${msg.passwordAttempted ?? ""}:${msg.passwordExpected ?? ""}`;
+}
+
+function buildServerDetailsSignature(server: DarknetServer, state: ServerState): string {
+  const isLabServer = isLabyrinthServer(server.hostname);
+  let runningSig = "";
+  for (const [key, pidMap] of server.runningScriptMap) {
+    runningSig += `${key}:${pidMap.size},`;
+  }
+  const belowRecommendedCha = server.depth > 1 && Player.skills.charisma <= server.requiredCharismaSkill ? 1 : 0;
+  const relayFlagsMask =
+    (isDarknetFlagEnabled("darknetSignalRelay") ? 1 : 0) |
+    (isDarknetFlagEnabled("darknetRelayCacheBoost") ? 2 : 0) |
+    (isDarknetFlagEnabled("darknetRelayPhishingBoost") ? 4 : 0) |
+    (isDarknetFlagEnabled("darknetRelayRamReallocBoost") ? 8 : 0) |
+    (isDarknetFlagEnabled("darknetRelayMigrationBoost") ? 16 : 0) |
+    (isDarknetFlagEnabled("darknetRelayStockPromoBoost") ? 32 : 0) |
+    (isDarknetFlagEnabled("darknetRelayStasisAccel") ? 64 : 0) |
+    (isDarknetFlagEnabled("darknetRelayHeartbleedBoost") ? 128 : 0) |
+    (isDarknetFlagEnabled("darknetRelayStormShield") ? 256 : 0) |
+    (isDarknetFlagEnabled("darknetRelayLabyrinthBoost") ? 512 : 0) |
+    (isDarknetFlagEnabled("darknetRelayAuthBonus") ? 1024 : 0);
+
+  let labSig = "";
+  if (isLabServer) {
+    const lab = getLabyrinthDetails();
+    const hasEnoughCharisma = lab.cha <= Player.skills.charisma ? 1 : 0;
+    labSig = `${lab.name}:${lab.manual ? 1 : 0}:${hasEnoughCharisma}:`;
+    const activePids = new Set<number>([-1]);
+    for (const [pidKey, loc] of Object.entries(DarknetState.labLocations)) {
+      if (!loc) continue;
+      const pidNum = Number(pidKey);
+      activePids.add(pidNum);
+      if (pidNum === -1) {
+        labSig += `-1:${loc[0]},${loc[1]};`;
+      } else {
+        const running = findRunningScriptByPid(pidNum);
+        if (running) {
+          const connected = GetServer(running.server)?.serversOnNetwork.includes(lab.name) ? 1 : 0;
+          labSig += `${pidNum}:${loc[0]},${loc[1]}:alive:${running.server}:${running.filename}:${connected};`;
+        } else {
+          labSig += `${pidNum}:${loc[0]},${loc[1]}:dead;`;
+        }
+      }
+    }
+    const labLogs =
+      lab.name === server.hostname ? state.serverLogs : DarknetState.serverState.get(lab.name)?.serverLogs ?? [];
+    for (const pid of activePids) {
+      let matched = 0;
+      for (let i = 0; i < labLogs.length && matched < 2; i++) {
+        const entry = labLogs[i];
+        if (entry.pid === pid) {
+          labSig += `|l:${pid}:${serializeLogEntry(entry)}`;
+          matched++;
+        }
+      }
+    }
+  }
+  let topLogsSig = "";
+  const visibleLogsCount = Math.min(state.serverLogs.length, 5);
+  for (let i = 0; i < visibleLogsCount; i++) {
+    topLogsSig += `|${serializeLogEntry(state.serverLogs[i])}`;
+  }
+
+  return (
+    `${server.hostname}|${server.modelId}|${server.ip}|${server.password}|` +
+    `${server.staticPasswordHint}|${server.passwordHintData}|${server.requiredCharismaSkill}|` +
+    `${belowRecommendedCha}|${relayFlagsMask}|` +
+    `${server.hasAdminRights ? 1 : 0}|${server.ramUsed}|${server.blockedRam}|${server.maxRam}|` +
+    `${server.hasStasisLink ? 1 : 0}|${server.backdoorInstalled ? 1 : 0}|${server.isStationary ? 1 : 0}|` +
+    `${server.difficulty}|${server.depth}|${getDarknetTopologyRevision()}|` +
+    `${server.serversOnNetwork.join(",")}|${server.programs.join(",")}|` +
+    `${server.caches.length}:${server.caches.slice(0, 3).join(",")}|` +
+    `${server.textFiles.size}:${Array.from(server.textFiles.keys()).join(",")}|` +
+    `${server.messages.length}:${server.messages.slice(0, 3).join(",")}|` +
+    `${server.contracts.length}|r:${runningSig}|lab:${labSig}|` +
+    `logs:${state.serverLogs.length}:${state.lastLogTime?.getTime() ?? 0}:${
+      state.authenticatedPIDs.length
+    }${topLogsSig}`
+  );
+}
+
 export type DWPasswordPromptModalProps = {
   open: boolean;
   onClose: () => void;
@@ -90,6 +190,7 @@ export const ServerDetailsModal = ({
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const lastSigRef = useRef<string>("");
 
   useEffect(
     () =>
@@ -117,13 +218,16 @@ export const ServerDetailsModal = ({
         return;
       }
       populateServerLogsWithNoise(server);
-      rerender();
+      const nextSig = buildServerDetailsSignature(server, getServerState(server.hostname));
+      if (nextSig !== lastSigRef.current) {
+        lastSigRef.current = nextSig;
+        rerender();
+      }
     };
-    const state = getServerState(server.hostname);
-    const prevLen = state.serverLogs.length;
-    const prevTime = state.lastLogTime?.getTime();
     populateServerLogsWithNoise(server);
-    if (state.serverLogs.length !== prevLen || state.lastLogTime?.getTime() !== prevTime) {
+    const initialSig = buildServerDetailsSignature(server, getServerState(server.hostname));
+    if (initialSig !== lastSigRef.current) {
+      lastSigRef.current = initialSig;
       rerender();
     }
     return GameCycleEvents.subscribe(refreshLogsAndRerender);
@@ -139,6 +243,7 @@ export const ServerDetailsModal = ({
 
   const icon = getIcon(server.modelId);
   const serverState = getServerState(server.hostname);
+  lastSigRef.current = buildServerDetailsSignature(server, serverState);
   const isLabServer = isLabyrinthServer(server.hostname);
   const recentLogs = serverState.serverLogs.slice(0, 5);
   const ramBlock = Number.isFinite(server.blockedRam) && server.blockedRam > 0 ? server.blockedRam : 0;
