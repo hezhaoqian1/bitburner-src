@@ -2,6 +2,7 @@ import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 import { isMember } from "../utils/EnumHelper";
+import { isObject } from "../utils/TypeAssertion";
 import { CompletedProgramName } from "@enums";
 import { CONSTANTS } from "../Constants";
 import { Player } from "@player";
@@ -168,6 +169,7 @@ export class CreateProgramWork extends PlayerBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): CreateProgramWork {
+    if (!isObject(value.data)) return invalidWork();
     const work = Generic_fromJSON(CreateProgramWork, value.data, CreateProgramWork.includedKeys);
     if (!isMember("CompletedProgramName", work.programName) || Programs[work.programName]?.create === null) {
       return invalidWork();

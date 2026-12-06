@@ -56,6 +56,137 @@ function formatInvalidAnswer(answer: unknown): string {
   }
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isFiniteNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isFiniteNumber);
+}
+
+function isRectangularNumberMatrix(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+  const firstRow: unknown = value[0];
+  if (!isFiniteNumberArray(firstRow)) {
+    return false;
+  }
+  const width = firstRow.length;
+  for (let i = 1; i < value.length; ++i) {
+    const row: unknown = value[i];
+    if (!isFiniteNumberArray(row) || row.length !== width) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isValidContractState(type: CodingContractName, state: unknown): boolean {
+  switch (type) {
+    case CodingContractName.FindLargestPrimeFactor:
+    case CodingContractName.TotalWaysToSum:
+    case CodingContractName.HammingCodesIntegerToEncodedBinary:
+      return isFiniteNumber(state);
+    case CodingContractName.GenerateIPAddresses:
+    case CodingContractName.SanitizeParenthesesInExpression:
+    case CodingContractName.HammingCodesEncodedBinaryToInteger:
+    case CodingContractName.CompressionIRLECompression:
+    case CodingContractName.CompressionIILZDecompression:
+    case CodingContractName.CompressionIIILZCompression:
+      return typeof state === "string";
+    case CodingContractName.SubarrayWithMaximumSum:
+    case CodingContractName.ArrayJumpingGame:
+    case CodingContractName.ArrayJumpingGameII:
+    case CodingContractName.AlgorithmicStockTraderI:
+    case CodingContractName.AlgorithmicStockTraderII:
+    case CodingContractName.AlgorithmicStockTraderIII:
+      return isFiniteNumberArray(state);
+    case CodingContractName.UniquePathsInAGridI:
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        isFiniteNumber(state[0]) &&
+        isFiniteNumber(state[1]) &&
+        state[0] >= 1 &&
+        state[1] >= 1
+      );
+    case CodingContractName.TotalPrimesInRange:
+      return Array.isArray(state) && state.length === 2 && isFiniteNumber(state[0]) && isFiniteNumber(state[1]);
+    case CodingContractName.TotalWaysToSumII:
+    case CodingContractName.AlgorithmicStockTraderIV:
+      return Array.isArray(state) && state.length === 2 && isFiniteNumber(state[0]) && isFiniteNumberArray(state[1]);
+    case CodingContractName.FindAllValidMathExpressions:
+    case CodingContractName.EncryptionICaesarCipher:
+      return Array.isArray(state) && state.length === 2 && typeof state[0] === "string" && isFiniteNumber(state[1]);
+    case CodingContractName.EncryptionIIVigenereCipher:
+      return (
+        Array.isArray(state) &&
+        state.length === 2 &&
+        typeof state[0] === "string" &&
+        typeof state[1] === "string" &&
+        state[1].length > 0
+      );
+    case CodingContractName.SquareRoot:
+      return (
+        Array.isArray(state) &&
+        state.length >= 2 &&
+        typeof state[0] === "string" &&
+        typeof state[1] === "string" &&
+        state[0].trim().length > 0 &&
+        state[1].trim().length > 0
+      );
+    case CodingContractName.SpiralizeMatrix:
+    case CodingContractName.UniquePathsInAGridII:
+    case CodingContractName.ShortestPathInAGrid:
+    case CodingContractName.LargestRectangleInAMatrix:
+      return isRectangularNumberMatrix(state);
+    case CodingContractName.MinimumPathSumInATriangle:
+      return Array.isArray(state) && state.length > 0 && state.every(isFiniteNumberArray);
+    case CodingContractName.MergeOverlappingIntervals:
+      return (
+        Array.isArray(state) &&
+        state.length > 0 &&
+        state.every(
+          (pair: unknown) =>
+            Array.isArray(pair) && pair.length === 2 && isFiniteNumber(pair[0]) && isFiniteNumber(pair[1]),
+        )
+      );
+    case CodingContractName.Proper2ColoringOfAGraph: {
+      if (!Array.isArray(state) || state.length !== 2) {
+        return false;
+      }
+      const vertexCount: unknown = state[0];
+      const edges: unknown = state[1];
+      if (
+        typeof vertexCount !== "number" ||
+        !Number.isInteger(vertexCount) ||
+        vertexCount < 0 ||
+        !Array.isArray(edges)
+      ) {
+        return false;
+      }
+      return edges.every(
+        (edge: unknown) =>
+          Array.isArray(edge) &&
+          edge.length === 2 &&
+          typeof edge[0] === "number" &&
+          typeof edge[1] === "number" &&
+          Number.isInteger(edge[0]) &&
+          Number.isInteger(edge[1]) &&
+          edge[0] >= 0 &&
+          edge[0] < vertexCount &&
+          edge[1] >= 0 &&
+          edge[1] < vertexCount,
+      );
+    }
+    default: {
+      const _exhaustive: never = type;
+      return Boolean(_exhaustive);
+    }
+  }
+}
+
 /**
  * A Coding Contract is a file that poses a programming-related problem to the Player.
  * The player receives a reward if the problem is solved correctly
@@ -212,9 +343,18 @@ export class CodingContract {
 
     // In previous versions, there was a data field instead of a state field.
     const rawState = Object.hasOwn(raw, "state") ? raw.state : Object.hasOwn(raw, "data") ? raw.data : undefined;
-    if (hasValidType && rawState !== undefined && rawState !== null) {
+    let stateValid = false;
+    if (hasValidType && rawState !== undefined && rawState !== null && isValidContractState(contract.type, rawState)) {
       contract.state = rawState;
-    } else {
+      try {
+        contract.getData();
+        const desc = contract.getDescription();
+        stateValid = typeof desc === "string";
+      } catch {
+        stateValid = false;
+      }
+    }
+    if (!stateValid) {
       contract.state = CodingContractTypes[contract.type].generate();
     }
 

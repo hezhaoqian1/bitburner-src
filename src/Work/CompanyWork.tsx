@@ -13,6 +13,7 @@ import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { Reputation } from "../ui/React/Reputation";
 import { CompanyPositions } from "../Company/CompanyPositions";
 import { isMember } from "../utils/EnumHelper";
+import { isObject } from "../utils/TypeAssertion";
 import { invalidWork } from "./InvalidWork";
 
 interface CompanyWorkParams {
@@ -89,6 +90,7 @@ export class CompanyWork extends PlayerBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): CompanyWork {
+    if (!isObject(value.data)) return invalidWork();
     const work = Generic_fromJSON(CompanyWork, value.data, CompanyWork.includedKeys);
     if (!isMember("CompanyName", work.companyName)) return invalidWork();
     sanitizePlayerBaseWork(work, WorkType.COMPANY, false);

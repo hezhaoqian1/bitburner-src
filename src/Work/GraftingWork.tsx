@@ -11,6 +11,7 @@ import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
 import { isMember } from "../utils/EnumHelper";
+import { isObject } from "../utils/TypeAssertion";
 import { GraftableAugmentation } from "../PersonObjects/Grafting/GraftableAugmentation";
 import { Augmentations } from "../Augmentation/Augmentations";
 
@@ -137,6 +138,7 @@ export class GraftingWork extends PlayerBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): GraftingWork {
+    if (!isObject(value.data)) return invalidWork();
     const work = Generic_fromJSON(GraftingWork, value.data, GraftingWork.includedKeys);
     if (!isMember("AugmentationName", work.augmentation) || !Object.hasOwn(Augmentations, work.augmentation)) {
       return invalidWork();
