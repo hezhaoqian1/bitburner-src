@@ -5,41 +5,35 @@ import Typography from "@mui/material/Typography";
 import React, { useState } from "react";
 import { Exploit, ExploitDescription } from "../../Exploits/Exploit";
 import { Player } from "@player";
+import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
 import { OwnedAugmentationsOrderSetting } from "../../Settings/SettingEnums";
 import { Settings } from "../../Settings/Settings";
 import { SourceFiles } from "../../SourceFile/SourceFiles";
+import { formatSourceFileMaxLevel, getSourceFileActiveSummary } from "../../SourceFile/sourceFileEffects";
 
 interface SourceFileData {
   n: number;
   level: number;
-  maxLevel: number;
+  maxLevelLabel: string;
   activeLevel: number;
   name: string;
   info: JSX.Element;
 }
 
 const getSourceFileData = (sfNumber: number): SourceFileData | null => {
-  let maxLevel: number;
-  switch (sfNumber) {
-    case -1:
-      maxLevel = Object.keys(Exploit).length;
-      break;
-    case 12:
-      maxLevel = Infinity;
-      break;
-    default:
-      maxLevel = 3;
-  }
-
   const sourceFile = SourceFiles["SourceFile" + sfNumber];
   if (sourceFile === undefined) {
     console.error(`Invalid source file number: ${sfNumber}`);
     return null;
   }
+  const level = Player.sourceFileLvl(sfNumber);
+  if (!Number.isFinite(level) || level <= 0) {
+    return null;
+  }
   return {
     n: sfNumber,
-    level: Player.sourceFileLvl(sfNumber),
-    maxLevel: maxLevel,
+    level: level,
+    maxLevelLabel: formatSourceFileMaxLevel(sfNumber, Object.keys(Exploit).length),
     activeLevel: Player.activeSourceFileLvl(sfNumber),
     name: sourceFile.name,
     info: sourceFile.info,
@@ -55,7 +49,7 @@ export function SourceFilesElement(): React.ReactElement {
     sourceFileList.push({
       n: -1,
       level: Player.exploits.length,
-      maxLevel: Object.keys(Exploit).length,
+      maxLevelLabel: formatSourceFileMaxLevel(-1, Object.keys(Exploit).length),
       activeLevel: Player.exploits.length,
       name: "Source-File -1: Exploits in the BitNodes",
       info: (
@@ -90,21 +84,38 @@ export function SourceFilesElement(): React.ReactElement {
     sourceFileList.sort((a, b) => a.n - b.n);
   }
 
-  const [selectedSfData, setSelectedSfData] = useState<SourceFileData | null>(() => {
-    if (sourceFileList.length === 0) {
-      return null;
-    }
-    return sourceFileList[0];
-  });
+  const [selectedSfNumber, setSelectedSfNumber] = useState<number | null>(null);
 
-  if (!selectedSfData) {
+  if (sourceFileList.length === 0) {
     return <></>;
   }
 
+  const selectedSfData = sourceFileList.find((sf) => sf.n === selectedSfNumber) ?? sourceFileList[0];
+  const overriddenCount = sourceFileList.filter((sf) => sf.n !== -1 && sf.activeLevel < sf.level).length;
+  const activeCount = sourceFileList.filter((sf) => sf.activeLevel > 0).length;
+  const activeSummary = getSourceFileActiveSummary(selectedSfData.n, selectedSfData.level, selectedSfData.activeLevel, {
+    bitNodeN: Player.bitNodeN,
+    bitNodeOptions: Player.bitNodeOptions,
+    nodeMults: currentNodeMults,
+  });
+
   return (
     <Box sx={{ width: "100%", mt: 1 }}>
-      <Paper sx={{ p: 1 }}>
+      <Paper
+        sx={{
+          p: 1,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "baseline",
+          justifyContent: "space-between",
+          gap: 1,
+        }}
+      >
         <Typography variant="h5">Source Files</Typography>
+        <Typography data-testid="source-files-summary" variant="body2" color="secondary">
+          {sourceFileList.length} Source-File{sourceFileList.length === 1 ? "" : "s"} owned (
+          {overriddenCount > 0 ? `${activeCount} active, ${overriddenCount} overridden` : `${activeCount} active`})
+        </Typography>
       </Paper>
       <Paper sx={{ display: "grid", gridTemplateColumns: "1fr 3fr" }}>
         <Box>
@@ -112,24 +123,26 @@ export function SourceFilesElement(): React.ReactElement {
             sx={{ height: 400, overflowY: "scroll", borderRight: `1px solid ${Settings.theme.welllight}` }}
             disablePadding
           >
-            {sourceFileList.map((sourceFileData, i) => {
+            {sourceFileList.map((sourceFileData) => {
               return (
                 <ListItemButton
-                  key={i + 1}
-                  onClick={() => setSelectedSfData(sourceFileData)}
+                  key={sourceFileData.n}
+                  onClick={() => setSelectedSfNumber(sourceFileData.n)}
                   selected={selectedSfData.n === sourceFileData.n}
-                  sx={{ py: 0 }}
+                  sx={{ py: 0.5 }}
                 >
                   <ListItemText
                     disableTypography
                     primary={<Typography>{sourceFileData.name}</Typography>}
                     secondary={
                       <>
-                        <Typography>
-                          Level: {sourceFileData.level} / {sourceFileData.maxLevel}
+                        <Typography variant="body2" color="secondary">
+                          Level: {sourceFileData.level} / {sourceFileData.maxLevelLabel}
                         </Typography>
                         {sourceFileData.activeLevel < sourceFileData.level && (
-                          <Typography>Active level: {sourceFileData.activeLevel}</Typography>
+                          <Typography variant="body2" sx={{ color: "warning.main" }}>
+                            Active level: {sourceFileData.activeLevel}
+                          </Typography>
                         )}
                       </>
                     }
@@ -139,25 +152,65 @@ export function SourceFilesElement(): React.ReactElement {
             })}
           </List>
         </Box>
-        {selectedSfData !== null && (
-          <Box sx={{ m: 1 }}>
-            <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-              {selectedSfData.name}
-            </Typography>
-            <Typography component="div" sx={{ maxHeight: 350, overflowY: "scroll" }}>
-              Level: {selectedSfData.level} / {selectedSfData.maxLevel}
-              <br />
-              {selectedSfData.activeLevel < selectedSfData.level && (
-                <>
+        <Box sx={{ m: 1 }}>
+          <Typography variant="h6" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+            {selectedSfData.name}
+          </Typography>
+          <Typography component="div" sx={{ maxHeight: 350, overflowY: "scroll" }}>
+            Level: {selectedSfData.level} / {selectedSfData.maxLevelLabel}
+            <br />
+            {selectedSfData.activeLevel < selectedSfData.level && (
+              <>
+                <Box component="span" sx={{ color: "warning.main" }}>
                   Active level: {selectedSfData.activeLevel}
-                  <br />
-                </>
+                </Box>
+                <br />
+              </>
+            )}
+            <Box
+              data-testid="source-file-active-summary"
+              sx={{
+                mt: 1,
+                mb: 1.5,
+                pl: 1.5,
+                py: 0.5,
+                borderLeft: "2px solid",
+                borderColor: activeSummary.status === "active" ? "success.main" : "warning.main",
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 700,
+                  color: activeSummary.status === "active" ? "success.main" : "warning.main",
+                  mb: 0.25,
+                }}
+              >
+                Active right now (BitNode-{Player.bitNodeN}) — {activeSummary.statusLabel}
+              </Typography>
+              {activeSummary.activeLines.map((line) => (
+                <Typography key={line} variant="body2">
+                  - {line}
+                </Typography>
+              ))}
+              {activeSummary.note && (
+                <Typography
+                  variant="body2"
+                  sx={{
+                    mt: 0.25,
+                    color:
+                      activeSummary.status === "feature-disabled" || activeSummary.status === "overridden-paused"
+                        ? "warning.main"
+                        : "secondary.main",
+                  }}
+                >
+                  {activeSummary.note}
+                </Typography>
               )}
-              <br />
-              {selectedSfData.info}
-            </Typography>
-          </Box>
-        )}
+            </Box>
+            {selectedSfData.info}
+          </Typography>
+        </Box>
       </Paper>
     </Box>
   );
