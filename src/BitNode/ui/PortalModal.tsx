@@ -222,7 +222,8 @@ export function PortalModal(props: IProps): React.ReactElement {
             - Installed Augmentations &amp; Faction Favor
           </Typography>
           <Typography variant="body2" color="secondary">
-            - Money{props.n === 8 ? " (starts at $250m in BN8)" : ""}, stocks, skills &amp; programs
+            - Money{props.n === 8 ? " (starts at $250m in BN8)" : ""}, stocks, skills, servers &amp; programs (besides
+            NUKE.exe)
           </Typography>
           <Typography variant="body2" color="secondary">
             - &apos;home&apos; RAM -&gt; {startingHomeRamGb}GB (1 core)

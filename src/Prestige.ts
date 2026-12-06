@@ -33,7 +33,7 @@ import { initCircadianModulator } from "./Augmentation/Augmentations";
 import { Go } from "./Go/Go";
 import { calculateExp } from "./PersonObjects/formulas/skill";
 import { currentNodeMults } from "./BitNode/BitNodeMultipliers";
-import { canAccessBitNodeFeature, getBitNodeLevel } from "./BitNode/BitNodeUtils";
+import { canAccessBitNodeFeature, getBitNodeLevel, knowAboutBitverse } from "./BitNode/BitNodeUtils";
 import { formatSourceFileBadge } from "./SourceFile/sourceFileEffects";
 import { clearPendingUIShareJobs } from "./NetworkShare/Share";
 import { getDarkscapeNavigator, prestigeDarknetState } from "./DarkNet/api/DarknetEngineApi";
@@ -131,7 +131,10 @@ function printPostResetSummary(
   );
 }
 
-function printPostBitNodeSummary(isFlume: boolean, homeComp: { scripts: { size: number }; maxRam: number }): void {
+function printPostBitNodeSummary(
+  isFlume: boolean,
+  homeComp: { scripts: { size: number }; maxRam: number; programs: readonly string[] },
+): void {
   const bn = BitNodes["BitNode" + Player.bitNodeN];
   const bnLabel = bn ? `BitNode-${Player.bitNodeN}: ${bn.name}` : `BitNode-${Player.bitNodeN}`;
   Terminal.print(`Entered ${bnLabel} (Level ${getBitNodeLevel()})${isFlume ? " via b1t_flum3.exe" : ""}.`);
@@ -149,15 +152,21 @@ function printPostBitNodeSummary(isFlume: boolean, homeComp: { scripts: { size: 
 
   const scriptCount = homeComp.scripts.size;
   const homeRamStr = formatResetRam(homeComp.maxRam);
-  const earlyFlumeTip =
-    getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2
-      ? " Need a different BitNode? Craft 'b1t_flum3.exe' (Create Program, 15s)."
-      : "";
+  let earlyFlumeTip = "";
+  if (knowAboutBitverse() && getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2) {
+    earlyFlumeTip = homeComp.programs.includes(CompletedProgramName.bitFlume)
+      ? " Need a different BitNode? Run 'b1t_flum3.exe' to return to the BitVerse."
+      : " Need a different BitNode? Craft 'b1t_flum3.exe' (Create Program, 15s).";
+  }
   if (scriptCount > 0) {
     Terminal.print(
       `Kept ${scriptCount} script${
         scriptCount === 1 ? "" : "s"
       } and ${homeRamStr} RAM on home (scripts stop on BitNode entry). Type 'ls' to view them.${earlyFlumeTip}`,
+    );
+  } else if (Player.bitNodeN === 8) {
+    Terminal.print(
+      `Started with ${homeRamStr} RAM on home and $250m for the Stock Market (hacking pays $0 in BN8). Open Stock Market to get started.${earlyFlumeTip}`,
     );
   } else {
     Terminal.print(

@@ -355,6 +355,7 @@ export function BitverseRoot(props: IProps): React.ReactElement {
 
   const showStarterBanner = shouldShowBitVerseStarterBanner(Player.sourceFiles);
   const pendingReward = getPendingSourceFileReward(destroyed, Player.sourceFileLvl(destroyed), props.flume);
+  const bn1Maxed = nextSourceFileLvl(1) >= 3;
   const starterBanner = showStarterBanner ? (
     <Paper
       data-testid="bitverse-starter-banner"
@@ -387,10 +388,20 @@ export function BitverseRoot(props: IProps): React.ReactElement {
         )}
       </Typography>
       <Typography variant="body2" color="secondary">
-        Good first picks: <strong style={{ color: "inherit" }}>BN1</strong> (all mults),{" "}
-        <strong style={{ color: "inherit" }}>BN2</strong> (Gangs), or <strong style={{ color: "inherit" }}>BN5</strong>{" "}
-        (Hacking &amp; Formulas.exe). You can switch anytime using {CompletedProgramName.bitFlume} (Create Program, 15s,
-        no SF).
+        {bn1Maxed ? (
+          <>
+            Good next picks: <strong style={{ color: "inherit" }}>BN2</strong> (Gangs),{" "}
+            <strong style={{ color: "inherit" }}>BN4</strong> (Singularity), or{" "}
+            <strong style={{ color: "inherit" }}>BN5</strong> (Hacking &amp; Formulas.exe).
+          </>
+        ) : (
+          <>
+            Good first picks: <strong style={{ color: "inherit" }}>BN1</strong> (all mults),{" "}
+            <strong style={{ color: "inherit" }}>BN2</strong> (Gangs), or{" "}
+            <strong style={{ color: "inherit" }}>BN5</strong> (Hacking &amp; Formulas.exe).
+          </>
+        )}{" "}
+        You can switch anytime using {CompletedProgramName.bitFlume} (Create Program, 15s, no SF).
         {!Settings.DisableASCIIArt && !showDirectory
           ? ' Click a colored portal "O" below or open Browse All BitNodes.'
           : ""}

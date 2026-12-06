@@ -1,7 +1,8 @@
 import React from "react";
 import Typography from "@mui/material/Typography";
 import { Message } from "./Message";
-import { AugmentationName, CompletedProgramName, FactionName, MessageFilename } from "@enums";
+import { AugmentationName, CompletedProgramName, FactionDiscovery, FactionName, MessageFilename } from "@enums";
+import { Factions } from "../Faction/Factions";
 import { Router } from "../ui/Router";
 import { Player } from "@player";
 import { GetServer } from "../Server/AllServers";
@@ -17,9 +18,15 @@ function sendMessage(name: MessageFilename, forced = false): void {
   addMessageToServer(name);
   let newRumorCount = 0;
   for (const factionName of msg.factionRumors) {
+    const faction = Factions[factionName];
+    const canAppearAsNewRumor =
+      faction !== undefined &&
+      faction.discovery !== FactionDiscovery.known &&
+      !faction.isMember &&
+      !faction.alreadyInvited;
     const beforeSize = Player.factionRumors.size;
     Player.receiveRumor(factionName);
-    if (Player.factionRumors.size > beforeSize) {
+    if (canAppearAsNewRumor && Player.factionRumors.size > beforeSize) {
       newRumorCount++;
     }
   }
@@ -32,8 +39,13 @@ function showMessage(name: MessageFilename, newRumorCount = 0): void {
   const msg = Messages[name];
   const showRumorHint = newRumorCount > 0 && name !== MessageFilename.TruthGazer && name !== MessageFilename.RedPill;
   const csecServer = name === MessageFilename.CyberSecTest ? GetServer("CSEC") : null;
+  const csecFaction = Factions[FactionName.CyberSec];
   const showCsecBackdoorTip =
-    name === MessageFilename.CyberSecTest && csecServer instanceof Server && !csecServer.backdoorInstalled;
+    name === MessageFilename.CyberSecTest &&
+    csecServer instanceof Server &&
+    !csecServer.backdoorInstalled &&
+    !Player.factions.includes(FactionName.CyberSec) &&
+    !csecFaction?.alreadyInvited;
 
   dialogBoxCreate(
     <>

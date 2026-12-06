@@ -11,6 +11,7 @@ import { Settings } from "../Settings/Settings";
 import { getRecordKeys } from "../Types/Record";
 import { MoneySourceTracker } from "../utils/MoneySourceTracker";
 import { convertTimeMsToTimeElapsedString } from "../utils/StringHelperFunctions";
+import { CompletedProgramName } from "@enums";
 import { Player } from "@player";
 import { formatExp, formatMoney, formatPercent, formatNumber } from "./formatNumber";
 import { Modal } from "./React/Modal";
@@ -53,10 +54,11 @@ function buildCharacterStatsSignature(moneyOpen: boolean, employersOpen: boolean
     sfSig += `${n}:${lvl};`;
   }
   const bnOpts = Player.bitNodeOptions;
+  const hasBitFlumeProg = knowsBitverse && Player.getHomeComputer().programs.includes(CompletedProgramName.bitFlume);
   sfSig +=
     `/${bnOpts.restrictHomePCUpgrade ? 1 : 0}${bnOpts.disableGang ? 1 : 0}${bnOpts.disableCorporation ? 1 : 0}` +
     `${bnOpts.disableBladeburner ? 1 : 0}${bnOpts.disable4SData ? 1 : 0}${bnOpts.disableHacknetServer ? 1 : 0}` +
-    `${bnOpts.disableSleeveExpAndAugmentation ? 1 : 0}:${bnOpts.intelligenceOverride ?? ""}`;
+    `${bnOpts.disableSleeveExpAndAugmentation ? 1 : 0}:${bnOpts.intelligenceOverride ?? ""}:${hasBitFlumeProg ? 1 : 0}`;
 
   let multsSig = "";
   for (const val of Object.values(Player.mults)) {
@@ -220,7 +222,9 @@ function CurrentBitNode(): React.ReactElement {
     const sfBadges = ownedSfs.map(([n, lvl]) => formatSourceFileBadge(n, lvl, Player.activeSourceFileLvl(n)));
     const hasOverride = ownedSfs.some(([n, lvl]) => Player.activeSourceFileLvl(n) < lvl);
     const activeOptionLabels = getActiveBitNodeOptionLabels(Player.bitNodeOptions);
-    const showEarlyFlumeTip = getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2;
+    const showEarlyFlumeTip = knowAboutBitverse() && getTotalOwnedSourceFileLevels(Player.sourceFiles) <= 2;
+    const hasBitFlumeProg =
+      showEarlyFlumeTip && Player.getHomeComputer().programs.includes(CompletedProgramName.bitFlume);
 
     return (
       <Paper sx={{ mb: 1, p: 1 }}>
@@ -258,7 +262,9 @@ function CurrentBitNode(): React.ReactElement {
           )}
           {showEarlyFlumeTip && (
             <Typography variant="body2" color="secondary" sx={{ mt: 0.25 }}>
-              Need a different BitNode? Craft b1t_flum3.exe (Create Program, 15s) to return to the BitVerse.
+              {hasBitFlumeProg
+                ? "Need a different BitNode? Run b1t_flum3.exe in Terminal to return to the BitVerse."
+                : "Need a different BitNode? Craft b1t_flum3.exe (Create Program, 15s) to return to the BitVerse."}
             </Typography>
           )}
         </Box>
