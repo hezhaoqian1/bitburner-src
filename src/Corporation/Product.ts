@@ -218,7 +218,9 @@ export class Product {
   }
 
   calculateRating(industry: Division): void {
-    const weights = IndustriesData[industry.industry].product?.ratingWeights;
+    const weights = Object.hasOwn(IndustriesData, industry.industry)
+      ? IndustriesData[industry.industry]?.product?.ratingWeights
+      : undefined;
     if (!weights) {
       return console.error(`Could not find product rating weights for: ${industry.name}`);
     }

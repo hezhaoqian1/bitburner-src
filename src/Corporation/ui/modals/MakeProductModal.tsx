@@ -40,8 +40,8 @@ export function MakeProductModal(props: IProps): React.ReactElement {
   const [name, setName] = useState("");
   const [design, setDesign] = useState<number>(NaN);
   const [marketing, setMarketing] = useState<number>(NaN);
-  const data = IndustriesData[division.industry];
-  if (division.hasMaximumNumberProducts() || !data.product) return <></>;
+  const data = Object.hasOwn(IndustriesData, division.industry) ? IndustriesData[division.industry] : undefined;
+  if (!data || division.hasMaximumNumberProducts() || !data.product) return <></>;
 
   function makeProduct(): void {
     if (isNaN(design) || isNaN(marketing)) return;

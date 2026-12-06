@@ -13,7 +13,8 @@ interface IProps {
 }
 
 export const IndustryDescription = ({ industry, corp }: IProps) => {
-  const data = IndustriesData[industry];
+  const data = Object.hasOwn(IndustriesData, industry) ? IndustriesData[industry] : undefined;
+  if (!data) return <></>;
   return (
     <Typography>
       {data.description}

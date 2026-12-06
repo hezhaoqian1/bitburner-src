@@ -5,7 +5,7 @@ import { resetBladeburnerPromise } from "./Bladeburner/Bladeburner";
 import { getCompaniesSave, loadCompanies } from "./Company/Companies";
 import { CONSTANTS } from "./Constants";
 import { resetCorporationPromise } from "./Corporation/Corporation";
-import { IndustryResearchTrees, resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
+import { IndustriesData, IndustryResearchTrees, resetIndustryResearchTrees } from "./Corporation/data/IndustryData";
 import { getFactionsSave, loadFactions } from "./Faction/Factions";
 import { loadAllGangs, AllGangs, resetGangs } from "./Gang/AllGangs";
 import { resetGangPromise } from "./Gang/Gang";
@@ -28,7 +28,7 @@ import * as ExportBonus from "./ExportBonus";
 
 import { dialogBoxCreate } from "./ui/React/DialogBox";
 import { save } from "./db";
-import { ToastVariant } from "@enums";
+import { CorpUnlockName, ToastVariant } from "@enums";
 import { pushGameSaved, pushImportResult } from "./Electron";
 import { getGoSave, loadGo } from "./Go/SaveLoad";
 import { SaveData } from "./types";
@@ -633,6 +633,7 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
 
   reconcilePlayerHacknetNodes();
   reconcilePlayerPurchasedServers();
+  reconcilePlayerCorporationPostMigration();
 
   if (Player.corporation && Player.corporation.divisions instanceof Map) {
     for (const division of Player.corporation.divisions.values()) {
@@ -652,6 +653,61 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   }
 
   return true;
+}
+
+function reconcilePlayerCorporationPostMigration(): void {
+  const corp = Player.corporation;
+  if (!corp) return;
+
+  if (corp.divisions instanceof Map) {
+    const removedDivisionNames = new Set<string>();
+    for (const [divKey, division] of Array.from(corp.divisions.entries())) {
+      if (!division || typeof division !== "object" || !Object.hasOwn(IndustriesData, division.industry)) {
+        removedDivisionNames.add(divKey);
+        if (division && typeof division.name === "string" && division.name.length > 0) {
+          removedDivisionNames.add(division.name);
+        }
+        corp.divisions.delete(divKey);
+      }
+    }
+
+    if (removedDivisionNames.size > 0) {
+      let totalOfficesAndWarehouses = 0;
+      for (const remainingDivision of corp.divisions.values()) {
+        if (remainingDivision.offices && typeof remainingDivision.offices === "object") {
+          totalOfficesAndWarehouses += Object.keys(remainingDivision.offices).length;
+        }
+        if (remainingDivision.warehouses && typeof remainingDivision.warehouses === "object") {
+          totalOfficesAndWarehouses += Object.keys(remainingDivision.warehouses).length;
+          for (const warehouse of Object.values(remainingDivision.warehouses)) {
+            if (!warehouse || !warehouse.materials || typeof warehouse.materials !== "object") continue;
+            for (const material of Object.values(warehouse.materials)) {
+              if (!material || !Array.isArray(material.exports)) continue;
+              for (let i = material.exports.length - 1; i >= 0; i--) {
+                const exp = material.exports[i];
+                if (!exp || removedDivisionNames.has(exp.division)) {
+                  material.exports.splice(i, 1);
+                }
+              }
+            }
+          }
+        }
+      }
+      corp.numberOfOfficesAndWarehouses = totalOfficesAndWarehouses;
+    }
+  }
+
+  if (corp.upgrades && typeof corp.upgrades === "object") {
+    Reflect.deleteProperty(corp.upgrades, "DreamSense");
+  }
+  if (corp.unlocks instanceof Set) {
+    const validUnlocks = new Set<string>(Object.values(CorpUnlockName));
+    for (const unlock of Array.from(corp.unlocks)) {
+      if (!validUnlocks.has(unlock)) {
+        corp.unlocks.delete(unlock);
+      }
+    }
+  }
 }
 
 function reconcilePlayerPurchasedServers(): void {

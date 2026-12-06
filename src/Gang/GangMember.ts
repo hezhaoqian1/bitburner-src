@@ -276,14 +276,20 @@ export class GangMember {
   getAscensionResults(): IMults {
     const postAscend = this.getAscensionMultsAfterAscend();
     const preAscend = this.getCurrentAscensionMults();
+    const safeAscensionRatio = (post: number, pre: number): number => {
+      if (post === pre) return 1;
+      if (!Number.isFinite(pre) || pre <= 0) return 1;
+      const ratio = post / pre;
+      return Number.isNaN(ratio) ? 1 : ratio;
+    };
 
     return {
-      hack: postAscend.hack / preAscend.hack,
-      str: postAscend.str / preAscend.str,
-      def: postAscend.def / preAscend.def,
-      dex: postAscend.dex / preAscend.dex,
-      agi: postAscend.agi / preAscend.agi,
-      cha: postAscend.cha / preAscend.cha,
+      hack: safeAscensionRatio(postAscend.hack, preAscend.hack),
+      str: safeAscensionRatio(postAscend.str, preAscend.str),
+      def: safeAscensionRatio(postAscend.def, preAscend.def),
+      dex: safeAscensionRatio(postAscend.dex, preAscend.dex),
+      agi: safeAscensionRatio(postAscend.agi, preAscend.agi),
+      cha: safeAscensionRatio(postAscend.cha, preAscend.cha),
     };
   }
 
