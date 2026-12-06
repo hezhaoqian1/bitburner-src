@@ -54,6 +54,8 @@ function getSortedHomeScriptCandidates(home: BaseServer): HomeScriptCandidate[] 
   const candidates: HomeScriptCandidate[] = [];
   for (const script of home.scripts.values()) {
     if (isLegacyScript(script.filename)) continue;
+    // Skip scripts with cached parse/RAM errors so 5Hz rerenders never re-parse broken ASTs.
+    if (script.ramUsage === null && script.ramCalculationError !== null) continue;
     const ram = script.getRamUsage(home.scripts);
     if (ram !== null && Number.isFinite(ram) && ram > 0) {
       candidates.push({ filename: script.filename, ram });
@@ -146,6 +148,7 @@ function ServerButton(props: { ram: number; rerender: () => void }): React.React
 
 export function TechVendorLocation(props: { loc: Location }): React.ReactElement {
   const rerender = useCycleRerender();
+  const [showBulkDeployCommands, setShowBulkDeployCommands] = useState(false);
   const maxCloudRam = getCloudServerMaxRam();
   const serverLimit = getCloudServerLimit();
   const ownedServers = Player.purchasedServers.length;
@@ -178,8 +181,9 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
     0,
   );
   const vendorMaxRam = Math.min(props.loc.techVendorMaxRam, maxCloudRam);
-  const hasIdleCloudServer = ownedServerObjs.some(isIdleCloudServer);
-  const homeScriptCandidates = hasIdleCloudServer ? getSortedHomeScriptCandidates(homeComputer) : [];
+  const idleCloudServerCount = ownedServerObjs.reduce((count, s) => count + (isIdleCloudServer(s) ? 1 : 0), 0);
+  const shouldShowDeployCommands = idleCloudServerCount > 0 && (idleCloudServerCount <= 3 || showBulkDeployCommands);
+  const homeScriptCandidates = shouldShowDeployCommands ? getSortedHomeScriptCandidates(homeComputer) : [];
 
   return (
     <Box sx={{ pr: { md: "180px" } }}>
@@ -207,8 +211,8 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
         <>
           {offersStarter2GbServer && (
             <Typography variant="body2" sx={{ mb: 1, maxWidth: "75ch", color: "warning.main" }}>
-              Tip: A 2.00GB server only fits minimal scripts. For a full hack/grow/weaken script (~2.60GB) or multiple
-              threads, consider 4.00GB+ or upgrading 'home' RAM below.
+              Tip: A 2.00GB server only fits minimal scripts. For a full hack/grow/weaken script (2.40–2.60GB) or
+              multiple threads, consider 4.00GB+ or upgrading 'home' RAM below.
             </Typography>
           )}
           <Box sx={{ display: "grid", width: "fit-content", gap: 0.5 }}>{purchaseServerButtons}</Box>
@@ -223,9 +227,18 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
               Your Cloud Servers ({ownedServers} / {serverLimit} · {formatRam(totalUsedRam)} / {formatRam(totalMaxRam)}{" "}
               RAM used)
             </Typography>
-            <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
-              Terminal
-            </Button>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+              {idleCloudServerCount > 3 && (
+                <Button size="small" color="secondary" onClick={() => setShowBulkDeployCommands((prev) => !prev)}>
+                  {showBulkDeployCommands
+                    ? "Hide deploy commands"
+                    : `Show deploy commands (${idleCloudServerCount} idle)`}
+                </Button>
+              )}
+              <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
+                Terminal
+              </Button>
+            </Box>
           </Box>
           <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
             Upgrading in-place only pays the RAM cost difference and keeps running scripts intact.
@@ -297,7 +310,8 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
               }
 
               const isIdle = isIdleCloudServer(server);
-              const idleGuidance = isIdle ? buildIdleDeployGuidance(server, homeScriptCandidates) : null;
+              const idleGuidance =
+                isIdle && shouldShowDeployCommands ? buildIdleDeployGuidance(server, homeScriptCandidates) : null;
 
               return (
                 <Box key={server.hostname} sx={{ display: "grid", gap: 0.35 }}>

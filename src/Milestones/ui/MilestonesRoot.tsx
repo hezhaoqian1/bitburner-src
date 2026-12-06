@@ -8,7 +8,7 @@ import Container from "@mui/material/Container";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 
-import { AugmentationName, CompletedProgramName, FactionDiscovery, FactionName } from "@enums";
+import { AugmentationName, CityName, CompletedProgramName, FactionDiscovery, FactionName } from "@enums";
 import { Player } from "@player";
 import { Factions } from "../../Faction/Factions";
 import { GetServer } from "../../Server/AllServers";
@@ -37,6 +37,27 @@ function highestMilestone(milestones: Milestone[]): number {
   return n;
 }
 
+const PORT_OPENER_PROGRAMS: readonly CompletedProgramName[] = [
+  CompletedProgramName.bruteSsh,
+  CompletedProgramName.ftpCrack,
+  CompletedProgramName.relaySmtp,
+  CompletedProgramName.httpWorm,
+  CompletedProgramName.sqlInject,
+];
+
+const CITY_TECH_VENDOR_NAME: Partial<Record<CityName, string>> = {
+  [CityName.Sector12]: "Alpha Enterprises",
+  [CityName.Aevum]: "NetLink Technologies",
+  [CityName.Volhaven]: "CompuTek",
+  [CityName.Ishima]: "Omega Software",
+};
+
+const CITY_UNIVERSITY_NAME: Partial<Record<CityName, string>> = {
+  [CityName.Sector12]: "Rothman University",
+  [CityName.Aevum]: "Summit University",
+  [CityName.Volhaven]: "ZB Institute of Technology",
+};
+
 function renderEarlyCsecGuidance(index: number): React.ReactNode {
   if (index !== 0 && index !== 1) return null;
   const csec = GetServer("CSEC");
@@ -45,12 +66,14 @@ function renderEarlyCsecGuidance(index: number): React.ReactNode {
   if (index === 0) {
     const openPorts = csec.openPortCount ?? 0;
     const reqPorts = csec.numOpenPortsRequired ?? 1;
-    const hasBruteSsh = Player.hasProgram(CompletedProgramName.bruteSsh);
+    const ownedOpeners = PORT_OPENER_PROGRAMS.filter((prog) => Player.hasProgram(prog));
+    const firstOwnedOpener = ownedOpeners[0] ?? null;
 
     let message: React.ReactNode;
     let actions: React.ReactNode;
-    if (openPorts < reqPorts && !hasBruteSsh) {
+    if (openPorts < reqPorts && firstOwnedOpener === null) {
       const hasTor = Player.hasTorRouter();
+      const localVendor = CITY_TECH_VENDOR_NAME[Player.city] ?? null;
       message = (
         <>
           CSEC ports:{" "}
@@ -60,12 +83,17 @@ function renderEarlyCsecGuidance(index: number): React.ReactNode {
           . Needs <code>BruteSSH.exe</code> — craft it in <b>Create Program</b> (Hacking 50)
           {hasTor ? (
             <>
-              , or enter <code>buy BruteSSH.exe</code> in Terminal ($500k via TOR).
+              , or enter <code>buy BruteSSH.exe</code> ($500k) in Terminal.
+            </>
+          ) : localVendor !== null ? (
+            <>
+              , or buy a <b>$200k TOR router</b> (<b>City &rarr; {localVendor}</b>) and enter{" "}
+              <code>buy BruteSSH.exe</code> ($500k) in Terminal.
             </>
           ) : (
             <>
-              , or buy a <b>$200k TOR router</b> (<b>City &rarr; Alpha Enterprises</b>) and enter{" "}
-              <code>buy BruteSSH.exe</code> in Terminal.
+              , or travel to <b>Sector-12</b> / <b>Aevum</b> / <b>Volhaven</b> / <b>Ishima</b> for a Tech Vendor{" "}
+              <b>$200k TOR router</b> and enter <code>buy BruteSSH.exe</code> ($500k) in Terminal.
             </>
           )}
         </>
@@ -79,14 +107,18 @@ function renderEarlyCsecGuidance(index: number): React.ReactNode {
             <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
               Go to Terminal
             </Button>
-          ) : (
+          ) : localVendor !== null ? (
             <Button size="small" onClick={() => Router.toPage(Page.City)}>
               Go to City
+            </Button>
+          ) : (
+            <Button size="small" onClick={() => Router.toPage(Page.Travel)}>
+              Go to Travel
             </Button>
           )}
         </>
       );
-    } else if (openPorts < reqPorts) {
+    } else if (openPorts < reqPorts && firstOwnedOpener !== null) {
       message = (
         <>
           CSEC ports:{" "}
@@ -94,7 +126,7 @@ function renderEarlyCsecGuidance(index: number): React.ReactNode {
             {openPorts}/{reqPorts}
           </b>
           . Find <code>CSEC</code> with <code>scan-analyze 2</code> in Terminal, connect to it, enter{" "}
-          <code>run BruteSSH.exe</code>
+          <code>run {firstOwnedOpener}</code>
           {reqPorts > 1 ? " (plus enough port openers)" : ""}, then <code>run NUKE.exe</code>.
         </>
       );
@@ -131,12 +163,16 @@ function renderEarlyCsecGuidance(index: number): React.ReactNode {
     );
   }
 
+  // Never advise running `backdoor` before CSEC has root access (e.g. post-reset / late-game saves).
+  if (!csec.hasAdminRights) return null;
+
   const playerHack = Math.floor(Number.isFinite(Player.skills.hacking) ? Player.skills.hacking : 1);
   const reqHack =
     typeof csec.requiredHackingSkill === "number" && Number.isFinite(csec.requiredHackingSkill)
       ? csec.requiredHackingSkill
       : 1;
   const ready = playerHack >= reqHack;
+  const localUniversity = CITY_UNIVERSITY_NAME[Player.city] ?? null;
 
   return (
     <Box sx={{ ml: 2.5, mt: 0.75, mb: 1.25, pl: 1.5, borderLeft: "2px solid", borderColor: "secondary.main" }}>
@@ -151,22 +187,32 @@ function renderEarlyCsecGuidance(index: number): React.ReactNode {
             <Box component="span" sx={{ color: "success.main", fontWeight: 700 }}>
               (Ready!)
             </Box>{" "}
-            Connect to <code>CSEC</code> (find the path with <code>scan-analyze 2</code>) and run <code>backdoor</code>{" "}
-            in Terminal.
+            Connect to <code>CSEC</code> (find the path with <code>scan-analyze 2</code>) and enter{" "}
+            <code>backdoor</code> in Terminal.
+          </>
+        ) : localUniversity !== null ? (
+          <>
+            . Train free Computer Science at <b>City &rarr; {localUniversity}</b> or run scripts to level up, then
+            connect to <code>CSEC</code> and enter <code>backdoor</code> in Terminal.
           </>
         ) : (
           <>
-            . Train free Computer Science at <b>City &rarr; Rothman University</b> or run scripts to level up, then
-            connect to <code>CSEC</code> and run <code>backdoor</code> in Terminal.
+            . Run scripts to level up (or travel to <b>Sector-12</b> / <b>Aevum</b> / <b>Volhaven</b> for a free
+            University CS course), then connect to <code>CSEC</code> and enter <code>backdoor</code> in Terminal.
           </>
         )}
       </Typography>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>
-        {!ready && (
-          <Button size="small" onClick={() => Router.toPage(Page.City)}>
-            Go to City
-          </Button>
-        )}
+        {!ready &&
+          (localUniversity !== null ? (
+            <Button size="small" onClick={() => Router.toPage(Page.City)}>
+              Go to City
+            </Button>
+          ) : (
+            <Button size="small" onClick={() => Router.toPage(Page.Travel)}>
+              Go to Travel
+            </Button>
+          ))}
         <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
           Go to Terminal
         </Button>
@@ -195,7 +241,7 @@ export function MilestonesRoot(): JSX.Element {
               </Box>
             )}
           </Typography>
-          {!fulfilled && renderEarlyCsecGuidance(i)}
+          {!fulfilled && i === n + 1 && renderEarlyCsecGuidance(i)}
         </React.Fragment>
       );
     }

@@ -65,7 +65,9 @@ export function PurchaseButton(props: IProps): React.ReactElement {
 
   let tooltipText = "";
   if (blockedByTutorial) {
-    tooltipText = "Finish or advance the current tutorial step (or click Exit Tutorial) to purchase Hacknet Nodes.";
+    tooltipText = `Finish or advance the current tutorial step (or click Exit Tutorial) to purchase ${
+      hasServers ? "Hacknet Servers" : "Hacknet Nodes"
+    }.`;
   } else if (isAtServerLimit) {
     tooltipText = "Maximum Hacknet Servers reached.";
   } else if (!Number.isFinite(safeCost)) {
