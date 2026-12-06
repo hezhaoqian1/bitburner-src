@@ -27,7 +27,6 @@ import { SleeveSynchroWork, isSleeveSynchroWork } from "../../src/PersonObjects/
 import { SleeveWorkType } from "../../src/PersonObjects/Sleeve/Work/Work";
 import { TTheme } from "../../src/Themes/ui/Theme";
 import { Replacer, Reviver } from "../../src/utils/GenericReviver";
-import { TypeAssertionError } from "../../src/utils/TypeAssertion";
 import { fixDoImportIssue, getNS, initGameEnvironment, setupBasicTestingEnvironment } from "../jest/Utilities";
 
 fixDoImportIssue();
@@ -177,13 +176,8 @@ describe("Audit Wave Q18-D2 — Sleeve Work Revivers Part 2 (Q18-12)", () => {
         }),
       ).toBeNull();
 
-      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        for (const nonObj of [null, 123, "bad", []]) {
-          expect(() => revivePayload("SleeveFactionWork", nonObj)).toThrow(TypeAssertionError);
-        }
-      } finally {
-        errSpy.mockRestore();
+      for (const nonObj of [null, 123, "bad", []]) {
+        expect(revivePayload("SleeveFactionWork", nonObj)).toBeNull();
       }
     });
 
@@ -260,13 +254,8 @@ describe("Audit Wave Q18-D2 — Sleeve Work Revivers Part 2 (Q18-12)", () => {
         expect(Object.hasOwn(revived, "extraPoison")).toBe(false);
       }
 
-      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        for (const nonObj of [null, 123, "bad", []]) {
-          expect(() => revivePayload("SleeveRecoveryWork", nonObj)).toThrow(TypeAssertionError);
-        }
-      } finally {
-        errSpy.mockRestore();
+      for (const nonObj of [null, 123, "bad", []]) {
+        expect(revivePayload("SleeveRecoveryWork", nonObj)).toBeNull();
       }
     });
   });
@@ -293,13 +282,8 @@ describe("Audit Wave Q18-D2 — Sleeve Work Revivers Part 2 (Q18-12)", () => {
         expect(Object.hasOwn(revived, "extraPoison")).toBe(false);
       }
 
-      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        for (const nonObj of [null, 123, "bad", []]) {
-          expect(() => revivePayload("SleeveSynchroWork", nonObj)).toThrow(TypeAssertionError);
-        }
-      } finally {
-        errSpy.mockRestore();
+      for (const nonObj of [null, 123, "bad", []]) {
+        expect(revivePayload("SleeveSynchroWork", nonObj)).toBeNull();
       }
     });
   });

@@ -12,7 +12,7 @@ import { scaleWorkStats } from "../../../Work/WorkStats";
 import { loadActionIdentifier } from "../../../Bladeburner/utils/loadActionIdentifier";
 import { invalidWork } from "../../../Work/InvalidWork";
 import { MAX_WORK_CYCLES, sanitizeNonNegativeWorkNumber } from "../../../Work/Work";
-import { assertObject } from "../../../utils/TypeAssertion";
+import { isObject } from "../../../utils/TypeAssertion";
 
 const MAX_SLEEVE_BLADEBURNER_LOOP_ITERATIONS = 10_000;
 
@@ -116,7 +116,7 @@ export class SleeveBladeburnerWork extends SleeveBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveBladeburnerWork {
-    assertObject(value.data);
+    if (!isObject(value.data)) return invalidWork();
     let actionId = loadActionIdentifier(value.data?.actionId);
     if (!actionId) {
       /**

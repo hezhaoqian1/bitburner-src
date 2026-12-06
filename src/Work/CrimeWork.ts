@@ -18,6 +18,8 @@ import {
 import { scaleWorkStats, WorkStats } from "./WorkStats";
 import { calculateCrimeWorkStats } from "./Formulas";
 import { getEnumHelper } from "../utils/EnumHelper";
+import { isObject } from "../utils/TypeAssertion";
+import { invalidWork } from "./InvalidWork";
 
 interface CrimeWorkParams {
   crimeType: CrimeType;
@@ -132,6 +134,7 @@ export class CrimeWork extends PlayerBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): CrimeWork {
+    if (!isObject(value.data)) return invalidWork();
     const crimeWork = Generic_fromJSON(CrimeWork, value.data, CrimeWork.includedKeys);
     crimeWork.crimeType = getEnumHelper("CrimeType").getMember(crimeWork.crimeType, { alwaysMatch: true });
     sanitizePlayerBaseWork(crimeWork, WorkType.CRIME, true);

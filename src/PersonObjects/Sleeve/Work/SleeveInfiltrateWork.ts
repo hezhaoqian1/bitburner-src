@@ -1,7 +1,8 @@
 import { Player } from "@player";
 import { Generic_fromJSON, type IReviverValue } from "../../../utils/JSONReviver";
 import { makeSerializable } from "../../../utils/GenericReviver";
-import { assertObject } from "../../../utils/TypeAssertion";
+import { isObject } from "../../../utils/TypeAssertion";
+import { invalidWork } from "../../../Work/InvalidWork";
 import { MAX_WORK_CYCLES, sanitizeNonNegativeWorkNumber } from "../../../Work/Work";
 import { Sleeve } from "../Sleeve";
 import { SleeveBaseWork, SleeveWorkType } from "./Work";
@@ -64,7 +65,7 @@ export class SleeveInfiltrateWork extends SleeveBaseWork {
   }
 
   static jsonReviver(value: IReviverValue): SleeveInfiltrateWork {
-    assertObject(value.data);
+    if (!isObject(value.data)) return invalidWork();
     const work = Generic_fromJSON(SleeveInfiltrateWork, value.data, SleeveInfiltrateWork.includedKeys);
     work.type = SleeveWorkType.INFILTRATE;
     work.cyclesWorked = sanitizeNonNegativeWorkNumber(work.cyclesWorked, MAX_WORK_CYCLES);

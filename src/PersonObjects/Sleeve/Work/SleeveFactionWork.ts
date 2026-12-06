@@ -9,7 +9,7 @@ import { calculateFactionExp, calculateFactionRep } from "../../../Work/Formulas
 import { Faction } from "../../../Faction/Faction";
 import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { getEnumHelper } from "../../../utils/EnumHelper";
-import { assertObject } from "../../../utils/TypeAssertion";
+import { isObject } from "../../../utils/TypeAssertion";
 import { invalidWork } from "../../../Work/InvalidWork";
 
 interface SleeveFactionWorkParams {
@@ -65,7 +65,7 @@ export class SleeveFactionWork extends SleeveBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveFactionWork {
-    assertObject(value.data);
+    if (!isObject(value.data)) return invalidWork();
     const resolvedFaction = getEnumHelper("FactionName").getMember(value.data.factionName, { fuzzy: true });
     if (!resolvedFaction || !Object.hasOwn(Factions, resolvedFaction)) {
       return invalidWork();

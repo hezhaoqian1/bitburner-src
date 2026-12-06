@@ -11,6 +11,7 @@ import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { influenceStockThroughCompanyWork } from "../../../StockMarket/PlayerInfluencing";
 import { CompanyPositions } from "../../../Company/CompanyPositions";
 import { isMember } from "../../../utils/EnumHelper";
+import { isObject } from "../../../utils/TypeAssertion";
 import { invalidWork } from "../../../Work/InvalidWork";
 
 export const isSleeveCompanyWork = (w: SleeveBaseWork | null): w is SleeveCompanyWork =>
@@ -58,6 +59,7 @@ export class SleeveCompanyWork extends SleeveBaseWork {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveCompanyWork {
+    if (!isObject(value.data)) return invalidWork();
     const work = Generic_fromJSON(SleeveCompanyWork, value.data, SleeveCompanyWork.includedKeys);
     if (!isMember("CompanyName", work.companyName)) return invalidWork();
     work.type = SleeveWorkType.COMPANY;

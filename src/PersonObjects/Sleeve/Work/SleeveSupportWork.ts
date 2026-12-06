@@ -1,7 +1,8 @@
 import { Player } from "@player";
 import { makeSerializable } from "../../../utils/GenericReviver";
 import { type IReviverValue } from "../../../utils/JSONReviver";
-import { assertObject } from "../../../utils/TypeAssertion";
+import { isObject } from "../../../utils/TypeAssertion";
+import { invalidWork } from "../../../Work/InvalidWork";
 import { SleeveBaseWork, SleeveWorkType } from "./Work";
 
 export const isSleeveSupportWork = (w: SleeveBaseWork | null): w is SleeveSupportWork =>
@@ -31,7 +32,7 @@ export class SleeveSupportWork extends SleeveBaseWork {
   }
 
   static jsonReviver(value: IReviverValue): SleeveSupportWork {
-    assertObject(value.data);
+    if (!isObject(value.data)) return invalidWork();
     // Saved Bladeburner._teamSize already includes supporting sleeves; do not mutate live Player on deserialize.
     return new SleeveSupportWork(false);
   }

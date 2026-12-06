@@ -29,7 +29,6 @@ import { SleeveCrimeWork, isSleeveCrimeWork } from "../../src/PersonObjects/Slee
 import { SleeveWorkType } from "../../src/PersonObjects/Sleeve/Work/Work";
 import { TTheme } from "../../src/Themes/ui/Theme";
 import { Replacer, Reviver } from "../../src/utils/GenericReviver";
-import { TypeAssertionError } from "../../src/utils/TypeAssertion";
 import { MAX_WORK_CYCLES } from "../../src/Work/Work";
 import { fixDoImportIssue, getNS, initGameEnvironment, setupBasicTestingEnvironment } from "../jest/Utilities";
 
@@ -218,13 +217,8 @@ describe("Audit Wave Q18-D1 — Sleeve Work Revivers Part 1 (Q18-11)", () => {
         expect(revivePayload("SleeveBladeburnerWork", payload)).toBeNull();
       }
 
-      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        for (const nonObj of [null, 123, "bad", []]) {
-          expect(() => revivePayload("SleeveBladeburnerWork", nonObj)).toThrow(TypeAssertionError);
-        }
-      } finally {
-        errSpy.mockRestore();
+      for (const nonObj of [null, 123, "bad", []]) {
+        expect(revivePayload("SleeveBladeburnerWork", nonObj)).toBeNull();
       }
     });
   });
@@ -419,13 +413,8 @@ describe("Audit Wave Q18-D1 — Sleeve Work Revivers Part 1 (Q18-11)", () => {
         ).toBeNull();
       }
 
-      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        for (const nonObj of [null, 123, "bad", []]) {
-          expect(() => revivePayload("SleeveCompanyWork", nonObj)).toThrow(TypeAssertionError);
-        }
-      } finally {
-        errSpy.mockRestore();
+      for (const nonObj of [null, 123, "bad", []]) {
+        expect(revivePayload("SleeveCompanyWork", nonObj)).toBeNull();
       }
     });
   });

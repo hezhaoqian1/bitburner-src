@@ -8,7 +8,8 @@ import { Sleeve } from "../Sleeve";
 import { scaleWorkStats, WorkStats } from "../../../Work/WorkStats";
 import { Locations } from "../../../Locations/Locations";
 import { getEnumHelper, isMember } from "../../../utils/EnumHelper";
-import { assertObject } from "../../../utils/TypeAssertion";
+import { isObject } from "../../../utils/TypeAssertion";
+import { invalidWork } from "../../../Work/InvalidWork";
 
 export const isSleeveClassWork = (w: SleeveBaseWork | null): w is SleeveClassWork =>
   w !== null && w.type === SleeveWorkType.CLASS;
@@ -52,7 +53,7 @@ export class SleeveClassWork extends SleeveBaseWork {
   }
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): SleeveClassWork {
-    assertObject(value.data);
+    if (!isObject(value.data)) return invalidWork();
     const work = Generic_fromJSON(SleeveClassWork, value.data, SleeveClassWork.includedKeys);
     work.type = SleeveWorkType.CLASS;
     const rawClassType: unknown = work.classType;
