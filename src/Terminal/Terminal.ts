@@ -313,9 +313,13 @@ export class Terminal {
     }
     this.commandHistoryIndex = this.commandHistory.length;
     const allCommands = parseCommands(commands);
+    const gen = this.actionGeneration;
     let currentAction: TerminalAction | null = null;
     try {
       for (const command of allCommands) {
+        if (gen !== this.actionGeneration) {
+          break;
+        }
         const result = this.executeCommand(command);
         if (result) {
           currentAction = result;
@@ -327,6 +331,9 @@ export class Terminal {
             TerminalEvents.emit();
           }
           currentAction = null;
+          if (gen !== this.actionGeneration) {
+            break;
+          }
         }
       }
     } catch (ex) {

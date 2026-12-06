@@ -11,12 +11,14 @@
  */
 export function addOffset(midpoint: number, percentage: number): number {
   const maxPercent = 100;
-  if (percentage < 0 || percentage > maxPercent) {
+  if (!Number.isFinite(midpoint) || !Number.isFinite(percentage) || percentage <= 0 || percentage > maxPercent) {
     return midpoint;
   }
 
-  const offset: number = midpoint * (percentage / maxPercent);
-
-  // Double the range to account for both sides of the midpoint.
-  return midpoint + (Math.random() * (offset * 2) - offset);
+  const factor = 1 + (Math.random() * 2 - 1) * (percentage / maxPercent);
+  const result = midpoint * factor;
+  if (!Number.isFinite(result)) {
+    return midpoint >= 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
+  }
+  return result;
 }

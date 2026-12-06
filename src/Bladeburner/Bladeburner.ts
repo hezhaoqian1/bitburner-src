@@ -1295,37 +1295,51 @@ export class Bladeburner implements OperationTeam {
     if (isNaN(change)) {
       throw new Error("NaN passed into Bladeburner.changeRank()");
     }
+    const safeChange = Number.isFinite(change) ? change : change > 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
     if (!Number.isFinite(this.rank) || this.rank < 0) {
       this.rank = 0;
     }
-    this.rank += change;
-    if (this.rank < 0) {
-      this.rank = 0;
-    }
+    const nextRank = this.rank + safeChange;
+    this.rank = nextRank < 0 ? 0 : Number.isFinite(nextRank) ? nextRank : Number.MAX_VALUE;
     if (!Number.isFinite(this.maxRank) || this.maxRank < 0) {
       this.maxRank = 0;
     }
     this.maxRank = Math.max(this.rank, this.maxRank);
 
-    if (change > 0) {
+    if (safeChange > 0) {
       const bladeburnerFaction = Factions[FactionName.Bladeburners];
       if (bladeburnerFaction.isMember) {
-        bladeburnerFaction.playerReputation += calculateActionReputationGain(person, change);
+        const repGain = calculateActionReputationGain(person, safeChange);
+        if (repGain > 0) {
+          if (!Number.isFinite(repGain)) {
+            bladeburnerFaction.playerReputation = Number.MAX_VALUE;
+          } else if (Number.isFinite(bladeburnerFaction.playerReputation)) {
+            const nextRep = bladeburnerFaction.playerReputation + repGain;
+            bladeburnerFaction.playerReputation = Number.isFinite(nextRep) ? nextRep : Number.MAX_VALUE;
+          }
+        }
       }
     }
 
     // Gain skill points
+    if (!Number.isFinite(this.skillPoints) || this.skillPoints < 0) {
+      this.skillPoints = 0;
+    }
     if (!Number.isFinite(this.totalSkillPoints) || this.totalSkillPoints < 0) {
       this.totalSkillPoints = 0;
     }
     const rankNeededForSp = (this.totalSkillPoints + 1) * BladeburnerConstants.RanksPerSkillPoint;
-    if (this.maxRank >= rankNeededForSp) {
+    if (Number.isFinite(rankNeededForSp) && this.maxRank >= rankNeededForSp) {
       // Calculate how many skill points to gain
       const gainedSkillPoints = Math.floor(
         (this.maxRank - rankNeededForSp) / BladeburnerConstants.RanksPerSkillPoint + 1,
       );
-      this.skillPoints += gainedSkillPoints;
-      this.totalSkillPoints += gainedSkillPoints;
+      if (Number.isFinite(gainedSkillPoints) && gainedSkillPoints > 0) {
+        const nextSkillPoints = this.skillPoints + gainedSkillPoints;
+        this.skillPoints = Number.isFinite(nextSkillPoints) ? nextSkillPoints : Number.MAX_VALUE;
+        const nextTotalSkillPoints = this.totalSkillPoints + gainedSkillPoints;
+        this.totalSkillPoints = Number.isFinite(nextTotalSkillPoints) ? nextTotalSkillPoints : Number.MAX_VALUE;
+      }
     }
   }
 
@@ -1452,7 +1466,7 @@ export class Bladeburner implements OperationTeam {
     }
 
     // If the Player has no Stamina, set action to idle
-    if (this.stamina <= 0) {
+    if (this.stamina <= 0 && this.action) {
       this.log("Your Bladeburner action was cancelled because your stamina hit 0");
       this.resetAction();
     }
