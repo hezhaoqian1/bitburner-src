@@ -142,6 +142,50 @@ const mults = [
   "bladeburner_success_chance_mult",
 ];
 
+const STOCK_PLAYER_FIELDS = new Set(["hasWseAccount", "hasTixApiAccess", "has4SData", "has4SDataTixApi"]);
+const SKILL_PLAYER_FIELDS = new Set([
+  "hacking",
+  "strength",
+  "defense",
+  "dexterity",
+  "agility",
+  "charisma",
+  "intelligence",
+]);
+const EXP_PLAYER_FIELDS = new Set([
+  "hacking_exp",
+  "strength_exp",
+  "defense_exp",
+  "dexterity_exp",
+  "agility_exp",
+  "charisma_exp",
+  "intelligence_exp",
+]);
+
+function getPlayerFieldReason(field: string): string {
+  if (STOCK_PLAYER_FIELDS.has(field)) {
+    return `ns.getPlayer().${field} was removed. Use ns.stock.${field}() instead.`;
+  }
+  if (SKILL_PLAYER_FIELDS.has(field)) {
+    return `ns.getPlayer().${field} was moved to ns.getPlayer().skills.${field}.`;
+  }
+  if (EXP_PLAYER_FIELDS.has(field)) {
+    return `ns.getPlayer().${field} was moved to ns.getPlayer().exp.${field.slice(0, -4)}.`;
+  }
+  if (field === "hp") {
+    return "ns.getPlayer().hp is now an object ({ current, max }). Use ns.getPlayer().hp.current instead.";
+  }
+  if (field === "max_hp") {
+    return "ns.getPlayer().max_hp was moved to ns.getPlayer().hp.max.";
+  }
+  return `The work system is completely reworked and ns.getPlayer().${field} no longer exists. Use ns.singularity.getCurrentWork() for active work details.`;
+}
+
+const formatRulePattern = (regex: RegExp): string =>
+  String(regex)
+    .replace(/^\/\\b/, "/")
+    .replace(/\\b\/([a-z]*)$/, "/$1");
+
 interface IRule {
   matchJS: RegExp;
   matchScript?: RegExp;
@@ -154,51 +198,51 @@ export const v2APIBreak = () => {
   if (!home) throw new Error("'home' server was not found.");
   const rules: IRule[] = [
     {
-      matchJS: /ns\.workForCompany/g,
-      matchScript: /workForCompany/g,
+      matchJS: /\bns\.workForCompany\b/g,
+      matchScript: /\bworkForCompany\b/g,
       reason: "workForCompany argument companyName is now not-optional.",
       offenders: [],
     },
     {
-      matchJS: /ns\.getScriptExpGain/g,
-      matchScript: /getScriptExpGain/g,
+      matchJS: /\bns\.getScriptExpGain\b/g,
+      matchScript: /\bgetScriptExpGain\b/g,
       reason: "getScriptExpGain with 0 argument no longer returns the sum of all scripts. Use getTotalScriptExpGain",
       offenders: [],
     },
     {
-      matchJS: /ns\.getScriptIncome/g,
-      matchScript: /getScriptIncome/g,
+      matchJS: /\bns\.getScriptIncome\b/g,
+      matchScript: /\bgetScriptIncome\b/g,
       reason: "getScriptIncome with 0 argument no longer returns the sum of all scripts. Use getTotalScriptIncome",
       offenders: [],
     },
     {
-      matchJS: /ns\.scp/g,
-      matchScript: /scp/g,
+      matchJS: /\bns\.scp\b/g,
+      matchScript: /\bscp\b/g,
       reason:
         "scp arguments were switch, it is now scp(files, destination, optionally_source). If you were using 2 argument (not 3) this doesn't affect you.",
       offenders: [],
     },
     {
-      matchJS: /ns\.stock\.buy/g,
-      matchScript: /stock\.buy/g,
+      matchJS: /\bns\.stock\.buy\b/g,
+      matchScript: /\bstock\.buy\b/g,
       reason: "buy is a very common word so in order to avoid ram costs it was renamed ns.stock.buyStock",
       offenders: [],
     },
     {
-      matchJS: /ns\.stock\.sell/g,
-      matchScript: /stock\.sell/g,
+      matchJS: /\bns\.stock\.sell\b/g,
+      matchScript: /\bstock\.sell\b/g,
       reason: "sell is a very common word so in order to avoid ram costs it was renamed ns.stock.sellStock",
       offenders: [],
     },
     {
-      matchJS: /ns\.stock\.short/g,
-      matchScript: /stock\.short/g,
+      matchJS: /\bns\.stock\.short\b/g,
+      matchScript: /\bstock\.short\b/g,
       reason: "short is a very common word so in order to avoid ram costs it was renamed ns.stock.buyShort",
       offenders: [],
     },
     {
-      matchJS: /ns\.corporation\.bribe/g,
-      matchScript: /corporation\.bribe/g,
+      matchJS: /\bns\.corporation\.bribe\b/g,
+      matchScript: /\bcorporation\.bribe\b/g,
       reason: "bribe no longer allows you to give shares of the corporation, only money",
       offenders: [],
     },
@@ -206,7 +250,7 @@ export const v2APIBreak = () => {
 
   for (const fn of singularity) {
     rules.push({
-      matchJS: new RegExp(`ns.${fn}`, "g"),
+      matchJS: new RegExp(`\\bns\\.${fn}\\b`, "g"),
       reason: `ns.${fn} was moved to ns.singularity.${fn}`,
       offenders: [],
     });
@@ -214,7 +258,7 @@ export const v2APIBreak = () => {
 
   for (const mult of mults) {
     rules.push({
-      matchJS: new RegExp(mult, "g"),
+      matchJS: new RegExp(`\\b${mult}\\b`, "g"),
       reason: `ns.getPlayer().${mult} was moved to ns.getPlayer().mults.${mult.slice(0, mult.length - 5)}`,
       offenders: [],
     });
@@ -222,36 +266,39 @@ export const v2APIBreak = () => {
 
   for (const f of getPlayerFields) {
     rules.push({
-      matchJS: new RegExp(f, "g"),
-      reason: `The work system is completely reworked and ns.getPlayer().${f} no longer exists. This data is likely available inside ns.getPlayer().currentWork, skills, exp, or hp`,
+      matchJS: new RegExp(`\\b${f}\\b`, "g"),
+      reason: getPlayerFieldReason(f),
       offenders: [],
     });
   }
   // V31/2.3.0 conversion of scripts to map has already occurred.
-  for (const script of home.scripts.values()) {
-    processScript(rules, script);
+  for (const server of GetAllServers(true)) {
+    for (const script of server.scripts.values()) {
+      const fileLabel = server.hostname === "home" ? script.filename : `${script.filename}@${server.hostname}`;
+      processScript(rules, script, fileLabel);
+    }
   }
 
   home.writeToTextFile("V2_0_0_API_BREAK.txt" as TextFilePath, formatRules(rules));
   openV2Modal();
 
-  for (const server of GetAllServers()) {
+  for (const server of GetAllServers(true)) {
     server.runningScriptMap = new Map();
   }
 };
 
 const formatOffenders = (offenders: IFileLine[]): string => {
-  const files: Record<string, IFileLine[]> = {};
+  const files = new Map<string, IFileLine[]>();
   for (const off of offenders) {
-    const current = files[off.file] ?? [];
+    const current = files.get(off.file) ?? [];
     current.push(off);
-    files[off.file] = current;
+    files.set(off.file, current);
   }
 
   let txt = "";
-  for (const file in files) {
+  for (const [file, filelines] of files) {
     txt += "\t" + file + "\n";
-    for (const fileline of files[file]) {
+    for (const fileline of filelines) {
       txt += `\t\tLine ${fileline.line} ${fileline.content.trim()}\n`;
     }
   }
@@ -260,10 +307,10 @@ const formatOffenders = (offenders: IFileLine[]): string => {
 
 const formatRules = (rules: IRule[]): string => {
   let txt =
-    "This file contains the list of potential API break. A pattern was used to look through all your files and note the spots where you might have a problem. Not everything here is broken.";
+    "This file contains the list of potential API breaks. A pattern was used to look through all your files and note the spots where you might have a problem. Not everything here is broken.\n\n";
   for (const rule of rules) {
     if (rule.offenders.length === 0) continue;
-    txt += String(rule.matchJS) + "\n";
+    txt += formatRulePattern(rule.matchJS) + "\n";
     txt += rule.reason + "\n\n";
     txt += formatOffenders(rule.offenders);
     txt += "\n\n";
@@ -271,15 +318,15 @@ const formatRules = (rules: IRule[]): string => {
   return txt;
 };
 
-const processScript = (rules: IRule[], script: Script) => {
+const processScript = (rules: IRule[], script: Script, fileLabel: string) => {
   const lines = script.code.split("\n");
   for (let i = 0; i < lines.length; i++) {
     for (const rule of rules) {
       const line = lines[i];
       const match = isLegacyScript(script.filename) ? rule.matchScript ?? rule.matchJS : rule.matchJS;
-      if (line.match(match)) {
+      if (line.search(match) !== -1) {
         rule.offenders.push({
-          file: script.filename,
+          file: fileLabel,
           line: i + 1,
           content: line,
         });

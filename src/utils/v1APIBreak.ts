@@ -28,27 +28,37 @@ const detect: [string, string][] = [
   ["tryWrite", "renamed 'tryWritePort'"],
 ];
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const compiledDetect: readonly { name: string; reason: string; regex: RegExp }[] = detect.map(([name, reason]) => ({
+  name,
+  reason,
+  regex: new RegExp(`\\b${escapeRegExp(name)}\\b`),
+}));
+
 const changes: [RegExp, string][] = [
-  [/ns.getHackTime/g, "((...a)=>ns.getHackTime(...a)/1000)"],
-  [/ns.getGrowTime/g, "((...a)=>ns.getGrowTime(...a)/1000)"],
-  [/ns.getWeakenTime/g, "((...a)=>ns.getWeakenTime(...a)/1000)"],
-  [/ns.bladeburner.getActionTime/g, "((...a)=>ns.bladeburner.getActionTime(...a)/1000)"],
-  [/ns.hackAnalyzePercent/g, "((...a)=>ns.hackAnalyze(...a)*100)"],
-  [/ns.hackChance/g, "ns.hackAnalyzeChance"],
-  [/ns.tryWrite/g, "ns.tryWritePort"],
-  [/formulas.basic.calculateSkill/g, "formulas.skills.calculateSkill"],
-  [/formulas.basic.calculateExp/g, "formulas.skills.calculateExp"],
-  [/formulas.basic.hackChance/g, "formulas.hacking.hackChance"],
-  [/formulas.basic.hackExp/g, "formulas.hacking.hackExp"],
-  [/formulas.basic.hackPercent/g, "formulas.hacking.hackPercent"],
-  [/formulas.basic.growPercent/g, "formulas.hacking.growPercent"],
-  [/formulas.basic.hackTime/g, "formulas.hacking.hackTime"],
-  [/formulas.basic.growTime/g, "formulas.hacking.growTime"],
-  [/formulas.basic.weakenTime/g, "formulas.hacking.weakenTime"],
+  [/\bns\.getHackTime\b/g, "((...a)=>ns.getHackTime(...a)/1000)"],
+  [/\bns\.getGrowTime\b/g, "((...a)=>ns.getGrowTime(...a)/1000)"],
+  [/\bns\.getWeakenTime\b/g, "((...a)=>ns.getWeakenTime(...a)/1000)"],
+  [/\bns\.bladeburner\.getActionTime\b/g, "((...a)=>ns.bladeburner.getActionTime(...a)/1000)"],
+  [/\bns\.hackAnalyzePercent\b/g, "((...a)=>ns.hackAnalyze(...a)*100)"],
+  [/\bns\.hackChance\b/g, "ns.hackAnalyzeChance"],
+  [/\bns\.tryWrite\b/g, "ns.tryWritePort"],
+  [/\bformulas\.basic\.calculateSkill\b/g, "formulas.skills.calculateSkill"],
+  [/\bformulas\.basic\.calculateExp\b/g, "formulas.skills.calculateExp"],
+  [/\bformulas\.basic\.hackChance\b/g, "formulas.hacking.hackChance"],
+  [/\bformulas\.basic\.hackExp\b/g, "formulas.hacking.hackExp"],
+  [/\bformulas\.basic\.hackPercent\b/g, "formulas.hacking.hackPercent"],
+  [/\bformulas\.basic\.growPercent\b/g, "formulas.hacking.growPercent"],
+  [/\bformulas\.basic\.hackTime\b/g, "formulas.hacking.hackTime"],
+  [/\bformulas\.basic\.growTime\b/g, "formulas.hacking.growTime"],
+  [/\bformulas\.basic\.weakenTime\b/g, "formulas.hacking.weakenTime"],
 ];
 function hasChanges(code: string): boolean {
   for (const change of changes) {
-    if (code.match(change[0])) return true;
+    if (code.search(change[0]) !== -1) return true;
   }
   return false;
 }
@@ -63,9 +73,10 @@ function convert(code: string): string {
       line = line.replace(change[0], change[1]);
     }
     if (line != orig) {
+      const safeOrig = orig.replaceAll("*/", "* /");
       out.push(`// =============================== original line ===============================`);
       out.push(`/**`);
-      out.push(` * ${orig}`);
+      out.push(` * ${safeOrig}`);
       out.push(" */");
       out.push(`// =============================================================================`);
     }
@@ -94,16 +105,17 @@ export interface IFileLine {
 
 export function v1APIBreak(): void {
   let txt = "";
-  for (const server of GetAllServers()) {
-    for (const change of detect) {
+  for (const server of GetAllServers(true)) {
+    for (const change of compiledDetect) {
       const s: IFileLine[] = [];
 
       for (const script of server.scripts.values()) {
+        const fileLabel = server.hostname === "home" ? script.filename : `${script.filename}@${server.hostname}`;
         const lines = script.code.split("\n");
         for (let i = 0; i < lines.length; i++) {
-          if (lines[i].includes(change[0])) {
+          if (change.regex.test(lines[i])) {
             s.push({
-              file: script.filename,
+              file: fileLabel,
               line: i + 1,
               content: "",
             });
@@ -113,7 +125,7 @@ export function v1APIBreak(): void {
 
       if (s.length === 0) continue;
 
-      txt += `// Detected change ${change[0]}, reason: ${change[1]}\n`;
+      txt += `// Detected change ${change.name}, reason: ${change.reason}\n`;
       for (const fl of s) {
         txt += `${fl.file}:${fl.line}\n`;
       }
@@ -127,7 +139,7 @@ export function v1APIBreak(): void {
   }
 
   const backupFiles = new Map<ScriptFilePath, string>();
-  for (const server of GetAllServers()) {
+  for (const server of GetAllServers(true)) {
     backupFiles.clear();
     for (const script of server.scripts.values()) {
       if (!hasChanges(script.code)) {
