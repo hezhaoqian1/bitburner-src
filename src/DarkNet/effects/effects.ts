@@ -131,7 +131,7 @@ export const calculateAuthenticationTime = (
   const backdoorFactor = getBackdoorAuthTimeDebuff();
   const applyUnderleveledFactor = safeCharisma <= chaRequired && darknetServerData.depth > 1;
   const underleveledFactor = applyUnderleveledFactor ? 1.5 + (chaRequired + 50) / (safeCharisma + 50) : 1;
-  const hasBootsFactor = Player.hasAugmentation(AugmentationName.TheBoots) ? 0.8 : 1;
+  const hasBootsFactor = Player.hasAugmentation(AugmentationName.TheBoots, true) ? 0.8 : 1;
   const hasSf15_2Factor = Player.activeSourceFileLvl(15) >= 2 ? 0.8 : 1;
   const intelligenceFactor = 1 / calculateIntelligenceBonus(safeIntelligence, 0.25);
 
@@ -304,9 +304,9 @@ export const getClueFileName = (fileNameList: readonly string[]): TextFilePath =
 };
 
 export const getStasisLinkLimit = (): number => {
-  const brokenWingLimitIncrease = Player.hasAugmentation(AugmentationName.TheBrokenWings) ? 1 : 0;
-  const hammerLimitIncrease = Player.hasAugmentation(AugmentationName.TheHammer) ? 1 : 0;
-  const staffLimitIncrease = Player.hasAugmentation(AugmentationName.TheStaff) ? 1 : 0;
+  const brokenWingLimitIncrease = Player.hasAugmentation(AugmentationName.TheBrokenWings, true) ? 1 : 0;
+  const hammerLimitIncrease = Player.hasAugmentation(AugmentationName.TheHammer, true) ? 1 : 0;
+  const staffLimitIncrease = Player.hasAugmentation(AugmentationName.TheStaff, true) ? 1 : 0;
   return 1 + brokenWingLimitIncrease + hammerLimitIncrease + staffLimitIncrease;
 };
 

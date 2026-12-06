@@ -253,7 +253,8 @@ export function NetworkDisplayWrapper(): React.ReactElement {
     }
     const visibilityMargin = DarknetState.showFullNetwork ? 99 : 3;
     const lab = getLabyrinthDetails().lab;
-    const startingDepth = lab && getServerLogs(lab, 1, true).length ? lab.depth : 0;
+    const startingDepth =
+      lab && getServerLogs(lab, 1, true).length && Number.isFinite(labDepth) && labDepth > 0 ? labDepth : 0;
     let deepestServerDepth = startingDepth;
     for (const row of DarknetState.Network) {
       for (const server of row) {
