@@ -200,15 +200,22 @@ export function issueNewShares(
   const ceoOwnership = corporation.numShares / (corporation.totalShares + amount);
   const newSharePrice = corporation.getTargetSharePrice(ceoOwnership);
 
-  const rawProfit = amount * (corporation.sharePrice / 2 + newSharePrice / 2);
-  const profit = Number.isFinite(rawProfit) ? rawProfit : rawProfit > 0 ? Number.MAX_VALUE : 0;
+  const safeSharePrice =
+    Number.isFinite(corporation.sharePrice) && corporation.sharePrice > 0 ? corporation.sharePrice : 0;
+  const rawProfit = amount * (safeSharePrice / 2 + newSharePrice / 2);
+  const profit = Number.isFinite(rawProfit) ? Math.max(0, rawProfit) : rawProfit > 0 ? Number.MAX_VALUE : 0;
 
   const cooldownMultiplier = corporation.totalShares / corpConstants.initialShares;
-  corporation.issueNewSharesCooldown = corpConstants.issueNewSharesCooldown * cooldownMultiplier;
+  const rawCooldown = corpConstants.issueNewSharesCooldown * cooldownMultiplier;
+  corporation.issueNewSharesCooldown = Number.isFinite(rawCooldown) ? Math.max(0, rawCooldown) : Number.MAX_VALUE;
 
-  const privateOwnedRatio = corporation.investorShares / corporation.totalShares;
-  const maxPrivateShares = Math.round((amount / 2) * privateOwnedRatio);
-  const privateShares = Math.round(getRandomIntInclusive(0, maxPrivateShares) / 10e6) * 10e6;
+  const rawPrivateOwnedRatio = corporation.investorShares / corporation.totalShares;
+  const privateOwnedRatio = Number.isFinite(rawPrivateOwnedRatio) ? Math.min(1, Math.max(0, rawPrivateOwnedRatio)) : 0;
+  const maxPrivateShares = Math.min(amount, Math.max(0, Math.round((amount / 2) * privateOwnedRatio)));
+  const privateShares = Math.min(
+    amount,
+    Math.max(0, Math.round(getRandomIntInclusive(0, maxPrivateShares) / 10e6) * 10e6),
+  );
 
   corporation.issuedShares += amount - privateShares;
   corporation.investorShares += privateShares;

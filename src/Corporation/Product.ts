@@ -17,6 +17,39 @@ interface IConstructorParams {
   advertisingInvestment: number;
 }
 
+function clampNonNegFinite(value: number): number {
+  if (Number.isFinite(value)) {
+    return value > 0 ? value : 0;
+  }
+  return value > 0 ? Number.MAX_VALUE : 0;
+}
+
+function addNonNegFiniteCap(a: number, b: number): number {
+  const safeA = clampNonNegFinite(a);
+  const safeB = clampNonNegFinite(b);
+  const sum = safeA + safeB;
+  return Number.isFinite(sum) ? sum : Number.MAX_VALUE;
+}
+
+function mulNonNegFiniteCap(a: number, b: number): number {
+  const safeA = clampNonNegFinite(a);
+  const safeB = clampNonNegFinite(b);
+  if (safeA === 0 || safeB === 0) {
+    return 0;
+  }
+  const prod = safeA * safeB;
+  return Number.isFinite(prod) ? prod : Number.MAX_VALUE;
+}
+
+function weightedSumNonNeg(terms: readonly [weight: number, factor: number][]): number {
+  let sum = 0;
+  for (let i = 0; i < terms.length; ++i) {
+    const [weight, factor] = terms[i];
+    sum = addNonNegFiniteCap(sum, mulNonNegFiniteCap(weight, factor));
+  }
+  return sum;
+}
+
 /** A corporation product. Products are shared across the entire division, unlike materials which are per-warehouse */
 export class Product {
   /** Name of the product */
@@ -106,27 +139,44 @@ export class Product {
   // Make progress on this product based on current employee productivity
   createProduct(marketCycles: number, employeeProd: typeof Product.prototype.creationJobFactors): void {
     if (this.finished) return;
+    if (!Number.isFinite(marketCycles) || marketCycles <= 0) {
+      return;
+    }
 
     // Designing/Creating a Product is based mostly off Engineers
-    const opProd = employeeProd[CorpEmployeeJob.Operations];
-    const engrProd = employeeProd[CorpEmployeeJob.Engineer];
-    const mgmtProd = employeeProd[CorpEmployeeJob.Management];
+    const opProd = clampNonNegFinite(employeeProd[CorpEmployeeJob.Operations]);
+    const engrProd = clampNonNegFinite(employeeProd[CorpEmployeeJob.Engineer]);
+    const mgmtProd = clampNonNegFinite(employeeProd[CorpEmployeeJob.Management]);
     const total = opProd + engrProd + mgmtProd;
     if (total <= 0) {
       return;
     }
 
     // Management is a multiplier for the production from Engineers
-    const mgmtFactor = 1 + mgmtProd / (1.2 * total);
+    const rawDenom = 1.2 * total;
+    let mgmtFactor: number;
+    if (Number.isFinite(rawDenom) && rawDenom > 0) {
+      mgmtFactor = 1 + mgmtProd / rawDenom;
+    } else {
+      const maxProd = Math.max(opProd, engrProd, mgmtProd);
+      const scaledTotal = opProd / maxProd + engrProd / maxProd + mgmtProd / maxProd;
+      mgmtFactor = 1 + mgmtProd / maxProd / (1.2 * scaledTotal);
+    }
     const prodMult = (Math.pow(engrProd, 0.34) + Math.pow(opProd, 0.2)) * mgmtFactor;
-    const progress = Math.min(marketCycles * 0.01 * prodMult, 100 - this.developmentProgress);
-    if (progress <= 0) {
+    const safeDevProgress = Number.isFinite(this.developmentProgress) ? this.developmentProgress : 0;
+    const progress = Math.min(marketCycles * 0.01 * prodMult, 100 - safeDevProgress);
+    if (!Number.isFinite(progress) || progress <= 0) {
       return;
     }
 
-    this.developmentProgress += progress;
+    this.developmentProgress = safeDevProgress + progress;
     for (const pos of getRecordKeys(employeeProd)) {
-      this.creationJobFactors[pos] += (employeeProd[pos] * progress) / 100;
+      const posProd = clampNonNegFinite(employeeProd[pos]);
+      const rawContribution = (posProd * progress) / 100;
+      const contribution = Number.isFinite(rawContribution)
+        ? rawContribution
+        : mulNonNegFiniteCap(posProd, progress / 100);
+      this.creationJobFactors[pos] = addNonNegFiniteCap(this.creationJobFactors[pos], contribution);
     }
   }
 
@@ -134,86 +184,125 @@ export class Product {
   finishProduct(division: Division): void {
     this.finished = true;
 
+    // Sanitize job factors to non-negative finite values so overflow / 0 * Infinity -> NaN cannot occur
+    const engrFactor = clampNonNegFinite(this.creationJobFactors[CorpEmployeeJob.Engineer]);
+    const mgmtFactor = clampNonNegFinite(this.creationJobFactors[CorpEmployeeJob.Management]);
+    const rndFactor = clampNonNegFinite(this.creationJobFactors[CorpEmployeeJob.RandD]);
+    const opsFactor = clampNonNegFinite(this.creationJobFactors[CorpEmployeeJob.Operations]);
+    const busFactor = clampNonNegFinite(this.creationJobFactors[CorpEmployeeJob.Business]);
+    const totalProd = clampNonNegFinite(this.creationJobFactors.total);
+
     // Calculate properties
-    const totalProd = this.creationJobFactors.total;
-    const hasValidTotal = Number.isFinite(totalProd) && totalProd > 0;
-    const engrRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Engineer] / totalProd : 0;
-    const mgmtRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Management] / totalProd : 0;
-    const rndRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.RandD] / totalProd : 0;
-    const opsRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Operations] / totalProd : 0;
-    const busRatio = hasValidTotal ? this.creationJobFactors[CorpEmployeeJob.Business] / totalProd : 0;
+    const hasValidTotal = totalProd > 0;
+    const engrRatio = hasValidTotal ? clampNonNegFinite(engrFactor / totalProd) : 0;
+    const mgmtRatio = hasValidTotal ? clampNonNegFinite(mgmtFactor / totalProd) : 0;
+    const rndRatio = hasValidTotal ? clampNonNegFinite(rndFactor / totalProd) : 0;
+    const opsRatio = hasValidTotal ? clampNonNegFinite(opsFactor / totalProd) : 0;
+    const busRatio = hasValidTotal ? clampNonNegFinite(busFactor / totalProd) : 0;
 
     const safeDesignInv =
       Number.isFinite(this.designInvestment) && this.designInvestment > 0 ? this.designInvestment : 0;
     const designMult = 1 + Math.pow(safeDesignInv, 0.1) / 100;
-    const balanceMult = 1.2 * engrRatio + 0.9 * mgmtRatio + 1.3 * rndRatio + 1.5 * opsRatio + busRatio;
+    const balanceMult = weightedSumNonNeg([
+      [1.2, engrRatio],
+      [0.9, mgmtRatio],
+      [1.3, rndRatio],
+      [1.5, opsRatio],
+      [1, busRatio],
+    ]);
     const safeResearchPts =
       Number.isFinite(division.researchPoints) && division.researchPoints > 0 ? division.researchPoints : 0;
-    const sciMult = 1 + Math.pow(safeResearchPts, division.researchFactor) / 800;
-    const totalMult = balanceMult * designMult * sciMult;
+    const safeResearchFactor = Number.isFinite(division.researchFactor) ? division.researchFactor : 0;
+    const sciMult = clampNonNegFinite(1 + Math.pow(safeResearchPts, safeResearchFactor) / 800);
+    const totalMult = mulNonNegFiniteCap(mulNonNegFiniteCap(balanceMult, designMult), sciMult);
 
-    this.stats.quality =
-      totalMult *
-      (0.1 * this.creationJobFactors[CorpEmployeeJob.Engineer] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Management] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.RandD] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Operations] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Business]);
-    this.stats.performance =
-      totalMult *
-      (0.15 * this.creationJobFactors[CorpEmployeeJob.Engineer] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Management] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.RandD] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Operations] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Business]);
-    this.stats.durability =
-      totalMult *
-      (0.05 * this.creationJobFactors[CorpEmployeeJob.Engineer] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Management] +
-        0.08 * this.creationJobFactors[CorpEmployeeJob.RandD] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Operations] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Business]);
-    this.stats.reliability =
-      totalMult *
-      (0.02 * this.creationJobFactors[CorpEmployeeJob.Engineer] +
-        0.08 * this.creationJobFactors[CorpEmployeeJob.Management] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.RandD] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Operations] +
-        0.08 * this.creationJobFactors[CorpEmployeeJob.Business]);
-    this.stats.aesthetics =
-      totalMult *
-      (0.0 * this.creationJobFactors[CorpEmployeeJob.Engineer] +
-        0.08 * this.creationJobFactors[CorpEmployeeJob.Management] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.RandD] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.Operations] +
-        0.1 * this.creationJobFactors[CorpEmployeeJob.Business]);
-    this.stats.features =
-      totalMult *
-      (0.08 * this.creationJobFactors[CorpEmployeeJob.Engineer] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Management] +
-        0.02 * this.creationJobFactors[CorpEmployeeJob.RandD] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Operations] +
-        0.05 * this.creationJobFactors[CorpEmployeeJob.Business]);
+    this.stats.quality = mulNonNegFiniteCap(
+      totalMult,
+      weightedSumNonNeg([
+        [0.1, engrFactor],
+        [0.05, mgmtFactor],
+        [0.05, rndFactor],
+        [0.02, opsFactor],
+        [0.02, busFactor],
+      ]),
+    );
+    this.stats.performance = mulNonNegFiniteCap(
+      totalMult,
+      weightedSumNonNeg([
+        [0.15, engrFactor],
+        [0.02, mgmtFactor],
+        [0.02, rndFactor],
+        [0.02, opsFactor],
+        [0.02, busFactor],
+      ]),
+    );
+    this.stats.durability = mulNonNegFiniteCap(
+      totalMult,
+      weightedSumNonNeg([
+        [0.05, engrFactor],
+        [0.02, mgmtFactor],
+        [0.08, rndFactor],
+        [0.05, opsFactor],
+        [0.05, busFactor],
+      ]),
+    );
+    this.stats.reliability = mulNonNegFiniteCap(
+      totalMult,
+      weightedSumNonNeg([
+        [0.02, engrFactor],
+        [0.08, mgmtFactor],
+        [0.02, rndFactor],
+        [0.05, opsFactor],
+        [0.08, busFactor],
+      ]),
+    );
+    this.stats.aesthetics = mulNonNegFiniteCap(
+      totalMult,
+      weightedSumNonNeg([
+        [0.08, mgmtFactor],
+        [0.05, rndFactor],
+        [0.02, opsFactor],
+        [0.1, busFactor],
+      ]),
+    );
+    this.stats.features = mulNonNegFiniteCap(
+      totalMult,
+      weightedSumNonNeg([
+        [0.08, engrFactor],
+        [0.05, mgmtFactor],
+        [0.02, rndFactor],
+        [0.05, opsFactor],
+        [0.05, busFactor],
+      ]),
+    );
     this.calculateRating(division);
     const safeAdvInv =
       Number.isFinite(this.advertisingInvestment) && this.advertisingInvestment > 0 ? this.advertisingInvestment : 0;
     const advMult = 1 + Math.pow(safeAdvInv, 0.1) / 100;
-    const busmgtgRatio = Math.max(busRatio + mgmtRatio, 1 / totalProd);
+    const busmgtgRatio = hasValidTotal
+      ? Math.max(addNonNegFiniteCap(busRatio, mgmtRatio), 1 / totalProd)
+      : addNonNegFiniteCap(busRatio, mgmtRatio);
     this.markup = 100 / (advMult * Math.pow(this.stats.quality + 0.001, 0.65) * busmgtgRatio);
 
     // I actually don't understand well enough to know if this is right.
     // I'm adding this to prevent a crash.
-    if (this.markup === 0 || !isFinite(this.markup)) this.markup = 1;
+    if (!Number.isFinite(this.markup) || this.markup <= 0) this.markup = 1;
 
-    this.demand =
-      division.awareness === 0 ? 20 : Math.min(100, advMult * (100 * (division.popularity / division.awareness)));
+    const safeAwareness = clampNonNegFinite(division.awareness);
+    const safePopularity = clampNonNegFinite(division.popularity);
+    if (safeAwareness === 0) {
+      this.demand = 20;
+    } else {
+      const rawDemand = advMult * (100 * (safePopularity / safeAwareness));
+      this.demand = Number.isFinite(rawDemand) ? Math.min(100, Math.max(0, rawDemand)) : 100;
+    }
     this.competition = getRandomIntInclusive(0, 70);
 
     //Calculate the product's required materials and size
     this.size = 0;
     for (const [matName, reqQty] of getRecordEntries(division.requiredMaterials)) {
       this.requiredMaterials[matName] = reqQty;
-      this.size += MaterialInfo[matName].size * reqQty;
+      this.size = addNonNegFiniteCap(this.size, mulNonNegFiniteCap(MaterialInfo[matName].size, reqQty));
     }
   }
 
@@ -225,7 +314,7 @@ export class Product {
       return console.error(`Could not find product rating weights for: ${industry.name}`);
     }
     this.rating = getRecordEntries(weights).reduce(
-      (total, [statName, weight]) => total + this.stats[statName] * weight,
+      (total, [statName, weight]) => addNonNegFiniteCap(total, mulNonNegFiniteCap(this.stats[statName], weight)),
       0,
     );
   }

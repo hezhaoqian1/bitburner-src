@@ -70,6 +70,31 @@ function clampPositiveOverflow(value: number): number {
   return value > 0 ? Number.MAX_VALUE : 0;
 }
 
+function floorToMultipleOf10M(value: number): number {
+  if (!Number.isFinite(value) || value < 10e6) {
+    return 0;
+  }
+  const direct = value - (value % 10e6);
+  if (direct % 10e6 === 0) {
+    return direct;
+  }
+  // Above 2^53, ULP > 1 so `value - (value % 10e6)` can lose precision and fail `% 10e6 === 0`.
+  // Decompose value = mantissa * 2^shift (exact power-of-2 scaling) and align mantissa to 10e6 = 2^7 * 5^7.
+  let exponent = Math.floor(Math.log2(value));
+  if (Math.pow(2, exponent) > value) {
+    exponent -= 1;
+  }
+  const shift = exponent - 52;
+  if (shift <= 0) {
+    return 0;
+  }
+  const scale = Math.pow(2, shift);
+  const mantissa = value / scale;
+  const requiredFactor = shift >= 7 ? 78125 : 78125 * Math.pow(2, 7 - shift);
+  const alignedMantissa = mantissa - (mantissa % requiredFactor);
+  return alignedMantissa * scale;
+}
+
 function isAllowedUnlock(entry: unknown): entry is CorpUnlockName {
   return isMember("CorpUnlockName", entry) || entry === "VeChain";
 }
@@ -511,8 +536,30 @@ export class Corporation {
   }
 
   calculateMaxNewShares(): number {
+    if (
+      !Number.isFinite(this.totalShares) ||
+      this.totalShares <= 0 ||
+      !Number.isFinite(this.issuedShares) ||
+      !Number.isFinite(this.investorShares)
+    ) {
+      return 0;
+    }
+    const maxBase = Math.max(this.totalShares, Math.max(0, this.issuedShares), Math.max(0, this.investorShares));
+    const finiteHeadroom = Number.MAX_VALUE - maxBase;
+    if (!Number.isFinite(finiteHeadroom) || finiteHeadroom < 10e6) {
+      return 0;
+    }
     const maxNewSharesUnrounded = Math.round(this.totalShares * 0.2);
-    const maxNewShares = maxNewSharesUnrounded - (maxNewSharesUnrounded % 10e6);
+    const candidate = Math.min(maxNewSharesUnrounded, finiteHeadroom);
+    const maxNewShares = floorToMultipleOf10M(candidate);
+    if (
+      maxNewShares <= 0 ||
+      !Number.isFinite(this.totalShares + maxNewShares) ||
+      !Number.isFinite(this.issuedShares + maxNewShares) ||
+      !Number.isFinite(this.investorShares + maxNewShares)
+    ) {
+      return 0;
+    }
     return maxNewShares;
   }
 

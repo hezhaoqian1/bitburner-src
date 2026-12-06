@@ -236,7 +236,22 @@ export function issueNewSharesFailureReason(corp: Corporation, numShares: number
   if (numShares % 10e6 !== 0) return "Number of shares must be a multiple of 10 million.";
   if (!corp.public) return "Cannot issue new shares before going public.";
 
+  if (
+    !Number.isFinite(corp.totalShares) ||
+    corp.totalShares <= 0 ||
+    !Number.isFinite(corp.issuedShares) ||
+    !Number.isFinite(corp.investorShares) ||
+    !Number.isFinite(corp.totalShares + numShares) ||
+    !Number.isFinite(corp.issuedShares + numShares) ||
+    !Number.isFinite(corp.investorShares + numShares)
+  ) {
+    return "Cannot issue that many shares without exceeding the maximum share limit.";
+  }
+
   const maxNewShares = corp.calculateMaxNewShares();
+  if (!Number.isFinite(maxNewShares) || maxNewShares <= 0) {
+    return "Cannot issue any more shares without exceeding the maximum share limit.";
+  }
   if (numShares > maxNewShares) return `Number of shares cannot exceed ${maxNewShares} (20% of total shares).`;
 
   const cooldown = corp.issueNewSharesCooldown;
