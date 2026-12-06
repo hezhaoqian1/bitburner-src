@@ -53,8 +53,20 @@ jest.mock("../../src/ui/GameRoot", () => ({
 
 jest.mock("react-syntax-highlighter", () => ({
   __esModule: true,
-  default: ({ children, language }: { children: React.ReactNode; language?: string }) =>
-    mockReact.createElement("pre", { "data-language": language }, mockReact.createElement("code", null, children)),
+  default: ({
+    children,
+    language,
+    customStyle,
+  }: {
+    children: React.ReactNode;
+    language?: string;
+    customStyle?: React.CSSProperties;
+  }) =>
+    mockReact.createElement(
+      "pre",
+      { "data-language": language, style: customStyle },
+      mockReact.createElement("code", null, children),
+    ),
 }));
 
 jest.mock("react-syntax-highlighter/dist/esm/styles/hljs", () => ({
@@ -806,5 +818,203 @@ describe("Wave U19-A — LogBoxManager, MD Code/Search/DocLink, Achievements UX 
       ReactDOM.unmountComponentAtNode(host);
     });
     expect(clearTimeoutDeleteSpy).toHaveBeenCalled();
+  });
+
+  test("U19A-5a: MD code.tsx Copy button renders after <pre> with no z-index: 1 and reserves top gutter padding", () => {
+    render(
+      <MdPre>
+        <MdCode
+          inline={false}
+          className="language-js"
+          node={{ type: "element", tagName: "code", properties: {}, children: [] }}
+        >
+          {"const veryLongLine = ns.getServerMaxRam('home') + ns.getServerUsedRam('home');"}
+        </MdCode>
+      </MdPre>,
+    );
+    const preEl = must(host.querySelector<HTMLPreElement>("pre"), "code block <pre>");
+    const copyCodeBtn = must(
+      host.querySelector<HTMLButtonElement>('button[aria-label="Copy code block"]'),
+      "Copy code block button",
+    );
+    expect(Boolean(preEl.compareDocumentPosition(copyCodeBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const cssText = getEmotionCssText();
+    const copyBtnClasses = Array.from(copyCodeBtn.classList).filter((c) => c.startsWith("css-"));
+    for (const cls of copyBtnClasses) {
+      const escapedCls = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const matchingRules = cssText.match(new RegExp(`\\.${escapedCls}[^{]*\\{[^}]*\\}`, "g")) ?? [];
+      for (const rule of matchingRules) {
+        expect(rule).not.toMatch(/z-index:\s*1\b/);
+      }
+    }
+    expect(Number.parseFloat(preEl.style.paddingTop)).toBeGreaterThanOrEqual(32);
+    expect(preEl.style.paddingRight).not.toBe("76px");
+  });
+
+  test("U19A-5b: LogBoxManager hides inline Stopped badge below 260px and ignores double-clicks on custom title interactive controls", () => {
+    const rs = spawnWorker("u19a-audit-hud.js");
+    render(<LogBoxManager hidden={false} />);
+    act(() => {
+      LogBoxEvents.emit(rs);
+    });
+    act(() => {
+      rs.title = (
+        <>
+          <span data-testid="custom-title-label">HUD</span>
+          <button data-testid="custom-title-btn" type="button">
+            Action
+          </button>
+        </>
+      );
+      rs.tailProps?.rerender();
+    });
+    const customTitleBtn = must(
+      host.querySelector<HTMLButtonElement>('[data-testid="custom-title-btn"]'),
+      "custom title button",
+    );
+    expect(rs.tailProps?.minimized).toBe(false);
+    act(() => {
+      Simulate.doubleClick(customTitleBtn);
+    });
+    expect(rs.tailProps?.minimized).toBe(false);
+
+    const dragHeader = must(host.querySelector<HTMLDivElement>(".drag"), "tail drag header");
+    act(() => {
+      killWorkerScriptByPid(rs.pid);
+      rs.tailProps?.rerender();
+    });
+    // Wide (>= 260) shows Stopped badge
+    expect(dragHeader.textContent).toContain("Stopped");
+    // Narrow (< 260) hides inline Stopped badge so title & Re-run stay uncrushed
+    act(() => {
+      rs.tailProps?.setSize(180, 120);
+    });
+    expect(dragHeader.textContent).not.toContain("Stopped");
+    expect(dragHeader.querySelector('[data-testid="custom-title-label"]')?.textContent).toBe("HUD");
+    expect(dragHeader.querySelector('button[aria-label="Re-run script"]')).not.toBeNull();
+    // Resizing back >= 260 restores Stopped badge
+    act(() => {
+      rs.tailProps?.setSize(320, 200);
+    });
+    expect(dragHeader.textContent).toContain("Stopped");
+  });
+
+  test("U19A-5c: Snackbar preserves toast on drag-select and [role='button']/text-node clicks, and dismisses on plain click", () => {
+    jest.useFakeTimers();
+    render(
+      <SnackbarProvider>
+        <Snackbar hidden={false} />
+      </SnackbarProvider>,
+    );
+    const roleBtnSpy = jest.fn();
+    act(() => {
+      SnackbarEvents.emit(
+        <div data-testid="audit-toast-body">
+          Selectable alert
+          <span role="button" tabIndex={0} data-testid="toast-role-btn" onClick={roleBtnSpy}>
+            Copy ID
+          </span>
+        </div>,
+        ToastVariant.INFO,
+        Number.POSITIVE_INFINITY,
+      );
+    });
+    expect(document.body.textContent).toContain("Selectable alert");
+    // Complete notistack Slide enter transition (225ms) so click handlers test live `entered === true` dismissal
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    // Non-empty window selection prevents dismiss on click
+    const selectionSpy = jest.spyOn(window, "getSelection").mockReturnValue({
+      toString: () => "Selectable",
+    } as Selection);
+    const auditToastBody = must(
+      document.body.querySelector<HTMLElement>('[data-testid="audit-toast-body"]'),
+      "audit toast body",
+    );
+    act(() => {
+      auditToastBody.click();
+    });
+    for (let step = 0; step < 3; step++) {
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+    }
+    expect(document.body.textContent).toContain("Selectable alert");
+
+    // Empty selection + clicking [role="button"] (and its inner text node) does NOT dismiss
+    selectionSpy.mockReturnValue({ toString: () => "" } as Selection);
+    const roleBtn = must(document.body.querySelector<HTMLElement>('[data-testid="toast-role-btn"]'), "role button");
+    act(() => {
+      roleBtn.click();
+    });
+    for (let step = 0; step < 3; step++) {
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+    }
+    expect(roleBtnSpy).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("Selectable alert");
+
+    // Clicking a Text node inside [role="button"] also does NOT dismiss
+    const roleBtnTextNode = must(roleBtn.firstChild, "role button text node");
+    act(() => {
+      roleBtnTextNode.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    for (let step = 0; step < 3; step++) {
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+    }
+    expect(document.body.textContent).toContain("Selectable alert");
+
+    // Plain click on toast body with empty selection DOES dismiss
+    act(() => {
+      auditToastBody.click();
+    });
+    for (let step = 0; step < 3; step++) {
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+    }
+    expect(document.body.textContent).not.toContain("Selectable alert");
+  });
+
+  test("U19A-5d: DeleteGameButton still invokes pushDisableRestore when unmounted while deleteGame() is in flight without scheduling reload or unmounted setState", async () => {
+    jest.useFakeTimers();
+    let resolveInFlightDelete!: () => void;
+    jest.spyOn(dbModule, "deleteGame").mockReturnValueOnce(
+      new Promise<void>((res) => {
+        resolveInFlightDelete = res;
+      }),
+    );
+    const pushDisableRestoreSpy = jest.spyOn(electronModule, "pushDisableRestore").mockImplementation(() => {});
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    render(<DeleteGameButton color="error" />);
+    act(() => {
+      must(findButtonByText(host, "Delete Save"), "Delete Save button").click();
+    });
+    act(() => {
+      must(findButtonByText(document.body, "Confirm"), "Delete Confirm button").click();
+    });
+    // Unmount while deleteGame() is still in flight
+    act(() => {
+      ReactDOM.unmountComponentAtNode(host);
+    });
+    jest.clearAllTimers();
+
+    await act(async () => {
+      resolveInFlightDelete();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(pushDisableRestoreSpy).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+    const unmountedWarnings = consoleErrorSpy.mock.calls.filter((args) =>
+      args.some((a) => typeof a === "string" && a.includes("unmounted")),
+    );
+    expect(unmountedWarnings).toHaveLength(0);
   });
 });

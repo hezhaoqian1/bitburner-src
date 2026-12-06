@@ -51,8 +51,8 @@ export function DeleteGameButton({ color = "primary" }: IProps): React.ReactElem
 
     deleteGame()
       .then(() => {
-        if (!isMountedRef.current) return;
         pushDisableRestore();
+        if (!isMountedRef.current) return;
         setModalOpened(false);
         reloadTimerRef.current = setTimeout(() => {
           reloadTimerRef.current = null;

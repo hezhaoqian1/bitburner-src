@@ -63,7 +63,17 @@ export function Snackbar({ hidden }: { hidden: boolean }): React.ReactElement {
             key={k}
             sx={{ cursor: "pointer" }}
             onClick={(event) => {
-              if (event.target instanceof Element && event.target.closest("button, a, input")) {
+              const selection = window.getSelection();
+              if (selection && selection.toString().length > 0) {
+                return;
+              }
+              const targetEl =
+                event.target instanceof Element
+                  ? event.target
+                  : event.target instanceof Node
+                  ? event.target.parentElement
+                  : null;
+              if (targetEl?.closest("button, a, input, select, textarea, label, [role='button']")) {
                 return;
               }
               closeSnackbar(k);

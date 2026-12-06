@@ -1,10 +1,26 @@
 import { Terminal } from "../../Terminal";
 import { BaseServer } from "../../Server/BaseServer";
+import type { RunningScript } from "../../Script/RunningScript";
 import { formatRam } from "../../ui/formatNumber";
 
 export function top(args: (string | number | boolean)[], server: BaseServer): undefined {
   if (args.length !== 0) {
-    Terminal.error("Incorrect usage of top command. Usage: top");
+    const targetHint = args.length === 1 && typeof args[0] === "string" ? args[0] : "<hostname>";
+    Terminal.error(
+      `Incorrect usage of top command. Usage: top. 'top' takes no arguments and inspects your currently connected server ('${server.hostname}'). First run 'connect ${targetHint}', then run 'top'.`,
+    );
+    return;
+  }
+
+  const runningScripts: RunningScript[] = [];
+  for (const byPid of server.runningScriptMap.values()) {
+    for (const script of byPid.values()) {
+      runningScripts.push(script);
+    }
+  }
+
+  if (runningScripts.length === 0) {
+    Terminal.print(`No scripts are currently running on '${server.hostname}'.`);
     return;
   }
 
@@ -26,29 +42,26 @@ export function top(args: (string | number | boolean)[], server: BaseServer): un
 
   Terminal.print(headers);
 
-  const currRunningScripts = server.runningScriptMap;
   // Iterate through scripts on current server
-  for (const byPid of currRunningScripts.values()) {
-    for (const script of byPid.values()) {
-      // Calculate name padding
-      const numSpacesScript = Math.max(0, scriptWidth - script.filename.length);
-      const spacesScript = " ".repeat(numSpacesScript);
+  for (const script of runningScripts) {
+    // Calculate name padding (always keep at least 1 space separator)
+    const numSpacesScript = Math.max(1, scriptWidth - script.filename.length);
+    const spacesScript = " ".repeat(numSpacesScript);
 
-      // Calculate PID padding
-      const numSpacesPid = Math.max(0, pidWidth - (script.pid + "").length);
-      const spacesPid = " ".repeat(numSpacesPid);
+    // Calculate PID padding
+    const numSpacesPid = Math.max(1, pidWidth - (script.pid + "").length);
+    const spacesPid = " ".repeat(numSpacesPid);
 
-      // Calculate thread padding
-      const numSpacesThread = Math.max(0, threadsWidth - (script.threads + "").length);
-      const spacesThread = " ".repeat(numSpacesThread);
+    // Calculate thread padding
+    const numSpacesThread = Math.max(1, threadsWidth - (script.threads + "").length);
+    const spacesThread = " ".repeat(numSpacesThread);
 
-      // Calculate and transform RAM usage
-      const ramUsage = formatRam(script.ramUsage * script.threads);
+    // Calculate and transform RAM usage
+    const ramUsage = formatRam(script.ramUsage * script.threads);
 
-      const entry = [script.filename, spacesScript, script.pid, spacesPid, script.threads, spacesThread, ramUsage].join(
-        "",
-      );
-      Terminal.print(entry);
-    }
+    const entry = [script.filename, spacesScript, script.pid, spacesPid, script.threads, spacesThread, ramUsage].join(
+      "",
+    );
+    Terminal.print(entry);
   }
 }

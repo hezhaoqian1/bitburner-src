@@ -4,6 +4,7 @@ import { killWorkerScriptByPid } from "../../Netscript/killWorkerScript";
 import { hasScriptExtension } from "../../Paths/ScriptFilePath";
 
 import type { BaseServer } from "../../Server/BaseServer";
+import type { RunningScript } from "../../Script/RunningScript";
 
 export function kill(args: (string | number | boolean)[], server: BaseServer): undefined {
   try {
@@ -19,7 +20,9 @@ export function kill(args: (string | number | boolean)[], server: BaseServer): u
       if (res) {
         Terminal.print(`Killing script with PID ${pid}`);
       } else {
-        Terminal.error(`Failed to kill script with PID ${pid}. No such script is running`);
+        Terminal.error(
+          `Failed to kill script with PID ${pid}. No such script is running. Run 'ps' to see active PIDs.`,
+        );
       }
 
       return;
@@ -30,6 +33,25 @@ export function kill(args: (string | number | boolean)[], server: BaseServer): u
     if (!hasScriptExtension(path)) return Terminal.error(`Invalid file extension. Kill can only be used on scripts.`);
     const runningScripts = findRunningScripts(path, args.slice(1), server);
     if (runningScripts === null) {
+      const matchingInstances: RunningScript[] = [];
+      for (const byPid of server.runningScriptMap.values()) {
+        for (const rs of byPid.values()) {
+          if (rs.filename === path) {
+            matchingInstances.push(rs);
+          }
+        }
+      }
+      if (matchingInstances.length > 0) {
+        const preview = matchingInstances
+          .slice(0, 3)
+          .map((rs) => `PID ${rs.pid} (args: ${rs.args.length > 0 ? rs.args.join(" ") : "none"})`)
+          .join(", ");
+        const overflowSuffix = matchingInstances.length > 3 ? ` (+${matchingInstances.length - 3} more)` : "";
+        Terminal.error(
+          `No such script is running. Nothing to kill. Running instances of '${path}' on '${server.hostname}': ${preview}${overflowSuffix}. Use 'kill <pid>', 'kill ${path} <args>', or 'ps'.`,
+        );
+        return;
+      }
       Terminal.error("No such script is running. Nothing to kill");
       return;
     }
