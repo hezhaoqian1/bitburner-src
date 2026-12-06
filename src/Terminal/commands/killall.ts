@@ -18,8 +18,8 @@ export function killall(args: (string | number | boolean)[], server: BaseServer)
   }
   if (!hasRunningScripts) {
     Terminal.print(`No scripts are currently running on '${server.hostname}'.`);
-    return;
+  } else {
+    Terminal.print("Killing all running scripts");
   }
-  Terminal.print("Killing all running scripts");
   killServerScripts(server, "Script killed.");
 }

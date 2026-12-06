@@ -21,6 +21,7 @@ import { workerScripts } from "../../src/Netscript/WorkerScripts";
 import { generateNextPid } from "../../src/Netscript/Pid";
 import { NetscriptFunctions } from "../../src/NetscriptFunctions";
 import { prestigeWorkerScripts } from "../../src/NetscriptWorker";
+import { cancelAllPendingSpawns, registerPendingSpawn } from "../../src/Netscript/SafeTimeout";
 import { fixDoImportIssue, initGameEnvironment, setupBasicTestingEnvironment } from "../jest/Utilities";
 
 fixDoImportIssue();
@@ -66,6 +67,7 @@ describe("Wave U19-C — Early/Mid-Game Terminal File Ops & Command Safety UX", 
   });
 
   afterEach(() => {
+    cancelAllPendingSpawns();
     prestigeWorkerScripts();
     Terminal.clear();
     jest.restoreAllMocks();
@@ -239,10 +241,14 @@ describe("Wave U19-C — Early/Mid-Game Terminal File Ops & Command Safety UX", 
     const home = Player.getHomeComputer();
 
     // 1. Idle server reports clear message instead of claiming "Killing all running scripts"
+    //    AND still cancels pending delayed ns.spawn timers on that server (preserves Q15-A / C3-2a)!
+    const pendingSpawnCancel = jest.fn();
+    registerPendingSpawn(pendingSpawnCancel, home.hostname);
     Terminal.clear();
     killall([], home);
     expect(getLastLine()).toContain("No scripts are currently running on 'home'.");
     expect(getLastLine()).not.toContain("Killing all running scripts");
+    expect(pendingSpawnCancel).toHaveBeenCalledTimes(1);
 
     // 2. Passing an argument (`killall worker.js`) errors with kill guidance and leaves running scripts ALIVE!
     const rs1 = spawnWorkerOnHome("worker-a.js");
