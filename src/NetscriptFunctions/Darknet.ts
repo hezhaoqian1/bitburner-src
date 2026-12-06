@@ -1,4 +1,4 @@
-import type { InternalAPI, NetscriptContext } from "../Netscript/APIWrapper";
+import { setRemovedFunctions, type InternalAPI, type NetscriptContext } from "../Netscript/APIWrapper";
 import type { CacheResult, Darknet as DarknetAPI, DarknetResult } from "@nsdefs";
 import { helpers } from "../Netscript/NetscriptHelpers";
 import { cancellableWorkerPromise } from "../Netscript/WorkerPromise";
@@ -339,7 +339,7 @@ function parseDarknetRelayHardeningOptions(ctx: NetscriptContext, opts: unknown)
 }
 
 export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
-  return {
+  const darknetFunctions: InternalAPI<DarknetAPI> = {
     authenticate: (ctx: NetscriptContext, _host, _password, _additionalMsec): Promise<DarknetResult> => {
       const targetHost = helpers.string(ctx, "host", _host);
       const password = helpers.string(ctx, "password", _password);
@@ -1349,6 +1349,12 @@ export function NetscriptDarknet(): InternalAPI<DarknetAPI> {
       };
     },
   };
+
+  setRemovedFunctions(darknetFunctions, {
+    getServerAuthDetails: { version: "3.0.1", replacement: "ns.dnet.getServerDetails()" },
+  });
+
+  return darknetFunctions;
 }
 
 export const getDarknetPropertiesForDeprecationSupport = (dnetServer: DarknetServerData) => ({
