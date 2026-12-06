@@ -21,9 +21,54 @@ export const DEFAULT_NEW_TS_SCRIPT_TEMPLATE = `export async function main(ns: NS
 }
 `;
 
+export type NewScriptTemplateKind = "blank" | "early-hack";
+
+export const EARLY_HACK_STARTER_TEMPLATE = `/** @param {NS} ns */
+export async function main(ns) {
+  const target = String(ns.args[0] ?? "n00dles");
+  const moneyThresh = ns.getServerMaxMoney(target) * 0.75;
+  const securityThresh = ns.getServerMinSecurityLevel(target) + 5;
+
+  while (true) {
+    if (ns.getServerSecurityLevel(target) > securityThresh) {
+      await ns.weaken(target);
+    } else if (ns.getServerMoneyAvailable(target) < moneyThresh) {
+      await ns.grow(target);
+    } else {
+      await ns.hack(target);
+    }
+  }
+}
+`;
+
+export const EARLY_HACK_STARTER_TS_TEMPLATE = `export async function main(ns: NS) {
+  const target = String(ns.args[0] ?? "n00dles");
+  const moneyThresh = ns.getServerMaxMoney(target) * 0.75;
+  const securityThresh = ns.getServerMinSecurityLevel(target) + 5;
+
+  while (true) {
+    if (ns.getServerSecurityLevel(target) > securityThresh) {
+      await ns.weaken(target);
+    } else if (ns.getServerMoneyAvailable(target) < moneyThresh) {
+      await ns.grow(target);
+    } else {
+      await ns.hack(target);
+    }
+  }
+}
+`;
+
 export function getDefaultNewScriptTemplate(path: ScriptFilePath): string {
   const fileTypeFeature = getFileTypeFeature(getFileType(path));
   return fileTypeFeature.isTypeScript ? DEFAULT_NEW_TS_SCRIPT_TEMPLATE : DEFAULT_NEW_SCRIPT_TEMPLATE;
+}
+
+export function getNewScriptTemplate(path: ScriptFilePath, kind: NewScriptTemplateKind = "blank"): string {
+  if (kind === "early-hack") {
+    const fileTypeFeature = getFileTypeFeature(getFileType(path));
+    return fileTypeFeature.isTypeScript ? EARLY_HACK_STARTER_TS_TEMPLATE : EARLY_HACK_STARTER_TEMPLATE;
+  }
+  return getDefaultNewScriptTemplate(path);
 }
 
 export type TutorialScriptValidationResult = { ok: true } | { ok: false; message: string };

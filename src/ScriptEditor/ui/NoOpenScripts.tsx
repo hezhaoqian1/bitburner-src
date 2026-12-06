@@ -23,7 +23,7 @@ import { ITutorialEvents } from "../../ui/InteractiveTutorial/ITutorialEvents";
 import { useRerender } from "../../ui/React/hooks";
 import { formatRam } from "../../ui/formatNumber";
 import { Page, Router } from "../../ui/Router";
-import { getDefaultNewScriptTemplate } from "./scriptEditorHelpers";
+import { getDefaultNewScriptTemplate, getNewScriptTemplate, type NewScriptTemplateKind } from "./scriptEditorHelpers";
 
 export interface NoOpenScriptsProps {
   onOpenFile: (hostname: string, filename: ContentFilePath, initialCode?: string) => void;
@@ -45,6 +45,7 @@ function getSortedServerScripts(server: BaseServer): ServerScriptItem[] {
 
 export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactElement {
   const [newFilename, setNewFilename] = useState("");
+  const [templateKind, setTemplateKind] = useState<NewScriptTemplateKind>("blank");
   const [errorMsg, setErrorMsg] = useState("");
   const rerender = useRerender();
 
@@ -101,7 +102,7 @@ export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactEl
     }
 
     if (scriptPath) {
-      const template = getDefaultNewScriptTemplate(scriptPath);
+      const template = getNewScriptTemplate(scriptPath, templateKind);
       home.writeToScriptFile(scriptPath, template);
       setNewFilename("");
       setErrorMsg("");
@@ -175,6 +176,42 @@ export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactEl
           />
           <Button onClick={handleCreateAndOpen}>Create &amp; Open</Button>
         </Box>
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mt: 1 }}>
+          <Typography variant="body2" color="secondary">
+            Template:
+          </Typography>
+          <Button
+            size="small"
+            color={templateKind === "blank" ? "primary" : "secondary"}
+            aria-pressed={templateKind === "blank"}
+            onClick={() => setTemplateKind("blank")}
+            sx={{
+              textTransform: "none",
+              borderColor: templateKind === "blank" ? "primary.main" : undefined,
+            }}
+          >
+            Blank script
+          </Button>
+          <Button
+            size="small"
+            color={templateKind === "early-hack" ? "primary" : "secondary"}
+            aria-pressed={templateKind === "early-hack"}
+            onClick={() => setTemplateKind("early-hack")}
+            sx={{
+              textTransform: "none",
+              borderColor: templateKind === "early-hack" ? "primary.main" : undefined,
+            }}
+          >
+            Starter hack/grow/weaken (2.40GB)
+          </Button>
+        </Box>
+        {templateKind === "early-hack" && (
+          <Typography variant="caption" color="secondary" sx={{ display: "block", mt: 0.5 }}>
+            Loops <code>weaken</code> &rarr; <code>grow</code> &rarr; <code>hack</code> on <code>ns.args[0]</code>{" "}
+            (defaults to <code>&quot;n00dles&quot;</code>). Fits 3 threads on 8GB <code>home</code> or 1 thread on 4GB
+            rooted servers. Existing files are never overwritten.
+          </Typography>
+        )}
         {errorMsg && (
           <Typography variant="body2" color="error" sx={{ mt: 0.75 }}>
             {errorMsg}

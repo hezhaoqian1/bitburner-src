@@ -24,6 +24,7 @@ import {
   upgradeCloudServer,
 } from "../../Server/ServerPurchases";
 
+import { CopyableText } from "../../ui/React/CopyableText";
 import { dialogBoxCreate } from "../../ui/React/DialogBox";
 import { Money } from "../../ui/React/Money";
 import { Player } from "@player";
@@ -31,7 +32,73 @@ import { PurchaseServerModal } from "./PurchaseServerModal";
 import { formatMoney, formatRam } from "../../ui/formatNumber";
 import { Box } from "@mui/material";
 import { useCycleRerender } from "../../ui/React/hooks";
+import { Page, Router } from "../../ui/Router";
+import { isLegacyScript } from "../../Paths/ScriptFilePath";
 import { isPowerOfTwo } from "../../utils/helpers/isPowerOfTwo";
+
+interface IdleDeployGuidance {
+  command: string | null;
+  note: string;
+}
+
+function quoteTerminalToken(token: string): string {
+  return /[\s;"']/.test(token) ? JSON.stringify(token) : token;
+}
+
+interface HomeScriptCandidate {
+  filename: string;
+  ram: number;
+}
+
+function getSortedHomeScriptCandidates(home: BaseServer): HomeScriptCandidate[] {
+  const candidates: HomeScriptCandidate[] = [];
+  for (const script of home.scripts.values()) {
+    if (isLegacyScript(script.filename)) continue;
+    const ram = script.getRamUsage(home.scripts);
+    if (ram !== null && Number.isFinite(ram) && ram > 0) {
+      candidates.push({ filename: script.filename, ram });
+    }
+  }
+  candidates.sort((a, b) => {
+    if (a.filename === "n00dles.js" && b.filename !== "n00dles.js") return -1;
+    if (b.filename === "n00dles.js" && a.filename !== "n00dles.js") return 1;
+    return a.filename.localeCompare(b.filename);
+  });
+  return candidates;
+}
+
+function isIdleCloudServer(server: BaseServer): boolean {
+  return Number.isFinite(server.ramUsed) && server.ramUsed === 0 && Number.isFinite(server.maxRam) && server.maxRam > 0;
+}
+
+function buildIdleDeployGuidance(server: BaseServer, candidates: readonly HomeScriptCandidate[]): IdleDeployGuidance {
+  const safeHost = quoteTerminalToken(server.hostname);
+
+  if (candidates.length === 0) {
+    return {
+      command: `home; scp <script.js> ${safeHost}; connect ${safeHost}; run <script.js> -t <threads>`,
+      note: "Deploy from Terminal (click to copy):",
+    };
+  }
+
+  const fitting = candidates.find((entry) => entry.ram <= server.maxRam + 1e-9);
+  if (fitting) {
+    const safeFile = quoteTerminalToken(fitting.filename);
+    const threads = Math.max(1, Math.floor((server.maxRam + 1e-9) / fitting.ram));
+    return {
+      command: `home; scp ${safeFile} ${safeHost}; connect ${safeHost}; run ${safeFile} -t ${threads}`,
+      note: `Deploy (${formatRam(fitting.ram)}/thread, click to copy):`,
+    };
+  }
+
+  const smallest = candidates.reduce((best, entry) => (entry.ram < best.ram ? entry : best), candidates[0]);
+  return {
+    command: null,
+    note: `No script on 'home' fits in ${formatRam(server.maxRam)} yet (smallest is ${smallest.filename} at ${formatRam(
+      smallest.ram,
+    )}). Upgrade RAM or write a smaller script.`,
+  };
+}
 
 function formatDeficitNote(cost: number): string {
   const deficit = cost - Player.money;
@@ -111,6 +178,8 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
     0,
   );
   const vendorMaxRam = Math.min(props.loc.techVendorMaxRam, maxCloudRam);
+  const hasIdleCloudServer = ownedServerObjs.some(isIdleCloudServer);
+  const homeScriptCandidates = hasIdleCloudServer ? getSortedHomeScriptCandidates(homeComputer) : [];
 
   return (
     <Box sx={{ pr: { md: "180px" } }}>
@@ -147,10 +216,17 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
       )}
       {ownedServerObjs.length > 0 && (
         <Paper sx={{ p: 1.25, mt: 1.5, maxWidth: "75ch" }}>
-          <Typography variant="subtitle1" color="primary">
-            Your Cloud Servers ({ownedServers} / {serverLimit} · {formatRam(totalUsedRam)} / {formatRam(totalMaxRam)}{" "}
-            RAM used)
-          </Typography>
+          <Box
+            sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}
+          >
+            <Typography variant="subtitle1" color="primary">
+              Your Cloud Servers ({ownedServers} / {serverLimit} · {formatRam(totalUsedRam)} / {formatRam(totalMaxRam)}{" "}
+              RAM used)
+            </Typography>
+            <Button size="small" onClick={() => Router.toPage(Page.Terminal)}>
+              Terminal
+            </Button>
+          </Box>
           <Typography variant="body2" color="secondary" sx={{ mb: 1 }}>
             Upgrading in-place only pays the RAM cost difference and keeps running scripts intact.
           </Typography>
@@ -220,21 +296,40 @@ export function TechVendorLocation(props: { loc: Location }): React.ReactElement
                 }
               }
 
+              const isIdle = isIdleCloudServer(server);
+              const idleGuidance = isIdle ? buildIdleDeployGuidance(server, homeScriptCandidates) : null;
+
               return (
-                <Box
-                  key={server.hostname}
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: 1,
-                  }}
-                >
-                  <Typography variant="body2">
-                    <b>{server.hostname}</b> — {formatRam(server.ramUsed)} / {formatRam(server.maxRam)}
-                  </Typography>
-                  {actionNode}
+                <Box key={server.hostname} sx={{ display: "grid", gap: 0.35 }}>
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 1,
+                    }}
+                  >
+                    <Typography variant="body2">
+                      <b>{server.hostname}</b> — {formatRam(server.ramUsed)} / {formatRam(server.maxRam)}
+                      {isIdle && (
+                        <Box component="span" sx={{ color: "warning.main", ml: 0.75 }}>
+                          · Idle
+                        </Box>
+                      )}
+                    </Typography>
+                    {actionNode}
+                  </Box>
+                  {idleGuidance && (
+                    <Box sx={{ pl: 1.25, borderLeft: "2px solid", borderColor: "secondary.main" }}>
+                      <Typography variant="caption" color="secondary" sx={{ display: "block" }}>
+                        {idleGuidance.note}
+                      </Typography>
+                      {idleGuidance.command && (
+                        <CopyableText value={idleGuidance.command} variant="body2" color="primary" />
+                      )}
+                    </Box>
+                  )}
                 </Box>
               );
             })}

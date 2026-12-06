@@ -182,7 +182,7 @@ export function purchaseServer(hostname: string, ram: number): void {
       `Run a script on it from Terminal:\n` +
       `  scp <script.js> ${newServ.hostname}\n` +
       `  connect ${newServ.hostname}\n` +
-      `  run <script.js>`,
+      `  run <script.js> -t <threads>  (check RAM with 'mem <script.js>')`,
   );
 }
 
