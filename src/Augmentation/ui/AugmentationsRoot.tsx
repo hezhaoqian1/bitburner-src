@@ -33,6 +33,7 @@ import { useRerender } from "../../ui/React/hooks";
 import { Page, Router } from "../../ui/Router";
 import { GameCycleEvents } from "../../GameCycleEvents";
 import { Factions } from "../../Faction/Factions";
+import { knowAboutBitverse } from "../../BitNode/BitNodeUtils";
 
 function buildAugmentationsUiSignature(installedSig: string, installOpen: boolean): string {
   let queuedSig = "";
@@ -292,6 +293,7 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
     (Player.factions.length > 0 ||
       Player.factionInvitations.length > 0 ||
       Player.factionRumors.size > 0 ||
+      knowAboutBitverse() ||
       Object.values(Factions).some((entry) => Number.isFinite(entry.favor) && entry.favor > 0));
 
   return (

@@ -61,6 +61,7 @@ import { useRerender } from "../../ui/React/hooks";
 import { GameCycleEvents } from "../../GameCycleEvents";
 import { playerHasDiscoveredGo } from "../../Go/effects/effect";
 import { knowAboutBitverse } from "../../BitNode/BitNodeUtils";
+import { getTotalOwnedSourceFileLevels } from "../../BitNode/bitnodeGuidance";
 import {
   convertKeyboardEventToKeyCombination,
   determineKeyBindingTypes,
@@ -231,6 +232,7 @@ function computeSidebarState(currentPage: Page): SidebarState {
     Player.augmentations.length > 0 ||
     Player.queuedAugmentations.length > 0 ||
     knowAboutBitverse() ||
+    getTotalOwnedSourceFileLevels(Player.sourceFiles) > 0 ||
     Player.exploits.length > 0;
 
   const canOpenSleeves = Player.sleeves.length > 0;

@@ -1,7 +1,8 @@
 import Typography from "@mui/material/Typography";
 import { Literatures } from "./Literatures";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
-import { LiteratureName } from "@enums";
+import { FactionDiscovery, LiteratureName } from "@enums";
+import { Factions } from "../Faction/Factions";
 import { Player } from "@player";
 import React from "react";
 
@@ -12,9 +13,15 @@ export function showLiterature(fn: LiteratureName): void {
   }
   let newRumorCount = 0;
   for (const factionName of litObj.factionRumors) {
+    const faction = Factions[factionName];
+    const canAppearAsNewRumor =
+      faction !== undefined &&
+      faction.discovery !== FactionDiscovery.known &&
+      !faction.isMember &&
+      !faction.alreadyInvited;
     const beforeSize = Player.factionRumors.size;
     Player.receiveRumor(factionName);
-    if (Player.factionRumors.size > beforeSize) {
+    if (canAppearAsNewRumor && Player.factionRumors.size > beforeSize) {
       newRumorCount++;
     }
   }

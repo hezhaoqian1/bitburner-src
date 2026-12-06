@@ -63,7 +63,7 @@ export function getActiveBitNodeOptionLabels(
 ): string[] {
   const labels: string[] = [];
   if (bitNodeOptions.restrictHomePCUpgrade) {
-    labels.push("Home RAM capped at 128GB");
+    labels.push("Home PC capped at 128GB RAM / 1 core");
   }
   if (bitNodeOptions.disableGang) {
     labels.push("Gangs disabled");
@@ -126,7 +126,7 @@ export function getSourceFileActiveSummary(
       const pct = calcDiminishingPct(16, safeActive);
       const hacknetCostPct = ((1 - 1 / (1 + pct / 100)) * 100).toFixed(1);
       activeLines.push(`+${formatCleanPct(pct)}% to all player multipliers (~-${hacknetCostPct}% Hacknet costs)`);
-      activeLines.push("Start new BitNodes with 32GB 'home' RAM (128GB if SF-9.2+ is active)");
+      activeLines.push("Start new BitNodes with 32GB 'home' RAM");
       break;
     }
     case 2: {
