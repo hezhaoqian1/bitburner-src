@@ -40,6 +40,8 @@ export interface APIBreakInfo {
   /** The API functions impacted by the API break */
   brokenAPIs: {
     name: string;
+    /** Optional custom line detector when word-bounded `name` fallback would false-positive on valid v3 syntax. */
+    detector?: (line: string) => boolean;
     migration?: {
       /** We may need to use a custom search value instead of name */
       searchValue: string | RegExp;
@@ -85,30 +87,40 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function compileBrokenAPI(brokenFunction: BrokenAPI): CompiledBrokenAPI {
-  if (brokenFunction.migration) {
-    const { searchValue } = brokenFunction.migration;
-    return {
-      brokenFunction,
-      matches:
-        typeof searchValue === "string"
-          ? (line: string) => line.includes(searchValue)
-          : (line: string) => line.search(searchValue) !== -1,
-    };
-  }
-  const { name } = brokenFunction;
-  if (!IDENTIFIER_PATH_REGEX.test(name)) {
-    return {
-      brokenFunction,
-      matches: (line: string) => line.includes(name),
-    };
+function buildNameMatcher(name: string): (line: string) => boolean {
+  if (!IDENTIFIER_PATH_REGEX.test(name) && !/^\w/.test(name) && !/\w$/.test(name)) {
+    return (line: string) => line.includes(name);
   }
   const leadingBoundary = /^\w/.test(name) ? "\\b" : "";
   const trailingBoundary = /\w$/.test(name) ? "\\b" : "";
   const regex = new RegExp(`${leadingBoundary}${escapeRegExp(name)}${trailingBoundary}`);
+  return (line: string) => regex.test(line);
+}
+
+function compileBrokenAPI(brokenFunction: BrokenAPI): CompiledBrokenAPI {
+  if (brokenFunction.detector) {
+    return {
+      brokenFunction,
+      matches: brokenFunction.detector,
+    };
+  }
+  const matchesName = buildNameMatcher(brokenFunction.name);
+  if (brokenFunction.migration) {
+    const { searchValue } = brokenFunction.migration;
+    const matchesSearch =
+      typeof searchValue === "string"
+        ? (line: string) => line.includes(searchValue)
+        : (line: string) => line.search(searchValue) !== -1;
+    // Retain word-bounded `name` fallback so unmigratable forms (e.g. function refs or optional calls) are
+    // flagged as manual-review matches instead of silently dropped.
+    return {
+      brokenFunction,
+      matches: (line: string) => matchesSearch(line) || matchesName(line),
+    };
+  }
   return {
     brokenFunction,
-    matches: (line: string) => regex.test(line),
+    matches: matchesName,
   };
 }
 
@@ -144,6 +156,9 @@ function detectImpactAndMigrateLines(script: Script, compiledAPIs: CompiledBroke
         lines[i] = updatedLine;
         lineModified = true;
         modified = true;
+        if (matches(updatedLine)) {
+          lineHasUnmigratedMatch = true;
+        }
       } else {
         lineHasUnmigratedMatch = true;
       }

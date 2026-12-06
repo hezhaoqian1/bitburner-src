@@ -48,8 +48,350 @@ export function convertV2GangEquipmentNames(name: RenamedV2GangEquipmentName): G
   throw new Error(`Invalid RenamedV2GangEquipmentName: ${name}`);
 }
 
-const CREATE_DUMMY_CONTRACT_SINGLE_ARG_REGEX =
-  /(?<!\bfunction(?:\s*\*|\s)+)\bcreateDummyContract\(\s*([^,()\s][^,()]*?)\s*\)(?!\s*\{)/g;
+const CREATE_DUMMY_CONTRACT_NAME = "createDummyContract";
+const DECLARATION_PREFIX_KEYWORDS = new Set([
+  "function",
+  "abstract",
+  "declare",
+  "public",
+  "private",
+  "protected",
+  "readonly",
+  "override",
+  "static",
+  "async",
+  "get",
+  "set",
+]);
+const TS_PARAMETER_ANNOTATION_REGEX =
+  /^(?:(?:public|private|protected|readonly)\s+)?(?:\.\.\.)?[A-Za-z_$][A-Za-z0-9_$]*\s*\??\s*:/;
+
+function isIdentChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[A-Za-z0-9_$]/.test(ch);
+}
+
+/** Skips spaces, tabs, and inline block comments forward from `index`. */
+function skipForwardTrivia(line: string, index: number): number {
+  let i = index;
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      ++i;
+      continue;
+    }
+    if (ch === "/" && line[i + 1] === "*") {
+      const end = line.indexOf("*/", i + 2);
+      if (end === -1) {
+        return line.length;
+      }
+      i = end + 2;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+/** Skips spaces, tabs, and inline block comments backward ending before `index`, returning index right after preceding token. */
+function skipBackwardTrivia(line: string, index: number): number {
+  let i = index;
+  while (i > 0) {
+    const ch = line[i - 1];
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      --i;
+      continue;
+    }
+    if (i >= 2 && line[i - 2] === "*" && line[i - 1] === "/") {
+      const start = line.lastIndexOf("/*", i - 2);
+      if (start === -1) {
+        return 0;
+      }
+      i = start;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+/** Checks whether `targetIndex` sits inside the true-branch of an enclosing ternary (`cond ? ... : alt`) on `line`. */
+function hasEnclosingTernaryQuestionMark(line: string, targetIndex: number): boolean {
+  const questionStack = [0];
+  let quote: "'" | '"' | "`" | null = null;
+  let inBlockComment = false;
+  for (let i = 0; i < targetIndex; ++i) {
+    const ch = line[i];
+    if (inBlockComment) {
+      if (ch === "*" && line[i + 1] === "/") {
+        inBlockComment = false;
+        ++i;
+      }
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === "\\") {
+        ++i;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "/" && line[i + 1] === "/") {
+      break;
+    }
+    if (ch === "/" && line[i + 1] === "*") {
+      inBlockComment = true;
+      ++i;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(" || ch === "[" || ch === "{") {
+      questionStack.push(0);
+    } else if (ch === ")" || ch === "]" || ch === "}") {
+      if (questionStack.length > 1) {
+        questionStack.pop();
+      }
+    } else if (ch === ";") {
+      questionStack[questionStack.length - 1] = 0;
+    } else if (ch === "?") {
+      const next = line[i + 1];
+      if (next === "." || next === "?") {
+        ++i;
+      } else {
+        questionStack[questionStack.length - 1]++;
+      }
+    } else if (ch === ":") {
+      if (questionStack[questionStack.length - 1] > 0) {
+        questionStack[questionStack.length - 1]--;
+      }
+    }
+  }
+  return questionStack[questionStack.length - 1] > 0;
+}
+
+/**
+ * Balanced-paren, string/comment-aware scanner for `createDummyContract(...)` calls on a single line.
+ * - Auto-migrates genuine single-argument calls (including nested parens, strings with commas/parens, ternaries).
+ * - Flags unclosed multiline `createDummyContract(` calls (with 0 top-level commas) as unmigrated manual matches.
+ * - Leaves 0-arg calls, >=2-arg calls, comments/strings, JS function/method declarations (including block comments
+ *   before `{`), and TypeScript method/interface/abstract declarations untouched and unflagged.
+ */
+function scanCreateDummyContractLine(line: string): { updatedLine: string; hasMatch: boolean } {
+  if (!line.includes(CREATE_DUMMY_CONTRACT_NAME)) {
+    return { updatedLine: line, hasMatch: false };
+  }
+  const insertions: number[] = [];
+  let hasMatch = false;
+  let quote: "'" | '"' | "`" | null = null;
+  let inBlockComment = false;
+
+  for (let i = 0; i < line.length; ++i) {
+    const ch = line[i];
+    if (inBlockComment) {
+      if (ch === "*" && line[i + 1] === "/") {
+        inBlockComment = false;
+        ++i;
+      }
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === "\\") {
+        ++i;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "/" && line[i + 1] === "/") {
+      break;
+    }
+    if (ch === "/" && line[i + 1] === "*") {
+      inBlockComment = true;
+      ++i;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      continue;
+    }
+
+    if (
+      !line.startsWith(CREATE_DUMMY_CONTRACT_NAME, i) ||
+      isIdentChar(line[i - 1]) ||
+      isIdentChar(line[i + CREATE_DUMMY_CONTRACT_NAME.length])
+    ) {
+      continue;
+    }
+
+    const identStart = i;
+    const identEnd = i + CREATE_DUMMY_CONTRACT_NAME.length;
+    const openParenIdx = skipForwardTrivia(line, identEnd);
+    if (line[openParenIdx] !== "(") {
+      i = identEnd - 1;
+      continue;
+    }
+
+    // Check preceding token to skip function / generator / TS modifier declarations
+    const prevEnd = skipBackwardTrivia(line, identStart);
+    const isMemberAccess = prevEnd > 0 && line[prevEnd - 1] === ".";
+    if (!isMemberAccess && prevEnd > 0) {
+      if (line[prevEnd - 1] === "*") {
+        const beforeStar = skipBackwardTrivia(line, prevEnd - 1);
+        let starWordStart = beforeStar;
+        while (starWordStart > 0 && isIdentChar(line[starWordStart - 1])) {
+          --starWordStart;
+        }
+        const wordBeforeStar = line.slice(starWordStart, beforeStar);
+        if (
+          beforeStar === 0 ||
+          line[beforeStar - 1] === "{" ||
+          line[beforeStar - 1] === ";" ||
+          DECLARATION_PREFIX_KEYWORDS.has(wordBeforeStar)
+        ) {
+          i = openParenIdx;
+          continue;
+        }
+      }
+      let wordStart = prevEnd;
+      while (wordStart > 0 && isIdentChar(line[wordStart - 1])) {
+        --wordStart;
+      }
+      const prevWord = line.slice(wordStart, prevEnd);
+      if (DECLARATION_PREFIX_KEYWORDS.has(prevWord)) {
+        i = openParenIdx;
+        continue;
+      }
+    }
+
+    // Scan balanced parentheses for arguments on this line
+    let parenDepth = 1;
+    let bracketDepth = 0;
+    let braceDepth = 0;
+    let argQuote: "'" | '"' | "`" | null = null;
+    let argBlockComment = false;
+    let topLevelCommaCount = 0;
+    let topLevelColonCount = 0;
+    let hasNonTriviaInside = false;
+    let closeParenIdx = -1;
+
+    for (let j = openParenIdx + 1; j < line.length; ++j) {
+      const c = line[j];
+      if (argBlockComment) {
+        if (c === "*" && line[j + 1] === "/") {
+          argBlockComment = false;
+          ++j;
+        }
+        continue;
+      }
+      if (argQuote !== null) {
+        if (c === "\\") {
+          ++j;
+        } else if (c === argQuote) {
+          argQuote = null;
+        }
+        continue;
+      }
+      if (c === "/" && line[j + 1] === "/") {
+        break;
+      }
+      if (c === "/" && line[j + 1] === "*") {
+        argBlockComment = true;
+        ++j;
+        continue;
+      }
+      if (c === "'" || c === '"' || c === "`") {
+        hasNonTriviaInside = true;
+        argQuote = c;
+        continue;
+      }
+      if (c === "(") {
+        hasNonTriviaInside = true;
+        ++parenDepth;
+      } else if (c === ")") {
+        --parenDepth;
+        if (parenDepth === 0) {
+          closeParenIdx = j;
+          break;
+        }
+      } else if (c === "[") {
+        hasNonTriviaInside = true;
+        ++bracketDepth;
+      } else if (c === "]") {
+        if (bracketDepth > 0) --bracketDepth;
+      } else if (c === "{") {
+        hasNonTriviaInside = true;
+        ++braceDepth;
+      } else if (c === "}") {
+        if (braceDepth > 0) --braceDepth;
+      } else if (c === "," && parenDepth === 1 && bracketDepth === 0 && braceDepth === 0) {
+        ++topLevelCommaCount;
+      } else if (c === ":" && parenDepth === 1 && bracketDepth === 0 && braceDepth === 0) {
+        ++topLevelColonCount;
+        hasNonTriviaInside = true;
+      } else if (c !== " " && c !== "\t" && c !== "\r") {
+        hasNonTriviaInside = true;
+      }
+    }
+
+    if (closeParenIdx === -1) {
+      // Unclosed multiline call: flag for manual review unless a 2nd argument is already visible on this line.
+      if (topLevelCommaCount === 0) {
+        hasMatch = true;
+      }
+      break;
+    }
+
+    i = closeParenIdx;
+
+    if (!hasNonTriviaInside || topLevelCommaCount >= 1) {
+      continue;
+    }
+
+    const argSlice = line.slice(openParenIdx + 1, closeParenIdx).trim();
+    if (topLevelColonCount >= 1 && TS_PARAMETER_ANNOTATION_REGEX.test(argSlice)) {
+      continue;
+    }
+
+    const afterCloseIdx = skipForwardTrivia(line, closeParenIdx + 1);
+    const nextChar = line[afterCloseIdx];
+    if (nextChar === "{") {
+      continue;
+    }
+    if (nextChar === ":" && !isMemberAccess && !hasEnclosingTernaryQuestionMark(line, identStart)) {
+      continue;
+    }
+
+    hasMatch = true;
+    let insertPos = closeParenIdx;
+    while (insertPos > openParenIdx + 1 && (line[insertPos - 1] === " " || line[insertPos - 1] === "\t")) {
+      --insertPos;
+    }
+    insertions.push(insertPos);
+  }
+
+  if (insertions.length === 0) {
+    return { updatedLine: line, hasMatch };
+  }
+  let updatedLine = "";
+  let cursor = 0;
+  for (const pos of insertions) {
+    updatedLine += line.slice(cursor, pos) + ', "home"';
+    cursor = pos;
+  }
+  updatedLine += line.slice(cursor);
+  return { updatedLine, hasMatch };
+}
+
+function detectCreateDummyContractUsage(line: string): boolean {
+  return scanCreateDummyContractLine(line).hasMatch;
+}
+
+function migrateCreateDummyContractLine(line: string): string {
+  return scanCreateDummyContractLine(line).updatedLine;
+}
 
 export const breakingChanges300: VersionBreakingChange = {
   additionalText: "For more information, please check https://github.com/bitburner-official/bitburner-src/issues/2148.",
@@ -80,7 +422,7 @@ export const breakingChanges300: VersionBreakingChange = {
         {
           name: "ns.getTimeSinceLastAug",
           migration: {
-            searchValue: /\bns\.getTimeSinceLastAug\(\)/g,
+            searchValue: /\bns\.getTimeSinceLastAug\(\s*\)/g,
             replaceValue: "(Date.now() - ns.getResetInfo().lastAugReset)",
           },
         },
@@ -538,10 +880,10 @@ export const breakingChanges300: VersionBreakingChange = {
       brokenAPIs: [
         {
           name: "createDummyContract",
+          detector: detectCreateDummyContractUsage,
           migration: {
-            searchValue: CREATE_DUMMY_CONTRACT_SINGLE_ARG_REGEX,
-            migrator: (line: string) =>
-              line.replace(CREATE_DUMMY_CONTRACT_SINGLE_ARG_REGEX, 'createDummyContract($1, "home")'),
+            searchValue: /\bcreateDummyContract\b/g,
+            migrator: migrateCreateDummyContractLine,
           },
         },
       ],
@@ -675,6 +1017,7 @@ export const breakingChanges300: VersionBreakingChange = {
       brokenAPIs: [
         {
           name: "ns.singularity.getCurrentWork",
+          detector: (line: string) => /\bcompletion\b/.test(line),
           migration: {
             searchValue: /\bcompletion\b/g,
             /**
