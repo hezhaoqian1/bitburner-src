@@ -23,12 +23,14 @@ import { AugmentationName } from "@enums";
 import { Augmentations } from "../Augmentations";
 import { getAffordableNfgBeforeReset, getInstallFavorPreview } from "../augmentationPlanning";
 import { CONSTANTS } from "../../Constants";
-import { formatFavor, formatNumberNoSuffix } from "../../ui/formatNumber";
+import { ServerConstants } from "../../Server/data/Constants";
+import { formatFavor, formatNumberNoSuffix, formatRam } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import { Info } from "@mui/icons-material";
 import { Link } from "@mui/material";
 import { AlertEvents } from "../../ui/React/AlertManager";
 import { useRerender } from "../../ui/React/hooks";
+import { Page, Router } from "../../ui/Router";
 import { GameCycleEvents } from "../../GameCycleEvents";
 import { Factions } from "../../Faction/Factions";
 
@@ -53,10 +55,12 @@ function buildAugmentationsUiSignature(installedSig: string, installOpen: boolea
     `${installedSig}|q:${queuedSig}|ent:${Player.entropy}|bonus:${canGetBonus() ? 1 : 0}|` +
     `ord:${Settings.OwnedAugmentationsOrder}|sup:${Settings.SuppressBuyAugmentationConfirmation ? 1 : 0}|` +
     `sf:${sfSig}|exp:${Player.exploits.join(",")}|bn:${Player.bitNodeN}|` +
-    `bb:${Player.canAccessBladeburner() ? 1 : 0}|fac:${Player.factions.length}|m:${multsSig}`;
+    `bb:${Player.canAccessBladeburner() ? 1 : 0}|fac:${Player.factions.length}|` +
+    `finv:${Player.factionInvitations.length}|frum:${Player.factionRumors.size}|m:${multsSig}`;
 
   if (installOpen) {
-    sig += `|money:${Player.money}`;
+    const home = Player.getHomeComputer();
+    sig += `|money:${Player.money}|hram:${home.maxRam}|rhram:${Player.bitNodeOptions.restrictHomePCUpgrade ? 1 : 0}`;
     for (let i = 0; i < Player.factions.length; ++i) {
       const facName = Player.factions[i];
       const fac = Factions[facName];
@@ -220,6 +224,76 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
   const extraFavorPreviewCount = Math.max(0, favorPreview.length - visibleFavorPreview.length);
   const affordableNfg = installOpen ? getAffordableNfgBeforeReset(Player) : null;
 
+  // Hard cap: display at most 2 prioritized pre-reset tips in the install modal to avoid overwhelming players.
+  const installModalTips: React.ReactElement[] = [];
+  if (installOpen) {
+    if (affordableNfg) {
+      installModalTips.push(
+        <Typography key="nfg" data-testid="install-modal-tip" variant="body2" sx={{ color: "warning.main", mb: 1 }}>
+          {Number.isFinite(Player.money) && Player.money > 0 ? (
+            <>
+              Tip: You still have <Money money={Player.money} /> unspent — you can buy NeuroFlux Governor - Level{" "}
+              {affordableNfg.nextLevel} from {affordableNfg.factionName} before cash resets.
+            </>
+          ) : (
+            <>
+              Tip: You can buy NeuroFlux Governor - Level {affordableNfg.nextLevel} from {affordableNfg.factionName}{" "}
+              before cash resets.
+            </>
+          )}
+        </Typography>,
+      );
+    }
+
+    if (installModalTips.length < 2 && Number.isFinite(Player.money) && Player.money > 0) {
+      const home = Player.getHomeComputer();
+      const maxAllowedRam = Player.bitNodeOptions.restrictHomePCUpgrade ? 128 : ServerConstants.HomeComputerMaxRam;
+      if (Number.isFinite(home.maxRam) && home.maxRam > 0 && home.maxRam < maxAllowedRam) {
+        const ramCost = Player.getUpgradeHomeRamCost();
+        if (Number.isFinite(ramCost) && ramCost > 0 && Player.canAfford(ramCost)) {
+          installModalTips.push(
+            <Typography
+              key="home-ram"
+              data-testid="install-modal-tip"
+              variant="body2"
+              sx={{ color: "warning.main", mb: 1 }}
+            >
+              Tip: You can afford a permanent &apos;home&apos; RAM upgrade ({formatRam(home.maxRam)} -&gt;{" "}
+              {formatRam(home.maxRam * 2)} for <Money money={ramCost} />) at a Tech Vendor before cash resets.
+            </Typography>,
+          );
+        }
+      }
+    }
+
+    const isFirstResetSingleAug =
+      Player.bitNodeN === 1 &&
+      Player.sourceFiles.size === 0 &&
+      Player.augmentations.length === 0 &&
+      queuedValidCount === 1;
+    if (installModalTips.length < 2 && isFirstResetSingleAug) {
+      installModalTips.push(
+        <Typography
+          key="first-reset-batch"
+          data-testid="install-modal-tip"
+          variant="body2"
+          color="secondary"
+          sx={{ mb: 1 }}
+        >
+          First reset tip: Installing 1 Augmentation works, though batching 2–4 Augmentations together (buying most
+          expensive first) makes your next run faster.
+        </Typography>,
+      );
+    }
+  }
+
+  const canNavigateToFactions =
+    queuedCount === 0 &&
+    (Player.factions.length > 0 ||
+      Player.factionInvitations.length > 0 ||
+      Player.factionRumors.size > 0 ||
+      Object.values(Factions).some((entry) => Number.isFinite(entry.favor) && entry.favor > 0));
+
   return (
     <Container disableGutters maxWidth="lg" sx={{ mx: 0, pr: { md: "180px" } }}>
       <Typography variant="h4">Augmentations</Typography>
@@ -303,40 +377,53 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
                     )}
                   </Box>
                 )}
-                {affordableNfg && (
-                  <Typography variant="body2" sx={{ color: "warning.main", mb: 1.25 }}>
-                    {Number.isFinite(Player.money) && Player.money > 0 ? (
-                      <>
-                        Tip: You still have <Money money={Player.money} /> unspent — you can buy NeuroFlux Governor -
-                        Level {affordableNfg.nextLevel} from {affordableNfg.factionName} before cash resets.
-                      </>
-                    ) : (
-                      <>
-                        Tip: You can buy NeuroFlux Governor - Level {affordableNfg.nextLevel} from{" "}
-                        {affordableNfg.factionName} before cash resets.
-                      </>
-                    )}
+                {installModalTips}
+                <Box
+                  sx={{
+                    pl: 1.5,
+                    borderLeft: "2px solid",
+                    borderColor: "success.main",
+                    mb: 1.25,
+                  }}
+                >
+                  <Typography variant="body2" sx={{ color: "success.main", fontWeight: 700, mb: 0.25 }}>
+                    You will keep (permanent):
                   </Typography>
-                )}
-                Installing will reset:
-                <br />
-                <br />- money
-                <br />- skill / experience
-                <br />- every server except home (and programs besides NUKE.exe)
-                <br />- factions and reputation
-                <br />- current work activity
-                <br />
-                <br />
-                You will keep:
-                <br />
-                <br />- All installed Augmentations (permanently active)
-                <br />- Faction Favor converted from your reputation (speeds up next run)
-                <br />- All scripts on home
-                <br />- home RAM and cores
-                <br />
-                <br />
-                Resetting to install Augmentations is the core progression loop — each cycle makes you permanently
-                stronger. It is recommended to install several Augmentations at once.
+                  <Typography variant="body2">- All installed Augmentations (permanently active)</Typography>
+                  <Typography variant="body2">
+                    - Faction Favor converted from your reputation (speeds up next run)
+                  </Typography>
+                  <Typography variant="body2">- All scripts on &apos;home&apos;</Typography>
+                  <Typography variant="body2">- &apos;home&apos; RAM and CPU cores</Typography>
+                </Box>
+                <Box
+                  sx={{
+                    pl: 1.5,
+                    borderLeft: "2px solid",
+                    borderColor: "secondary.main",
+                    mb: 1.25,
+                  }}
+                >
+                  <Typography variant="body2" color="secondary" sx={{ fontWeight: 700, mb: 0.25 }}>
+                    Resets for the new run:
+                  </Typography>
+                  <Typography variant="body2" color="secondary">
+                    - Money and stocks
+                  </Typography>
+                  <Typography variant="body2" color="secondary">
+                    - Skills and experience
+                  </Typography>
+                  <Typography variant="body2" color="secondary">
+                    - Every server except home (Cloud servers, TOR router, Hacknet, and programs besides NUKE.exe)
+                  </Typography>
+                  <Typography variant="body2" color="secondary">
+                    - Factions, reputation, and current work activity
+                  </Typography>
+                </Box>
+                <Typography variant="body2" color="secondary">
+                  Starting a new run to install Augmentations is the core progression loop — each cycle makes you
+                  permanently stronger and faster to rebuild.
+                </Typography>
               </Box>
             }
           />
@@ -380,6 +467,17 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
         ) : (
           <Paper sx={{ p: 1 }}>
             <Typography>No Augmentations have been purchased yet</Typography>
+            {canNavigateToFactions && (
+              <Box sx={{ mt: 0.75 }}>
+                <Typography variant="body2" color="secondary">
+                  Open Factions to work for Reputation and buy Augmentations (most expensive first), then return here to
+                  install them together.
+                </Typography>
+                <Button size="small" sx={{ mt: 0.75 }} onClick={() => Router.toPage(Page.Factions)}>
+                  Go to Factions
+                </Button>
+              </Box>
+            )}
           </Paper>
         )}
       </Box>
