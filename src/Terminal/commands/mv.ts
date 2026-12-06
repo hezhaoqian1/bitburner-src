@@ -1,12 +1,14 @@
 import { Terminal } from "../../Terminal";
+import { Player } from "@player";
 import { BaseServer } from "../../Server/BaseServer";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
+import { combinePath, getFilenameOnly } from "../../Paths/FilePath";
 import { hasScriptExtension } from "../../Paths/ScriptFilePath";
 import { hasTextExtension } from "../../Paths/TextFilePath";
 
 export function mv(args: (string | number | boolean)[], server: BaseServer): undefined {
-  if (args.length !== 2) {
+  if (args.length !== 2 || typeof args[0] === "boolean" || typeof args[1] === "boolean") {
     Terminal.error(`Incorrect number of arguments. Usage: mv [src] [dest]`);
     return;
   }
@@ -23,7 +25,16 @@ export function mv(args: (string | number | boolean)[], server: BaseServer): und
   const sourcePath = Terminal.getFilepath(source);
   if (!sourcePath) return Terminal.error(`Invalid source filename: ${source}`);
   const destinationPath = Terminal.getFilepath(destination);
-  if (!destinationPath) return Terminal.error(`Invalid destination filename: ${destinationPath}`);
+  if (!destinationPath) {
+    const destDir = Terminal.getDirectory(destination);
+    if (destDir !== null) {
+      const suggestedDest = combinePath(destDir, getFilenameOnly(sourcePath));
+      return Terminal.error(
+        `Invalid destination filename: ${destination}. Note: 'mv' requires a full destination filename with extension, e.g. 'mv ${sourcePath} ${suggestedDest}'.`,
+      );
+    }
+    return Terminal.error(`Invalid destination filename: ${destination}`);
+  }
 
   if (
     (!hasScriptExtension(sourcePath) && !hasTextExtension(sourcePath)) ||
@@ -34,7 +45,18 @@ export function mv(args: (string | number | boolean)[], server: BaseServer): und
 
   // Allow content to be moved between scripts and textfiles, no need to limit this.
   const sourceContentFile = server.getContentFile(sourcePath);
-  if (!sourceContentFile) return Terminal.error(`Source file ${sourcePath} does not exist`);
+  if (!sourceContentFile) {
+    const homeHint =
+      server.hostname !== SpecialServers.Home && Player.getHomeComputer().getContentFile(sourcePath) !== null
+        ? ` It exists on 'home' — run 'home' first, then 'mv ${sourcePath} ${destinationPath}'.`
+        : ` Run 'ls' to check files on '${server.hostname}'.`;
+    return Terminal.error(`Source file ${sourcePath} does not exist.${homeHint}`);
+  }
+
+  if (sourcePath === destinationPath) {
+    Terminal.print(`No changes made: '${sourcePath}' is already at '${destinationPath}'.`);
+    return;
+  }
 
   if (!sourceContentFile.deleteFromServer(server)) {
     return Terminal.error(

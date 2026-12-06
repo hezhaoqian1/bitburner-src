@@ -1,4 +1,5 @@
 import { Terminal } from "../../Terminal";
+import { Player } from "@player";
 import { BaseServer } from "../../Server/BaseServer";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
@@ -7,7 +8,7 @@ import { hasTextExtension } from "../../Paths/TextFilePath";
 import { hasScriptExtension } from "../../Paths/ScriptFilePath";
 
 export function cp(args: (string | number | boolean)[], server: BaseServer): undefined {
-  if (args.length !== 2) {
+  if (args.length !== 2 || typeof args[0] === "boolean" || typeof args[1] === "boolean") {
     return Terminal.error("Incorrect usage of cp command. Usage: cp [source filename] [destination]");
   }
   if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
@@ -25,7 +26,13 @@ export function cp(args: (string | number | boolean)[], server: BaseServer): und
     return Terminal.error("cp: Can only be performed on script and text files");
   }
   const source = server.getContentFile(sourceFilePath);
-  if (!source) return Terminal.error(`File not found: ${sourceFilePath}`);
+  if (!source) {
+    const homeHint =
+      server.hostname !== SpecialServers.Home && Player.getHomeComputer().getContentFile(sourceFilePath) !== null
+        ? ` It exists on 'home' — run 'home' first, then 'cp ${sourceFilePath} ${String(args[1])}'.`
+        : ` Run 'ls' to check files on '${server.hostname}'.`;
+    return Terminal.error(`File not found: ${sourceFilePath}.${homeHint}`);
+  }
 
   // Determine the destination file path.
   const destinationInput = String(args[1]);
@@ -33,11 +40,17 @@ export function cp(args: (string | number | boolean)[], server: BaseServer): und
   let destFilePath = Terminal.getFilepath(destinationInput);
   if (!destFilePath) {
     const destDirectory = Terminal.getDirectory(destinationInput);
-    if (!destDirectory) return Terminal.error(`Could not resolve ${destinationInput} as a FilePath or Directory`);
+    if (destDirectory === null)
+      return Terminal.error(`Could not resolve ${destinationInput} as a FilePath or Directory`);
     destFilePath = combinePath(destDirectory, getFilenameOnly(sourceFilePath));
   }
   if (!hasTextExtension(destFilePath) && !hasScriptExtension(destFilePath)) {
     return Terminal.error(`cp: Can only copy to script and text files (${destFilePath} is invalid destination)`);
+  }
+
+  if (sourceFilePath === destFilePath) {
+    Terminal.print(`No changes made: '${sourceFilePath}' and destination '${destFilePath}' are the same file.`);
+    return;
   }
 
   const result = server.writeToContentFile(destFilePath, source.content);

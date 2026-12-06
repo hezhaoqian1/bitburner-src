@@ -49,9 +49,7 @@ export function runScript(
     return Terminal.error("Invalid number of threads specified. Number of threads must be an integer greater than 0");
   }
   if (ramOverride != null && (!Number.isFinite(ramOverride) || ramOverride < RamCostConstants.Base)) {
-    Terminal.error(
-      `Invalid ram override specified. Ram override must be a number greater than ${RamCostConstants.Base}`,
-    );
+    Terminal.error(`Invalid ram override specified. Ram override must be a number at least ${RamCostConstants.Base}`);
     return;
   }
   const tempFlag = flags["--temporary"] === true;
@@ -67,25 +65,36 @@ export function runScript(
   );
   if (!result.success) {
     let hint = "";
-    if (!server.scripts.has(scriptPath)) {
-      const home = Player.getHomeComputer();
-      if (server.hostname !== SpecialServers.Home && home.scripts.has(scriptPath)) {
-        const canDirectConnectFromHome =
-          server.purchasedByPlayer || server.backdoorInstalled || home.serversOnNetwork.includes(server.hostname);
-        hint = canDirectConnectFromHome
-          ? ` It exists on 'home' — copy it first with 'home; scp ${scriptPath} ${server.hostname}; connect ${server.hostname}'.`
-          : ` It exists on 'home' — copy it from 'home' with 'scp ${scriptPath} ${server.hostname}', then reconnect to '${server.hostname}'.`;
-      } else {
-        hint = ` Run 'ls' to check files on '${server.hostname}'.`;
+    if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+      if (!server.hasAdminRights) {
+        hint = ` Authenticate with Darknet server '${server.hostname}' first to gain admin rights.`;
+      } else if (!(server.maxRam > 0)) {
+        hint = ` Darknet server '${server.hostname}' is frozen or offline.`;
       }
-    } else if (!server.hasAdminRights) {
-      hint =
-        server instanceof DarknetServer
-          ? ` Authenticate with Darknet server '${server.hostname}' first to gain admin rights.`
-          : ` Run 'run NUKE.exe' on '${server.hostname}' first (after opening enough ports) to gain root access.`;
-    } else if (result.message.startsWith("Cannot run ")) {
-      const availableRam = Math.max(0, server.maxRam - server.ramUsed);
-      hint = ` Available RAM on '${server.hostname}': ${formatRam(availableRam)} / ${formatRam(server.maxRam)}.`;
+    }
+    if (!hint) {
+      if (!server.scripts.has(scriptPath)) {
+        const home = Player.getHomeComputer();
+        if (server.hostname !== SpecialServers.Home && home.scripts.has(scriptPath)) {
+          const canDirectConnectFromHome =
+            server.purchasedByPlayer || server.backdoorInstalled || home.serversOnNetwork.includes(server.hostname);
+          hint = canDirectConnectFromHome
+            ? ` It exists on 'home' — copy it first with 'home; scp ${scriptPath} ${server.hostname}; connect ${server.hostname}'.`
+            : ` It exists on 'home' — copy it from 'home' with 'scp ${scriptPath} ${server.hostname}', then reconnect to '${server.hostname}'.`;
+        } else {
+          hint = ` Run 'ls' to check files on '${server.hostname}'.`;
+        }
+      } else if (!server.hasAdminRights) {
+        hint =
+          server instanceof DarknetServer
+            ? ` Authenticate with Darknet server '${server.hostname}' first to gain admin rights.`
+            : ` Run 'run NUKE.exe' on '${server.hostname}' first (after opening enough ports) to gain root access.`;
+      } else if (result.message.startsWith("Cannot run ")) {
+        const safeMaxRam = Number.isFinite(server.maxRam) && server.maxRam > 0 ? server.maxRam : 0;
+        const safeRamUsed = Number.isFinite(server.ramUsed) && server.ramUsed > 0 ? server.ramUsed : 0;
+        const availableRam = Math.max(0, safeMaxRam - safeRamUsed);
+        hint = ` Available RAM on '${server.hostname}': ${formatRam(availableRam)} / ${formatRam(safeMaxRam)}.`;
+      }
     }
     Terminal.error(`${result.message}${hint}`);
     return;
