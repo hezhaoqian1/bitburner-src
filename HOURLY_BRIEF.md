@@ -1,7 +1,33 @@
 # Bitburner Lab Hourly Brief (`HOURLY_BRIEF.md`)
 
-- **Updated**: 2026-12-06 06:18 (+08:00) | **Phase**: **Waves Q17–Q22 + Q-Audit-1..3C + Q23-A Closed (`285` Real Bugs Cumulative) + Partner Waves U12-B..U18-B Merged + 3 Darknet Relay Flakes Stabilized (`3d1d1c9`) | Pre-Push Single-Worker Full-Repo Jest `245/245` Suites 100% GREEN -> `186` Commits Pushed to `github/ai-lab/bitburner-refactor` (`9560f41..3d1d1c9`) | Starting Round 3 (Wave Q24: Pure Save Migration `Q24-Save` -> `Q24-Darknet-1/2/3`, Strictly Separated by Directory)**
-- **Branch**: `ai-lab/bitburner-refactor` (base `96b6854` -> `3d1d1c9`, synced with `github/ai-lab/bitburner-refactor`)
+- **Updated**: 2026-12-07 03:32 (+08:00) | **Phase**: **`Wave Q24` + `R4-A/B/C` + `R5-A/B` + `Q-Audit-4A..4D` + `Q-Audit-5A/B/D/E/F/G` + `Q23-B/C` + Legacy API Migration `M1-A/M1-B/M2-A/M2-B` (4/4 收官) 全部红队 `APPROVE` 并推送 `github` (`a719127`) | Partner Waves `U18-A..U21b` (`61dcd53`) 全部合入验绿 | 下一步：合入 `Wave U22`（`f9d4c17` + `9a56183` + `0c67ad1`）→ 优先修 `Wave M1-A2`（`APIBreak.ts`/`3.0.0.ts` F1+F2）及新一轮 4 大类深扫实锤缺陷**
+- **Branch**: `ai-lab/bitburner-refactor` (synced with `github/ai-lab/bitburner-refactor`, code HEAD `a719127`)
+
+---
+
+## 0. 最新实机对比：`Wave Q-Audit-5B`（`a719127`）`BuybackSharesModal` 5Hz 千万次循环卡死修复
+
+- **测试场景**：真实 Google Chrome `1440×900`（`headless=new` + CDP `Page.startScreencast`，0 Console/Page Error），只读加载 `test/jest/save-files/v3.0.1.gz` 并在内存中将公司设为上市（`totalShares=2e13`、`numShares=1e13`、`issuedShares=1e13`、`divisions=[]` 保持估值恒定），打开 **Corporation → Buyback shares** 弹窗，输入 **`10000000000000`**（`1e13` = `10,000,000` 次 `calculateShareBuyback` 价格步进循环），待首次输入渲染稳定 1.2s 后连续采集 **6.0s（30 个 5Hz 游戏循环 tick）**。
+
+| 实测指标（6.0s 稳态窗口，`shares = 1e13` = `1e7` 步） | 改前 `BEFORE` (`1b8b59d`) | 改后 `AFTER` (`a719127`) | 变化幅度 |
+| :--- | ---: | ---: | :--- |
+| **`LongTasks (>50ms)` 次数** | **`30` 次（30/30 每 tick 必卡）** | **`0` 次** | **`-100%`（彻底清零）** |
+| **主线程长任务总阻塞耗时** | **`3,097.0 ms`** | **`0.0 ms`** | **`-3,097.0 ms`（`-100%`）** |
+| **主线程长任务阻塞占比** | **`51.1%`**（超半数时间冻死） | **`0.0%`** | **`-51.1 pp`** |
+| **最长单次 `LongTask`** | **`171.0 ms`** | **`0.0 ms`** | **`-171.0 ms`** |
+| **`rAF` 帧间隔 `p95` / `max`** _(含软件 JPEG 录屏编码)_ | `100.3 ms` / `150.1 ms` | `83.5 ms` / `133.4 ms` | `-16.8%` / `-11.1%` |
+| **`rAF` 帧间隔 `>100ms` 帧数** | `8` 帧 | `5` 帧 | `-37.5%` |
+| **有效录屏帧数 / Console & Page Error** | `112` 帧 / `0` 错 | `106` 帧 / `0` 错 | 弹窗结果均精确显示 `$131.6b` → `$0.010` |
+
+- **录屏与关键帧留证（VP9 真实墙钟时间戳编码，非跳帧加速）**：
+  - 改前视频：[buyback_before_1b8b59d.webm](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/a26b793b-beb2-495a-a785-f48735537698/buyback_before_1b8b59d.webm)（`365.9 KB`）｜ 改前截图：[buyback_before_1b8b59d.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/a26b793b-beb2-495a-a785-f48735537698/buyback_before_1b8b59d.png)
+  - 改后视频：[buyback_after_a719127.webm](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/a26b793b-beb2-495a-a785-f48735537698/buyback_after_a719127.webm)（`350.2 KB`）｜ 改后截图：[buyback_after_a719127.png](file:///C:/Users/hezha/.gemini/antigravity-cli/brain/a26b793b-beb2-495a-a785-f48735537698/buyback_after_a719127.png)
+  - 原始指标与 Jest 抽查日志：`scratch/cap-before/metrics.json`、`scratch/cap-after/metrics.json`、`scratch/spotcheck_a719127_before_red.txt`（`6 failed, 1 passed, 7 total`）、`scratch/spotcheck_a719127_after_green.txt`（`7 passed, 7 total`）。
+
+### 近期核心已推提交速览（`3d1d1c9..a719127`）
+- **存档迁移 & Reviver & 废弃 API 迁移线**：`fe1a367`（R4-B 读档强杀隔离）、`9ad1f21`（R4-C pre-v2.0 Sleeve 增强重算）、`4824d23`（R5-B `GetAllServers(true)`）、`aa110a3`（5D 合约与 3 Work reviver）、`8fd94a3`（5E 全仓 15/15 Work/SleeveWork reviver 收官）、`2e27904`（5F `CodingContract` 非对象 `data` 防崩 + 30 类合约边界 + 真实 `v3.0.1.gz` 注入 `1e30`/`1e9` 完整 `loadGame()` 217ms 全绿）、`c4f9bd3`（M1-A 3.0.x `APIBreak` 去重/分类摘要/词边界/`ns.nFormat` 实例）、`376eac6`（M1-B v1/v2 全部 `172/172` 条规则词边界与 `V2Modal` 重置）、`dce7bad`（M2-A `DeprecationHelper` `script@host (PID N)` 溯源 + `SaveObject` 读档重置 + `StockMarket` `buy/sell/short` 零 RAM 报错 + 全仓 `ns.` 前缀）、`3727f42`（M2-B `Darknet.ts` 注册 `3.0.1` `getServerAuthDetails`）。
+- **暗网 / 核心引擎 / 高频 UI 掉帧**：`ea9f8d7`（R4-A `heartbleed` 冻结守卫）、`9e00a37`（R5-A 迷宫增强 `ignoreQueued` + `labDepth`）、`b031b48`（5A `Terminal` 链式命令 `actionGeneration` + `addOffset` + `Bladeburner`）、`bea32cd`（5G `mem.ts` 暗网未认证/冻结守卫）、`51b530b`（Q23-C `NetscriptJSEvaluator` 外部 `http(s)://` 导入 + 传递依赖传播）、`a719127`（5B `BuybackSharesModal` `useMemo` + `FactionRoot`/`Info` 去 10Hz 双重渲染 + `DonateOption` / BN10 `CovenantPurchasesRoot` 按需门控）。
+- **协作方 `oss-bitburner-2` 合入**：`a6403a5`（U19-A/B1）、`68aaa03`（U18-B）、`5df5885`（U18-A/U17-B/U19-B2）、`a92e5bd`（U19-C + U20-A）、`cddb9e5`（U20-B + `U1-4` 对齐）、`3a18d59`（U21）、`1b8b59d`（`61dcd53` U20/U21 回溯质检 4 HIGH + 7 MEDIUM）。
 
 ---
 
