@@ -569,12 +569,24 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
       for (const sleeve of anyPlayer.sleeves) {
         if (sleeve == null || typeof sleeve !== "object") continue;
         migratePersonV22(sleeve);
+        if (!isRecordObject(sleeve.mults)) {
+          sleeve.mults = defaultMultipliers();
+        }
+        if (
+          Array.isArray(sleeve.augmentations) &&
+          sleeve.augmentations.length > 0 &&
+          typeof sleeve.reapplyAllAugmentations === "function"
+        ) {
+          sleeve.reapplyAllAugmentations();
+        }
         if (typeof sleeve.updateSkillLevels === "function") {
           sleeve.updateSkillLevels();
         }
       }
     }
   };
+
+  let reappliedPlayerMults = false;
 
   // Fix bugged NFG accumulation in owned augmentations
   if (ver < 17) {
@@ -618,6 +630,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     v22PlayerBreak();
     Player.reapplyAllAugmentations();
     Player.reapplyAllSourceFiles();
+    reappliedPlayerMults = true;
   }
 
   if (ver < 21) {
@@ -662,6 +675,7 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
     v22PlayerBreak();
     Player.reapplyAllAugmentations();
     Player.reapplyAllSourceFiles();
+    reappliedPlayerMults = true;
   }
   if (ver < 22) {
     if (!isRecordObject(anyPlayer.skills)) {
@@ -679,6 +693,16 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
       anyPlayer.mults = defaultMultipliers();
     }
     v22PlayerBreak();
+    if (!reappliedPlayerMults) {
+      sanitizePlayerAugmentations(anyPlayer);
+      ensurePlayerSourceFilesAndOptions(anyPlayer);
+      if (!Array.isArray(anyPlayer.factions)) {
+        anyPlayer.factions = [];
+      }
+      Player.reapplyAllAugmentations();
+      Player.reapplyAllSourceFiles();
+      reappliedPlayerMults = true;
+    }
     if (GetServer("home")) {
       v2APIBreak();
     }

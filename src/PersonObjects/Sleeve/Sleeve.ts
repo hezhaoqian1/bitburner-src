@@ -248,6 +248,36 @@ export class Sleeve extends Person implements SleevePerson {
     mergeMultipliers(this.mults, aug.mults);
   }
 
+  /** Resets and reapplies all valid installed augmentation multipliers without double-applying duplicates. */
+  reapplyAllAugmentations(): void {
+    this.resetMultipliers();
+    if (!Array.isArray(this.augmentations)) {
+      return;
+    }
+    const appliedNonRepeatable = new Set<AugmentationName>();
+    for (const ownedAug of this.augmentations) {
+      if (ownedAug == null || typeof ownedAug !== "object") {
+        continue;
+      }
+      const normalizedName = normalizeSleeveAugmentationName(ownedAug.name);
+      if (normalizedName === null || !Object.hasOwn(Augmentations, normalizedName)) {
+        continue;
+      }
+      const isRepeatable =
+        normalizedName === AugmentationName.NeuroFluxGovernor || normalizedName === AugmentationName.TheThread;
+      if (!isRepeatable) {
+        if (appliedNonRepeatable.has(normalizedName)) {
+          continue;
+        }
+        appliedNonRepeatable.add(normalizedName);
+      }
+      const aug = Augmentations[normalizedName];
+      if (aug) {
+        this.applyAugmentation(aug);
+      }
+    }
+  }
+
   findPurchasableAugs(): Augmentation[] {
     // You can only purchase Augmentations that are actually available from
     // your factions. I.e. you must be in a faction that has the Augmentation
