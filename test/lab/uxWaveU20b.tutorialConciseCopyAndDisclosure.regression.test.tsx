@@ -131,14 +131,14 @@ describe("Wave U20-B — Concise Tutorial Copy, Single-Command Clarity & On-Dema
       "Step 1 details toggle",
     );
     expect(toggle1.getAttribute("aria-expanded")).toBe("false");
-    expect(host.textContent).not.toContain("Reset tutorial");
+    expect(host.textContent).not.toContain("Repeat Tutorial");
 
     // Clicking expands details cleanly
     act(() => {
       toggle1.click();
     });
     expect(toggle1.getAttribute("aria-expanded")).toBe("true");
-    expect(host.textContent).toContain("Reset tutorial");
+    expect(host.textContent).toContain("Repeat Tutorial");
 
     // Advancing to another step with details auto-collapses the disclosure!
     ITutorial.currStep = iTutorialSteps.TerminalNuke;

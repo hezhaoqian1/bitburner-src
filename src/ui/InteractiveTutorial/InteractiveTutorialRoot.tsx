@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { Box, Paper, Typography, Button, Collapse } from "@mui/material";
 import { ITutorialEvents } from "./ITutorialEvents";
@@ -14,8 +14,10 @@ import LocationCityIcon from "@mui/icons-material/LocationCity";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 
-import { ToastVariant } from "@enums";
+import { LiteratureName, ToastVariant } from "@enums";
 import { Player } from "@player";
+import { currentNodeMults } from "../../BitNode/BitNodeMultipliers";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import {
   iTutorialPrevStep,
   iTutorialNextStep,
@@ -23,11 +25,17 @@ import {
   iTutorialSteps,
   iTutorialEnd,
 } from "../../InteractiveTutorial";
-import { calculateNodeCost } from "../../Hacknet/formulas/HacknetNodes";
+import {
+  getCostOfNextHacknetNode,
+  getCostOfNextHacknetServer,
+  hasHacknetServers,
+  hasMaxNumberHacknetServers,
+} from "../../Hacknet/HacknetHelpers";
 import { resolveScriptFilePath } from "../../Paths/ScriptFilePath";
 import { getDefaultNewScriptTemplate } from "../../ScriptEditor/ui/scriptEditorHelpers";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 import { Settings } from "../../Settings/Settings";
+import { formatMoney, formatRam } from "../formatNumber";
 import { useRerender } from "../React/hooks";
 import { DocumentationLink } from "../React/DocumentationLink";
 import { defaultNsApiPage } from "../React/Documentation";
@@ -79,11 +87,44 @@ function TerminalText({ children }: { children: React.ReactNode }): React.ReactE
   );
 }
 
+function getHacknetStepStatus(): {
+  hasServers: boolean;
+  atLimit: boolean;
+  nextCost: number;
+  canAfford: boolean;
+  fingerprint: string;
+} {
+  const hasServers = hasHacknetServers();
+  const atLimit = hasServers && hasMaxNumberHacknetServers();
+  const rawCost = atLimit ? Infinity : hasServers ? getCostOfNextHacknetServer() : getCostOfNextHacknetNode();
+  const nextCost = Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : Infinity;
+  const canAfford = !atLimit && Number.isFinite(nextCost) && Player.canAfford(nextCost);
+  const fingerprint = `${hasServers ? 1 : 0}|${Player.hacknetNodes.length}|${atLimit ? 1 : 0}|${
+    canAfford ? 1 : 0
+  }|${nextCost}`;
+  return { hasServers, atLimit, nextCost, canAfford, fingerprint };
+}
+
 export function InteractiveTutorialRoot(): React.ReactElement {
   const rerender = useRerender();
   const [openDetailsStep, setOpenDetailsStep] = useState<iTutorialSteps | null>(null);
+  const hacknetSigRef = useRef<string>("");
 
   const tutorialScriptName = `n00dles.js`;
+  const step = ITutorial.currStep;
+  const home = Player.getHomeComputer();
+  const rawFreeRam = home.maxRam - home.ramUsed;
+  const freeRamText =
+    Number.isFinite(rawFreeRam) && rawFreeRam > 0 ? (rawFreeRam === 8 ? "8GB" : formatRam(rawFreeRam)) : "free";
+  const hacknetStatus =
+    step === iTutorialSteps.HacknetNodesIntroduction || step === iTutorialSteps.HacknetNodesGoToWorldPage
+      ? getHacknetStepStatus()
+      : null;
+  if (hacknetStatus !== null) {
+    hacknetSigRef.current = hacknetStatus.fingerprint;
+  }
+  const hacknetUnitLabel = hacknetStatus?.hasServers ? "Hacknet Server" : "Hacknet Node";
+  const scriptHackEarnsMoney = currentNodeMults.ScriptHackMoneyGain !== 0;
 
   const contents: Record<string, IContent | undefined> = {
     [iTutorialSteps.Start as number]: {
@@ -96,7 +137,7 @@ export function InteractiveTutorialRoot(): React.ReactElement {
       details: (
         <Typography variant="body2">
           You can skip this tutorial at any time, collapse the header to temporarily hide it, or replay it later from{" "}
-          <b>Options &rarr; Reset tutorial</b>.
+          <b>Options &rarr; Repeat Tutorial</b>.
         </Typography>
       ),
       canNext: true,
@@ -379,7 +420,9 @@ export async function main(ns) {
       content: (
         <>
           <Typography>
-            We have 8GB of free RAM on this machine, which is enough to run our script. Let's run our script using
+            {freeRamText === "free"
+              ? "Check that you have enough free RAM for our script, then run it using"
+              : `We have ${freeRamText} of free RAM on this machine, which is enough to run our script. Let's run our script using`}
           </Typography>
           <TerminalText>{`[home /]> run ${tutorialScriptName}`}</TerminalText>
         </>
@@ -475,15 +518,26 @@ export async function main(ns) {
       content: (
         <>
           <Typography>
-            Here you can purchase new Hacknet Nodes and upgrade your existing ones. Let's purchase a new one now.
+            Here you can purchase new {hacknetUnitLabel}s and upgrade your existing ones. Let's purchase a new one now.
           </Typography>
-          {Player.hacknetNodes.length === 0 &&
-            !Player.canAfford(calculateNodeCost(1, Player.mults.hacknet_node_purchase_cost)) && (
+          {hacknetStatus?.atLimit ? (
+            <Typography variant="body2" sx={{ color: "warning.main", mt: 1 }}>
+              You already own the maximum number of {hacknetUnitLabel}s — click <b>Next</b> to continue.
+            </Typography>
+          ) : (
+            hacknetStatus !== null &&
+            !hacknetStatus.canAfford && (
               <Typography variant="body2" sx={{ color: "warning.main", mt: 1 }}>
-                Not enough money to afford a Hacknet Node yet? Wait briefly for n00dles.js to earn $1.000k, or click{" "}
+                Not enough money to afford a {hacknetUnitLabel} yet?{" "}
+                {Number.isFinite(hacknetStatus.nextCost) && scriptHackEarnsMoney
+                  ? `Wait for ${tutorialScriptName} to earn ${formatMoney(hacknetStatus.nextCost)}, or click `
+                  : Number.isFinite(hacknetStatus.nextCost)
+                  ? `Next ${hacknetUnitLabel} costs ${formatMoney(hacknetStatus.nextCost)} — click `
+                  : "Click "}
                 <b>Next</b> to continue and buy one later.
               </Typography>
-            )}
+            )
+          )}
         </>
       ),
       canNext: true,
@@ -492,7 +546,11 @@ export async function main(ns) {
       content: (
         <>
           <Typography>
-            {Player.hacknetNodes.length > 0
+            {hacknetStatus?.hasServers
+              ? Player.hacknetNodes.length > 0
+                ? "Your Hacknet Servers passively generate hashes online and offline (which you can spend on money and other upgrades below)."
+                : "Hacknet Servers passively generate hashes online and offline — come back anytime you can afford one."
+              : Player.hacknetNodes.length > 0
               ? "You just purchased a Hacknet Node! It passively earns money online and offline, and you can upgrade it below."
               : "Hacknet Nodes passively earn you money online and offline — come back anytime you can afford one."}
             <br />
@@ -555,8 +613,9 @@ export async function main(ns) {
               Open <b>Milestones</b> in the sidebar for your first target (<code>CSEC</code>).
             </li>
             <li>
-              Train free CS at <b>City &rarr; Rothman University</b>; unlock port openers via <b>Create Program</b> or a{" "}
-              <b>$200k TOR router</b> (<b>City &rarr; Alpha Enterprises</b>).
+              Train free CS at a University (e.g. <b>Rothman University</b> in Sector-12); unlock port openers via{" "}
+              <b>Create Program</b> or a <b>$200k TOR router</b> at a Tech Vendor (e.g. <b>Alpha Enterprises</b> in
+              Sector-12).
             </li>
           </ul>
           That's the end of the tutorial. Have fun!
@@ -584,7 +643,17 @@ export async function main(ns) {
     return ITutorialEvents.subscribe(rerender);
   }, [rerender]);
 
-  const step = ITutorial.currStep;
+  useEffect(() => {
+    if (step !== iTutorialSteps.HacknetNodesIntroduction) return;
+    return GameCycleEvents.subscribe(() => {
+      const nextSig = getHacknetStepStatus().fingerprint;
+      if (nextSig !== hacknetSigRef.current) {
+        hacknetSigRef.current = nextSig;
+        rerender();
+      }
+    });
+  }, [step, rerender]);
+
   const detailsOpen = openDetailsStep === step;
 
   const content = contents[step];
@@ -628,10 +697,13 @@ export async function main(ns) {
 
   const handleFinishTutorial = (goToTerminal: boolean): void => {
     const isFinalStep = step === iTutorialSteps.DocumentationInfo;
+    const hadHandbook = Player.getHomeComputer().messages.includes(LiteratureName.HackersStartingHandbook);
     iTutorialEnd();
     if (isFinalStep) {
       SnackbarEvents.emit(
-        "Added hackers-starting-handbook.lit to 'home' — check Milestones next.",
+        hadHandbook
+          ? "Tutorial complete — hackers-starting-handbook.lit is on 'home'."
+          : "Added hackers-starting-handbook.lit to 'home' — check Milestones next.",
         ToastVariant.SUCCESS,
         4500,
       );
