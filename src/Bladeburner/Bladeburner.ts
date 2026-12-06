@@ -54,7 +54,7 @@ import { Sleeve } from "../PersonObjects/Sleeve/Sleeve";
 import { autoCompleteTypeShorthand } from "./utils/terminalShorthands";
 import { resolveTeamCasualties, type OperationTeam } from "./Actions/TeamCasualties";
 import { shuffle } from "lodash";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 import { throwIfReachable } from "../utils/helpers/throwIfReachable";
 import { loadActionIdentifier } from "./utils/loadActionIdentifier";
 import { pluralize } from "../utils/I18nUtils";
@@ -1582,7 +1582,9 @@ export class Bladeburner implements OperationTeam {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): Bladeburner {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Bladeburner;
+    }
     // Contracts, operations, and black ops are not loaded directly from the save; they are loaded via a different method.
     const contractsData = value.data.contracts;
     const operationsData = value.data.operations;

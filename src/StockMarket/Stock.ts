@@ -1,7 +1,7 @@
 import { IMinMaxRange } from "../types";
 import { makeSerializable } from "../utils/GenericReviver";
 import type { IReviverValue } from "../utils/JSONReviver";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
 import { InitStockMetadata } from "./data/InitStockMetadata";
 
@@ -427,7 +427,9 @@ export class Stock {
   }
 
   static jsonReviver(value: IReviverValue): Stock {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Stock;
+    }
     const data = value.data;
     const stock = new Stock();
     const target = stock as unknown as Record<string, unknown>;

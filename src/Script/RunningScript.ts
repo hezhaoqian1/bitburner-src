@@ -8,7 +8,7 @@ import { ScriptURL } from "./LoadedModule";
 import { Settings } from "../Settings/Settings";
 import { Terminal } from "../Terminal";
 
-import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue, isReviverObject } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { formatTime } from "../utils/helpers/formatTime";
 import { ScriptArg } from "@nsdefs";
@@ -237,6 +237,9 @@ export class RunningScript {
 
   // Custom load handling
   static jsonReviver(value: IReviverValue): RunningScript {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as RunningScript;
+    }
     const runningScript = Generic_fromJSON(RunningScript, value.data, RunningScript.includedKeys);
     const rawDataMap: unknown = runningScript.dataMap;
     const validEntries =

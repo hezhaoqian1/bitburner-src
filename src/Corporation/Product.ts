@@ -5,7 +5,7 @@ import { CityName, CorpEmployeeJob } from "@enums";
 import { IndustriesData } from "./data/IndustryData";
 import { MaterialInfo } from "./MaterialInfo";
 
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import { type IReviverValue, Generic_fromJSON, isReviverObject } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
 import { PartialRecord, createEnumKeyedRecord, getRecordEntries, getRecordKeys } from "../Types/Record";
@@ -232,6 +232,9 @@ export class Product {
 
   // Custom load handling
   static jsonReviver(value: IReviverValue): Product {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as Product;
+    }
     const product = Generic_fromJSON(Product, value.data, Product.includedKeys);
     const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
       typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);

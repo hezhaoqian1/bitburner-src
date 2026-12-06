@@ -38,7 +38,7 @@ import { Factions } from "../../Faction/Factions";
 
 import type { IReviverValue } from "../../utils/JSONReviver";
 import { makeSerializable } from "../../utils/GenericReviver";
-import { assertObject } from "../../utils/TypeAssertion";
+import { isObject } from "../../utils/TypeAssertion";
 import { SleeveClassWork } from "./Work/SleeveClassWork";
 import { SleeveSynchroWork } from "./Work/SleeveSynchroWork";
 import { SleeveRecoveryWork } from "./Work/SleeveRecoveryWork";
@@ -780,7 +780,9 @@ export class Sleeve extends Person implements SleevePerson {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): Sleeve {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Sleeve;
+    }
     const sleeve = new Sleeve();
     const sleeveRecord = sleeve as unknown as Record<string, unknown>;
     for (const [key, val] of Object.entries(value.data)) {

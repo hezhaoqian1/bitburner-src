@@ -6,7 +6,7 @@ import { PositionType, OrderType } from "@enums";
 
 import { makeSerializable } from "../utils/GenericReviver";
 import type { IReviverValue } from "../utils/JSONReviver";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 
 const OrderSerializedKeys = ["stockSymbol", "shares", "price", "type", "pos"] as const;
 const validOrderTypes: ReadonlySet<string> = new Set(Object.values(OrderType));
@@ -57,7 +57,9 @@ export class Order {
   }
 
   static jsonReviver(value: IReviverValue): Order {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Order;
+    }
     const data = value.data;
     const order = new Order();
     const target = order as unknown as Record<string, unknown>;

@@ -3,7 +3,7 @@ import type { AssertDataShape, TypedKeys } from "../types";
 
 import { makeSerializable } from "./GenericReviver";
 import type { IReviverValue } from "./JSONReviver";
-import { assertObject } from "./TypeAssertion";
+import { isObject } from "./TypeAssertion";
 
 export type MoneySource = TypedKeys<MoneySourceTracker, number>;
 
@@ -88,7 +88,9 @@ export class MoneySourceTracker {
   }
 
   static jsonReviver(value: IReviverValue): MoneySourceTracker {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as MoneySourceTracker;
+    }
     const data = value.data;
     const tracker = new MoneySourceTracker();
     for (const key of MoneySourceTrackerKeys) {

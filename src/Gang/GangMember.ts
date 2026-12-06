@@ -6,7 +6,7 @@ import { IAscensionResult } from "./IAscensionResult";
 import { Player } from "@player";
 import { Gang } from "./Gang";
 import { GangConstants } from "./data/Constants";
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import { type IReviverValue, Generic_fromJSON, isReviverObject } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import {
   calculateRespectGain,
@@ -388,6 +388,9 @@ export class GangMember {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): GangMember {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as GangMember;
+    }
     const member = Generic_fromJSON(GangMember, value.data, GangMember.includedKeys);
     const sanitizeNonNegative = (raw: unknown, fallback = 0): number =>
       typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : fallback;

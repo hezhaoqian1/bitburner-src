@@ -114,7 +114,7 @@ export function Reviver(_key: string, value: unknown): any {
 
   const obj =
     ctor.jsonReviver === undefined ? Generic_fromJSON(ctor, value.data, ctor.includedKeys) : ctor.jsonReviver(value);
-  if (ctor.validationData !== undefined) {
+  if (obj !== null && obj !== undefined && ctor.validationData !== undefined) {
     validateObject(obj, ctor.validationData);
   }
   return obj;

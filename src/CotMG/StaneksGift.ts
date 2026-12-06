@@ -9,7 +9,7 @@ import { Factions } from "../Faction/Factions";
 import { CalculateEffect } from "./formulas/effect";
 import { StaneksGiftEvents } from "./StaneksGiftEvents";
 import { makeSerializable } from "../utils/GenericReviver";
-import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue, isReviverObject } from "../utils/JSONReviver";
 import { StanekConstants } from "./data/Constants";
 import { currentNodeMults } from "../BitNode/BitNodeMultipliers";
 import { defaultMultipliers, mergeMultipliers, scaleMultipliers } from "../PersonObjects/Multipliers";
@@ -264,6 +264,9 @@ export class StaneksGift extends BaseGift {
   }
 
   static jsonReviver(value: IReviverValue): StaneksGift {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as StaneksGift;
+    }
     const gift = Generic_fromJSON(StaneksGift, value.data, StaneksGift.includedKeys);
     gift.justCharged = true;
     gift.isBonusCharging = typeof gift.isBonusCharging === "boolean" ? gift.isBonusCharging : false;

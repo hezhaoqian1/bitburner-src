@@ -909,12 +909,12 @@ describe("Bug #1.3/#1.4 & Corporation/Division Reviver Null-Field Hardening", ()
       expect(secondJson).toBe(firstJson);
     });
 
-    test("Corporation.jsonReviver and Division.jsonReviver reject non-object data and tolerate direct corrupted Division inputs", async () => {
+    test("Corporation.jsonReviver and Division.jsonReviver return null for non-object data and tolerate direct corrupted Division inputs", async () => {
       const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
       try {
         for (const badData of [null, [], 123, "bad", true]) {
-          expect(() => Corporation.jsonReviver({ ctor: "Corporation", data: badData })).toThrow(Error);
-          expect(() => Division.jsonReviver({ ctor: "Division", data: badData })).toThrow(Error);
+          expect(Corporation.jsonReviver({ ctor: "Corporation", data: badData })).toBeNull();
+          expect(Division.jsonReviver({ ctor: "Division", data: badData })).toBeNull();
         }
 
         // Direct Corporation.jsonReviver call where an already-instantiated Division has null offices/warehouses

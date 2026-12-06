@@ -1,7 +1,7 @@
 import { Fragment, FragmentById } from "./Fragment";
 import { normalizeFragmentRotation } from "./Helper";
 import { makeSerializable } from "../utils/GenericReviver";
-import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue, isReviverObject } from "../utils/JSONReviver";
 
 export interface IActiveFragmentParams {
   x: number;
@@ -74,6 +74,9 @@ export class ActiveFragment {
   }
 
   static jsonReviver(value: IReviverValue): ActiveFragment {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as ActiveFragment;
+    }
     const af = Generic_fromJSON(ActiveFragment, value.data, ActiveFragment.includedKeys);
     af.id = typeof af.id === "number" && Number.isInteger(af.id) ? (af.id === 0 ? 0 : af.id) : -1;
     af.x = typeof af.x === "number" && Number.isInteger(af.x) ? (af.x === 0 ? 0 : af.x) : -1;

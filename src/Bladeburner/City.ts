@@ -3,7 +3,7 @@ import { BladeburnerConstants } from "./data/Constants";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 import { addOffset } from "../utils/helpers/addOffset";
 import { clampInteger, clampNumber } from "../utils/helpers/clampNumber";
 
@@ -93,7 +93,9 @@ export class City {
   }
 
   static jsonReviver(value: IReviverValue): City {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as City;
+    }
     const city = Generic_fromJSON(City, value.data, City.includedKeys);
     if (!Object.values(CityName).includes(city.name)) {
       city.name = CityName.Sector12;

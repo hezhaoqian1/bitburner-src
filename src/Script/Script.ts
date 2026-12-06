@@ -2,7 +2,7 @@ import type { BaseServer } from "../Server/BaseServer";
 import { calculateRamUsage, type RamUsageEntry } from "./RamCalculations";
 import type { LoadedModule, ScriptURL } from "./LoadedModule";
 import { makeSerializable } from "../utils/GenericReviver";
-import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue, isReviverObject } from "../utils/JSONReviver";
 import { roundToTwo } from "../utils/helpers/roundToTwo";
 import { RamCostConstants } from "../Netscript/RamCostGenerator";
 import type { ScriptFilePath } from "../Paths/ScriptFilePath";
@@ -108,6 +108,9 @@ export class Script extends ContentFile {
   }
 
   static jsonReviver(value: IReviverValue): Script {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as Script;
+    }
     const script = Generic_fromJSON(Script, value.data, Script.includedKeys);
     if (typeof script.code !== "string") {
       script.code = "";

@@ -218,7 +218,11 @@ function filterValidOrderBook(
     if (rawOrder instanceof Order) {
       revivedOrder = rawOrder;
     } else if (isPlainRecord(rawOrder)) {
-      revivedOrder = Order.jsonReviver({ ctor: "Order", data: rawOrder });
+      const maybeOrder: unknown = Order.jsonReviver({ ctor: "Order", data: rawOrder });
+      if (!(maybeOrder instanceof Order)) {
+        continue;
+      }
+      revivedOrder = maybeOrder;
     } else {
       continue;
     }
@@ -261,6 +265,7 @@ export function loadStockMarket(saveString: string): void {
       Object.hasOwn(stockMarketData, "ticksUntilCycle") &&
       isPlainRecord(stockMarketData.Orders)
     ) {
+      const nullStockKeys: string[] = [];
       for (const key of Object.keys(stockMarketData)) {
         if (!stockKeyPattern.test(key)) {
           continue;
@@ -269,14 +274,19 @@ export function loadStockMarket(saveString: string): void {
         let stockEntry: Stock | null = null;
         if (entry instanceof Stock) {
           stockEntry = entry;
+        } else if (entry === null) {
+          nullStockKeys.push(key);
         } else if (isHealablePlainStockRecord(entry)) {
-          stockEntry = Stock.jsonReviver({ ctor: "Stock", data: entry });
-          Object.defineProperty(stockMarketData, key, {
-            value: stockEntry,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
+          const maybeStock: unknown = Stock.jsonReviver({ ctor: "Stock", data: entry });
+          if (maybeStock instanceof Stock) {
+            stockEntry = maybeStock;
+            Object.defineProperty(stockMarketData, key, {
+              value: stockEntry,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+          }
         }
         if (stockEntry !== null && typeof stockEntry.symbol === "string") {
           stocksBySymbol.set(stockEntry.symbol, stockEntry);
@@ -284,6 +294,11 @@ export function loadStockMarket(saveString: string): void {
       }
 
       if (stocksBySymbol.size > 0) {
+        // Drop single corrupt revived stock entries (Stock.jsonReviver returns null on non-object data) so
+        // schema validation preserves valid sibling stocks and InitStockMetadata backfills canonical stocks.
+        for (const key of nullStockKeys) {
+          Reflect.deleteProperty(stockMarketData, key);
+        }
         const rawLastUpdate = stockMarketData.lastUpdate;
         if (
           rawLastUpdate === null ||
@@ -338,15 +353,23 @@ export function loadStockMarket(saveString: string): void {
       }
       const entry: unknown = loadedStockMarket[key];
       if (!(entry instanceof Stock)) {
-        const stockEntry = Stock.jsonReviver({ ctor: "Stock", data: entry });
-        Object.defineProperty(loadedStockMarket, key, {
-          value: stockEntry,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-        if (typeof stockEntry.symbol === "string") {
-          stocksBySymbol.set(stockEntry.symbol, stockEntry);
+        if (!isPlainRecord(entry)) {
+          Reflect.deleteProperty(loadedStockMarket, key);
+          continue;
+        }
+        const stockEntry: unknown = Stock.jsonReviver({ ctor: "Stock", data: entry });
+        if (stockEntry instanceof Stock) {
+          Object.defineProperty(loadedStockMarket, key, {
+            value: stockEntry,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+          if (typeof stockEntry.symbol === "string") {
+            stocksBySymbol.set(stockEntry.symbol, stockEntry);
+          }
+        } else {
+          Reflect.deleteProperty(loadedStockMarket, key);
         }
       }
     }

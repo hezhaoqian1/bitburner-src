@@ -1,6 +1,6 @@
 import { CityName } from "@enums";
 import { CorpMaterialName } from "@nsdefs";
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import { type IReviverValue, Generic_fromJSON, isReviverObject } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { materialNames } from "./data/Constants";
 import { Export } from "./Export";
@@ -133,6 +133,9 @@ export class Material {
 
   // Custom load handling
   static jsonReviver(value: IReviverValue): Material {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as Material;
+    }
     const material = Generic_fromJSON(Material, value.data, Material.includedKeys);
     if (!materialNames.includes(material.name)) {
       material.name = materialNames[0];

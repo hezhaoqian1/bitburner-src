@@ -23,7 +23,7 @@ import { Gang } from "../../Gang/Gang";
 import { HacknetNode } from "../../Hacknet/HacknetNode";
 import { HashManager } from "../../Hacknet/HashManager";
 import { type MoneySource, MoneySourceTracker } from "../../utils/MoneySourceTracker";
-import { Generic_fromJSON, type IReviverValue } from "../../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue, isReviverObject } from "../../utils/JSONReviver";
 import { makeSerializable } from "../../utils/GenericReviver";
 import { JSONMap, JSONSet } from "../../Types/Jsonable";
 import { cyrb53 } from "../../utils/HashUtils";
@@ -449,6 +449,9 @@ export class PlayerObject extends Person implements IPlayer {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): PlayerObject {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as PlayerObject;
+    }
     const player = Generic_fromJSON(PlayerObject, value.data, PlayerObject.includedKeys);
     // Preserve pre-v3 legacy migration fields for evaluateVersionCompatibility() without expanding includedKeys.
     if (isPlainObject(value.data)) {

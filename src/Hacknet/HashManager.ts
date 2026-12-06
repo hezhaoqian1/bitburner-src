@@ -10,7 +10,7 @@ import { HashUpgrades } from "./HashUpgrades";
 import { HashUpgrade } from "./HashUpgrade";
 
 import { makeSerializable } from "../utils/GenericReviver";
-import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
+import { Generic_fromJSON, type IReviverValue, isReviverObject } from "../utils/JSONReviver";
 import { isObject } from "../utils/TypeAssertion";
 import type { HacknetServerHashUpgrade, Result } from "@nsdefs";
 import { HashUpgradeEnum } from "./Enums";
@@ -169,6 +169,9 @@ export class HashManager {
   }
 
   static jsonReviver(value: IReviverValue): HashManager {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as HashManager;
+    }
     const manager = Generic_fromJSON(HashManager, value.data, HashManager.includedKeys);
     manager.capacity =
       typeof manager.capacity === "number" && Number.isFinite(manager.capacity) && manager.capacity >= 0

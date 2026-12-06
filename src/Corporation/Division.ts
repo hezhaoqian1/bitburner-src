@@ -18,7 +18,7 @@ import { Material } from "./Material";
 import { calculateMarkupMultiplier, evaluateCorpFormula, weightedAverageFinite } from "./helpers";
 import { exceptionAlert } from "../utils/helpers/exceptionAlert";
 import { throwIfReachable } from "../utils/helpers/throwIfReachable";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 import { isMember } from "../utils/EnumHelper";
 
 const FORBIDDEN_DIVISION_REVIVER_KEYS = new Set([
@@ -1424,7 +1424,9 @@ export class Division {
 
   /** Custom load handling */
   static jsonReviver(value: IReviverValue): Division {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Division;
+    }
     const data = value.data;
     const division = new Division();
     const divisionRecord = division as unknown as Record<string, unknown>;

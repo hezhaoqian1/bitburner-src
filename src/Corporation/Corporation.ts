@@ -22,7 +22,7 @@ import { JSONMap, JSONSet } from "../Types/Jsonable";
 import { formatMoney } from "../ui/formatNumber";
 import { isPositiveInteger } from "../types";
 import { createEnumKeyedRecord, getRecordValues } from "../Types/Record";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 import { isMember } from "../utils/EnumHelper";
 
 const FORBIDDEN_CORP_REVIVER_KEYS = new Set(["__proto__", "constructor", "prototype", "jsonReplacer", "toJSON"]);
@@ -767,7 +767,9 @@ export class Corporation {
 
   /** Initializes a Corporation object from a JSON save state. */
   static jsonReviver(value: IReviverValue): Corporation {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Corporation;
+    }
     const data = value.data;
     const corporation = new Corporation();
     const corpRecord = corporation as unknown as Record<string, unknown>;

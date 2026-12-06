@@ -1,5 +1,7 @@
 /* Generic toJSON and fromJSON functions used for saving and loading objects */
-import { assertObject } from "./TypeAssertion";
+import { isObject } from "./TypeAssertion";
+
+export { isObject as isReviverObject };
 
 export interface IReviverValue<T = unknown> {
   ctor: string;
@@ -68,7 +70,9 @@ export function Generic_fromJSON<T extends object>(
   data: unknown,
   keys: readonly string[] | null,
 ): T {
-  assertObject(data);
+  if (!isObject(data)) {
+    return null as unknown as T;
+  }
   const obj = new ctor();
   const target = obj as Record<string, unknown>;
   if (keys === null) {

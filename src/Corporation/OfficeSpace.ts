@@ -1,6 +1,6 @@
 import { CityName, CorpEmployeeJob } from "@enums";
 import * as corpConstants from "./data/Constants";
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import { type IReviverValue, Generic_fromJSON, isReviverObject } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Division } from "./Division";
 import { Corporation } from "./Corporation";
@@ -244,6 +244,9 @@ export class OfficeSpace {
   }
 
   static jsonReviver(value: IReviverValue): OfficeSpace {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as OfficeSpace;
+    }
     const office = Generic_fromJSON(OfficeSpace, value.data, OfficeSpace.includedKeys);
     const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
       typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);

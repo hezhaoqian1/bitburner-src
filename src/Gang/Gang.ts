@@ -10,7 +10,7 @@ import { Factions } from "../Faction/Factions";
 import { dialogBoxCreate } from "../ui/React/DialogBox";
 import { makeSerializable } from "../utils/GenericReviver";
 import { Generic_fromJSON, type IReviverValue } from "../utils/JSONReviver";
-import { assertObject } from "../utils/TypeAssertion";
+import { isObject } from "../utils/TypeAssertion";
 
 import { exceptionAlert } from "../utils/helpers/exceptionAlert";
 import { getRandomIntInclusive } from "../utils/helpers/getRandomIntInclusive";
@@ -544,7 +544,9 @@ export class Gang {
   }
 
   static jsonReviver(value: IReviverValue): Gang {
-    assertObject(value.data);
+    if (!isObject(value.data)) {
+      return null as unknown as Gang;
+    }
     const gang = Generic_fromJSON(Gang, value.data, Gang.includedKeys);
     const validFactions = getDefaultAllGangs();
     if (typeof gang.facName !== "string" || !Object.hasOwn(validFactions, gang.facName)) {

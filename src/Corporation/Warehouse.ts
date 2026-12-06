@@ -6,7 +6,7 @@ import { CorpMaterialName, CorpSmartSupplyOption } from "@nsdefs";
 import { CityName, CorpUnlockName } from "@enums";
 import { Material } from "./Material";
 import { MaterialInfo } from "./MaterialInfo";
-import { type IReviverValue, Generic_fromJSON } from "../utils/JSONReviver";
+import { type IReviverValue, Generic_fromJSON, isReviverObject } from "../utils/JSONReviver";
 import { makeSerializable } from "../utils/GenericReviver";
 import { materialNames } from "./data/Constants";
 import { createFullRecordFromEntries, getRecordEntries } from "../Types/Record";
@@ -78,6 +78,9 @@ export class Warehouse {
   }
 
   static jsonReviver(value: IReviverValue): Warehouse {
+    if (!isReviverObject(value.data)) {
+      return null as unknown as Warehouse;
+    }
     const warehouse = Generic_fromJSON(Warehouse, value.data, Warehouse.includedKeys);
     const isRecord = (candidate: unknown): candidate is Record<string, unknown> =>
       typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
