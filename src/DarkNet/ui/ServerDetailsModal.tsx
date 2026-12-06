@@ -6,6 +6,7 @@ import { DarknetEvents, getDarknetTopologyRevision, getServerState } from "../mo
 import { ServerSummary } from "./ServerSummary";
 import { populateServerLogsWithNoise } from "../models/packetSniffing";
 import { isLabyrinthServer } from "../utils/darknetLabyrinthMeta";
+import { getDarknetServer } from "../utils/darknetServerUtils";
 import { PasswordPrompt } from "./PasswordPrompt";
 import { copyToClipboard, formatObjectWithColoredKeys, formatToMaxDigits } from "./uiUtilities";
 import { useRerender } from "../../ui/React/hooks";
@@ -87,13 +88,34 @@ export const ServerDetailsModal = ({
     authBonus: DarknetRelayAuthBonus | null;
   } | null>(null);
 
-  useEffect(() => DarknetEvents.subscribe(() => setTopologyRevision(getDarknetTopologyRevision())), []);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(
+    () =>
+      DarknetEvents.subscribe(() => {
+        if (open && getDarknetServer(server.hostname) !== server) {
+          onCloseRef.current();
+          return;
+        }
+        setTopologyRevision(getDarknetTopologyRevision());
+      }),
+    [open, server],
+  );
 
   useEffect(() => {
     if (!open) {
       return;
     }
+    if (getDarknetServer(server.hostname) !== server) {
+      onCloseRef.current();
+      return;
+    }
     const refreshLogsAndRerender = (): void => {
+      if (getDarknetServer(server.hostname) !== server) {
+        onCloseRef.current();
+        return;
+      }
       populateServerLogsWithNoise(server);
       rerender();
     };
@@ -107,7 +129,7 @@ export const ServerDetailsModal = ({
     return GameCycleEvents.subscribe(refreshLogsAndRerender);
   }, [open, server, rerender]);
 
-  if (!open) {
+  if (!open || getDarknetServer(server.hostname) !== server) {
     return (
       <Modal open={false} onClose={onClose} removeFocus={false} sx={{ zIndex: logBoxBaseZIndex - 1 }}>
         <></>

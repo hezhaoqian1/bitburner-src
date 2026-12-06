@@ -1,7 +1,7 @@
 import React from "react";
 import { Theme } from "@mui/material/styles";
 
-import { hasTextExtension, type TextFilePath } from "../../Paths/TextFilePath";
+import type { TextFilePath } from "../../Paths/TextFilePath";
 import type { ContractFilePath } from "../../Paths/ContractFilePath";
 import type { ProgramFilePath } from "../../Paths/ProgramFilePath";
 import type { ContentFilePath } from "../../Paths/ContentFile";
@@ -25,7 +25,9 @@ import {
 import { isMember } from "../../utils/EnumHelper";
 import { Settings } from "../../Settings/Settings";
 import { formatBytes, formatRam } from "../../ui/formatNumber";
+import { GetServer } from "../../Server/AllServers";
 import { DarknetServer } from "../../Server/DarknetServer";
+import { SpecialServers } from "../../Server/data/SpecialServers";
 import type { CacheFilePath } from "../../Paths/CacheFilePath";
 
 export function ls(args: (string | number | boolean)[], server: BaseServer): undefined {
@@ -234,16 +236,27 @@ export function ls(args: (string | number | boolean)[], server: BaseServer): und
       },
     }))();
     const fullPath = combinePath(baseDirectory, props.path);
-    function onClick() {
-      let content;
-      if (hasTextExtension(fullPath)) {
-        content = server.textFiles.get(fullPath)?.content ?? "";
-      } else {
-        content = server.scripts.get(fullPath)?.content ?? "";
+    function onClick(): void {
+      if (GetServer(server.hostname) !== server) {
+        return Terminal.error(`Cannot open '${fullPath}': server '${server.hostname}' is no longer active.`);
+      }
+      if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+        if (!(server.maxRam > 0)) {
+          return Terminal.error(`Cannot open '${fullPath}': Darknet server '${server.hostname}' is frozen or offline.`);
+        }
+        if (!server.hasAdminRights) {
+          return Terminal.error(
+            `Cannot open '${fullPath}': Darknet server '${server.hostname}' requires admin rights. Authenticate with it first.`,
+          );
+        }
+      }
+      const file = server.getContentFile(fullPath);
+      if (!file) {
+        return Terminal.error(`File not found: ${fullPath} on server ${server.hostname}`);
       }
       const files = new Map<ContentFilePath, string>();
       const options = { hostname: server.hostname, vim: Settings.MonacoDefaultToVim };
-      files.set(fullPath, content);
+      files.set(fullPath, file.content);
       Router.toPage(Page.ScriptEditor, { files, options });
     }
     return (

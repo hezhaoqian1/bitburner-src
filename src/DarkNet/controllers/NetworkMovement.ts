@@ -210,6 +210,9 @@ export const deleteDarknetServer = (server: DarknetServer, force = false): void 
   DeleteServer(server.hostname);
   DarknetState.serverState.delete(server.hostname);
   DarknetState.migrationInductionServers.delete(server.hostname);
+  if (DarknetState.openServer === server) {
+    DarknetState.openServer = null;
+  }
 };
 
 export const addRandomDarknetServers = (count = 1, difficulty?: number, fixedDepth?: boolean): void => {

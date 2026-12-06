@@ -11,6 +11,7 @@ import { getLabyrinthDetails, isLabyrinthServer } from "../utils/darknetLabyrint
 import { ModelIds } from "../Enums";
 import { sleep } from "../../utils/Utility";
 import { getSharedChars } from "../utils/darknetAuthUtils";
+import { getDarknetServer } from "../utils/darknetServerUtils";
 import type { DarknetServer } from "../../Server/DarknetServer";
 import { formatObjectWithColoredKeys } from "./uiUtilities";
 import { Settings } from "../../Settings/Settings";
@@ -74,6 +75,11 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
     if (!isMountedRef.current || passwordInput.current === null) {
       return;
     }
+    if (getDarknetServer(server.hostname) !== server) {
+      setIsAuthenticating(false);
+      onClose();
+      return;
+    }
 
     const hadAdminRightsBefore = server.hasAdminRights;
     // Manual password entry counts as having two threads, to increase the cha xp slightly during early exploration
@@ -120,7 +126,7 @@ export const PasswordPrompt = ({ server, onClose }: PasswordPromptProps): React.
 
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
-    if (server.hasAdminRights) {
+    if (server.hasAdminRights || getDarknetServer(server.hostname) !== server) {
       onClose();
       return;
     }
