@@ -10,10 +10,11 @@ import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import { Report } from "@mui/icons-material";
 import { Settings } from "../../Settings/Settings";
-import { AugmentationName, FactionName } from "@enums";
+import { AugmentationName, FactionName, ToastVariant } from "@enums";
 import { Player } from "@player";
 import { Factions } from "../Factions";
 import { Favor } from "../../ui/React/Favor";
+import { SnackbarEvents } from "../../ui/React/Snackbar";
 import { formatFavor, formatReputation } from "../../ui/formatNumber";
 
 type NewInvitation = {
@@ -126,11 +127,26 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
   if (factionInfo?.offerFieldWork) workTypes.push("Field");
   if (factionInfo?.offerSecurityWork) workTypes.push("Security");
 
+  const isFirstTimePlayer =
+    faction !== null &&
+    Player.bitNodeN === 1 &&
+    Player.sourceFiles.size === 0 &&
+    Player.factions.length === 0 &&
+    Player.augmentations.length === 0 &&
+    Player.queuedAugmentations.length === 0 &&
+    !Object.values(Factions).some((entry) => Number.isFinite(entry.favor) && entry.favor > 0);
+  const showFirstTimeWorkHint = isFirstTimePlayer && Boolean(factionInfo?.offersWork());
+
   function join(event: React.MouseEvent<HTMLButtonElement>): void {
     if (!event.isTrusted || faction === null || !faction.alreadyInvited || faction.isBanned) {
       return;
     }
+    const showJoinedToast = showFirstTimeWorkHint;
+    const joinedName = faction.name;
     joinFaction(faction);
+    if (showJoinedToast) {
+      SnackbarEvents.emit(`Joined ${joinedName} — open Factions to earn rep & augs.`, ToastVariant.SUCCESS, 4000);
+    }
     close();
   }
 
@@ -145,6 +161,11 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
       <Typography>
         Would you like to join <b>{faction?.name}</b>?
       </Typography>
+      {showFirstTimeWorkHint && (
+        <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+          Factions let you work for Reputation to unlock permanent Augmentations.
+        </Typography>
+      )}
       {faction && factionInfo && (
         <Box sx={{ mt: 1 }}>
           <Typography variant="body2" color="secondary">
@@ -223,6 +244,9 @@ export function FactionInvitationManager({ hidden }: { hidden: boolean }): React
         Join
       </Button>
       <Button onClick={close}>Decide later</Button>
+      <Typography variant="caption" color="secondary" sx={{ display: "block", mt: 1 }}>
+        &apos;Decide later&apos; keeps this invitation pending on the Factions page.
+      </Typography>
     </Modal>
   );
 }
