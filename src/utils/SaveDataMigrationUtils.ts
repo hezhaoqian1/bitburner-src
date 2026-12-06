@@ -901,7 +901,9 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
   }
   // Some 2.3 changes are actually in BaseServer.js fromJSONBase function
   if (ver < 31) {
-    Terminal.warn("Migrating to 2.3.0, loading with no scripts.");
+    Terminal.warn(
+      "Migrating save to v2.3.0: saved running scripts were stopped due to directory/file path changes. Check v2.3FileChanges/ on your servers if any paths were moved, then restart your scripts.",
+    );
     for (const server of GetAllServers(true)) {
       if (!isRecordObject(server)) continue;
       // Do not load any saved scripts on migration
@@ -934,7 +936,9 @@ export async function evaluateVersionCompatibility(ver: string | number): Promis
       if (Player.corporation) {
         gainSafeMigrationFunds(Player.corporation, valuation);
       }
-      Terminal.warn("Loading corporation from version prior to 2.3. Corporation has been reset.");
+      Terminal.warn(
+        "Migrating corporation from pre-v2.3.0: Corporation was reset to the v2.3+ format, and its estimated valuation has been refunded to Corporation funds.",
+      );
     }
     // End 2.3 changes
   }
@@ -983,10 +987,11 @@ Error: ${e}`,
         }
       }
     }
-    if (anyExportsFailed)
+    if (anyExportsFailed) {
       Terminal.error(
-        "Some material exports failed to validate while loading and have been removed. See console for more info.",
+        "Some corporation material exports failed to validate while loading and were removed. Re-check export routes in Corporation -> Warehouse (open DevTools console for the removed entries).",
       );
+    }
   }
   if (ver < 33) {
     // 2.4.0 fixed what should be the last issue with scripts having the wrong server assigned
@@ -1040,14 +1045,14 @@ Error: ${e}`,
   }
   if (ver < 42) {
     // All whitespace except for spaces was allowed in filenames
-    let found = false;
+    let renamedCount = 0;
     for (const server of GetAllServers(true)) {
       if (!isRecordObject(server)) continue;
       if (server.scripts instanceof Map) {
         for (const [key, script] of [...server.scripts.entries()]) {
           if (!isRecordObject(script) || typeof script.filename !== "string" || !/\s/.test(script.filename)) continue;
           removeWhitespace(server.hostname, script, server.scripts, key);
-          found = true;
+          ++renamedCount;
         }
       }
       if (server.textFiles instanceof Map) {
@@ -1056,11 +1061,15 @@ Error: ${e}`,
             continue;
           }
           removeWhitespace(server.hostname, textFile, server.textFiles, key);
-          found = true;
+          ++renamedCount;
         }
       }
     }
-    if (found) Terminal.error("Filenames with whitespace found and corrected, see console for details.");
+    if (renamedCount > 0) {
+      Terminal.error(
+        `Renamed ${renamedCount} script/text file(s) containing whitespace (replaced whitespace with '-'). Update any scripts that reference the old filenames; see DevTools console for the full rename list.`,
+      );
+    }
   }
   // Migrate save data related to the breaking changes in the first beta of v3.0.0.
   if (ver < 44) {
