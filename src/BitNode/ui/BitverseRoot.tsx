@@ -15,6 +15,13 @@ import Button from "@mui/material/Button";
 import { CompletedProgramName } from "@enums";
 import { Modal } from "../../ui/React/Modal";
 import { DocumentationLink } from "../../ui/React/DocumentationLink";
+import {
+  formatSourceFileMaxLevel,
+  getBitNodeGuidance,
+  getBitNodeTierColor,
+  getPendingSourceFileReward,
+  shouldShowBitVerseStarterBanner,
+} from "../bitnodeGuidance";
 
 const useStyles = makeStyles()((theme: Theme) => ({
   portal: {
@@ -70,17 +77,27 @@ function BitNodePortal(props: IPortalProps): React.ReactElement {
   }
 
   const levelColor = getBitNodeLevelColor(props.n, props.level);
+  const maxLvl = formatSourceFileMaxLevel(props.n);
+  const guidance = getBitNodeGuidance(props.n);
+  const portalAriaLabel = `BitNode-${bitNode.number.toString()}: ${bitNode.name} (SF ${props.level}/${maxLvl}${
+    guidance ? `, ${guidance.tier}` : ""
+  })`;
 
   return (
     <>
       <Tooltip
         title={
-          <Typography>
+          <Typography component="div">
             <strong>
               BitNode-{bitNode.number.toString()}: {bitNode.name}
             </strong>
             <br />
             {bitNode.tagline}
+            <br />
+            <Box component="span" sx={{ fontSize: "0.9em", color: "secondary.main" }}>
+              SF {props.level} / {maxLvl}
+              {guidance ? ` · ${guidance.tier}` : ""}
+            </Box>
           </Typography>
         }
       >
@@ -89,13 +106,25 @@ function BitNodePortal(props: IPortalProps): React.ReactElement {
             <Box component="span" sx={{ color: levelColor }}>
               BitNode-{bitNode.number.toString()}: {bitNode.name}
             </Box>
+            <Box component="span" sx={{ ml: 1, fontSize: "0.85em", color: "secondary.main" }}>
+              (SF {props.level}/{maxLvl}
+              {guidance ? (
+                <>
+                  {" · "}
+                  <Box component="span" sx={{ color: getBitNodeTierColor(guidance.tier), fontWeight: 600 }}>
+                    {guidance.tier}
+                  </Box>
+                </>
+              ) : null}
+              )
+            </Box>
           </Button>
         ) : (
           <IconButton
             onClick={() => setPortalOpen(true)}
             className={classes.portal}
             sx={{ color: levelColor, "&:hover": { color: "#fff" } }}
-            aria-label={`BitNode-${bitNode.number.toString()}: ${bitNode.name}`}
+            aria-label={portalAriaLabel}
           >
             O
           </IconButton>
@@ -324,10 +353,56 @@ export function BitverseRoot(props: IProps): React.ReactElement {
     </Paper>
   );
 
+  const showStarterBanner = shouldShowBitVerseStarterBanner(Player.sourceFiles);
+  const pendingReward = getPendingSourceFileReward(destroyed, Player.sourceFileLvl(destroyed), props.flume);
+  const starterBanner = showStarterBanner ? (
+    <Paper
+      data-testid="bitverse-starter-banner"
+      sx={{
+        p: 1.25,
+        pl: 1.5,
+        mb: 2,
+        borderLeft: "2px solid",
+        borderColor: pendingReward.status === "awarded" ? "success.main" : "info.main",
+      }}
+    >
+      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.25 }}>
+        {pendingReward.status === "awarded" ? (
+          <>
+            BitNode-{pendingReward.sfNumber} destroyed —{" "}
+            <Box component="span" sx={{ color: "success.main" }}>
+              Source-File {pendingReward.sfNumber}.{pendingReward.newLevel}
+            </Box>{" "}
+            will be granted when you enter a BitNode.
+          </>
+        ) : pendingReward.status === "maxed" ? (
+          <>
+            BitNode-{pendingReward.sfNumber} destroyed — Source-File {pendingReward.sfNumber} is already at max level
+            (3/3).
+          </>
+        ) : (
+          <>
+            Switched via {CompletedProgramName.bitFlume} — no Source-File awarded for BitNode-{pendingReward.sfNumber}.
+          </>
+        )}
+      </Typography>
+      <Typography variant="body2" color="secondary">
+        Good first picks: <strong style={{ color: "inherit" }}>BN1</strong> (all mults),{" "}
+        <strong style={{ color: "inherit" }}>BN2</strong> (Gangs), or <strong style={{ color: "inherit" }}>BN5</strong>{" "}
+        (Hacking &amp; Formulas.exe). You can switch anytime using {CompletedProgramName.bitFlume} (Create Program, 15s,
+        no SF).
+        {!Settings.DisableASCIIArt && !showDirectory
+          ? ' Click a colored portal "O" below or open Browse All BitNodes.'
+          : ""}
+      </Typography>
+    </Paper>
+  ) : null;
+
   if (Settings.DisableASCIIArt) {
     return (
       <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
         {headerBar}
+        {starterBanner}
         {orderedBitNodes.map((node) => {
           return (
             <BitNodePortal
@@ -352,6 +427,7 @@ export function BitverseRoot(props: IProps): React.ReactElement {
   return (
     <Box sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}>
       {headerBar}
+      {starterBanner}
       {showDirectory && (
         <Paper sx={{ p: 1.5, mb: 2 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>
@@ -366,21 +442,35 @@ export function BitverseRoot(props: IProps): React.ReactElement {
           >
             {orderedBitNodes.map((node) => {
               const lvl = n(node.number);
-              const maxLvl = node.number === 12 ? "∞" : "3";
+              const maxLvl = formatSourceFileMaxLevel(node.number);
               const levelColor = getBitNodeLevelColor(node.number, lvl);
+              const guidance = getBitNodeGuidance(node.number);
               return (
                 <Button
                   key={node.number}
                   onClick={() => setDirectoryNode(node.number)}
-                  sx={{ justifyContent: "flex-start", textAlign: "left", p: 1 }}
+                  sx={{ justifyContent: "flex-start", alignItems: "flex-start", textAlign: "left", p: 1 }}
                 >
-                  <Box component="span" sx={{ display: "flex", flexDirection: "column", width: "100%" }}>
+                  <Box component="span" sx={{ display: "flex", flexDirection: "column", width: "100%", gap: 0.25 }}>
                     <Box component="span" sx={{ color: levelColor, fontWeight: 700 }}>
                       BitNode-{node.number}: {node.name}
                     </Box>
                     <Box component="span" sx={{ fontSize: "0.85em", color: "secondary.main" }}>
                       SF Level: {lvl} / {maxLvl}
+                      {guidance ? (
+                        <>
+                          {" · "}
+                          <Box component="span" sx={{ color: getBitNodeTierColor(guidance.tier), fontWeight: 600 }}>
+                            {guidance.tier}
+                          </Box>
+                        </>
+                      ) : null}
                     </Box>
+                    {guidance && (
+                      <Box component="span" sx={{ fontSize: "0.8em", color: "secondary.main" }}>
+                        {guidance.shortUnlock}
+                      </Box>
+                    )}
                   </Box>
                 </Button>
               );
