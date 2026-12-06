@@ -1,11 +1,13 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { Faction } from "../Faction";
 import { getFactionAugmentationProgress } from "../FactionHelpers";
+import { GameCycleEvents } from "../../GameCycleEvents";
 import { Player } from "@player";
 import { canDonate, donate, donationForRep, repFromDonation } from "../formulas/donation";
 import { addRepToFavor, favorToRep, MaxFavor } from "../formulas/favor";
 import { Favor } from "../../ui/React/Favor";
+import { useRerender } from "../../ui/React/hooks";
 
 import { Money } from "../../ui/React/Money";
 import { Reputation } from "../../ui/React/Reputation";
@@ -31,6 +33,26 @@ type DonateOptionProps = {
 export function DonateOption({ faction, favorToDonate, disabled, rerender }: DonateOptionProps): React.ReactElement {
   const [donateInputText, setDonateInputText] = useState<string>("");
   const [donateAmt, setDonateAmt] = useState<number>(NaN);
+  const localRerender = useRerender();
+
+  const shouldWatchAffordability = !disabled && Number.isFinite(donateAmt) && donateAmt > 0;
+  const affordabilitySig = shouldWatchAffordability
+    ? `${canDonate(donateAmt) ? "1" : "0"}:${Player.money < donateAmt ? "1" : "0"}`
+    : "";
+  const latestAffordabilityRef = useRef({ donateAmt, affordabilitySig });
+  latestAffordabilityRef.current = { donateAmt, affordabilitySig };
+
+  useEffect(() => {
+    if (!shouldWatchAffordability) return;
+    return GameCycleEvents.subscribe(() => {
+      const latest = latestAffordabilityRef.current;
+      const nextSig = `${canDonate(latest.donateAmt) ? "1" : "0"}:${Player.money < latest.donateAmt ? "1" : "0"}`;
+      if (nextSig !== latest.affordabilitySig) {
+        latest.affordabilitySig = nextSig;
+        localRerender();
+      }
+    });
+  }, [shouldWatchAffordability, localRerender]);
 
   const previewRepGain = canDonate(donateAmt) ? repFromDonation(donateAmt, Player) : 0;
   const canSubmitDonation = !disabled && canDonate(donateAmt) && Number.isFinite(previewRepGain) && previewRepGain > 0;

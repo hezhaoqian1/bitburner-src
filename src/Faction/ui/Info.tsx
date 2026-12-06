@@ -12,7 +12,6 @@ import { Player } from "@player";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { formatFavor } from "../../ui/formatNumber";
-import { useCycleRerender } from "../../ui/React/hooks";
 import { ReputationInfo } from "../../ui/React/ReputationInfo";
 import { FavorInfo } from "../../ui/React/FavorInfo";
 import Tooltip from "@mui/material/Tooltip";
@@ -25,8 +24,6 @@ interface IProps {
 }
 
 export function Info(props: IProps): React.ReactElement {
-  useCycleRerender();
-
   const safeFavor = Number.isFinite(props.faction.favor) && props.faction.favor > 0 ? props.faction.favor : 0;
   const safeRep =
     (Number.isFinite(props.faction.playerReputation) || props.faction.playerReputation === Number.POSITIVE_INFINITY) &&
