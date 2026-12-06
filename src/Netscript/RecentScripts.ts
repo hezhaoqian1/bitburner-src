@@ -21,6 +21,11 @@ export function AddRecentScript(workerScript: WorkerScript): void {
   }
 }
 
+export function clearRecentScripts(): void {
+  recentScripts.length = 0;
+  recentScriptId = 0;
+}
+
 export interface RecentScript {
   id: number;
   timeOfDeath: Date;

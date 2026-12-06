@@ -363,6 +363,20 @@ export class Terminal {
     this.clear();
   }
 
+  resetForSaveLoad(commandHistory: string[] = []): void {
+    this.action?.cancel();
+    this.action = null;
+    this.contractOpen = false;
+    this.contractPromptToken += 1;
+    this.nsPromptApiOpen = false;
+    this.currDir = root;
+    this.commandHistory = Array.isArray(commandHistory)
+      ? commandHistory.filter((cmd): cmd is string => typeof cmd === "string")
+      : [];
+    this.commandHistoryIndex = this.commandHistory.length;
+    TerminalEvents.emit();
+  }
+
   executeCommand(command: string): undefined | TerminalAction {
     if (this.action !== null) {
       throw new Error(`Cannot execute command (${command}) while an action is in progress`);

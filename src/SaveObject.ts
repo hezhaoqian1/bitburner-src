@@ -15,8 +15,11 @@ import type { PlayerObject } from "./PersonObjects/Player/PlayerObject";
 import { GetServer, saveAllServers, parseAllServersSave, commitAllServers } from "./Server/AllServers";
 import { Server } from "./Server/Server";
 import { SpecialServers } from "./Server/data/SpecialServers";
+import { clearRecentScripts } from "./Netscript/RecentScripts";
 import { cancelAllPendingSpawns } from "./Netscript/SafeTimeout";
+import { prestigeWorkerScripts } from "./NetscriptWorker";
 import { clearPendingUIShareJobs } from "./NetworkShare/Share";
+import { Terminal } from "./Terminal";
 import { LogBoxClearEvents } from "./ui/React/LogBoxManager";
 import { createDefaultSettings, Settings } from "./Settings/Settings";
 import { initStockMarket, isStockMarketInitialized, loadStockMarket, StockMarket } from "./StockMarket/StockMarket";
@@ -505,6 +508,9 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   // "Mandatory" — validate AllServersSave (including valid "home" Server) & PlayerSave before committing global state
   const validatedServers = parseAllServersSave(saveObj.AllServersSave, true);
   const loadedPlayer = loadPlayer(saveObj.PlayerSave);
+  prestigeWorkerScripts();
+  clearRecentScripts();
+  Terminal.resetForSaveLoad(loadedPlayer.terminalCommandHistory);
   resetIndustryResearchTrees();
   Player.infiltration?.cleanup();
   setPlayer(loadedPlayer);

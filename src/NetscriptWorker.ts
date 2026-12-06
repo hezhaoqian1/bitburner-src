@@ -38,7 +38,19 @@ import { DarknetServer } from "./Server/DarknetServer";
 
 const MAX_PRESTIGE_KILL_PASSES = 10;
 
+let unsubscribePendingScriptLoad: (() => void) | null = null;
+
+export function cancelPendingRunningScriptLoad(): void {
+  if (unsubscribePendingScriptLoad !== null) {
+    const unsub = unsubscribePendingScriptLoad;
+    unsubscribePendingScriptLoad = null;
+    unsub();
+  }
+}
+
 export function prestigeWorkerScripts(): void {
+  cancelPendingRunningScriptLoad();
+
   for (let pass = 0; pass < MAX_PRESTIGE_KILL_PASSES && workerScripts.size > 0; ++pass) {
     for (const ws of Array.from(workerScripts.values())) {
       killWorkerScript(ws);
@@ -232,6 +244,8 @@ function createAutoexec(server: BaseServer): RunningScript | null {
  * into worker scripts so that they will start running
  */
 export function loadAllRunningScripts(): void {
+  cancelPendingRunningScriptLoad();
+
   /**
    * While loading the save data, the game engine calls this function to load all running scripts. With each script, we
    * calculate the offline data, so we need the current "lastUpdate" and "playtimeSinceLastAug" from the save data.
@@ -243,6 +257,9 @@ export function loadAllRunningScripts(): void {
   const unsubscribe = UIEventEmitter.subscribe((event) => {
     if (event !== UIEventType.MainUILoaded) {
       return;
+    }
+    if (unsubscribePendingScriptLoad === unsubscribe) {
+      unsubscribePendingScriptLoad = null;
     }
     unsubscribe();
     /**
@@ -296,6 +313,7 @@ export function loadAllRunningScripts(): void {
       }
     }
   });
+  unsubscribePendingScriptLoad = unsubscribe;
 }
 
 export function createRunningScriptInstance(
