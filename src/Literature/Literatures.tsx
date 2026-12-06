@@ -28,15 +28,20 @@ export const Literatures: Record<LiteratureName, Literature> = {
         this are getServerSecurityLevel() and getServerMinSecurityLevel()
         <br />
         <br />
-        -Purchase additional cloud servers by visiting "Alpha Enterprises" in the city. They are relatively cheap and
-        give you valuable RAM to run more scripts early in the game
+        -Purchase additional cloud servers by visiting a Tech Vendor (e.g. "Alpha Enterprises" in Sector-12). They are
+        relatively cheap and give you valuable RAM to run more scripts early in the game
         <br />
         <br />
-        -Prioritize upgrading the RAM on your home computer. This can also be done at "Alpha Enterprises"
+        -Prioritize upgrading the RAM on your home computer. This can also be done at any Tech Vendor (e.g. "Alpha
+        Enterprises" in Sector-12) and is kept across Augmentation resets
         <br />
         <br />
         -Many low level servers have free RAM. You can use this RAM to run your scripts. Use the scp Terminal or
         Netscript command to copy your scripts onto these servers and then run them.
+        <br />
+        <br />
+        -Pass -t &lt;threads&gt; to multiply a script&apos;s effect (e.g., run n00dles.js -t 4), or pick the 2.40GB
+        starter hack/grow/weaken template when creating a new script in Script Editor.
       </Typography>
     ),
   }),

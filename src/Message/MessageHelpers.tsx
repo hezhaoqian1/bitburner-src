@@ -1,4 +1,5 @@
 import React from "react";
+import Typography from "@mui/material/Typography";
 import { Message } from "./Message";
 import { AugmentationName, CompletedProgramName, FactionName, MessageFilename } from "@enums";
 import { Router } from "../ui/Router";
@@ -13,17 +14,27 @@ import { knowAboutBitverse } from "../BitNode/BitNodeUtils";
 //Sends message to player, including a pop up
 function sendMessage(name: MessageFilename, forced = false): void {
   const msg = Messages[name];
-  if (forced || !Settings.SuppressMessages) {
-    showMessage(name);
-  }
   addMessageToServer(name);
+  let newRumorCount = 0;
   for (const factionName of msg.factionRumors) {
+    const beforeSize = Player.factionRumors.size;
     Player.receiveRumor(factionName);
+    if (Player.factionRumors.size > beforeSize) {
+      newRumorCount++;
+    }
+  }
+  if (forced || !Settings.SuppressMessages) {
+    showMessage(name, newRumorCount);
   }
 }
 
-function showMessage(name: MessageFilename): void {
+function showMessage(name: MessageFilename, newRumorCount = 0): void {
   const msg = Messages[name];
+  const showRumorHint = newRumorCount > 0 && name !== MessageFilename.TruthGazer && name !== MessageFilename.RedPill;
+  const csecServer = name === MessageFilename.CyberSecTest ? GetServer("CSEC") : null;
+  const showCsecBackdoorTip =
+    name === MessageFilename.CyberSecTest && csecServer instanceof Server && !csecServer.backdoorInstalled;
+
   dialogBoxCreate(
     <>
       Message received from unknown sender:
@@ -33,6 +44,28 @@ function showMessage(name: MessageFilename): void {
       <br />
       <br />
       This message was saved as {msg.filename} onto your home computer.
+      <Typography variant="body2" color="secondary" sx={{ mt: 1 }}>
+        Re-read anytime in Terminal with <code>cat {msg.filename}</code>.
+      </Typography>
+      {name === MessageFilename.Jumper0 && (
+        <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+          Tip: Enter <code>run fl1ght.exe</code> in Terminal or open <b>Milestones</b> in the sidebar to track your
+          progress.
+        </Typography>
+      )}
+      {showCsecBackdoorTip && (
+        <Typography variant="body2" color="secondary" sx={{ mt: 0.5 }}>
+          Tip: Open <b>Milestones</b> in the sidebar to track your target (use <code>scan-analyze</code> to locate the
+          server, gain root access, then enter <code>backdoor</code>).
+        </Typography>
+      )}
+      {showRumorHint && (
+        <Typography variant="body2" sx={{ color: "success.main", mt: 0.5 }}>
+          {newRumorCount === 1
+            ? "New faction rumor recorded — open Factions in the sidebar to view rumored factions."
+            : `${newRumorCount} new faction rumors recorded — open Factions in the sidebar to view rumored factions.`}
+        </Typography>
+      )}
     </>,
   );
 }
