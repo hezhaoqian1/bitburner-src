@@ -168,7 +168,7 @@ function SourceFileOverrides({
       <Typography>Override active level of Source-File:</Typography>
       <br />
       <Typography component="div">{note}</Typography>
-      <div>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
         <Select
           disabled={menuItemList.length === 0}
           value={safeSelectValue}
@@ -195,7 +195,6 @@ function SourceFileOverrides({
             setSelectElementValue(nextMenuItemList[0] ?? null);
             callbacks.setSfOverrides(newSfOverrides);
           }}
-          sx={{ marginLeft: "1rem" }}
         >
           Add
         </Button>
@@ -205,11 +204,10 @@ function SourceFileOverrides({
           onClick={() => {
             callbacks.setSfOverrides(new JSONMap());
           }}
-          buttonProps={{ sx: { marginLeft: "1rem" } }}
         >
           Remove all
         </ButtonWithTooltip>
-      </div>
+      </Box>
       <br />
       {sourceFileOverrides.size > 0 && (
         <>

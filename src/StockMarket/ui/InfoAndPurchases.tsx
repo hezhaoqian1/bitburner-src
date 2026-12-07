@@ -256,8 +256,10 @@ export function InfoAndPurchases(props: IProps): React.ReactElement {
   const fourSCostSuffix =
     Number.isFinite(fourSDataCost) && fourSDataCost >= 0 ? ` (${formatMoney(fourSDataCost)})` : "";
   const hasActiveSf8 = Player.activeSourceFileLvl(8) > 0;
+  const ownsSf8 = Player.sourceFileLvl(8) > 0;
   const knowsBitverse =
     hasActiveSf8 ||
+    ownsSf8 ||
     Array.from(Player.activeSourceFiles.values()).some((lvl) => lvl > 0) ||
     getTotalOwnedSourceFileLevels(Player.sourceFiles) > 0;
   return (
@@ -311,6 +313,8 @@ export function InfoAndPurchases(props: IProps): React.ReactElement {
         make sure to sell your stocks before installing Augmentations!
         {hasActiveSf8
           ? " (Changing BitNodes resets 4S Market Data access, while SF-8 keeps WSE Account & TIX API.)"
+          : ownsSf8
+          ? " (Changing BitNodes resets 4S Market Data access; WSE Account & TIX API are kept whenever SF-8 is active.)"
           : knowsBitverse
           ? " (Changing BitNodes resets WSE/TIX/4S access as well.)"
           : ""}

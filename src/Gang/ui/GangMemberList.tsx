@@ -44,19 +44,30 @@ export function GangMemberList(): React.ReactElement {
         <TextField
           value={filter}
           onChange={handleFilterChange}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && filter !== "") {
+              setFilter("");
+            }
+          }}
           autoFocus
           InputProps={{
             startAdornment: <SearchIcon />,
             endAdornment:
               filter !== "" ? (
-                <Button size="small" onClick={() => setFilter("")}>
+                <Button
+                  size="small"
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setFilter("")}
+                  sx={{ minWidth: "auto", px: 1 }}
+                >
                   Clear
                 </Button>
               ) : undefined,
             spellCheck: false,
           }}
           placeholder="Filter by member name"
-          sx={{ minWidth: "220px", width: "20%" }}
+          sx={{ minWidth: { xs: "240px", sm: "280px" }, width: "25%" }}
         />
         <OptionSwitch
           checked={ascendOnly}

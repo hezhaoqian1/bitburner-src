@@ -343,13 +343,24 @@ export function AugmentationsPage({ faction }: { faction: Faction }): React.Reac
           <TextField
             value={filterText}
             onChange={handleFilterChange}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && filterText !== "") {
+                setFilterText("");
+              }
+            }}
             autoFocus
             placeholder="Filter augmentations"
             InputProps={{
               startAdornment: <SearchIcon />,
               endAdornment:
                 filterText !== "" ? (
-                  <Button size="small" onClick={() => setFilterText("")}>
+                  <Button
+                    size="small"
+                    tabIndex={-1}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setFilterText("")}
+                    sx={{ minWidth: "auto", px: 1 }}
+                  >
                     Clear
                   </Button>
                 ) : undefined,

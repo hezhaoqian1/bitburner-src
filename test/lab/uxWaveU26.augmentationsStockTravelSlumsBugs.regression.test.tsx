@@ -146,12 +146,14 @@ describe("Wave U26 — InstalledAugmentations Filter/TheThread Bugs, Stock Marke
     render(<InfoAndPurchases rerender={() => {}} />);
     expect(host.textContent).toContain("Changing BitNodes resets WSE/TIX/4S access as well.");
 
-    // 3. Active SF-8 overridden to 0 -> SF-8 is NOT active, so WSE/TIX/4S reset warning applies accurately
+    // 3. Owned SF-8 overridden to 0 -> clarifies WSE & TIX API are kept whenever SF-8 is active in the next BitNode
     Player.sourceFiles.clear();
     Player.sourceFiles.set(8, 1);
     Player.bitNodeOptions.sourceFileOverrides.set(8, 0);
     render(<InfoAndPurchases rerender={() => {}} />);
-    expect(host.textContent).toContain("Changing BitNodes resets WSE/TIX/4S access as well.");
+    expect(host.textContent).toContain(
+      "Changing BitNodes resets 4S Market Data access; WSE Account & TIX API are kept whenever SF-8 is active.",
+    );
   });
 
   test("U26-3: TravelAgencyRoot (DisableASCIIArt) and TravelConfirmationModal render valid HTML with zero <button><p> nesting", () => {
