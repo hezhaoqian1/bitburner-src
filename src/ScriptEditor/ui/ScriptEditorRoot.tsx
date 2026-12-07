@@ -24,7 +24,7 @@ import { PromptEvent } from "../../ui/React/PromptManager";
 
 import { useRerender } from "../../ui/React/hooks";
 
-import { isUnsavedFile, getServerCode, makeModel, saveScript } from "./utils";
+import { getEditorServerAccessError, isUnsavedFile, getServerCode, makeModel, saveScript } from "./utils";
 import { OpenScript } from "./OpenScript";
 import { Tabs } from "./Tabs";
 import { Toolbar } from "./Toolbar";
@@ -35,8 +35,6 @@ import { type AST, getFileType, getModuleScript, parseAST } from "../../utils/Sc
 import { RamCalculationErrorCode } from "../../Script/RamCalculationErrorCodes";
 import { hasScriptExtension, isLegacyScript, type ScriptFilePath } from "../../Paths/ScriptFilePath";
 import type { BaseServer } from "../../Server/BaseServer";
-import { DarknetServer } from "../../Server/DarknetServer";
-import { SpecialServers } from "../../Server/data/SpecialServers";
 import {
   convertKeyboardEventToKeyCombination,
   CurrentKeyBindings,
@@ -63,24 +61,7 @@ interface IProps {
 
 let currentScript: OpenScript | null = null;
 
-/**
- * Validates that a target server exists and, for non-darkweb Darknet servers,
- * is online (`maxRam > 0`) and authenticated (`hasAdminRights`) before opening files in the Script Editor.
- */
-export function getEditorServerAccessError(server: BaseServer | null, hostname: string): string | null {
-  if (server === null) {
-    return `Server ${hostname} does not exist.`;
-  }
-  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
-    if (!(server.maxRam > 0)) {
-      return `Darknet server '${server.hostname}' is frozen or offline.`;
-    }
-    if (!server.hasAdminRights) {
-      return `Darknet server '${server.hostname}' requires authentication first.`;
-    }
-  }
-  return null;
-}
+export { getEditorServerAccessError } from "./utils";
 
 /**
  * Resolves the target server for opening a file in Script Editor, showing a dialog and
@@ -230,10 +211,10 @@ function Root(props: IProps): React.ReactElement {
     return action.run().catch((error) => console.error(error));
   }, []);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (): Promise<boolean> => {
     if (currentScript === null) {
       console.error("currentScript is null when it shouldn't be. Unable to save script");
-      return;
+      return false;
     }
 
     const preSave = options.beautifyOnSave ? beautify : () => Promise.resolve();
@@ -243,27 +224,34 @@ function Root(props: IProps): React.ReactElement {
       //Make sure filename + code properly follow tutorial
       if (currentScript.path !== "n00dles.js") {
         dialogBoxCreate("Don't change the script name for now.");
-        return;
+        return false;
       }
       const validation = validateTutorialN00dlesScript(currentScript.code);
       if (!validation.ok) {
         dialogBoxCreate(validation.message);
-        return;
+        return false;
       }
 
       //Save the script
       await preSave();
-      saveScript(currentScript);
+      if (!saveScript(currentScript)) {
+        return false;
+      }
       Router.toPage(Page.Terminal);
 
       iTutorialNextStep();
 
-      return;
+      return true;
     }
     await preSave();
-    saveScript(currentScript);
+    const saved = saveScript(currentScript);
     rerender();
+    return saved;
   }, [rerender, options.beautifyOnSave, beautify]);
+
+  const handleSave = useCallback(async (): Promise<void> => {
+    await save();
+  }, [save]);
 
   const run = useCallback(
     async (threads: number = 1, args: ScriptArg[] = []) => {
@@ -289,10 +277,14 @@ function Root(props: IProps): React.ReactElement {
       }
 
       // Always save before doing anything else.
-      await save();
+      if (!(await save())) {
+        return;
+      }
 
       const liveServer = GetServer(targetHostname);
-      if (!liveServer) {
+      const liveAccessError = getEditorServerAccessError(liveServer, targetHostname);
+      if (liveAccessError !== null || liveServer === null) {
+        dialogBoxCreate(liveAccessError ?? `Server ${targetHostname} does not exist.`);
         return;
       }
 
@@ -657,7 +649,7 @@ function Root(props: IProps): React.ReactElement {
   const { statusBarRef } = useVimEditor({
     editor: editorInstance,
     vim: currentScript !== null ? currentScript.vimMode : props.vim,
-    onSave: save,
+    onSave: handleSave,
     onOpenNextTab,
     onOpenPreviousTab,
     onCloseCurrentTab,
@@ -745,7 +737,7 @@ function Root(props: IProps): React.ReactElement {
         {statusBarRef.current}
 
         <Toolbar
-          onSave={save}
+          onSave={handleSave}
           onRun={run}
           editor={editorRef.current}
           currentScript={currentScript}

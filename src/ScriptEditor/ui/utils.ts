@@ -1,4 +1,6 @@
 import { GetServer } from "../../Server/AllServers";
+import type { BaseServer } from "../../Server/BaseServer";
+import { DarknetServer } from "../../Server/DarknetServer";
 import { editor, Uri } from "monaco-editor";
 import { OpenScript } from "./OpenScript";
 import { getFileType, FileType } from "../../utils/ScriptTransformer";
@@ -12,10 +14,29 @@ import { Settings } from "../../Settings/Settings";
 import { saveGame } from "../../SaveObject";
 import { exceptionAlert } from "../../utils/helpers/exceptionAlert";
 
+/**
+ * Validates that a target server exists and, for non-darkweb Darknet servers,
+ * is online (`maxRam > 0`) and authenticated (`hasAdminRights`) before reading or writing files in the Script Editor.
+ */
+export function getEditorServerAccessError(server: BaseServer | null, hostname: string): string | null {
+  if (server === null) {
+    return `Server ${hostname} does not exist.`;
+  }
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return `Darknet server '${server.hostname}' is frozen or offline.`;
+    }
+    if (!server.hasAdminRights) {
+      return `Darknet server '${server.hostname}' requires authentication first.`;
+    }
+  }
+  return null;
+}
+
 export function getServerCode(scripts: OpenScript[], index: number): string | null {
   const openScript = scripts[index];
   const server = GetServer(openScript.hostname);
-  if (server === null) {
+  if (server === null || getEditorServerAccessError(server, openScript.hostname) !== null) {
     return null;
   }
   const data = server.getContentFile(openScript.path)?.content ?? null;
@@ -79,11 +100,12 @@ export function getTabId(hostname: string, filePath: string): string {
   return `${hostname}:/${filePath}`;
 }
 
-export function saveScript(scriptToSave: OpenScript): void {
+export function saveScript(scriptToSave: OpenScript): boolean {
   const server = GetServer(scriptToSave.hostname);
-  if (!server) {
-    dialogBoxCreate(`Server ${scriptToSave.hostname} does not exist.`);
-    return;
+  const accessError = getEditorServerAccessError(server, scriptToSave.hostname);
+  if (accessError !== null || server === null) {
+    dialogBoxCreate(accessError ?? `Server ${scriptToSave.hostname} does not exist.`);
+    return false;
   }
   // Show a warning message if the file is on a non-home server.
   if (scriptToSave.hostname !== SpecialServers.Home) {
@@ -97,4 +119,5 @@ export function saveScript(scriptToSave: OpenScript): void {
   if (Settings.SaveGameOnFileSave) {
     saveGame().catch((error) => exceptionAlert(error));
   }
+  return true;
 }

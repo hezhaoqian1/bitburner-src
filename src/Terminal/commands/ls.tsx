@@ -276,13 +276,34 @@ export function ls(args: (string | number | boolean)[], server: BaseServer): und
       },
     })();
     function onClick(): void {
+      if (GetServer(server.hostname) !== server) {
+        return Terminal.error(`Cannot open '${props.path}': server '${server.hostname}' is no longer active.`);
+      }
       if (!server.isConnectedTo) {
         return Terminal.error(`File is not on this server, connect to ${server.hostname} and try again`);
       }
+      if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+        if (!(server.maxRam > 0)) {
+          return Terminal.error(
+            `Cannot open '${props.path}': Darknet server '${server.hostname}' is frozen or offline.`,
+          );
+        }
+        if (!server.hasAdminRights) {
+          return Terminal.error(
+            `Cannot open '${props.path}': Darknet server '${server.hostname}' requires admin rights. Authenticate with it first.`,
+          );
+        }
+      }
       // Message and lit files are always in root, no need to combine path with base directory
       if (isMember("MessageFilename", props.path)) {
+        if (!server.messages.includes(props.path)) {
+          return Terminal.error(`File not found: ${props.path} on server ${server.hostname}`);
+        }
         showMessage(props.path);
       } else if (isMember("LiteratureName", props.path)) {
+        if (!server.messages.includes(props.path)) {
+          return Terminal.error(`File not found: ${props.path} on server ${server.hostname}`);
+        }
         showLiterature(props.path);
       }
     }
