@@ -320,7 +320,7 @@ describe("Wave U7-B — Home RAM/Cores Upgrades, Stock Market Basics & City Map 
     expect(sector12Buttons).toContain(`${LocationName.Sector12PowerhouseGym} — Gym (Train stats)`);
     expect(sector12Buttons).toContain(`${LocationName.Sector12RothmanUniversity} — University (Study)`);
     expect(sector12Buttons).toContain(`${LocationName.TravelAgency} — Travel Agency`);
-    expect(sector12Buttons).toContain(`${LocationName.Hospital} — Hospital`);
+    expect(sector12Buttons).toContain(`${LocationName.Hospital} — Hospital (Heal)`);
 
     // 3. ListCity in Aevum annotates Casino
     Player.city = CityName.Aevum;

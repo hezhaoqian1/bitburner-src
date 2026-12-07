@@ -17,6 +17,7 @@ import { GetServer } from "../../Server/AllServers";
 import type { BaseServer } from "../../Server/BaseServer";
 import { DarknetServer } from "../../Server/DarknetServer";
 import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { Settings } from "../../Settings/Settings";
 import { ITutorial, iTutorialSteps } from "../../InteractiveTutorial";
 import { ITutorialEvents } from "../../ui/InteractiveTutorial/ITutorialEvents";
@@ -53,18 +54,23 @@ export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactEl
     return ITutorialEvents.subscribe(rerender);
   }, [rerender]);
 
-  const home = Player.getHomeComputer();
+  const rawHome = GetServer(SpecialServers.Home);
+  const home = rawHome instanceof Server ? rawHome : null;
   const isTutorialScriptStep = ITutorial.isRunning && ITutorial.currStep === iTutorialSteps.ScriptEditorEditAndSave;
 
   function handleReopenTutorialScript(): void {
     const tutorialPath = resolveScriptFilePath("n00dles.js");
     if (!tutorialPath) return;
+    if (!home) {
+      setErrorMsg("Home server is unavailable.");
+      return;
+    }
     const existing = home.scripts.get(tutorialPath);
     const initialCode = existing ? existing.content : getDefaultNewScriptTemplate(tutorialPath);
     onOpenFile(SpecialServers.Home, tutorialPath, initialCode);
   }
   const currentServer = GetServer(Player.currentServer);
-  const homeScripts = getSortedServerScripts(home);
+  const homeScripts = home ? getSortedServerScripts(home) : [];
   const isBlockedDarknetServer =
     currentServer instanceof DarknetServer &&
     currentServer.hostname !== SpecialServers.DarkWeb &&
@@ -90,6 +96,11 @@ export function NoOpenScripts({ onOpenFile }: NoOpenScriptsProps): React.ReactEl
     }
     if (scriptPath && isLegacyScript(scriptPath)) {
       setErrorMsg("Legacy .script files are deprecated. Use .js or .ts instead.");
+      return;
+    }
+
+    if (!home) {
+      setErrorMsg("Home server is unavailable.");
       return;
     }
 

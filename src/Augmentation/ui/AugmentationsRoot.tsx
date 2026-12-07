@@ -23,7 +23,10 @@ import { AugmentationName } from "@enums";
 import { Augmentations } from "../Augmentations";
 import { getAffordableNfgBeforeReset, getInstallFavorPreview } from "../augmentationPlanning";
 import { CONSTANTS } from "../../Constants";
+import { GetServer } from "../../Server/AllServers";
 import { ServerConstants } from "../../Server/data/Constants";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { formatFavor, formatNumberNoSuffix, formatRam } from "../../ui/formatNumber";
 import { Money } from "../../ui/React/Money";
 import { Info } from "@mui/icons-material";
@@ -60,8 +63,9 @@ function buildAugmentationsUiSignature(installedSig: string, installOpen: boolea
     `finv:${Player.factionInvitations.length}|frum:${Player.factionRumors.size}|m:${multsSig}`;
 
   if (installOpen) {
-    const home = Player.getHomeComputer();
-    sig += `|money:${Player.money}|hram:${home.maxRam}|rhram:${Player.bitNodeOptions.restrictHomePCUpgrade ? 1 : 0}`;
+    const home = GetServer(SpecialServers.Home);
+    const homeMaxRam = home instanceof Server ? home.maxRam : 0;
+    sig += `|money:${Player.money}|hram:${homeMaxRam}|rhram:${Player.bitNodeOptions.restrictHomePCUpgrade ? 1 : 0}`;
     for (let i = 0; i < Player.factions.length; ++i) {
       const facName = Player.factions[i];
       const fac = Factions[facName];
@@ -247,9 +251,9 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
     }
 
     if (installModalTips.length < 2 && Number.isFinite(Player.money) && Player.money > 0) {
-      const home = Player.getHomeComputer();
+      const home = GetServer(SpecialServers.Home);
       const maxAllowedRam = Player.bitNodeOptions.restrictHomePCUpgrade ? 128 : ServerConstants.HomeComputerMaxRam;
-      if (Number.isFinite(home.maxRam) && home.maxRam > 0 && home.maxRam < maxAllowedRam) {
+      if (home instanceof Server && Number.isFinite(home.maxRam) && home.maxRam > 0 && home.maxRam < maxAllowedRam) {
         const ramCost = Player.getUpgradeHomeRamCost();
         if (Number.isFinite(ramCost) && ramCost > 0 && Player.canAfford(ramCost)) {
           installModalTips.push(

@@ -7,7 +7,9 @@ import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import InfoIcon from "@mui/icons-material/Info";
 
-import { Player } from "@player";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import {
   calculateCurrentShareBonus,
   calculateShareBonusWithAdditionalThreads,
@@ -31,7 +33,11 @@ export function ShareOption({ rerender }: { rerender: () => void }): React.React
     };
   }, []);
 
-  const home = Player.getHomeComputer();
+  const rawHome = GetServer(SpecialServers.Home);
+  if (!(rawHome instanceof Server)) {
+    return <></>;
+  }
+  const home = rawHome;
   const rawFreeRam = home.maxRam - home.ramUsed;
   const freeRAM = Number.isFinite(rawFreeRam) && rawFreeRam > 0 ? rawFreeRam : 0;
   const maxShareableRam = Math.floor(freeRAM / 4) * 4;

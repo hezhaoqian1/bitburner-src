@@ -4,6 +4,9 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
 import { Player } from "@player";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 
 import { Money } from "../../ui/React/Money";
 import MathNotation from "../../Documentation/data/MathNotation.json";
@@ -14,7 +17,11 @@ interface IProps {
 }
 
 export function CoresButton(props: IProps): React.ReactElement {
-  const homeComputer = Player.getHomeComputer();
+  const home = GetServer(SpecialServers.Home);
+  if (!(home instanceof Server)) {
+    return <></>;
+  }
+  const homeComputer = home;
   const reachMaxCore = Player.bitNodeOptions.restrictHomePCUpgrade || homeComputer.cpuCores >= 8;
 
   const cost = Player.getUpgradeHomeCoresCost();

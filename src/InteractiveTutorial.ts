@@ -106,9 +106,13 @@ function iTutorialPrevStep(): void {
 function iTutorialEnd(): void {
   ITutorial.isRunning = false;
   ITutorial.currStep = iTutorialSteps.Start;
-  const messages = Player.getHomeComputer().messages;
-  const handbook = LiteratureName.HackersStartingHandbook;
-  if (!messages.includes(handbook)) messages.push(handbook);
+  try {
+    const messages = Player.getHomeComputer().messages;
+    const handbook = LiteratureName.HackersStartingHandbook;
+    if (!messages.includes(handbook)) messages.push(handbook);
+  } catch {
+    // Home server may be unavailable in recovery or partially initialized states.
+  }
   ITutorialEvents.emit();
 }
 

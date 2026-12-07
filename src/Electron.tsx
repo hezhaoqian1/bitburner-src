@@ -14,6 +14,9 @@ import {
   exportGame,
 } from "./SaveObject";
 import { exportScripts } from "./Terminal/commands/download";
+import { GetServer } from "./Server/AllServers";
+import { SpecialServers } from "./Server/data/SpecialServers";
+import { Server } from "./Server/Server";
 import { CONSTANTS } from "./Constants";
 import { commitHash } from "./utils/helpers/commitHash";
 import { handleGetSaveDataInfoError } from "./utils/ErrorHandler";
@@ -91,7 +94,14 @@ function initSaveFunctions(): void {
         SnackbarEvents.emit("Could not export game.", ToastVariant.ERROR, 2000);
       });
     },
-    triggerScriptsExport: (): void => exportScripts("*", Player.getHomeComputer()),
+    triggerScriptsExport: (): void => {
+      const home = GetServer(SpecialServers.Home);
+      if (!(home instanceof Server)) {
+        SnackbarEvents.emit("Could not export scripts: home server is unavailable.", ToastVariant.ERROR, 2000);
+        return;
+      }
+      exportScripts("*", home);
+    },
     getSaveData: async (): Promise<{ save: SaveData; fileName: string }> => {
       return {
         save: await getSaveData(),

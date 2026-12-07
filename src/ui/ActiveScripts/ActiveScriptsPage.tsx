@@ -143,10 +143,11 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
   // and without allocating per-server script arrays for collapsed or off-page servers.
   const allServers = GetAllServers(true);
   const fleetSummary = computeActiveFleetSummary(allServers, workerScripts.size);
+  const trimmedFilter = filter.trim();
   const serverData: BaseServer[] = (() => {
     const servers: BaseServer[] = [];
-    if (filter !== "") {
-      const lowerFilter = filter.toLowerCase();
+    if (trimmedFilter !== "") {
+      const lowerFilter = trimmedFilter.toLowerCase();
       const matchedHostnames = new Set<string>();
       for (const ws of workerScripts.values()) {
         if (matchedHostnames.has(ws.hostname)) continue;
@@ -195,10 +196,11 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
   const firstServerNumber = serverData.length === 0 ? 0 : adjustedIndex + 1;
   const lastServerNumber = serverData.length === 0 ? 0 : adjustedIndex + dataToShow.length;
 
-  const homeServer = serverData.length === 0 && filter === "" ? GetServer(SpecialServers.Home) : null;
+  const homeServer = serverData.length === 0 && trimmedFilter === "" ? GetServer(SpecialServers.Home) : null;
   const homeScriptsCount = homeServer?.scripts.size ?? 0;
   const homeMaxRam = homeServer && Number.isFinite(homeServer.maxRam) && homeServer.maxRam > 0 ? homeServer.maxRam : 0;
-  const showPostResetEmpty = serverData.length === 0 && filter === "" && hasPostResetProgress() && homeScriptsCount > 0;
+  const showPostResetEmpty =
+    serverData.length === 0 && trimmedFilter === "" && hasPostResetProgress() && homeScriptsCount > 0;
 
   return (
     <>
@@ -260,15 +262,24 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           autoFocus
-          InputProps={{ startAdornment: <Search />, spellCheck: false }}
+          InputProps={{
+            startAdornment: <Search />,
+            endAdornment:
+              filter !== "" ? (
+                <Button size="small" onClick={() => setFilter("")}>
+                  Clear
+                </Button>
+              ) : undefined,
+            spellCheck: false,
+          }}
           size="small"
         />
       </Box>
       {serverData.length === 0 ? (
         <Paper sx={{ p: 1.5, my: 1.5, mr: { md: "200px" } }}>
-          {filter !== "" ? (
+          {trimmedFilter !== "" ? (
             <>
-              <Typography>No active scripts match &quot;{filter}&quot;.</Typography>
+              <Typography>No active scripts match &quot;{trimmedFilter}&quot;.</Typography>
               <Button sx={{ mt: 1 }} onClick={() => setFilter("")}>
                 Clear filter
               </Button>
@@ -307,7 +318,7 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
               ramUsed={server.ramUsed}
               maxRam={server.maxRam}
               scriptCount={countServerRunningScripts(server)}
-              filter={filter}
+              filter={trimmedFilter}
               scriptsPerPage={scriptsPerPage}
               startOpen={!!props.serverName}
             />

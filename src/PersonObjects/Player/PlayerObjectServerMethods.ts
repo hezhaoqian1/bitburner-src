@@ -12,7 +12,8 @@ import { hasHacknetServers } from "../../Hacknet/HacknetHelpers";
 import type { PlayerObject } from "./PlayerObject";
 
 export function hasTorRouter(this: PlayerObject): boolean {
-  return this.getHomeComputer().serversOnNetwork.includes(SpecialServers.DarkWeb);
+  const home = GetServer(SpecialServers.Home);
+  return home instanceof Server && home.serversOnNetwork.includes(SpecialServers.DarkWeb);
 }
 
 export function getCurrentServer(this: PlayerObject): BaseServer {

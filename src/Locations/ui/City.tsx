@@ -136,7 +136,9 @@ function getLocationTooltip(location: Location): string {
     return `${location.name} — The Slums (Crimes: early cash & combat EXP)`;
   }
   if (location.types.includes(LocationType.StockMarket)) {
-    return `${location.name} — Stock Market ($200m WSE Account)`;
+    return Player.hasWseAccount
+      ? `${location.name} — Stock Market (WSE Account active)`
+      : `${location.name} — Stock Market ($200m WSE Account)`;
   }
   if (location.types.includes(LocationType.Casino)) {
     return `${location.name} — Casino`;
@@ -271,10 +273,12 @@ function ASCIICity(props: IProps): React.ReactElement {
           </Typography>
           {legendTypes.map((type) => {
             const meta = LOCATION_TYPE_MARKERS[type];
+            const legendLabel =
+              type === LocationType.StockMarket && Player.hasWseAccount ? "Stock Market (WSE active)" : meta.legend;
             return (
               <Typography key={type} component="span" variant="body2">
                 <span className={classes.legendSymbol}>{meta.symbol}</span>
-                {meta.legend}
+                {legendLabel}
               </Typography>
             );
           })}
@@ -294,7 +298,7 @@ function getListCityAnnotation(loc: Location | undefined): string {
     return " — Travel Agency";
   }
   if (loc.types.includes(LocationType.StockMarket)) {
-    return " — Stock Market ($200m+)";
+    return Player.hasWseAccount ? " — Stock Market (WSE Account active)" : " — Stock Market ($200m+)";
   }
   if (loc.types.includes(LocationType.Slums)) {
     return " — Slums (Crimes)";
@@ -306,10 +310,13 @@ function getListCityAnnotation(loc: Location | undefined): string {
     return " — University (Study)";
   }
   if (loc.types.includes(LocationType.Hospital)) {
-    return " — Hospital";
+    return " — Hospital (Heal)";
   }
   if (loc.types.includes(LocationType.Casino)) {
     return " — Casino";
+  }
+  if (loc.types.includes(LocationType.Special)) {
+    return loc.types.includes(LocationType.Company) ? ` — Company / Special${employedSuffix}` : " — Special";
   }
   if (loc.types.includes(LocationType.Company)) {
     return ` — Company (Jobs)${employedSuffix}`;

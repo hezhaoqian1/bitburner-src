@@ -14,6 +14,8 @@ import { GameCycleEvents } from "../../GameCycleEvents";
 import { HacknetServer } from "../../Hacknet/HacknetServer";
 import { calculateCurrentShareBonus } from "../../NetworkShare/Share";
 import { GetAllServers, GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { Settings } from "../../Settings/Settings";
 import { formatFavor, formatReputation } from "../../ui/formatNumber";
 import { Page, Router } from "../../ui/Router";
@@ -272,7 +274,8 @@ function buildJoinConditionsPlayerSignature(ownedSig: string): string {
     companyRepSig += `${companyName}:${buildAscendingThresholdBits(rep, thresholds)};`;
   }
 
-  const messagesSig = Player.getHomeComputer().messages.join("\0");
+  const home = GetServer(SpecialServers.Home);
+  const messagesSig = home instanceof Server ? home.messages.join("\0") : "";
   const skills = Player.skills;
 
   return [
@@ -724,8 +727,11 @@ function computeFactionsRootSnapshot(): FactionsRootSnapshot {
   const playerJoinSig = buildJoinConditionsPlayerSignature(ownedAugsSig);
   const joinProgressSignature = `${unjoinedKnownSig}#${playerJoinSig}`;
   const activeFactionWorkName = isFactionWork(Player.currentWork) ? Player.currentWork.factionName : null;
-  const home = Player.getHomeComputer();
-  const shareSig = `${home.maxRam}:${home.ramUsed}:${home.cpuCores}:${calculateCurrentShareBonus()}`;
+  const home = GetServer(SpecialServers.Home);
+  const shareSig =
+    home instanceof Server
+      ? `${home.maxRam}:${home.ramUsed}:${home.cpuCores}:${calculateCurrentShareBonus()}`
+      : `0:0:1:${calculateCurrentShareBonus()}`;
   const rumorsSig = [...Player.factionRumors].join("\0");
   const formatSettingsSig = `${Settings.disableSuffixes ? 1 : 0}:${Settings.useEngineeringNotation ? 1 : 0}:${
     Settings.fractionalDigits
