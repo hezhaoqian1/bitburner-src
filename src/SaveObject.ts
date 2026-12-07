@@ -118,6 +118,7 @@ export type BitburnerSaveObjectType = {
 };
 
 type ParsedSaveData = {
+  ctor: "BitburnerSaveObject";
   data: {
     PlayerSave: string;
     SettingsSave: unknown;
@@ -320,7 +321,7 @@ export async function importGame(
       parsedSaveData.data.SettingsSave = JSON.stringify(settings, Replacer);
       // This does *not* use Replacer, because parsedSaveData is in
       // IReviverValue form already (it was never properly Revived).
-      saveData = await encodeJsonSaveString(JSON.stringify(parsedSaveData));
+      saveData = await encodeJsonSaveString(JSON.stringify({ ctor: parsedSaveData.ctor, data: parsedSaveData.data }));
     } catch (error) {
       console.error(error);
       reportImportError(`Cannot override settings: ${error}`);

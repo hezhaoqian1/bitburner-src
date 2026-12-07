@@ -117,11 +117,52 @@ export function sanitizeAllGangsData(data: Record<string, GangTerritory>): void 
   }
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function healAllGangsRecord(raw: unknown): Record<string, GangTerritory> | null {
+  if (!isPlainObject(raw)) {
+    return null;
+  }
+  const defaults: Record<string, GangTerritory> = getDefaultAllGangs();
+  const canonicalKeys = Object.keys(defaults);
+  const hasAnyCanonicalEntry = canonicalKeys.some((key) => Object.hasOwn(raw, key) && isPlainObject(raw[key]));
+  if (!hasAnyCanonicalEntry) {
+    return null;
+  }
+  const healed: Record<string, GangTerritory> = {};
+  for (const key of canonicalKeys) {
+    const rawEntry = Object.hasOwn(raw, key) ? raw[key] : undefined;
+    if (isPlainObject(rawEntry)) {
+      const rawPower = rawEntry.power;
+      const rawTerritory = rawEntry.territory;
+      const power =
+        typeof rawPower === "number" && Number.isFinite(rawPower) && rawPower >= 0
+          ? rawPower === 0
+            ? 0
+            : rawPower
+          : 0;
+      const territory =
+        typeof rawTerritory === "number" && Number.isFinite(rawTerritory) && rawTerritory >= 0
+          ? rawTerritory === 0
+            ? 0
+            : rawTerritory
+          : 0;
+      healed[key] = { power, territory };
+    } else {
+      healed[key] = { ...defaults[key] };
+    }
+  }
+  return healed;
+}
+
 export function loadAllGangs(saveString: string): void {
   let allGangsData: unknown;
   let validate;
   try {
-    allGangsData = JSON.parse(saveString, Reviver);
+    const parsed: unknown = JSON.parse(saveString, Reviver);
+    allGangsData = healAllGangsRecord(parsed) ?? parsed;
     validate = JsonSchemaValidator.AllGangs;
     if (!validate(allGangsData)) {
       console.error("validate.errors:", validate.errors);
