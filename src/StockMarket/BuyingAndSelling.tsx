@@ -144,8 +144,29 @@ export function buyStock(
   }
 
   const origShares = stock.playerShares;
+  const nextShares = Number.isInteger(origShares) ? Math.round(origShares + shares) : origShares + shares;
+  if (
+    !Number.isFinite(nextShares) ||
+    nextShares <= origShares ||
+    nextShares > stock.maxShares ||
+    nextShares + stock.playerShortShares > stock.maxShares
+  ) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () =>
+          `Cannot purchase ${formatShares(shares)} shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    } else if (opts.suppressDialog !== true) {
+      dialogBoxCreate(
+        `Cannot purchase ${formatShares(shares)} shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    }
+    return false;
+  }
+
   Player.loseMoney(totalPrice, "stock");
-  stock.playerShares = Number.isInteger(origShares) ? Math.round(origShares + shares) : origShares + shares;
+  stock.playerShares = nextShares;
   stock.playerAvgPx = computeWeightedAvgPrice(origShares, stock.playerAvgPx, shares, totalPrice, stock.playerShares);
   processTransactionForecastMovement(stock, shares);
   if (opts.rerenderFn != null && typeof opts.rerenderFn === "function") {
@@ -206,6 +227,22 @@ export function sellStock(
     return false;
   }
 
+  const origShares = stock.playerShares;
+  const nextShares = subtractShares(origShares, shares);
+  if (!Number.isFinite(nextShares) || nextShares >= origShares) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () => `Cannot sell ${formatShares(shares)} shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    } else if (opts.suppressDialog !== true) {
+      dialogBoxCreate(
+        `Cannot sell ${formatShares(shares)} shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    }
+    return false;
+  }
+
   const gains = getSellTransactionGain(stock, shares, PositionType.Long);
   if (gains == null) {
     return false;
@@ -220,7 +257,7 @@ export function sellStock(
     Player.scriptProdSinceLastAug += netProfit;
   }
 
-  stock.playerShares = subtractShares(stock.playerShares, shares);
+  stock.playerShares = nextShares;
   if (stock.playerShares <= 0) {
     stock.playerShares = 0;
     stock.playerAvgPx = 0;
@@ -324,10 +361,30 @@ export function shortStock(
   }
 
   const origShortShares = stock.playerShortShares;
-  Player.loseMoney(totalPrice, "stock");
-  stock.playerShortShares = Number.isInteger(origShortShares)
+  const nextShortShares = Number.isInteger(origShortShares)
     ? Math.round(origShortShares + shares)
     : origShortShares + shares;
+  if (
+    !Number.isFinite(nextShortShares) ||
+    nextShortShares <= origShortShares ||
+    nextShortShares > stock.maxShares ||
+    stock.playerShares + nextShortShares > stock.maxShares
+  ) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () => `Cannot short ${formatShares(shares)} shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    } else if (!opts.suppressDialog) {
+      dialogBoxCreate(
+        `Cannot short ${formatShares(shares)} shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    }
+    return false;
+  }
+
+  Player.loseMoney(totalPrice, "stock");
+  stock.playerShortShares = nextShortShares;
   stock.playerAvgShortPx = computeWeightedAvgPrice(
     origShortShares,
     stock.playerAvgShortPx,
@@ -396,9 +453,26 @@ export function sellShort(
     return false;
   }
 
+  const origShortShares = stock.playerShortShares;
+  const nextShortShares = subtractShares(origShortShares, shares);
+  if (!Number.isFinite(nextShortShares) || nextShortShares >= origShortShares) {
+    if (ctx) {
+      helpers.log(
+        ctx,
+        () =>
+          `Cannot sell ${formatShares(shares)} short shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    } else if (!opts.suppressDialog) {
+      dialogBoxCreate(
+        `Cannot sell ${formatShares(shares)} short shares of ${stock.symbol}: share count precision limit exceeded.`,
+      );
+    }
+    return false;
+  }
+
   const origCost = shares * stock.playerAvgShortPx;
   const totalGain = getSellTransactionGain(stock, shares, PositionType.Short);
-  if (totalGain == null || !Number.isFinite(totalGain) || !Number.isFinite(origCost)) {
+  if (totalGain == null || !Number.isFinite(totalGain)) {
     if (ctx) {
       helpers.log(
         ctx,
@@ -412,17 +486,17 @@ export function sellShort(
 
     return false;
   }
-  let profit = totalGain - origCost;
-  if (!Number.isFinite(profit)) {
-    profit = 0;
-  }
+  const rawProfit = Number.isFinite(origCost)
+    ? totalGain - origCost
+    : (stock.playerAvgShortPx - stock.getAskPrice()) * shares - StockMarketConstants.StockMarketCommission;
+  const profit = Number.isFinite(rawProfit) ? rawProfit : 0;
   Player.gainMoney(totalGain, "stock");
   if (ctx) {
     ctx.workerScript.scriptRef.onlineMoneyMade += profit;
     Player.scriptProdSinceLastAug += profit;
   }
 
-  stock.playerShortShares = subtractShares(stock.playerShortShares, shares);
+  stock.playerShortShares = nextShortShares;
   if (stock.playerShortShares <= 0) {
     stock.playerShortShares = 0;
     stock.playerAvgShortPx = 0;

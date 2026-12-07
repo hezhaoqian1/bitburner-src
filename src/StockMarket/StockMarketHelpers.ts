@@ -79,9 +79,19 @@ export function getSellTransactionGain(stock: Stock, shares: number, posType: Po
     }
     const origCost = shares * stock.playerAvgShortPx;
     const profit = (stock.playerAvgShortPx - askPrice) * shares - StockMarketConstants.StockMarketCommission;
-    const gain = origCost + profit;
-
-    return Number.isFinite(gain) ? gain : null;
+    if (Number.isFinite(origCost) && Number.isFinite(profit)) {
+      const gain = origCost + profit;
+      if (Number.isFinite(gain)) {
+        return gain;
+      }
+    }
+    // Avoid Infinity + (-Infinity) = NaN cancellation when origCost overflows while askPrice is near 2 * playerAvgShortPx
+    const unitReturn = stock.playerAvgShortPx - askPrice + stock.playerAvgShortPx;
+    if (!Number.isFinite(unitReturn)) {
+      return null;
+    }
+    const fallbackGain = shares * unitReturn - StockMarketConstants.StockMarketCommission;
+    return Number.isFinite(fallbackGain) ? fallbackGain : null;
   }
 }
 

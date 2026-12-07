@@ -201,7 +201,7 @@ function isHealablePlainStockRecord(value: unknown): value is Record<string, unk
   }
   const name = Object.hasOwn(value, "name") ? value.name : undefined;
   const symbol = Object.hasOwn(value, "symbol") ? value.symbol : undefined;
-  return typeof name === "string" && name.trim().length > 0 && typeof symbol === "string" && symbol.trim().length > 0;
+  return typeof name === "string" && typeof symbol === "string" && symbol.trim().length > 0;
 }
 
 function filterValidOrderBook(
@@ -257,15 +257,8 @@ export function loadStockMarket(saveString: string): void {
     const stockKeyPattern = /^(?!(lastUpdate|Orders|storedCycles|ticksUntilCycle))/;
     const stocksBySymbol = new Map<string, Stock>();
 
-    if (
-      isPlainRecord(stockMarketData) &&
-      Object.hasOwn(stockMarketData, "lastUpdate") &&
-      Object.hasOwn(stockMarketData, "Orders") &&
-      Object.hasOwn(stockMarketData, "storedCycles") &&
-      Object.hasOwn(stockMarketData, "ticksUntilCycle") &&
-      isPlainRecord(stockMarketData.Orders)
-    ) {
-      const nullStockKeys: string[] = [];
+    if (isPlainRecord(stockMarketData)) {
+      const corruptStockKeys: string[] = [];
       for (const key of Object.keys(stockMarketData)) {
         if (!stockKeyPattern.test(key)) {
           continue;
@@ -274,8 +267,6 @@ export function loadStockMarket(saveString: string): void {
         let stockEntry: Stock | null = null;
         if (entry instanceof Stock) {
           stockEntry = entry;
-        } else if (entry === null) {
-          nullStockKeys.push(key);
         } else if (isHealablePlainStockRecord(entry)) {
           const maybeStock: unknown = Stock.jsonReviver({ ctor: "Stock", data: entry });
           if (maybeStock instanceof Stock) {
@@ -286,7 +277,11 @@ export function loadStockMarket(saveString: string): void {
               enumerable: true,
               configurable: true,
             });
+          } else {
+            corruptStockKeys.push(key);
           }
+        } else {
+          corruptStockKeys.push(key);
         }
         if (stockEntry !== null && typeof stockEntry.symbol === "string") {
           stocksBySymbol.set(stockEntry.symbol, stockEntry);
@@ -294,49 +289,55 @@ export function loadStockMarket(saveString: string): void {
       }
 
       if (stocksBySymbol.size > 0) {
-        // Drop single corrupt revived stock entries (Stock.jsonReviver returns null on non-object data) so
+        // Drop single corrupt non-healable stock entries (null, primitives, arrays, invalid objects) so
         // schema validation preserves valid sibling stocks and InitStockMetadata backfills canonical stocks.
-        for (const key of nullStockKeys) {
+        for (const key of corruptStockKeys) {
           Reflect.deleteProperty(stockMarketData, key);
         }
-        const rawLastUpdate = stockMarketData.lastUpdate;
-        if (
-          rawLastUpdate === null ||
-          (typeof rawLastUpdate === "number" && (!Number.isFinite(rawLastUpdate) || rawLastUpdate <= 0))
-        ) {
+        const rawLastUpdate: unknown = Object.hasOwn(stockMarketData, "lastUpdate")
+          ? stockMarketData.lastUpdate
+          : undefined;
+        if (typeof rawLastUpdate !== "number" || !Number.isFinite(rawLastUpdate) || rawLastUpdate <= 0) {
           stockMarketData.lastUpdate = Date.now();
         }
-        const rawStoredCycles = stockMarketData.storedCycles;
-        if (
-          rawStoredCycles === null ||
-          (typeof rawStoredCycles === "number" && (!Number.isFinite(rawStoredCycles) || rawStoredCycles < 0))
-        ) {
+        const rawStoredCycles: unknown = Object.hasOwn(stockMarketData, "storedCycles")
+          ? stockMarketData.storedCycles
+          : undefined;
+        if (typeof rawStoredCycles !== "number" || !Number.isFinite(rawStoredCycles) || rawStoredCycles < 0) {
           stockMarketData.storedCycles = 0;
         }
-        const rawTicksUntilCycle = stockMarketData.ticksUntilCycle;
-        if (
-          rawTicksUntilCycle === null ||
-          (typeof rawTicksUntilCycle === "number" && (!Number.isFinite(rawTicksUntilCycle) || rawTicksUntilCycle < 0))
-        ) {
+        const rawTicksUntilCycle: unknown = Object.hasOwn(stockMarketData, "ticksUntilCycle")
+          ? stockMarketData.ticksUntilCycle
+          : undefined;
+        if (typeof rawTicksUntilCycle !== "number" || !Number.isFinite(rawTicksUntilCycle) || rawTicksUntilCycle < 0) {
           stockMarketData.ticksUntilCycle = 0;
         }
-      }
-
-      const ordersRecord = stockMarketData.Orders;
-      for (const symbol of Object.keys(ordersRecord)) {
-        const orderBook: unknown = ordersRecord[symbol];
-        if (!Array.isArray(orderBook)) {
-          continue;
+        if (!Object.hasOwn(stockMarketData, "Orders") || !isPlainRecord(stockMarketData.Orders)) {
+          stockMarketData.Orders = {};
         }
-        // Defer maxShares enforcement until post-validation InitStockMetadata canonicalization so non-canonical or
-        // duplicate-symbol entries cannot prematurely drop valid orders or let zombie orders escape.
-        const validOrders = filterValidOrderBook(orderBook, symbol, undefined);
-        Object.defineProperty(ordersRecord, symbol, {
-          value: validOrders,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
+
+        const ordersRecord = stockMarketData.Orders as Record<string, unknown>;
+        for (const symbol of Object.keys(ordersRecord)) {
+          const orderBook: unknown = ordersRecord[symbol];
+          if (!Array.isArray(orderBook)) {
+            Object.defineProperty(ordersRecord, symbol, {
+              value: [],
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+            continue;
+          }
+          // Defer maxShares enforcement until post-validation InitStockMetadata canonicalization so non-canonical or
+          // duplicate-symbol entries cannot prematurely drop valid orders or let zombie orders escape.
+          const validOrders = filterValidOrderBook(orderBook, symbol, undefined);
+          Object.defineProperty(ordersRecord, symbol, {
+            value: validOrders,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
       }
     }
 

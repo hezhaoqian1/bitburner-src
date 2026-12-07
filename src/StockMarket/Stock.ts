@@ -461,9 +461,13 @@ export class Stock {
     }
     if (typeof stock.maxShares !== "number" || !Number.isFinite(stock.maxShares) || stock.maxShares <= 0) {
       target.maxShares = initMeta ? getFallbackMaxShares(initMeta) : 1;
+    } else if (stock.maxShares > Number.MAX_SAFE_INTEGER) {
+      target.maxShares = Number.MAX_SAFE_INTEGER;
     }
     if (typeof stock.totalShares !== "number" || !Number.isFinite(stock.totalShares) || stock.totalShares <= 0) {
       target.totalShares = initMeta ? getFallbackTotalShares(initMeta) : stock.maxShares;
+    } else if (stock.totalShares > Number.MAX_SAFE_INTEGER) {
+      target.totalShares = Number.MAX_SAFE_INTEGER;
     }
     if (typeof stock.cap !== "number" || !Number.isFinite(stock.cap) || stock.cap <= 0) {
       const candidateCap = initMeta ? getFallbackNumber(initMeta.initPrice) * 1e3 : stock.price * 10;

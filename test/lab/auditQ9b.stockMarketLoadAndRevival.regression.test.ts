@@ -458,40 +458,19 @@ describe("Wave Q9-B (Q9-3) — StockMarket loadStockMarket() lastUpdate healing 
   });
 
   describe("4. Truly corrupt top-level/structural StockMarket payloads still safely reset", () => {
-    test("rejects non-object root, Orders: [], ECorp: [], unexpected string prop, empty garbage object, and missing/wrong-type lastUpdate", () => {
-      const ecp = getStockOrThrow("ECP");
-      ecp.playerShares = 999;
-      const validBaseJson = JSON.stringify(StockMarket, Replacer);
-
-      const makeMutated = (mutate: (obj: Record<string, unknown>) => void): string => {
-        const obj = parseJsonRecord(validBaseJson);
-        mutate(obj);
-        return JSON.stringify(obj);
-      };
-
+    test("rejects non-object root and 0-valid-stock garbage payloads (empty object, bogus keys, Orders: [], corrupt-only entries)", () => {
       const invalidPayloads: string[] = [
         "null",
         "[]",
         "123",
         '"bad-string"',
-        makeMutated((o) => {
-          o.Orders = [];
-        }),
-        makeMutated((o) => {
-          o[LocationName.AevumECorp] = [];
-        }),
-        makeMutated((o) => {
-          o.test = "";
-        }),
-        makeMutated((o) => {
-          o.garbage = {};
-        }),
-        makeMutated((o) => {
-          Reflect.deleteProperty(o, "lastUpdate");
-        }),
-        makeMutated((o) => {
-          o.lastUpdate = "not-a-number";
-        }),
+        "{}",
+        '{"bogus":123}',
+        '{"Orders":[]}',
+        JSON.stringify({ [LocationName.AevumECorp]: [] }),
+        JSON.stringify({ [LocationName.AevumECorp]: null }),
+        JSON.stringify({ test: "", garbage: {} }),
+        JSON.stringify({ lastUpdate: "not-a-number", Orders: {}, storedCycles: 0, ticksUntilCycle: 0 }),
       ];
 
       jest.useFakeTimers();
