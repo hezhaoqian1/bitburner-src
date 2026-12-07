@@ -5,9 +5,28 @@ import { InternalAPI, NetscriptContext } from "../Netscript/APIWrapper";
 import { helpers } from "../Netscript/NetscriptHelpers";
 import { CodingContractName } from "@enums";
 import { generateDummyContract } from "../CodingContract/ContractGenerator";
+import { GetServer } from "../Server/AllServers";
 import { type BaseServer } from "../Server/BaseServer";
+import { DarknetServer } from "../Server/DarknetServer";
+import { SpecialServers } from "../Server/data/SpecialServers";
 import { exceptionAlert } from "../utils/helpers/exceptionAlert";
 import { getEnumHelper } from "../utils/EnumHelper";
+
+function isLiveServer(server: BaseServer): boolean {
+  return GetServer(server.hostname) === server;
+}
+
+function getDarknetContractAccessError(server: BaseServer): string | null {
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return `Cannot access Coding Contract on frozen or offline Darknet server '${server.hostname}'.`;
+    }
+    if (!server.hasAdminRights) {
+      return `Cannot access Coding Contract on Darknet server '${server.hostname}': authentication is required first.`;
+    }
+  }
+  return null;
+}
 
 export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
   const getCodingContract = function (
@@ -16,8 +35,15 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
     filename: string,
   ): [CodingContract, BaseServer] {
     const [server, host] = helpers.getServer(ctx, _host);
-    const contract = server?.getContract(filename);
-    if (server == null || contract == null) {
+    if (server == null || !isLiveServer(server)) {
+      throw helpers.errorMessage(ctx, `Cannot find contract '${filename}' on server '${host}'`);
+    }
+    const darknetError = getDarknetContractAccessError(server);
+    if (darknetError !== null) {
+      throw helpers.errorMessage(ctx, darknetError);
+    }
+    const contract = server.getContract(filename);
+    if (contract == null) {
       throw helpers.errorMessage(ctx, `Cannot find contract '${filename}' on server '${host}'`);
     }
 
@@ -30,8 +56,12 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
     contract: CodingContract,
     answer: unknown,
   ): string {
-    if (server.getContract(contract.fn) !== contract) {
+    if (!isLiveServer(server) || server.getContract(contract.fn) !== contract) {
       throw helpers.errorMessage(ctx, `Cannot find contract '${contract.fn}' on server '${server.hostname}'`);
+    }
+    const darknetError = getDarknetContractAccessError(server);
+    if (darknetError !== null) {
+      throw helpers.errorMessage(ctx, darknetError);
     }
     const validationResult = contract.isValid(answer);
     if (!validationResult.success) {
@@ -120,7 +150,11 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
         difficulty: contract.getDifficulty(),
         numTriesRemaining: () => {
           helpers.checkEnvFlags(ctx);
-          if (server.getContract(contract.fn) !== contract) {
+          if (
+            !isLiveServer(server) ||
+            getDarknetContractAccessError(server) !== null ||
+            server.getContract(contract.fn) !== contract
+          ) {
             return 0;
           }
           return Math.max(0, contract.getMaxNumTries() - contract.tries);
@@ -140,8 +174,12 @@ export function NetscriptCodingContract(): InternalAPI<ICodingContract> {
     createDummyContract: (ctx, _type, _host?) => {
       const type = getEnumHelper("CodingContractName").nsGetMember(ctx, _type);
       const [server] = helpers.getServer(ctx, _host);
-      if (server == null) {
+      if (server == null || !isLiveServer(server)) {
         return null;
+      }
+      const darknetError = getDarknetContractAccessError(server);
+      if (darknetError !== null) {
+        throw helpers.errorMessage(ctx, darknetError);
       }
       return generateDummyContract(type, server);
     },

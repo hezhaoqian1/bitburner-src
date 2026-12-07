@@ -460,6 +460,7 @@ export function NetscriptFormulas(): InternalAPI<IFormulas> {
     },
     dnet: {
       getAuthenticateTime: (ctx, _darknetServerDetails, _threads, _player, _correctCharactersInPassword): number => {
+        checkFormulasAccess(ctx);
         assertDarknetServerDetails(ctx, _darknetServerDetails);
         const threads = helpers.number(ctx, "threads", _threads ?? 1);
         const person = helpers.person(ctx, _player ?? Player);
@@ -467,6 +468,7 @@ export function NetscriptFormulas(): InternalAPI<IFormulas> {
         return calculateAuthenticationTime(_darknetServerDetails, person, threads, correctChars);
       },
       getHeartbleedTime: (ctx, _darknetServerDetails, _threads, _player): number => {
+        checkFormulasAccess(ctx);
         assertDarknetServerDetails(ctx, _darknetServerDetails);
         const threads = helpers.number(ctx, "threads", _threads ?? 1);
         const person = helpers.person(ctx, _player ?? Player);
@@ -474,12 +476,14 @@ export function NetscriptFormulas(): InternalAPI<IFormulas> {
         return Number.isFinite(scaled) ? scaled : Number.MAX_VALUE;
       },
       getExpectedRamBlockRemoved: (ctx, _darknetServerDetails, _threads, _person): number => {
+        checkFormulasAccess(ctx);
         assertDarknetServerDetails(ctx, _darknetServerDetails);
         const threads = helpers.number(ctx, "threads", _threads ?? 1);
         const person = helpers.person(ctx, _person ?? Player);
         return getRamBlockRemoved(_darknetServerDetails, threads, person);
       },
       getExpectedMigrationCharge: (ctx, _darknetServerDetails, _person, _threads): number => {
+        checkFormulasAccess(ctx);
         assertDarknetServerDetails(ctx, _darknetServerDetails);
         const threads = helpers.number(ctx, "threads", _threads ?? 1);
         const person = helpers.person(ctx, _person);

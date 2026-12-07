@@ -29,6 +29,18 @@ function formatContractError(error: unknown): string {
   }
 }
 
+function getDarknetContractError(server: BaseServer): string | null {
+  if (server instanceof DarknetServer && server.hostname !== SpecialServers.DarkWeb) {
+    if (!(server.maxRam > 0)) {
+      return `Cannot run Coding Contract on frozen or offline Darknet server '${server.hostname}'.`;
+    }
+    if (!server.hasAdminRights) {
+      return `You do not have admin rights on Darknet server '${server.hostname}'. Authenticate with it first.`;
+    }
+  }
+  return null;
+}
+
 export function run(args: (string | number | boolean)[], server: BaseServer): undefined | TerminalAction {
   // Run a program or a script
   const arg = args.shift();
@@ -44,6 +56,13 @@ export function run(args: (string | number | boolean)[], server: BaseServer): un
     return;
   } else if (hasContractExtension(path)) {
     const targetHostname = server.hostname;
+    const preDarknetError = getDarknetContractError(server);
+    if (preDarknetError !== null) {
+      return Terminal.error(preDarknetError);
+    }
+    if (GetServer(targetHostname) !== server) {
+      return Terminal.error(`Cannot run Coding Contract: server '${targetHostname}' is no longer active.`);
+    }
     void (async () => {
       // There's already an opened contract
       if (Terminal.contractOpen) {
@@ -76,6 +95,11 @@ export function run(args: (string | number | boolean)[], server: BaseServer): un
           postPromptServer.getContract(path) !== contract
         ) {
           return Terminal.error("Contract no longer exists (Was it solved by a script?)");
+        }
+
+        const postDarknetError = getDarknetContractError(postPromptServer);
+        if (postDarknetError !== null) {
+          return Terminal.error(postDarknetError);
         }
 
         switch (promptResult.result) {
