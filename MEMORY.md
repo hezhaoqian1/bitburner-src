@@ -1,5 +1,25 @@
 # Bitburner Lab Persistent Memory (`MEMORY.md`)
 
+## Strict Commit Quality Auditor 子代理交接（`2bc12be4` → 新长期只读会话，2026-12-07 11:40）
+
+- **换班原因（严格符合 `D:\oss-labs\SUBAGENT_POLICY.md` 条件 1）**：原 `Strict Commit Quality Auditor`（`2bc12be4`）已累计 `6.57 MB` 并在触发上下文压缩时遇网络 `EOF`；已完成截至 `Wave U28-B`（`7c7902e`）的全部协作方审查任务，安全交接给新长期只读会话。
+- **当前仓库与分支现状**：
+  - `ai-lab/bitburner-refactor` 当前本地 `HEAD = 300bef1`（`0131481` `Wave DN-2` + `300bef1` 合并 `Wave U28-B` 待推送 `github`；`a826409` 及之前已全量推送）。
+  - 协作方 `oss-bitburner-2`（`ai-lab/bitburner-ux`）已审合至 `Wave U28-B`（`7c7902e`）；协作方下一步占坑 `Wave U29` 3 文件：`ErrorModal.tsx`、`AutoCompleteSearchBox.tsx`、`WorkerScriptAccordion.tsx`。
+- **近期已落地的我方核心提交（重点回溯对象）**：
+  - `ba8dbe5`（`Wave Q-Audit-6A`）：25 源文件嵌套 `jsonReviver` 非对象 `data` 返回 `null` + 股市单损坏项保组合。
+  - `e78d31f`（`Wave M1-A2`）：`APIBreak.ts` + `3.0.0.ts` 词边界与平衡括号扫描器修复。
+  - `ccaecba`（`Wave Q-Audit-6B1`）：公司 `Product.ts`、`Corporation.ts`、`helpers.ts`、`Actions.ts` 溢出与 `0*Infinity=NaN` 修复。
+  - `fcfb198`（`Wave Q-Audit-6B2`）：`StaneksGift.ts`、`CotMG/formulas/effect.ts`、`Work/Formulas.ts` 溢出/次正规下溢/`0*Infinity=NaN` 修复。
+  - `9f6afb7`（`Wave Q-Audit-6C`）：`upload.ts` 全阶段可取消 + `TerminalEvents.ts`/`Terminal.ts`/`PromptManager.tsx` 跨重置弹窗清理。
+  - `5bb484c`（`Wave DN-1`）：`CodingContract.ts`、`Terminal/commands/run.ts`、`Formulas.ts` 暗网合同越权与 `Formulas.exe` 校验。
+  - `37fa3b7`（`Wave SM-1`）：`Jsonable.ts`、`AllGangs.ts`、`SaveObject.ts` 存档自愈与 `importGame` 键序规范化。
+  - `39fde51`（`Wave STK-1`）：`StockMarket.ts`、`Stock.ts`、`StockMarketHelpers.ts`、`BuyingAndSelling.tsx` 股市损坏自愈、做空 `Infinity+(-Infinity)` 与 `MAX_SAFE_INTEGER` 浮点吸收防护。
+  - `0131481`（`Wave DN-2`）：`ScriptEditor/ui/utils.ts`、`ScriptEditorRoot.tsx`、`Terminal/commands/ls.tsx` 暗网冻结/未认证读写与 `.lit`/`.msg` 点击越权修复。
+- **硬性职责与边界**：严格 0-Node 只读静态审查（严禁运行 `node`/`npm`/`npx`/`eslint`/`tsc`/`jest`），负责（1）对近期我方提交做从严对抗回溯审计，输出带精确 `file:line` 与复现路径的真问题直到修完重获 `APPROVE`；（2）持续对协作方 `ai-lab/bitburner-ux` 后续波次（如 `Wave U29`）做 0-Node 合入前终审（重点核查 0-SCC、Layer-4 DarkNet 边界、既有测试断言回归、剧透与 5Hz 性能门控）。
+
+---
+
 ## Core Engine 子代理交接（`f7fffff9` → 新长期会话，2026-12-07 00:39）
 
 - **换班原因（严格符合 `D:\oss-labs\SUBAGENT_POLICY.md` 条件 1）**：原 `Core Engine & Test Engineer`（`f7fffff9`）已累计 `11.09 MB` / `6,722` 行 / `14` 次上下文压缩，`cache_read_tokens` 达 **`394,485`（~397k tokens）**；已在 `376eac6`（`Wave M1-B`）之后、`0` 未提交改动的干净边界安全退休。
