@@ -504,7 +504,7 @@ export function AugmentationsRoot(props: IProps): React.ReactElement {
       </Box>
 
       <Box>
-        <InstalledAugmentations installedSignature={installedSig} />
+        <InstalledAugmentations installedSignature={installedSig} sortOrder={Settings.OwnedAugmentationsOrder} />
       </Box>
       <SourceFilesElement />
     </Container>

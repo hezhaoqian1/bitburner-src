@@ -287,19 +287,30 @@ export function EquipmentsSubpage(): React.ReactElement {
         <TextField
           value={filter}
           onChange={handleFilterChange}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && filter !== "") {
+              setFilter("");
+            }
+          }}
           autoFocus
           InputProps={{
             startAdornment: <SearchIcon />,
             endAdornment:
               filter !== "" ? (
-                <Button size="small" onClick={() => setFilter("")}>
+                <Button
+                  size="small"
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setFilter("")}
+                  sx={{ minWidth: "auto", px: 1 }}
+                >
                   Clear
                 </Button>
               ) : undefined,
             spellCheck: false,
           }}
           placeholder="Filter by member name"
-          sx={{ minWidth: "240px", width: "25%" }}
+          sx={{ minWidth: { xs: "240px", sm: "280px" }, width: "25%" }}
         />
         {trimmedFilter.length > 0 && (
           <Typography variant="body2" color="secondary">

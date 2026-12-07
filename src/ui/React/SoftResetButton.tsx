@@ -4,7 +4,8 @@ import { Box, Button, Tooltip, Typography } from "@mui/material";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import { CompletedProgramName } from "@enums";
 import { Player } from "@player";
-import { knowAboutBitverse } from "../../BitNode/BitNodeUtils";
+import { Augmentations } from "../../Augmentation/Augmentations";
+import { canAccessBitNodeFeature, knowAboutBitverse } from "../../BitNode/BitNodeUtils";
 import { getTotalOwnedSourceFileLevels } from "../../BitNode/bitnodeGuidance";
 import { GetServer } from "../../Server/AllServers";
 import { SpecialServers } from "../../Server/data/SpecialServers";
@@ -40,6 +41,30 @@ export function SoftResetButton({
     const knowsBitverse = knowAboutBitverse() || hasOwnedSfs;
     const home = GetServer(SpecialServers.Home);
     const hasBitFlume = home instanceof Server && home.programs.includes(CompletedProgramName.bitFlume);
+    const keptProgramsSet = new Set<string>([CompletedProgramName.nuke]);
+    if (hasBitFlume) {
+      keptProgramsSet.add(CompletedProgramName.bitFlume);
+    }
+    for (const ownedAug of [...Player.augmentations, ...Player.queuedAugmentations]) {
+      const aug = Augmentations[ownedAug.name];
+      if (!aug) continue;
+      for (const prog of aug.programs) {
+        keptProgramsSet.add(prog);
+      }
+    }
+    if (canAccessBitNodeFeature(5)) {
+      keptProgramsSet.add(CompletedProgramName.formulas);
+    }
+    if (canAccessBitNodeFeature(15)) {
+      keptProgramsSet.add(CompletedProgramName.darkscape);
+    }
+    const keptPrograms = Array.from(keptProgramsSet);
+    const keptProgramsText =
+      keptPrograms.length === 1
+        ? keptPrograms[0]
+        : keptPrograms.length === 2
+        ? `${keptPrograms[0]} and ${keptPrograms[1]}`
+        : `${keptPrograms.slice(0, -1).join(", ")}, and ${keptPrograms[keptPrograms.length - 1]}`;
 
     const stoppedMechanics = ["crime", "study", "company/faction work"];
     if (Player.bladeburner) {
@@ -50,9 +75,9 @@ export function SoftResetButton({
     }
 
     confirmationContent = (
-      <Box sx={{ mb: 1.5 }}>
-        <Typography sx={{ fontWeight: 700, mb: 1 }}>Soft Reset will:</Typography>
-        <Box sx={{ pl: 1.5, borderLeft: "2px solid", borderColor: "success.main", mb: 1.25 }}>
+      <Box sx={{ mb: 0.75 }}>
+        <Typography sx={{ fontWeight: 700, mb: 0.75 }}>Soft Reset will:</Typography>
+        <Box sx={{ pl: 1.5, borderLeft: "2px solid", borderColor: "success.main", mb: 0.75 }}>
           <Typography variant="body2" sx={{ color: "success.main", fontWeight: 700, mb: 0.25 }}>
             You will keep (permanent):
           </Typography>
@@ -70,7 +95,7 @@ export function SoftResetButton({
           </Typography>
           {hasOwnedSfs && <Typography variant="body2">- All owned Source-Files</Typography>}
         </Box>
-        <Box sx={{ pl: 1.5, borderLeft: "2px solid", borderColor: "secondary.main", mb: 1.25 }}>
+        <Box sx={{ pl: 1.5, borderLeft: "2px solid", borderColor: "secondary.main", mb: 0.75 }}>
           <Typography variant="body2" color="secondary" sx={{ fontWeight: 700, mb: 0.25 }}>
             Resets for the new run:
           </Typography>
@@ -78,14 +103,13 @@ export function SoftResetButton({
             - Basic stats, money, stocks, recent scripts &amp; terminal
           </Typography>
           <Typography variant="body2" color="secondary">
-            - Servers (except &apos;home&apos;) &amp; programs (besides NUKE.exe
-            {hasBitFlume ? " and b1t_flum3.exe" : ""})
+            - Servers (except &apos;home&apos;) &amp; programs (besides {keptProgramsText})
           </Typography>
           <Typography variant="body2" color="secondary">
             - Active tasks ({stoppedMechanics.join(", ")})
           </Typography>
         </Box>
-        <Typography variant="body2" color={queuedCount > 0 ? "primary" : "secondary"} sx={{ mb: 1 }}>
+        <Typography variant="body2" color={queuedCount > 0 ? "primary" : "secondary"} sx={{ mb: 0.75 }}>
           {queuedCount > 0
             ? `Also installs ${queuedCount} purchased Augmentation${
                 queuedCount === 1 ? "" : "s"

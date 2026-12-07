@@ -79,8 +79,8 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
   return (
     <Paper sx={{ p: 1, overflowY: "auto", overflowX: "hidden", wordBreak: "break-all" }}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1, maxHeight: "60vh" }}>
-        <Box sx={{ alignSelf: "flex-start", width: "100%" }}>
-          <Button onClick={() => setTravelOpen(true)} sx={{ width: "50%" }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.5, width: "100%" }}>
+          <Button onClick={() => setTravelOpen(true)} sx={{ width: "100%", wordBreak: "normal", whiteSpace: "nowrap" }}>
             Travel
           </Button>
           <Tooltip
@@ -98,13 +98,15 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
               )
             }
           >
-            <span>
+            <span style={{ display: "block", width: "100%" }}>
               <Button
                 disabled={!canOpenFaction}
                 color={factionReadyToJoin ? "success" : "primary"}
                 onClick={openFaction}
                 sx={{
-                  width: "50%",
+                  width: "100%",
+                  wordBreak: "normal",
+                  whiteSpace: "nowrap",
                   ...(factionReadyToJoin ? { borderColor: "success.main", fontWeight: "bold" } : {}),
                 }}
               >

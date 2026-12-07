@@ -39,6 +39,7 @@ export function buildInstalledAugmentationsSignature(): string {
 
 interface InstalledAugmentationsProps {
   installedSignature?: string;
+  sortOrder?: OwnedAugmentationsOrderSetting;
 }
 
 function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.ReactElement {
@@ -160,8 +161,8 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
         </Box>
       </Paper>
       {sourceAugs.length > 0 ? (
-        <Paper sx={{ display: "grid", gridTemplateColumns: "1fr 3fr" }}>
-          <Box>
+        <Paper sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(290px, 1fr) 3fr" } }}>
+          <Box sx={{ minWidth: 0 }}>
             <TextField
               style={{ width: "100%" }}
               placeholder="Filter installed augmentations"
@@ -169,11 +170,22 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
               onChange={(e) => {
                 setFilterText(e.target.value);
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && filterText !== "") {
+                  setFilterText("");
+                }
+              }}
               InputProps={{
                 startAdornment: <Search />,
                 endAdornment:
                   filterText !== "" ? (
-                    <Button size="small" onClick={() => setFilterText("")}>
+                    <Button
+                      size="small"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setFilterText("")}
+                      sx={{ minWidth: "auto", px: 1 }}
+                    >
                       Clear
                     </Button>
                   ) : undefined,
@@ -209,5 +221,8 @@ function InstalledAugmentationsImpl(props: InstalledAugmentationsProps): React.R
 
 export const InstalledAugmentations = React.memo(
   InstalledAugmentationsImpl,
-  (prev, next) => prev.installedSignature !== undefined && prev.installedSignature === next.installedSignature,
+  (prev, next) =>
+    prev.installedSignature !== undefined &&
+    prev.installedSignature === next.installedSignature &&
+    prev.sortOrder === next.sortOrder,
 );

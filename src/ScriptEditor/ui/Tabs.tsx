@@ -19,7 +19,7 @@ import { OpenScript } from "./OpenScript";
 import { Tab } from "./Tab";
 import { SpecialServers } from "../../Server/data/SpecialServers";
 
-const searchWidth = 180;
+const searchWidth = 220;
 
 interface IProps {
   scripts: OpenScript[];
@@ -83,37 +83,47 @@ export function Tabs({ scripts, currentScript, onTabClick, onTabClose, onTabUpda
       alignItems="center"
       sx={{ pr: { md: "200px" }, boxSizing: "border-box" }}
     >
-      <Tooltip
-        title={"Search Open Scripts"}
-        open={isSearchTooltipOpen}
-        onOpen={openSearchTooltip}
-        onClose={closeSearchTooltip}
-      >
-        <span style={{ marginRight: 5 }}>
-          {searchExpanded ? (
-            <TextField
-              value={filter}
-              onChange={handleFilterChange}
-              placeholder="Filter tabs..."
-              autoFocus
-              sx={{ minWidth: searchWidth, maxWidth: searchWidth }}
-              InputProps={{
-                startAdornment: <SearchIcon />,
-                spellCheck: false,
-                endAdornment: (
-                  <IconButton aria-label="Close script search" onClick={toggleSearch}>
-                    <CloseIcon />
-                  </IconButton>
-                ),
-              }}
-            />
-          ) : (
+      <span style={{ marginRight: 5 }}>
+        {searchExpanded ? (
+          <TextField
+            size="small"
+            value={filter}
+            onChange={handleFilterChange}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                if (filter !== "") {
+                  setFilter("");
+                } else {
+                  toggleSearch();
+                }
+              }
+            }}
+            placeholder="Filter tabs..."
+            autoFocus
+            sx={{ minWidth: searchWidth, maxWidth: searchWidth }}
+            InputProps={{
+              startAdornment: <SearchIcon />,
+              spellCheck: false,
+              endAdornment: (
+                <IconButton size="small" aria-label="Close script search" onClick={toggleSearch}>
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              ),
+            }}
+          />
+        ) : (
+          <Tooltip
+            title={"Search Open Scripts"}
+            open={isSearchTooltipOpen}
+            onOpen={openSearchTooltip}
+            onClose={closeSearchTooltip}
+          >
             <Button aria-label="Search open scripts" onClick={toggleSearch}>
               <SearchIcon />
             </Button>
-          )}
-        </span>
-      </Tooltip>
+          </Tooltip>
+        )}
+      </span>
       <DragDropContext onDragEnd={onDragEnd}>
         <Droppable droppableId="tabs" direction="horizontal">
           {(provided, snapshot) => (

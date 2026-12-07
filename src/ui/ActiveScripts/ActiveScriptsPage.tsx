@@ -261,12 +261,23 @@ export function ActiveScriptsPage(props: IProps): React.ReactElement {
           placeholder="Filter by server, script, or args..."
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && filter !== "") {
+              setFilter("");
+            }
+          }}
           autoFocus
           InputProps={{
             startAdornment: <Search />,
             endAdornment:
               filter !== "" ? (
-                <Button size="small" onClick={() => setFilter("")}>
+                <Button
+                  size="small"
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setFilter("")}
+                  sx={{ minWidth: "auto", px: 1 }}
+                >
                   Clear
                 </Button>
               ) : undefined,
