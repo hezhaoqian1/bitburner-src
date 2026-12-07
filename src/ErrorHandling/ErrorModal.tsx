@@ -9,6 +9,7 @@ import { useRerender } from "../ui/React/hooks";
 import { OptionSwitch } from "../ui/React/OptionSwitch";
 import { LogBoxEvents } from "../ui/React/LogBoxManager";
 import { recentScripts } from "../Netscript/RecentScripts";
+import { workerScripts } from "../Netscript/WorkerScripts";
 import { SnackbarEvents } from "../ui/React/Snackbar";
 import { Settings } from "../Settings/Settings";
 
@@ -68,13 +69,20 @@ export function ErrorModal(): React.ReactElement {
     if (error === null) {
       return;
     }
-    const recentScript = recentScripts.find((script) => script.runningScript.pid === error.pid);
-    if (!recentScript) {
-      SnackbarEvents.emit(`No recent script found with pid ${error.pid}`, ToastVariant.INFO, 2000);
+    const matchesErrorTarget = (script: { filename: string; server: string }): boolean =>
+      (!error.scriptName || script.filename === error.scriptName) && (!error.server || script.server === error.server);
+    const activeCandidate = error.pid !== undefined ? workerScripts.get(error.pid)?.scriptRef : undefined;
+    const activeScript = activeCandidate && matchesErrorTarget(activeCandidate) ? activeCandidate : undefined;
+    const targetScript =
+      activeScript ??
+      recentScripts.find((script) => script.runningScript.pid === error.pid && matchesErrorTarget(script.runningScript))
+        ?.runningScript;
+    if (!targetScript) {
+      SnackbarEvents.emit(`No active or recent script found with pid ${error.pid}`, ToastVariant.INFO, 2000);
       return;
     }
     onClose();
-    LogBoxEvents.emit(recentScript.runningScript);
+    LogBoxEvents.emit(targetScript);
   };
 
   const goToErrorPage = () => {
