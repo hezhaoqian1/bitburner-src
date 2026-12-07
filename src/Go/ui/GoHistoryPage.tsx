@@ -30,8 +30,8 @@ export const GoHistoryPage = (): React.ReactElement => {
             Previous Subnet
           </Typography>
           <Typography variant="body2" color="secondary">
-            No completed IPvGO games yet. Finish a subnet match on the Play tab to review the final board and faction
-            records here.
+            No completed IPvGO games yet. Finish a subnet match on the IPvGO Subnet tab to review the final board and
+            faction records here.
           </Typography>
         </Paper>
       ) : (
@@ -71,6 +71,7 @@ export const GoHistoryPage = (): React.ReactElement => {
             {opponentsToShow.map((faction) => {
               const data = getOpponentStats(faction);
               const convertedRep = data.rep ?? 0;
+              const isPracticeBoard = faction === GoOpponent.none;
               return (
                 <Grid item key={faction} className={classes.factionStatus}>
                   <Typography>
@@ -138,39 +139,49 @@ export const GoHistoryPage = (): React.ReactElement => {
                           </TableCell>
                         </TableRow>
                       </Tooltip>
-                      <Tooltip
-                        title={
-                          <>
-                            Two wins in a row against an opponent will give you {maxRep / 200} reputation converted to
-                            favor with that faction (up to a max of {maxRep} reputation), if you are a member of that
-                            faction.
-                            <br />
-                            The reputation is immediately applied as favor, meaning it will increase reputation gain
-                            right away without needing an install.
-                          </>
-                        }
-                      >
-                        <TableRow>
-                          <TableCell className={classes.cellNone}>
-                            Rep converted to favor
-                            <br />
-                            from winstreaks:
-                          </TableCell>
-                          <TableCell className={classes.cellNone}>
-                            {convertedRep} {convertedRep >= maxRep ? "(max)" : ""}
-                          </TableCell>
-                        </TableRow>
-                      </Tooltip>
+                      {!isPracticeBoard && (
+                        <Tooltip
+                          title={
+                            <>
+                              Two wins in a row against an opponent will give you {formatNumber(maxRep / 200, 0)}{" "}
+                              reputation converted to favor with that faction (up to a max of {formatNumber(maxRep, 0)}{" "}
+                              reputation), if you are a member of that faction.
+                              <br />
+                              The reputation is immediately applied as favor, meaning it will increase reputation gain
+                              right away without needing an install.
+                            </>
+                          }
+                        >
+                          <TableRow>
+                            <TableCell className={classes.cellNone}>
+                              Rep converted to favor
+                              <br />
+                              from winstreaks:
+                            </TableCell>
+                            <TableCell className={classes.cellNone}>
+                              {convertedRep} {convertedRep >= maxRep ? "(max)" : ""}
+                            </TableCell>
+                          </TableRow>
+                        </Tooltip>
+                      )}
                     </TableBody>
                   </Table>
                   <br />
-                  <Tooltip title={<>The total stat multiplier gained via your current node power.</>}>
-                    <Typography>
+                  {isPracticeBoard ? (
+                    <Typography variant="body2" color="secondary">
                       <strong className={classes.keyText}>Bonus:</strong>
                       <br />
-                      <strong className={classes.keyText}>{getBonusText(faction)}</strong>
+                      Practice board (no stat bonus or faction favor)
                     </Typography>
-                  </Tooltip>
+                  ) : (
+                    <Tooltip title={<>The total stat multiplier gained via your current node power.</>}>
+                      <Typography>
+                        <strong className={classes.keyText}>Bonus:</strong>
+                        <br />
+                        <strong className={classes.keyText}>{getBonusText(faction)}</strong>
+                      </Typography>
+                    </Tooltip>
+                  )}
                 </Grid>
               );
             })}

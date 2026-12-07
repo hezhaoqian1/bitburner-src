@@ -114,7 +114,9 @@ function UpgradeButton(props: IUpgradeButtonProps): React.ReactElement {
           onClick={onClick}
           sx={{ display: "flex", flexDirection: "column", width: "100%", height: "100%" }}
         >
-          <Typography sx={{ display: "block" }}>{props.upg.name}</Typography>
+          <Typography component="span" sx={{ display: "block" }}>
+            {props.upg.name}
+          </Typography>
           <Money money={upgradeCost} forPurchase />
         </Button>
       </span>
@@ -256,10 +258,14 @@ export function EquipmentsSubpage(): React.ReactElement {
   const [filter, setFilter] = useState("");
 
   const handleFilterChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
-    setFilter(event.target.value.toLowerCase());
+    setFilter(event.target.value);
   };
 
-  const members = gang.members.filter((member) => member && member.name.toLowerCase().includes(filter));
+  const trimmedFilter = filter.trim();
+  const lowerFilter = trimmedFilter.toLowerCase();
+  const members = gang.members.filter(
+    (member) => member && (lowerFilter === "" || member.name.toLowerCase().includes(lowerFilter)),
+  );
 
   return (
     <>
@@ -277,23 +283,47 @@ export function EquipmentsSubpage(): React.ReactElement {
         Non-Augmentation Equipment is lost on Ascension; Gang Augmentations persist across Ascension.
       </Typography>
 
-      <TextField
-        value={filter}
-        onChange={handleFilterChange}
-        autoFocus
-        InputProps={{
-          startAdornment: <SearchIcon />,
-          spellCheck: false,
-        }}
-        placeholder="Filter by member name"
-        sx={{ m: 1, minWidth: "200px", width: "25%" }}
-      />
-
-      <Box display="grid" sx={{ gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 1, width: "100%" }}>
-        {members.map((member: GangMember) => (
-          <GangMemberUpgradePanel key={member.name} member={member} />
-        ))}
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, m: 1 }}>
+        <TextField
+          value={filter}
+          onChange={handleFilterChange}
+          autoFocus
+          InputProps={{
+            startAdornment: <SearchIcon />,
+            endAdornment:
+              filter !== "" ? (
+                <Button size="small" onClick={() => setFilter("")}>
+                  Clear
+                </Button>
+              ) : undefined,
+            spellCheck: false,
+          }}
+          placeholder="Filter by member name"
+          sx={{ minWidth: "240px", width: "25%" }}
+        />
+        {trimmedFilter.length > 0 && (
+          <Typography variant="body2" color="secondary">
+            Showing {members.length} of {gang.members.length}
+          </Typography>
+        )}
       </Box>
+
+      {gang.members.length > 0 && members.length === 0 ? (
+        <Paper sx={{ p: 1.5, m: 1 }}>
+          <Typography color="secondary" sx={{ mb: 1 }}>
+            No gang members match &quot;{trimmedFilter}&quot;.
+          </Typography>
+          <Button size="small" onClick={() => setFilter("")}>
+            Clear filter
+          </Button>
+        </Paper>
+      ) : (
+        <Box display="grid" sx={{ gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 1, width: "100%" }}>
+          {members.map((member: GangMember) => (
+            <GangMemberUpgradePanel key={member.name} member={member} />
+          ))}
+        </Box>
+      )}
     </>
   );
 }

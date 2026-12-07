@@ -25,6 +25,7 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
   const isFactionMember = Factions[FactionName.Bladeburners].isMember;
   const isFactionBanned = Factions[FactionName.Bladeburners].isBanned;
   const factionReadyToJoin = inFaction && !isFactionMember && !isFactionBanned;
+  const canOpenFaction = isFactionMember || factionReadyToJoin;
 
   const staminaFactor = bladeburner.calculateStaminaPenalty();
   const staminaPenaltyPct = Number.isFinite(staminaFactor)
@@ -34,8 +35,16 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
     staminaPenaltyPct >= 50 ? "error.main" : staminaPenaltyPct > 0 ? "warning.main" : undefined;
 
   function openFaction(): void {
-    const success = bladeburner.joinFaction();
-    if (success) Router.toPage(Page.Faction, { faction: Factions[FactionName.Bladeburners] });
+    const faction = Factions[FactionName.Bladeburners];
+    if (faction.isMember) {
+      Router.toPage(Page.Faction, { faction });
+      return;
+    }
+    if (faction.isBanned) return;
+    const result = bladeburner.joinFaction();
+    if (result.success && faction.isMember) {
+      Router.toPage(Page.Faction, { faction });
+    }
   }
 
   let populationTextColor = Settings.theme.primary;
@@ -76,7 +85,9 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
           </Button>
           <Tooltip
             title={
-              !inFaction ? (
+              isFactionBanned && !isFactionMember ? (
+                <Typography>Bladeburners faction is unavailable this run.</Typography>
+              ) : !canOpenFaction ? (
                 <Typography>Rank {BladeburnerConstants.RankNeededForFaction} required.</Typography>
               ) : factionReadyToJoin ? (
                 <Typography>
@@ -89,7 +100,7 @@ export function Stats({ bladeburner }: StatsProps): React.ReactElement {
           >
             <span>
               <Button
-                disabled={!inFaction}
+                disabled={!canOpenFaction}
                 color={factionReadyToJoin ? "success" : "primary"}
                 onClick={openFaction}
                 sx={{
