@@ -59,6 +59,29 @@ interface IProps {
   args: ScriptArg[];
 }
 
+function safeNonNegFinite(val: number): number {
+  return Number.isFinite(val) && val > 0 ? val : 0;
+}
+
+function safeFinite(val: number): number {
+  return Number.isFinite(val) ? val : 0;
+}
+
+function formatArgsSafe(args: unknown[]): string {
+  if (args.length === 0) {
+    return "[]";
+  }
+  try {
+    return JSON.stringify(args);
+  } catch {
+    try {
+      return arrayToString(args) || "[]";
+    } catch {
+      return "[unserializable args]";
+    }
+  }
+}
+
 function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): React.ReactElement {
   // Poll live script stats ONLY while this script accordion is expanded
   useRerender(400);
@@ -74,9 +97,18 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
   }
 
   // Calculations for script stats
-  const hasOnlineTime = scriptRef.onlineRunningTime > 0 && Number.isFinite(scriptRef.onlineRunningTime);
-  const onlineMps = hasOnlineTime ? scriptRef.onlineMoneyMade / scriptRef.onlineRunningTime : 0;
-  const onlineEps = hasOnlineTime ? scriptRef.onlineExpGained / scriptRef.onlineRunningTime : 0;
+  const safeOnlineTime = safeNonNegFinite(scriptRef.onlineRunningTime);
+  const safeOfflineTime = safeNonNegFinite(scriptRef.offlineRunningTime);
+  const safeOnlineTimeMs = Number.isFinite(safeOnlineTime * 1e3) ? safeOnlineTime * 1e3 : 0;
+  const safeOfflineTimeMs = Number.isFinite(safeOfflineTime * 1e3) ? safeOfflineTime * 1e3 : 0;
+  const safeOnlineMoney = safeFinite(scriptRef.onlineMoneyMade);
+  const safeOnlineExp = safeFinite(scriptRef.onlineExpGained);
+  const safeOfflineMoney = safeFinite(scriptRef.offlineMoneyMade);
+  const safeOfflineExp = safeFinite(scriptRef.offlineExpGained);
+  const rawOnlineMps = safeOnlineTime > 0 ? safeOnlineMoney / safeOnlineTime : 0;
+  const rawOnlineEps = safeOnlineTime > 0 ? safeOnlineExp / safeOnlineTime : 0;
+  const onlineMps = Number.isFinite(rawOnlineMps) ? rawOnlineMps : 0;
+  const onlineEps = Number.isFinite(rawOnlineEps) ? rawOnlineEps : 0;
 
   return (
     <Box mx={6}>
@@ -102,7 +134,7 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
           </TableRow>
           <TableRow>
             <TableCell className={classes.noborder} colSpan={2}>
-              <Typography className={classes.anywhere}>└ Args: {arrayToString(scriptRef.args)}</Typography>
+              <Typography className={classes.anywhere}>└ Args: {formatArgsSafe(scriptRef.args)}</Typography>
             </TableCell>
           </TableRow>
           <TableRow>
@@ -110,7 +142,7 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
               <Typography>└ Online Time:</Typography>
             </TableCell>
             <TableCell className={classes.noborder}>
-              <Typography>{convertTimeMsToTimeElapsedString(scriptRef.onlineRunningTime * 1e3)}</Typography>
+              <Typography>{convertTimeMsToTimeElapsedString(safeOnlineTimeMs)}</Typography>
             </TableCell>
           </TableRow>
           <TableRow>
@@ -118,7 +150,7 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
               <Typography>└ Offline Time:</Typography>
             </TableCell>
             <TableCell className={classes.noborder}>
-              <Typography>{convertTimeMsToTimeElapsedString(scriptRef.offlineRunningTime * 1e3)}</Typography>
+              <Typography>{convertTimeMsToTimeElapsedString(safeOfflineTimeMs)}</Typography>
             </TableCell>
           </TableRow>
           <TableRow>
@@ -127,14 +159,14 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
             </TableCell>
             <TableCell className={classes.noborder} align="left">
               <Typography>
-                <Money money={scriptRef.onlineMoneyMade} />
+                <Money money={safeOnlineMoney} />
               </Typography>
             </TableCell>
           </TableRow>
           <TableRow>
             <TableCell className={classes.noborder} colSpan={1} />
             <TableCell className={classes.noborder} align="left">
-              <Typography>&nbsp;{formatExp(scriptRef.onlineExpGained) + " hacking exp"}</Typography>
+              <Typography>&nbsp;{formatExp(safeOnlineExp) + " hacking exp"}</Typography>
             </TableCell>
           </TableRow>
 
@@ -161,14 +193,14 @@ function WorkerScriptDetails({ workerScript }: { workerScript: WorkerScript }): 
             </TableCell>
             <TableCell className={classes.noborder} align="left">
               <Typography>
-                <Money money={scriptRef.offlineMoneyMade} />
+                <Money money={safeOfflineMoney} />
               </Typography>
             </TableCell>
           </TableRow>
           <TableRow>
             <TableCell className={classes.noborder} colSpan={1} />
             <TableCell className={classes.noborder} align="left">
-              <Typography>&nbsp;{formatExp(scriptRef.offlineExpGained) + " hacking exp"}</Typography>
+              <Typography>&nbsp;{formatExp(safeOfflineExp) + " hacking exp"}</Typography>
             </TableCell>
           </TableRow>
         </TableBody>
@@ -201,13 +233,13 @@ export const WorkerScriptAccordion = React.memo(function WorkerScriptAccordion({
     () =>
       `└ ${filename} -t ${formatThreads(threads)} (${formatRam(
         ramUsage * threads,
-      )}) [PID ${resolvedPid}] ${JSON.stringify(args)}`,
+      )}) [PID ${resolvedPid}] ${formatArgsSafe(args)}`,
     [filename, ramUsage, threads, resolvedPid, args],
   );
 
   return (
     <>
-      <ListItemButton onClick={toggleOpen} component={Paper}>
+      <ListItemButton aria-expanded={open} onClick={toggleOpen} component={Paper}>
         <ListItemText primary={<Typography className={classes.breakWord}>{headerText}</Typography>} />
         {open ? <ExpandLess color="primary" /> : <ExpandMore color="primary" />}
       </ListItemButton>

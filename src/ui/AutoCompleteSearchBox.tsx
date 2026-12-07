@@ -70,6 +70,7 @@ export function AutoCompleteSearchBox({
                   <InputAdornment position="end">
                     <IconButton
                       size="small"
+                      tabIndex={-1}
                       aria-label="Clear search"
                       onClick={handleClear}
                       onMouseDown={(event) => event.preventDefault()}
@@ -94,16 +95,17 @@ export function AutoCompleteSearchBox({
           onChange={(event) => {
             const value = event.target.value;
             setSearchValue(value);
+            const trimmedValue = value.trim();
             /**
              * Only support strings having length in the range of [2, 100].
              * - With only 1 char, the score is always 0.
              * - There is no reason to support unreasonably long queries.
              */
-            if (value.length <= 1 || value.length > 100) {
+            if (trimmedValue.length <= 1 || trimmedValue.length > 100) {
               setOptions([]);
               return;
             }
-            const normalizedQuery = value.toLowerCase();
+            const normalizedQuery = trimmedValue.toLowerCase();
             const scoredSuggestions: ScoredItem[] = suggestionList().map((item) => ({
               item,
               normalizedItem: item.toLowerCase(),
@@ -114,7 +116,7 @@ export function AutoCompleteSearchBox({
               .filter((v) => v.normalizedItem.includes(normalizedQuery))
               .sort(sortByScore);
             const unmatchedSuggestions = scoredSuggestions
-              .filter((v) => !v.normalizedItem.includes(normalizedQuery))
+              .filter((v) => !v.normalizedItem.includes(normalizedQuery) && v.score > 0)
               .sort(sortByScore);
             const results = [...matchedSuggestions, ...unmatchedSuggestions].map((v) => v.item);
             setOptions(results.slice(0, maxSuggestions));
