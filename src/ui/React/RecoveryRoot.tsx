@@ -16,7 +16,10 @@ import { downloadContentAsFile } from "../../utils/FileUtils";
 import { debounce } from "lodash";
 import { Engine } from "../../engine";
 import { JSONReviverError } from "../../utils/GenericReviver";
-import { loadedSaveObjectMiniDump } from "../../SaveObject";
+import { getSaveWriteBlockedReason, loadedSaveObjectMiniDump, setSaveWriteBlocked } from "../../SaveObject";
+import { GetServer } from "../../Server/AllServers";
+import { SpecialServers } from "../../Server/data/SpecialServers";
+import { Server } from "../../Server/Server";
 import { CONSTANTS } from "../../Constants";
 
 export let RecoveryMode = false;
@@ -25,6 +28,17 @@ let sourceError: unknown;
 export function ActivateRecoveryMode(error: unknown): void {
   RecoveryMode = true;
   sourceError = error;
+  if (getSaveWriteBlockedReason() === null) {
+    setSaveWriteBlocked("recovery");
+  }
+}
+
+export function deactivateRecoveryMode(): void {
+  RecoveryMode = false;
+  sourceError = undefined;
+  if (getSaveWriteBlockedReason() === "recovery") {
+    setSaveWriteBlocked(null);
+  }
 }
 
 interface IProps {
@@ -76,6 +90,14 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
 
   useEffect(() => {
     Settings.AutosaveInterval = 0;
+    if (getSaveWriteBlockedReason() === null) {
+      setSaveWriteBlocked("recovery");
+    }
+    return () => {
+      if (!RecoveryMode && getSaveWriteBlockedReason() === "recovery") {
+        setSaveWriteBlocked(null);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -93,8 +115,7 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
 
   function recover(): void {
     if (resetError) resetError();
-    RecoveryMode = false;
-    sourceError = undefined;
+    deactivateRecoveryMode();
     Router.toPage(Page.Terminal);
   }
 
@@ -226,6 +247,7 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
    * disable the recovery mode and go back to the main UI.
    */
   const canDisableRecoveryMode = Engine.isRunning;
+  const canSoftResetInRecovery = canDisableRecoveryMode && GetServer(SpecialServers.Home) instanceof Server;
 
   return (
     <Box sx={{ padding: "8px 16px", minHeight: "100vh", boxSizing: "border-box" }}>
@@ -266,7 +288,7 @@ export function RecoveryRoot({ softReset, crashReport, resetError }: IProps): Re
             </Button>
           </Tooltip>
         )}
-        <SoftResetButton color="warning" onTriggered={softReset} />
+        {canSoftResetInRecovery && <SoftResetButton color="warning" onTriggered={softReset} />}
         <DeleteGameButton color="error" />
       </ButtonGroup>
 

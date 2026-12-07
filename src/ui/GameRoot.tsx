@@ -14,8 +14,9 @@ import { ITutorialEvents } from "./InteractiveTutorial/ITutorialEvents";
 import { killAllScripts as killAllWorkerScripts } from "../Netscript/killWorkerScript";
 import { prestigeWorkerScripts } from "../NetscriptWorker";
 import { dialogBoxCreate } from "./React/DialogBox";
-import { GetAllServers } from "../Server/AllServers";
+import { GetAllServers, GetServer } from "../Server/AllServers";
 import { DarknetServer } from "../Server/DarknetServer";
+import { Server } from "../Server/Server";
 import { roundToTwo } from "../utils/helpers/roundToTwo";
 import { StockMarket } from "../StockMarket/StockMarket";
 
@@ -62,7 +63,7 @@ import { AlertManager } from "./React/AlertManager";
 import { PromptManager } from "./React/PromptManager";
 import { FactionInvitationManager } from "../Faction/ui/FactionInvitationManager";
 import { calculateAchievements } from "../Achievements/Achievements";
-import { ActivateRecoveryMode, RecoveryMode, RecoveryRoot } from "./React/RecoveryRoot";
+import { ActivateRecoveryMode, deactivateRecoveryMode, RecoveryMode, RecoveryRoot } from "./React/RecoveryRoot";
 import { AchievementsRoot } from "../Achievements/AchievementsRoot";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { ThemeBrowser } from "../Themes/ui/ThemeBrowser";
@@ -258,6 +259,10 @@ export function GameRoot(): React.ReactElement {
   }, [pageWithContext.page]);
 
   function softReset(): void {
+    if (!(GetServer(SpecialServers.Home) instanceof Server)) {
+      return;
+    }
+    deactivateRecoveryMode();
     dialogBoxCreate("Soft Reset!");
     installAugmentations(true);
     resetErrorBoundary();

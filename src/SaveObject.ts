@@ -215,7 +215,25 @@ export async function getSaveData(forceExcludeRunningScripts = false): Promise<S
   return await encodeJsonSaveString(JSON.stringify({ ctor: "BitburnerSaveObject", data: save }));
 }
 
+let saveWriteBlockedReason: string | null = null;
+
+export function setSaveWriteBlocked(reason: string | null): void {
+  saveWriteBlockedReason = reason;
+}
+
+export function isSaveWriteBlocked(): boolean {
+  return saveWriteBlockedReason !== null;
+}
+
+export function getSaveWriteBlockedReason(): string | null {
+  return saveWriteBlockedReason;
+}
+
 export async function saveGame(emitToastEvent = true): Promise<void> {
+  if (saveWriteBlockedReason !== null) {
+    console.warn(`Save blocked (${saveWriteBlockedReason}); skipping saveGame() to preserve existing save data.`);
+    return;
+  }
   const savedOn = new Date().getTime();
   Player.lastSave = savedOn;
   let saveData;
@@ -620,23 +638,36 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
   } else {
     resetGangs();
   }
+  let migrationVersionMalformed = false;
   if (saveObj.VersionSave) {
+    let parsedVer: string | number | null = null;
     try {
       // Doesn't need a Reviver because it's a primitive type
       const ver: unknown = JSON.parse(saveObj.VersionSave);
       if (typeof ver !== "string" && typeof ver !== "number") {
         throw new Error(`Invalid VersionSave: ${saveObj.VersionSave}`);
       }
-      await evaluateVersionCompatibility(ver);
+      parsedVer = ver;
+    } catch (e) {
+      console.error("Error parsing VersionSave:", e);
+      setSaveWriteBlocked("migration-failed");
+      migrationVersionMalformed = true;
+      createNewUpdateText();
+    }
+    if (parsedVer !== null) {
+      try {
+        await evaluateVersionCompatibility(parsedVer);
+      } catch (e) {
+        console.error("Error upgrading versions:", e);
+        setSaveWriteBlocked("migration-failed");
+        throw e;
+      }
       if (CONSTANTS.isDevBranch && !Settings.SuppressLoadPopups) {
         // Beta branch, always show changes
         createBetaUpdateText();
-      } else if (ver !== CONSTANTS.VersionNumber) {
+      } else if (parsedVer !== CONSTANTS.VersionNumber) {
         createNewUpdateText();
       }
-    } catch (e) {
-      console.error("Error upgrading versions:", e);
-      createNewUpdateText();
     }
   } else {
     try {
@@ -644,6 +675,8 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
       await evaluateVersionCompatibility("0.19.0");
     } catch (e) {
       console.error("Error upgrading pre-v0.20.0 save:", e);
+      setSaveWriteBlocked("migration-failed");
+      throw e;
     }
     createNewUpdateText();
   }
@@ -667,6 +700,10 @@ export async function loadGame(saveData: SaveData): Promise<boolean> {
 
   if (hasDarknetAccess()) {
     populateDarknet();
+  }
+
+  if (!migrationVersionMalformed && saveWriteBlockedReason === "migration-failed") {
+    setSaveWriteBlocked(null);
   }
 
   return true;
